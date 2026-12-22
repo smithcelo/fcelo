@@ -295,6 +295,90 @@
       "lastRun": "2026-12-22T07:56:22Z",
       "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
+    },
+    {
+      "id": "MAT-001",
+      "name": "Materiais personalizados",
+      "description": "Criar, alterar e excluir materiais com E e unidade.",
+      "category": "Materiais",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SEC-001",
+      "name": "Seções personalizadas",
+      "description": "Criar, alterar e excluir seções com A, I e unidades.",
+      "category": "Seções",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "UNIT-001",
+      "name": "Conversão de unidades",
+      "description": "Fatores centralizados.",
+      "category": "Unidades",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PROP-001",
+      "name": "Atribuição de material e seção",
+      "description": "Elementos referenciam itens do projeto; edição em lote altera só o escolhido.",
+      "category": "Propriedades",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIB-001",
+      "name": "Biblioteca global",
+      "description": "Cópias entre projeto e biblioteca do usuário, sem vínculo.",
+      "category": "Bibliotecas",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-003",
+      "name": "Propriedades no arquivo",
+      "description": "Formato 1.1 com materiais e seções; abre 1.0.",
+      "category": "Persistência",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "APP-003",
+      "name": "Atalhos visíveis na barra",
+      "description": "Botões da barra mostram a tecla de atalho.",
+      "category": "Interface",
+      "introducedIn": "0.3.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": "Pedido do usuário no Marco 2."
     }
   ]
 }

@@ -152,9 +152,20 @@ TEST(EditorUi, CtrlZAndCtrlY) {
     EXPECT_EQ(e.model().nodes().size(), 2u);
 }
 
+TEST(EditorUi, ToolbarShowsShortcuts) {
+    Editor e;
+    e.buildBeam();  // o texto do menu muda; o do botão não
+    const std::pair<const char*, const char*> expected[] = {
+        {"actionUndo", "Desfazer (Ctrl+Z)"}, {"actionRedo", "Refazer (Ctrl+Y)"},
+        {"actionDelete", "Excluir (Del)"}, {"actionFit", "Enquadrar (F)"}};
+    for (const auto& [name, text] : expected)
+        EXPECT_EQ(e.w.findChild<QAction*>(name)->iconText(), text) << name;
+}
+
 TEST(EditorUi, ZoomPanAndFit) {
     Editor e;
     e.buildBeam();
+    EXPECT_EQ(e.w.findChild<QAction*>("actionFit")->iconText(), "Enquadrar (F)");
     e.action("actionFit");
     const double fitted = e.w.canvas()->camera().scale();
     e.action("actionZoomIn");

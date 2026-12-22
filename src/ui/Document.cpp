@@ -1,5 +1,7 @@
 #include "ui/Document.h"
 
+#include "persistence/GlobalLibrary.h"
+
 #include <QUndoCommand>
 #include <filesystem>
 
@@ -22,6 +24,7 @@ std::filesystem::path toPath(const QString& s) { return std::filesystem::path(s.
 }
 
 Document::Document(QObject* parent) : QObject(parent) {
+    project_.model.addExampleLibrary();
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -95,6 +98,96 @@ bool Document::deleteSelection() {
     return commit(next, tr("Excluir"));
 }
 
+bool Document::putMaterial(const model::Material& m) {
+    auto next = project_.model;
+    if (const auto error = next.putMaterial(m)) return refuse(*error);
+    const int used = m.id ? project_.model.materialUse(m.id) : 0;
+    if (used && next != project_.model &&
+        !confirm(tr("Esta alteração afeta %1 elemento(s). Continuar?").arg(used)))
+        return false;
+    return commit(next, tr("Material"));
+}
+
+bool Document::putSection(const model::Section& s) {
+    auto next = project_.model;
+    if (const auto error = next.putSection(s)) return refuse(*error);
+    const int used = s.id ? project_.model.sectionUse(s.id) : 0;
+    if (used && next != project_.model &&
+        !confirm(tr("Esta alteração afeta %1 elemento(s). Continuar?").arg(used)))
+        return false;
+    return commit(next, tr("Seção"));
+}
+
+bool Document::removeMaterial(int id) {
+    auto next = project_.model;
+    if (const auto error = next.removeMaterial(id)) return refuse(*error);
+    return commit(next, tr("Excluir material"));
+}
+
+bool Document::removeSection(int id) {
+    auto next = project_.model;
+    if (const auto error = next.removeSection(id)) return refuse(*error);
+    return commit(next, tr("Excluir seção"));
+}
+
+bool Document::assignToSelection(std::optional<int> material, std::optional<int> section) {
+    auto next = project_.model;
+    if (const auto error = next.assign({elements_.begin(), elements_.end()}, material, section))
+        return refuse(*error);
+    return commit(next, tr("Propriedades"));
+}
+
+bool Document::exportMaterial(int id) {
+    try {
+        auto library = persistence::loadLibrary(toPath(libraryPath));
+        auto item = project_.model.materials().at(id);
+        item.id = 0;
+        if (const auto error = library.putMaterial(item)) return refuse(*error);
+        persistence::saveLibrary(toPath(libraryPath), library);
+    } catch (const std::exception& e) {
+        return refuse(e.what());
+    }
+    emit message(tr("Material copiado para a biblioteca global."));
+    return true;
+}
+
+bool Document::exportSection(int id) {
+    try {
+        auto library = persistence::loadLibrary(toPath(libraryPath));
+        auto item = project_.model.sections().at(id);
+        item.id = 0;
+        if (const auto error = library.putSection(item)) return refuse(*error);
+        persistence::saveLibrary(toPath(libraryPath), library);
+    } catch (const std::exception& e) {
+        return refuse(e.what());
+    }
+    emit message(tr("Seção copiada para a biblioteca global."));
+    return true;
+}
+
+int Document::importLibrary() {
+    try {
+        const auto library = persistence::loadLibrary(toPath(libraryPath));
+        auto next = project_.model;
+        int copied = 0;
+        // Nomes já existentes no projeto são mantidos como estão.
+        for (auto [id, m] : library.materials()) {
+            m.id = 0;
+            copied += !next.putMaterial(m);
+        }
+        for (auto [id, s] : library.sections()) {
+            s.id = 0;
+            copied += !next.putSection(s);
+        }
+        commit(next, tr("Importar biblioteca"));
+        emit message(tr("%1 item(ns) importado(s) da biblioteca global.").arg(copied));
+        return copied;
+    } catch (const std::exception& e) {
+        refuse(e.what());
+        return 0;
+    }
+}
+
 void Document::setSnap(bool enabled, double spacing) {
     if (!(spacing > 0) || (enabled == project_.snap.enabled && spacing == project_.snap.spacing)) return;
     project_.snap = {enabled, spacing};
@@ -104,6 +197,7 @@ void Document::setSnap(bool enabled, double spacing) {
 
 void Document::reset() {
     project_ = {};
+    project_.model.addExampleLibrary();
     path_.clear();
     settingsModified_ = false;
     undo_.clear();

@@ -36,13 +36,26 @@ Project fromJson(const std::string& text) {
         p.snap.enabled = settings.at("snapEnabled");
         p.snap.spacing = settings.at("gridSpacing");
         if (!(p.snap.spacing > 0)) throw std::runtime_error("Espaçamento de grade inválido.");
+        if (!j.contains("materials") && !j.contains("sections")) {
+            // Formato 1.0: ganha a biblioteca de exemplo, sem atribuir nada aos elementos.
+            p.model.addExampleLibrary();
+        }
+        for (const auto& m : j.value("materials", Json::array()))
+            if (!p.model.insertMaterial({m.at("id"), m.at("name"), m.at("e"), m.at("unit")}))
+                throw std::runtime_error("Identificador de material repetido ou inválido.");
+        for (const auto& s : j.value("sections", Json::array()))
+            if (!p.model.insertSection({s.at("id"), s.at("name"), s.at("area"), s.at("inertia"),
+                                        s.at("areaUnit"), s.at("inertiaUnit")}))
+                throw std::runtime_error("Identificador de seção repetido ou inválido.");
         for (const auto& n : j.at("nodes"))
             if (!p.model.insertNode({n.at("id"), n.at("x"), n.at("y"), n.at("z")}))
                 throw std::runtime_error("Identificador de nó repetido ou inválido.");
         for (const auto& e : j.at("elements")) {
             if (e.at("type") != Json("beam_eb"))
                 throw std::runtime_error("Tipo de elemento desconhecido.");
-            if (!p.model.insertElement({e.at("id"), e.at("nodes").at(0), e.at("nodes").at(1)}))
+            if (!p.model.insertElement({e.at("id"), e.at("nodes").at(0), e.at("nodes").at(1),
+                                        model::ElementType::BeamEulerBernoulli,
+                                        e.value("material", 0), e.value("section", 0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
         }
     } catch (const nlohmann::json::exception& e) {
@@ -59,8 +72,10 @@ Project fromJson(const std::string& text) {
 std::string toJson(const Project& p) {
     Json j = p.source;
     j["format"] = "analise-de-vigas";
-    if (!j.contains("formatVersion"))
-        j["formatVersion"] = std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor);
+    const std::string current = std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor);
+    // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
+    const std::string read = j.value("formatVersion", current);
+    j["formatVersion"] = std::stoi(read.substr(read.find('.') + 1)) > kFormatMinor ? read : current;
     j["settings"]["snapEnabled"] = p.snap.enabled;
     j["settings"]["gridSpacing"] = p.snap.spacing;
     Json nodes = Json::array(), elements = Json::array();
@@ -77,8 +92,31 @@ std::string toJson(const Project& p) {
         item["id"] = id;
         item["type"] = "beam_eb";
         item["nodes"] = {e.start, e.end};
+        item["material"] = e.material;
+        item["section"] = e.section;
         elements.push_back(item);
     }
+    Json materials = Json::array(), sections = Json::array();
+    for (const auto& [id, m] : p.model.materials()) {
+        Json item = previous(p.source, "materials", id);
+        item["id"] = id;
+        item["name"] = m.name;
+        item["e"] = m.e;
+        item["unit"] = m.unit;
+        materials.push_back(item);
+    }
+    for (const auto& [id, s] : p.model.sections()) {
+        Json item = previous(p.source, "sections", id);
+        item["id"] = id;
+        item["name"] = s.name;
+        item["area"] = s.area;
+        item["inertia"] = s.inertia;
+        item["areaUnit"] = s.areaUnit;
+        item["inertiaUnit"] = s.inertiaUnit;
+        sections.push_back(item);
+    }
+    j["materials"] = materials;
+    j["sections"] = sections;
     j["nodes"] = nodes;
     j["elements"] = elements;
     return j.dump(2) + "\n";

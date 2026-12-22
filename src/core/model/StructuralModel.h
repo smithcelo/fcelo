@@ -23,10 +23,29 @@ struct Node {
 
 enum class ElementType { BeamEulerBernoulli };
 
+// Valores sempre em SI; "unit" é só a unidade escolhida para exibição.
+struct Material {
+    int id = 0;
+    std::string name;
+    double e = 0;  // Pa
+    std::string unit = "GPa";
+    bool operator==(const Material&) const = default;
+};
+
+struct Section {
+    int id = 0;
+    std::string name;
+    double area = 0;     // m²
+    double inertia = 0;  // m⁴
+    std::string areaUnit = "cm2", inertiaUnit = "cm4";
+    bool operator==(const Section&) const = default;
+};
+
 struct Element {
     ElementId id = 0;
     NodeId start = 0, end = 0;  // start sempre à esquerda de end
     ElementType type = ElementType::BeamEulerBernoulli;
+    int material = 0, section = 0;  // 0 = não definido
     bool operator==(const Element&) const = default;
 };
 
@@ -36,6 +55,24 @@ public:
     const std::map<NodeId, Node>& nodes() const { return nodes_; }
     const std::map<ElementId, Element>& elements() const { return elements_; }
     bool operator==(const StructuralModel&) const = default;
+
+    const std::map<int, Material>& materials() const { return materials_; }
+    const std::map<int, Section>& sections() const { return sections_; }
+    // id 0 cria um item novo; outro id altera o existente.
+    std::optional<std::string> putMaterial(Material material, int* created = nullptr);
+    std::optional<std::string> putSection(Section section, int* created = nullptr);
+    // Recusa excluir o que está em uso.
+    std::optional<std::string> removeMaterial(int id);
+    std::optional<std::string> removeSection(int id);
+    int materialUse(int id) const;
+    int sectionUse(int id) const;
+    // Altera só a propriedade informada.
+    std::optional<std::string> assign(const std::vector<ElementId>& elements,
+                                      std::optional<int> material, std::optional<int> section);
+    void addExampleLibrary();
+    // Carga direta usada ao abrir arquivos.
+    bool insertMaterial(const Material& m);
+    bool insertSection(const Section& s);
 
     // Sobre um elemento, só insere se splitElement for verdadeiro.
     std::optional<std::string> addNode(double x, bool splitElement, NodeId* created = nullptr);
@@ -58,5 +95,7 @@ private:
 
     std::map<NodeId, Node> nodes_;
     std::map<ElementId, Element> elements_;
+    std::map<int, Material> materials_;
+    std::map<int, Section> sections_;
 };
 }

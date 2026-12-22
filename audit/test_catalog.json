@@ -350,6 +350,116 @@
       "gtest": "Project.KeepsUnknownFields",
       "criterion": "Permanecem após regravar.",
       "reference": null
+    },
+    {
+      "id": "T-MAT-001-01",
+      "name": "Regras de material",
+      "objective": "Regras de material",
+      "type": "unitario",
+      "featureId": "MAT-001",
+      "gtest": "Library.MaterialRules",
+      "criterion": "Recusa nome vazio, repetido, E <= 0 e exclusão em uso.",
+      "reference": null
+    },
+    {
+      "id": "T-MAT-001-02",
+      "name": "Janela de materiais",
+      "objective": "Janela de materiais",
+      "type": "interface",
+      "featureId": "MAT-001",
+      "gtest": "LibraryUi.CreateAndEditMaterial",
+      "criterion": "70000 MPa é guardado como 7e10 Pa; alteração em uso pede confirmação.",
+      "reference": null
+    },
+    {
+      "id": "T-SEC-001-01",
+      "name": "Regras de seção",
+      "objective": "Regras de seção",
+      "type": "unitario",
+      "featureId": "SEC-001",
+      "gtest": "Library.SectionRules",
+      "criterion": "Exemplo 20 x 40: A = 0,08 m²; I = 1,0667e-3 m⁴.",
+      "reference": "I = b·h³/12"
+    },
+    {
+      "id": "T-SEC-001-02",
+      "name": "Janela de seções",
+      "objective": "Janela de seções",
+      "type": "interface",
+      "featureId": "SEC-001",
+      "gtest": "LibraryUi.CreateSectionWithUnits",
+      "criterion": "Unidades convertidas para SI.",
+      "reference": null
+    },
+    {
+      "id": "T-UNIT-001-01",
+      "name": "Fatores",
+      "objective": "Fatores",
+      "type": "unitario",
+      "featureId": "UNIT-001",
+      "gtest": "Library.UnitFactors",
+      "criterion": "Cada unidade converte pelo fator do SI.",
+      "reference": "SI"
+    },
+    {
+      "id": "T-PROP-001-01",
+      "name": "Atribuição",
+      "objective": "Atribuição",
+      "type": "unitario",
+      "featureId": "PROP-001",
+      "gtest": "Library.AssignChangesOnlyChosenProperty",
+      "criterion": "Alterar material não muda a seção; divisão preserva.",
+      "reference": null
+    },
+    {
+      "id": "T-PROP-001-02",
+      "name": "Painel em lote",
+      "objective": "Painel em lote",
+      "type": "interface",
+      "featureId": "PROP-001",
+      "gtest": "LibraryUi.BatchAssignmentInPanel",
+      "criterion": "Mostra \"Valores variados\" e altera só a propriedade escolhida.",
+      "reference": null
+    },
+    {
+      "id": "T-LIB-001-01",
+      "name": "Cópia sem vínculo",
+      "objective": "Cópia sem vínculo",
+      "type": "integracao",
+      "featureId": "LIB-001",
+      "gtest": "LibraryUi.GlobalLibraryCopies",
+      "criterion": "Alterar o projeto não altera a biblioteca e vice-versa.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-003-01",
+      "name": "Ida e volta",
+      "objective": "Ida e volta",
+      "type": "integracao",
+      "featureId": "PER-003",
+      "gtest": "Library.ProjectFileKeepsProperties",
+      "criterion": "Materiais, seções e referências idênticos.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-003-02",
+      "name": "Arquivo 1.0",
+      "objective": "Arquivo 1.0",
+      "type": "regressao",
+      "featureId": "PER-003",
+      "gtest": "Library.OpensVersionOneZero",
+      "criterion": "Abre sem atribuir material ou seção aos elementos.",
+      "reference": null
+    },
+    {
+      "id": "T-APP-003",
+      "name": "Texto dos botões",
+      "objective": "Texto dos botões",
+      "type": "interface",
+      "featureId": "APP-003",
+      "gtest": "EditorUi.ToolbarShowsShortcuts",
+      "criterion": "Desfazer, Refazer, Excluir e Enquadrar mostram o atalho.",
+      "reference": null
     }
   ]
 }

@@ -20,6 +20,13 @@ std::optional<double> parseDecimal(const std::string& text) {
     return value;
 }
 
+double unitFactor(const std::string& id) {
+    for (const auto* table : {kModulusUnits, kAreaUnits, kInertiaUnits})
+        for (int i = 0; i < 3; ++i)
+            if (id == table[i].id) return table[i].factor;
+    return 0;
+}
+
 std::string formatDecimal(double value) {
     if (value == 0) value = 0;  // evita "-0"
     std::ostringstream out;

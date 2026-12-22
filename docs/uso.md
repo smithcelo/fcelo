@@ -1,4 +1,4 @@
-Análise de Vigas 0.2.0 (Marco 2)
+Análise de Vigas 0.3.0 (Marco 3)
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -24,4 +24,12 @@ COORDENADAS
 ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).
 
-Esta versão ainda não tem materiais, apoios, cargas nem cálculo.
+MATERIAIS E SEÇÕES
+  Menu Propriedades: criar, alterar e excluir materiais (E) e seções (A, I).
+  Selecione um ou vários elementos e escolha material e seção no painel.
+  Elementos novos recebem o primeiro material e a primeira seção da lista.
+  "Copiar para a biblioteca global" guarda o item para outros projetos; os
+  projetos sempre trabalham com cópias.
+  Os itens marcados "(exemplo)" são ilustrativos: confira os valores.
+
+Esta versão ainda não tem apoios, cargas nem cálculo.

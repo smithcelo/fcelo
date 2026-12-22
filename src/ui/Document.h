@@ -30,6 +30,16 @@ public:
     bool addElement(int a, int b);
     bool moveNode(int id, double x);
     bool deleteSelection();
+    bool putMaterial(const model::Material& m);
+    bool putSection(const model::Section& s);
+    bool removeMaterial(int id);
+    bool removeSection(int id);
+    bool assignToSelection(std::optional<int> material, std::optional<int> section);
+    // Biblioteca global (modelos reutilizáveis). A troca é sempre por cópia.
+    QString libraryPath;
+    bool exportMaterial(int id);
+    bool exportSection(int id);
+    int importLibrary();  // itens copiados para o projeto
     void setSnap(bool enabled, double spacing);
 
     void reset();

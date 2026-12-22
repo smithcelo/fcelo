@@ -2,6 +2,7 @@
 
 #include "core/units/Number.h"
 
+#include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -20,7 +21,7 @@ QLabel* value(const QString& text, const char* name) {
 }
 
 PropertiesPanel::PropertiesPanel(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
-    setMinimumWidth(230);
+    setMinimumWidth(290);
     new QVBoxLayout(this);
     connect(document_, &Document::selectionChanged, this, &PropertiesPanel::refresh);
     connect(document_, &Document::changed, this, &PropertiesPanel::refresh);
@@ -57,6 +58,38 @@ void PropertiesPanel::refresh() {
         return edit;
     };
 
+    // Lista de materiais ou seções para os elementos selecionados.
+    const auto chooser = [this, &m, &elements](const char* name, const auto& library, bool material) {
+        auto* box = new QComboBox;
+        box->setObjectName(name);
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        for (const auto& [id, item] : library) box->addItem(QString::fromStdString(item.name), id);
+        std::optional<int> common;
+        bool varied = false;
+        for (int id : elements) {
+            const int v = material ? m.elements().at(id).material : m.elements().at(id).section;
+            if (common && *common != v) varied = true;
+            common = v;
+        }
+        if (varied || *common == 0) {
+            box->insertItem(0, varied ? tr("Valores variados") : tr("Não definido"), 0);
+            box->setCurrentIndex(0);
+        } else {
+            box->setCurrentIndex(box->findData(*common));
+        }
+        connect(box, &QComboBox::activated, this, [this, box, material](int index) {
+            const int id = box->itemData(index).toInt();
+            if (!id) return;
+            if (material) document_->assignToSelection(id, std::nullopt);
+            else document_->assignToSelection(std::nullopt, id);
+        });
+        return box;
+    };
+    const auto propertyRows = [&] {
+        form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
+        form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
+    };
+
     if (nodes.size() + elements.size() == 0) {
         form->addRow(value(tr("Nada selecionado"), "selectionTitle"));
         form->addRow(tr("Novo nó em X (m)"),
@@ -73,6 +106,11 @@ void PropertiesPanel::refresh() {
         form->addRow(value(tr("Elemento E%1").arg(id), "selectionTitle"));
         form->addRow(tr("Nós"), value(QString("N%1 – N%2").arg(e.start).arg(e.end), "elementNodes"));
         form->addRow(tr("Comprimento (m)"), value(number(m.length(id)), "elementLength"));
+        propertyRows();
+        if (e.material && e.section) {
+            const double ei = m.materials().at(e.material).e * m.sections().at(e.section).inertia;
+            form->addRow(tr("EI (kN·m²)"), value(number(ei / 1000), "elementEI"));
+        }
     } else {
         form->addRow(value(tr("%1 nó(s), %2 elemento(s)").arg(nodes.size()).arg(elements.size()), "selectionTitle"));
         if (nodes.isEmpty()) {
@@ -80,6 +118,7 @@ void PropertiesPanel::refresh() {
             bool same = true;
             for (int id : elements) same = same && std::abs(m.length(id) - first) <= model::kCoincidence;
             form->addRow(tr("Comprimento (m)"), value(same ? number(first) : tr("Valores variados"), "elementLength"));
+            propertyRows();
         }
     }
 }

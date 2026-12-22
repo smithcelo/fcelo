@@ -8,7 +8,7 @@
 // Formato .viga, documentado em docs/formato_projeto.md.
 namespace viga::persistence {
 
-inline constexpr int kFormatMajor = 1, kFormatMinor = 0;
+inline constexpr int kFormatMajor = 1, kFormatMinor = 1;
 
 struct Project {
     model::StructuralModel model;

@@ -10,6 +10,21 @@ bool validCoordinate(double x) { return std::isfinite(x) && std::abs(x) <= kMaxC
 
 template <class Map>
 int nextId(const Map& m) { return m.empty() ? 1 : m.rbegin()->first + 1; }
+
+bool positive(double v) { return std::isfinite(v) && v > 0; }
+
+// Regras comuns de material e seção: nome preenchido e único.
+template <class Map, class Item>
+std::optional<std::string> put(Map& map, Item item, int* created) {
+    if (item.name.find_first_not_of(" \t") == std::string::npos) return "Informe um nome.";
+    for (const auto& [id, other] : map)
+        if (id != item.id && other.name == item.name) return "Já existe um item com este nome.";
+    if (item.id == 0) item.id = nextId(map);
+    else if (!map.count(item.id)) return "Item inexistente.";
+    if (created) *created = item.id;
+    map[item.id] = item;
+    return std::nullopt;
+}
 }
 
 std::optional<std::string> StructuralModel::addNode(double x, bool splitElement, NodeId* created) {
@@ -39,6 +54,9 @@ std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, Eleme
     StructuralModel copy = *this;
     const ElementId id = nextId(elements_);
     copy.elements_[id] = {id, a, b};
+    // O elemento novo recebe o primeiro material e a primeira seção do projeto.
+    if (!materials_.empty()) copy.elements_[id].material = materials_.begin()->first;
+    if (!sections_.empty()) copy.elements_[id].section = sections_.begin()->first;
     copy.orient();
     if (!copy.validate().empty()) return "O elemento se sobrepõe a outro ou passa por cima de um nó.";
     *this = std::move(copy);
@@ -91,6 +109,66 @@ bool StructuralModel::insertElement(const Element& e) {
     return elements_.emplace(e.id, e).second;
 }
 
+std::optional<std::string> StructuralModel::putMaterial(Material m, int* created) {
+    if (!positive(m.e)) return "O módulo de elasticidade deve ser maior que zero.";
+    return put(materials_, std::move(m), created);
+}
+
+std::optional<std::string> StructuralModel::putSection(Section s, int* created) {
+    if (!positive(s.area)) return "A área deve ser maior que zero.";
+    if (!positive(s.inertia)) return "O momento de inércia deve ser maior que zero.";
+    return put(sections_, std::move(s), created);
+}
+
+int StructuralModel::materialUse(int id) const {
+    int n = 0;
+    for (const auto& [key, e] : elements_) n += e.material == id;
+    return n;
+}
+
+int StructuralModel::sectionUse(int id) const {
+    int n = 0;
+    for (const auto& [key, e] : elements_) n += e.section == id;
+    return n;
+}
+
+std::optional<std::string> StructuralModel::removeMaterial(int id) {
+    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s).";
+    materials_.erase(id);
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::removeSection(int id) {
+    if (const int n = sectionUse(id)) return "Seção em uso por " + std::to_string(n) + " elemento(s).";
+    sections_.erase(id);
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::assign(const std::vector<ElementId>& ids,
+                                                   std::optional<int> material, std::optional<int> section) {
+    if (material && !materials_.count(*material)) return "Material inexistente.";
+    if (section && !sections_.count(*section)) return "Seção inexistente.";
+    for (ElementId id : ids)
+        if (!elements_.count(id)) return "Elemento inexistente.";
+    for (ElementId id : ids) {
+        if (material) elements_.at(id).material = *material;
+        if (section) elements_.at(id).section = *section;
+    }
+    return std::nullopt;
+}
+
+void StructuralModel::addExampleLibrary() {
+    // Valores ilustrativos; o usuário deve conferir os do seu projeto.
+    putMaterial({0, "Aço (exemplo)", 200e9, "GPa"});
+    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa"});
+    putMaterial({0, "Madeira (exemplo)", 12e9, "GPa"});
+    // Retângulo de 20 x 40 cm: A = b·h, I = b·h³/12.
+    putSection({0, "20x40 cm (exemplo)", 0.2 * 0.4, 0.2 * 0.4 * 0.4 * 0.4 / 12});
+}
+
+bool StructuralModel::insertMaterial(const Material& m) { return m.id > 0 && materials_.emplace(m.id, m).second; }
+bool StructuralModel::insertSection(const Section& s) { return s.id > 0 && sections_.emplace(s.id, s).second; }
+
 std::vector<std::string> StructuralModel::validate() const {
     std::vector<std::string> problems;
     std::vector<double> xs;
@@ -102,6 +180,14 @@ std::vector<std::string> StructuralModel::validate() const {
     std::sort(xs.begin(), xs.end());
     for (std::size_t i = 1; i < xs.size(); ++i)
         if (xs[i] - xs[i - 1] <= kCoincidence) problems.push_back("dois nós na mesma posição.");
+    for (const auto& [id, m] : materials_)
+        if (!positive(m.e)) problems.push_back("material \"" + m.name + "\" com E inválido.");
+    for (const auto& [id, s] : sections_)
+        if (!positive(s.area) || !positive(s.inertia))
+            problems.push_back("seção \"" + s.name + "\" com A ou I inválido.");
+    for (const auto& [id, e] : elements_)
+        if ((e.material && !materials_.count(e.material)) || (e.section && !sections_.count(e.section)))
+            problems.push_back("elemento E" + std::to_string(id) + " aponta material ou seção inexistente.");
     std::set<std::pair<NodeId, NodeId>> pairs;
     for (const auto& [id, e] : elements_) {
         const std::string name = "E" + std::to_string(id);

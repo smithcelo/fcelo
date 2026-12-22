@@ -3,6 +3,7 @@
 #include "BuildInfo.h"
 #include "core/units/Number.h"
 #include "ui/AuditDialog.h"
+#include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
 
 #include <QAction>
@@ -18,6 +19,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QToolBar>
 
@@ -26,6 +28,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     : QMainWindow(parent), auditDir_(std::move(auditDir)),
       document_(new Document(this)), canvas_(new Canvas(document_)) {
     resize(1100, 700);
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!data.isEmpty()) document_->libraryPath = data + "/biblioteca.viga";
     setCentralWidget(canvas_);
 
     auto* properties = new QDockWidget(tr("Propriedades"), this);
@@ -103,6 +107,10 @@ void MainWindow::buildActions() {
     redo->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)});
     auto* remove = action(tr("Excluir"), "actionDelete", {QKeySequence(Qt::Key_Delete)},
                           [this] { document_->deleteSelection(); });
+    // Texto fixo na barra, com o atalho; o menu mostra a ação a desfazer.
+    undo->setIconText(tr("Desfazer (Ctrl+Z)"));
+    redo->setIconText(tr("Refazer (Ctrl+Y)"));
+    remove->setIconText(tr("Excluir (Del)"));
     edit->addActions({undo, redo, remove});
 
     auto* view = menuBar()->addMenu(tr("E&xibir"));
@@ -111,7 +119,19 @@ void MainWindow::buildActions() {
     auto* zoomOut = action(tr("Reduzir"), "actionZoomOut", {QKeySequence(Qt::CTRL | Qt::Key_Minus)},
                            [this] { canvas_->zoom(0.8); });
     auto* fit = action(tr("Enquadrar"), "actionFit", {QKeySequence(Qt::Key_F)}, [this] { canvas_->fitToModel(); });
+    fit->setIconText(tr("Enquadrar (F)"));  // texto do botão na barra
     view->addActions({zoomIn, zoomOut, fit});
+
+    auto* props = menuBar()->addMenu(tr("&Propriedades"));
+    const auto library = [this](LibraryDialog::Kind kind) {
+        auto* dialog = new LibraryDialog(document_, kind, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    };
+    props->addAction(action(tr("&Materiais..."), "actionMaterials", {},
+                            [library] { library(LibraryDialog::Kind::Materials); }));
+    props->addAction(action(tr("&Seções..."), "actionSections", {},
+                            [library] { library(LibraryDialog::Kind::Sections); }));
 
     auto* help = menuBar()->addMenu(tr("A&juda"));
     auto* audit = action(tr("Estado da auditoria"), "actionAudit", {}, [this] {
