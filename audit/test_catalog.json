@@ -910,6 +910,46 @@
       "gtest": "DiagramUi.EditingToolOrChangeReturnsToStructure",
       "criterion": "Editar ou desenhar volta à estrutura; diagrama é somente leitura.",
       "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-SUP-002-01",
+      "name": "Edição em lote das travas",
+      "objective": "Edição em lote das travas",
+      "type": "interface",
+      "featureId": "SUP-002",
+      "gtest": "SupportUi.LocksChangeOneDirectionInEveryNode",
+      "criterion": "Só a trava alterada muda.",
+      "reference": "Estática e simetria"
+    },
+    {
+      "id": "T-SUP-002-02",
+      "name": "Orientação do símbolo",
+      "objective": "Orientação do símbolo",
+      "type": "interface",
+      "featureId": "SUP-002",
+      "gtest": "SupportUi.SymbolFollowsRestraints",
+      "criterion": "Trava em X de lado, em Y embaixo, rotação no nó.",
+      "reference": "Estática e simetria"
+    },
+    {
+      "id": "T-SUP-002-03",
+      "name": "Mancal que desliza em Y",
+      "objective": "Mancal que desliza em Y",
+      "type": "validacao_estrutural",
+      "featureId": "SUP-002",
+      "gtest": "Solver.GuideFreeInYIsHalfOfAFixedBeam",
+      "criterion": "R = qL; M = qL²/3 e qL²/6; flecha qL⁴/24EI.",
+      "reference": "Estática e simetria"
+    },
+    {
+      "id": "T-SUP-002-04",
+      "name": "Trava só de rotação",
+      "objective": "Trava só de rotação",
+      "type": "validacao_estrutural",
+      "featureId": "SUP-002",
+      "gtest": "Solver.RotationOnlySupport",
+      "criterion": "R = qL; M = qL²/2.",
+      "reference": "Estática e simetria"
     }
   ]
 }

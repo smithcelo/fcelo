@@ -38,7 +38,10 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
 
     auto* properties = new QDockWidget(tr("Propriedades"), this);
     properties->setObjectName("propertiesDock");
-    properties->setWidget(new PropertiesPanel(document_));
+    panel_ = new PropertiesPanel(document_);
+    connect(panel_, &PropertiesPanel::newSupportChanged, this,
+            [this](const model::Support& support) { canvas_->supportType = support; });
+    properties->setWidget(panel_);
     addDockWidget(Qt::RightDockWidgetArea, properties);
 
     auto* messages = new QDockWidget(tr("Mensagens e resultados"), this);
@@ -229,11 +232,6 @@ void MainWindow::buildActions() {
     toolbar->addWidget(spacingBox_);
     toolbar->addSeparator();
 
-    supportBox_ = new QComboBox;
-    supportBox_->setObjectName("supportType");
-    supportBox_->addItems({tr("Móvel"), tr("Articulado"), tr("Engaste"), tr("Guiado")});
-    supportBox_->setCurrentIndex(1);
-    supportOptions_ = {toolbar->addWidget(new QLabel(tr("  Tipo de apoio: "))), toolbar->addWidget(supportBox_)};
     loadEdit_ = new QLineEdit("10");
     loadEdit_->setObjectName("newLoadValue");
     loadEdit_->setMaximumWidth(80);
@@ -255,7 +253,6 @@ void MainWindow::buildActions() {
     connect(slider, &QSlider::valueChanged, this, [this](int v) { canvas_->setDiagramScale(v / 100.0); });
     // Escolher uma ferramenta de desenho volta para a estrutura.
     connect(tools, &QActionGroup::triggered, this, [this] { showPlot(Plot::Structure); });
-    connect(supportBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     connect(senseBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     connect(loadEdit_, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
     connect(tools, &QActionGroup::triggered, this, [this] { updateToolOptions(); });
@@ -304,11 +301,10 @@ void MainWindow::updateToolOptions() {
     const auto tool = canvas_->tool();
     const bool load = tool == Canvas::Tool::AddForce || tool == Canvas::Tool::AddMoment ||
                       tool == Canvas::Tool::AddDistributed;
-    for (auto* a : supportOptions_) a->setVisible(tool == Canvas::Tool::AddSupport);
+    // O apoio é configurado no painel da direita.
+    if (tool == Canvas::Tool::AddSupport) document_->clearSelection();
+    panel_->setSupportTool(tool == Canvas::Tool::AddSupport);
     for (auto* a : loadOptions_) a->setVisible(load);
-
-    const model::Support types[] = {model::kRoller, model::kPinned, model::kFixed, model::kGuided};
-    canvas_->supportType = types[supportBox_->currentIndex()];
 
     // As opções de sentido dependem do tipo de carga.
     const bool moment = tool == Canvas::Tool::AddMoment;

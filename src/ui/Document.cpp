@@ -130,6 +130,16 @@ bool Document::setSupport(const QSet<int>& nodes, model::Support support) {
     return commit(next, tr("Apoio"));
 }
 
+bool Document::setRestraint(const QSet<int>& nodes, bool model::Support::* direction, bool locked) {
+    auto next = project_.model;
+    for (int node : nodes) {
+        auto support = next.supports().count(node) ? next.supports().at(node) : model::Support{};
+        support.*direction = locked;
+        if (const auto error = next.setSupport(node, support)) return refuse(*error);
+    }
+    return commit(next, tr("Apoio"));
+}
+
 bool Document::setHinge(const QSet<int>& nodes, bool hinge) {
     auto next = project_.model;
     for (int node : nodes)

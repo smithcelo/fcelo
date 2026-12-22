@@ -8,7 +8,10 @@
 
 // Desenho e área clicável dos apoios e cargas. Tamanhos fixos em pixels.
 namespace viga::ui {
-void drawSupport(QPainter& p, QPointF node, model::Support s, int side);  // side: -1 esquerda, 1 direita, 0 meio
+// O símbolo segue os travamentos: trava só em X gira 90° para o lado.
+// side: -1 extremidade esquerda, 1 direita, 0 meio.
+void drawSupport(QPainter& p, QPointF node, model::Support s, int side);
+QString supportName(model::Support s);
 QRectF supportArea(QPointF node, model::Support s, int side);
 void drawHinge(QPainter& p, QPointF node);
 // Seta abaixo do apoio e, se houver, arco do momento de reação.

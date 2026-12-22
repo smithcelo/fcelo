@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/Symbols.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -34,6 +35,11 @@ struct Screen {
         box->setCurrentIndex(index);
         emit box->activated(index);
     }
+    void check(const char* name) {
+        auto* box = w.findChild<QCheckBox*>(name);
+        ASSERT_NE(box, nullptr) << name;
+        box->click();
+    }
     void type(const char* name, const QString& value) {
         auto* edit = w.findChild<QLineEdit*>(name);
         ASSERT_NE(edit, nullptr) << name;
@@ -48,15 +54,49 @@ struct Screen {
 TEST(SupportUi, ToolPlacesAndPanelChangesSupport) {
     Screen s;
     s.action("toolSupport");
-    s.w.findChild<QComboBox*>("supportType")->setCurrentIndex(2);  // engaste
+    s.check("lockR");  // articulado + rotação = engaste
     s.click(s.at(0));
     EXPECT_EQ(s.m().supports().at(1), model::kFixed);
     s.action("toolSelect");
     s.click(s.at(0));
-    s.choose("nodeSupport", 1);  // móvel
+    s.check("lockX");
+    s.check("lockR");
     EXPECT_EQ(s.m().supports().at(1), model::kRoller);
     s.doc().undoStack()->undo();
-    EXPECT_EQ(s.m().supports().at(1), model::kFixed);
+    EXPECT_EQ(s.m().supports().at(1), (model::Support{false, true, true}));
+}
+
+TEST(SupportUi, LocksChangeOneDirectionInEveryNode) {
+    Screen s;
+    s.doc().setSupport({1}, model::kRoller);
+    s.doc().setSupport({3}, model::kFixed);
+    s.doc().select({}, {}, {}, {1, 3});
+    auto* x = s.w.findChild<QCheckBox*>("lockX");
+    ASSERT_NE(x, nullptr);
+    EXPECT_EQ(x->checkState(), Qt::PartiallyChecked);
+    s.check("lockX");
+    EXPECT_EQ(s.m().supports().at(1), model::kPinned);  // só X mudou
+    EXPECT_EQ(s.m().supports().at(3), model::kFixed);
+    // Sem nenhuma trava o apoio some, mas o nó continua no painel.
+    s.doc().select({}, {}, {}, {1});
+    s.check("lockX");
+    s.check("lockY");
+    EXPECT_EQ(s.m().supports().count(1), 0u);
+    EXPECT_TRUE(s.doc().selectedNodes().contains(1));
+    EXPECT_NE(s.w.findChild<QCheckBox*>("lockY"), nullptr);
+}
+
+TEST(SupportUi, SymbolFollowsRestraints) {
+    using viga::ui::supportArea;
+    const QPointF node(100, 100);
+    // Só Y: embaixo. Só X: de lado, para fora da viga.
+    EXPECT_GT(supportArea(node, model::kRoller, -1).top(), node.y());
+    EXPECT_LT(supportArea(node, {true, false, false}, -1).right(), node.x());
+    EXPECT_GT(supportArea(node, {true, false, false}, 1).left(), node.x());
+    EXPECT_GT(supportArea(node, model::kGuided, -1).top(), node.y());
+    EXPECT_LT(supportArea(node, {true, false, true}, -1).right(), node.x());
+    EXPECT_EQ(supportArea(node, {false, false, true}, -1).center(), node);
+    EXPECT_GT(supportArea(node, model::kPinned, 1).top(), node.y());
 }
 
 TEST(SupportUi, DeletingSelectedSupportKeepsTheNode) {

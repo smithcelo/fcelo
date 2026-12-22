@@ -303,3 +303,28 @@ TEST(Solver, RefusesIncompleteModels) {
     m.moveNode(3, 8);  // a carga fica fora
     EXPECT_FALSE(analyze(m).results);
 }
+
+TEST(Solver, GuideFreeInYIsHalfOfAFixedBeam) {
+    // Metade de uma viga biengastada de 6 m: q = 6 kN/m, L = 3 m.
+    auto m = beam({0, 3});
+    m.setSupport(1, kFixed);
+    m.setSupport(2, {true, false, true});
+    m.addLoad(LoadType::Distributed, 0, 3, -6000);
+    const auto r = solve(m);
+    EXPECT_CLOSE(reaction(r, 1).force, 18000);
+    EXPECT_CLOSE(reaction(r, 1).moment, 6000 * 9 / 3.0);
+    EXPECT_FALSE(reaction(r, 2).hasForce);
+    EXPECT_CLOSE(momentAt(r, 3), 6000 * 9 / 6.0);
+    EXPECT_DEFLECTION(deflection(r, 2), -6000 * 81 / (24 * kEI));
+}
+
+TEST(Solver, RotationOnlySupport) {
+    auto m = beam({0, 4});
+    m.setSupport(1, kRoller);
+    m.setSupport(2, {false, false, true});
+    m.addLoad(LoadType::Distributed, 0, 4, -5000);
+    const auto r = solve(m);
+    EXPECT_CLOSE(reaction(r, 1).force, 20000);
+    EXPECT_CLOSE(reaction(r, 2).moment, 5000 * 16 / 2.0);
+    EXPECT_FALSE(reaction(r, 2).hasForce);
+}

@@ -12,6 +12,7 @@ class QTextEdit;
 class QLineEdit;
 
 namespace viga::ui {
+class PropertiesPanel;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -43,10 +44,10 @@ private:
     QCheckBox* snapBox_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.
-    QComboBox* supportBox_ = nullptr;
+    PropertiesPanel* panel_ = nullptr;
     QComboBox* senseBox_ = nullptr;
     QLineEdit* loadEdit_ = nullptr;
-    QList<QAction*> supportOptions_, loadOptions_;
+    QList<QAction*> loadOptions_;
     QAction* unitLabel_ = nullptr;
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;

@@ -1,4 +1,4 @@
-Análise de Vigas 0.7.0
+Análise de Vigas 0.8.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -38,7 +38,9 @@ Esta versão ainda não tem apoios, cargas nem cálculo.
 
 ## Apoios, rótulas e cargas
 
-- **Apoio (A):** escolha o tipo na barra e clique em um nó.
+- **Apoio (A):** marque no painel da direita o que o apoio trava (X, Y, rotação) e clique em um nó.
+  O desenho segue as travas: só Y é o apoio móvel embaixo; só X é o mesmo, de lado;
+  rotação com uma direção é um mancal; só rotação é um quadrado.
 - **Rótula (R):** clique em um nó entre dois elementos; clique de novo para retirar.
 - **Força (P)** e **Momento (M):** informe valor e sentido na barra e clique na viga.
 - **Distribuída (Q):** clique no início e no fim.

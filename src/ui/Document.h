@@ -35,6 +35,8 @@ public:
     bool deleteSelection();
     bool setSupport(const QSet<int>& nodes, model::Support support);
     bool setHinge(const QSet<int>& nodes, bool hinge);
+    // Altera um único travamento, preservando os outros de cada nó.
+    bool setRestraint(const QSet<int>& nodes, bool model::Support::* direction, bool locked);
     bool addLoad(model::LoadType type, double x1, double x2, double value);
     bool moveLoad(int id, double x1, double x2);
     // Altera o módulo ou o sentido das cargas selecionadas, sem tocar no resto.

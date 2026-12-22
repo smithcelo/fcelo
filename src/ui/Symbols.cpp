@@ -29,37 +29,68 @@ void arrowHead(QPainter& p, QPointF tip, QPointF direction) {
 }
 
 void drawSupport(QPainter& p, QPointF n, model::Support s, int side) {
+    if (s == model::Support{}) return;
     p.setPen(QPen(kSupport, 1.6));
     p.setBrush(Qt::NoBrush);
     if (s.ux && s.uy && s.rz) {  // engaste
-        if (side == 0) hatch(p, n + QPointF(-14, 7), n + QPointF(14, 7), {-6, 7});
+        if (side == 0) {
+            p.drawLine(n, n + QPointF(0, 11));
+            hatch(p, n + QPointF(-15, 11), n + QPointF(15, 11), {-6, 7});
+        }
         else hatch(p, n + QPointF(side * 6, -18), n + QPointF(side * 6, 18), {side * 7.0, 6});
-    } else if (s.rz && !s.ux) {  // guiado: rolos contra uma parede
-        const double d = side == 0 ? 1 : side;
-        p.drawEllipse(n + QPointF(d * 10, -7), 4, 4);
-        p.drawEllipse(n + QPointF(d * 10, 7), 4, 4);
-        hatch(p, n + QPointF(d * 15, -18), n + QPointF(d * 15, 18), {d * 7, 6});
-    } else if (s.uy) {  // móvel e articulado
-        const QPointF triangle[] = {n + QPointF(0, 6), n + QPointF(-11, 24), n + QPointF(11, 24)};
+        return;
+    }
+    if (s.rz && !s.ux && !s.uy) {  // só rotação: quadrado no nó
+        p.drawRect(QRectF(n - QPointF(11, 11), QSizeF(22, 22)));
+        return;
+    }
+    // Os demais são desenhados para baixo (trava em Y) e girados se a trava for em X.
+    p.save();
+    p.translate(n);
+    if (s.ux && !s.uy) p.rotate(side == 1 ? -90 : 90);
+    if (s.rz) {  // mancal: placa presa ao nó, roletes e base
+        p.drawLine(QPointF(0, 0), QPointF(0, 10));
+        p.drawLine(QPointF(-14, 10), QPointF(14, 10));
+        p.drawEllipse(QPointF(-7, 15), 4.5, 4.5);
+        p.drawEllipse(QPointF(7, 15), 4.5, 4.5);
+        hatch(p, {-15, 20}, {15, 20}, {-5, 6});
+    } else {  // móvel e articulado
+        const QPointF triangle[] = {QPointF(0, 6), QPointF(-11, 24), QPointF(11, 24)};
         p.drawPolygon(triangle, 3);
         double ground = 24;
-        if (!s.ux) {
-            p.drawEllipse(n + QPointF(-6, 28), 3.5, 3.5);
-            p.drawEllipse(n + QPointF(6, 28), 3.5, 3.5);
+        if (!(s.ux && s.uy)) {
+            p.drawEllipse(QPointF(-6, 28), 3.5, 3.5);
+            p.drawEllipse(QPointF(6, 28), 3.5, 3.5);
             ground = 32;
         }
-        hatch(p, n + QPointF(-15, ground), n + QPointF(15, ground), {-5, 6});
-    } else {  // combinação sem tipo na interface
-        p.drawRect(QRectF(n + QPointF(-8, 8), QSizeF(16, 12)));
+        hatch(p, {-15, ground}, {15, ground}, {-5, 6});
     }
+    p.restore();
 }
 
 QRectF supportArea(QPointF n, model::Support s, int side) {
-    if (s.rz && (side != 0 || !s.ux)) {
-        const double d = side == 0 ? 1 : side;
-        return QRectF(n + QPointF(d * 6, -20), n + QPointF(d * 24, 22)).normalized();
+    if (s.ux && s.uy && s.rz) {
+        if (side == 0) return QRectF(n + QPointF(-16, 6), n + QPointF(16, 24));
+        return QRectF(n + QPointF(side * 4, -20), n + QPointF(side * 16, 20)).normalized();
     }
-    return QRectF(n + QPointF(-16, 8), n + QPointF(16, 36));
+    if (s.rz && !s.ux && !s.uy) return QRectF(n - QPointF(13, 13), QSizeF(26, 26));
+    const double far = s.rz ? 28 : 36;
+    if (s.ux && !s.uy) {  // de lado
+        const double d = side == 1 ? 1 : -1;
+        return QRectF(n + QPointF(d * 6, -16), n + QPointF(d * far, 16)).normalized();
+    }
+    return QRectF(n + QPointF(-16, 6), n + QPointF(16, far));
+}
+
+QString supportName(model::Support s) {
+    if (s == model::Support{}) return "Sem apoio";
+    if (s == model::kRoller) return "Móvel (1º gênero)";
+    if (s == model::Support{true, false, false}) return "Móvel girado 90° (1º gênero)";
+    if (s == model::kPinned) return "Articulado (2º gênero)";
+    if (s == model::kFixed) return "Engaste (3º gênero)";
+    if (s == model::kGuided) return "Mancal (guiado): desliza em X";
+    if (s == model::Support{true, false, true}) return "Mancal (guiado): desliza em Y";
+    return "Trava só de rotação";
 }
 
 void drawHinge(QPainter& p, QPointF n) {

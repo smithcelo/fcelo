@@ -96,8 +96,14 @@ QRectF Canvas::loadArea(int id) const {
 QList<std::pair<QString, QPointF>> Canvas::labels() const {
     const auto& m = document_->model();
     QList<std::pair<QString, QPointF>> out;
-    for (const auto& [id, n] : m.nodes())
-        out.append({QString("N%1").arg(id), camera_.toScreen({n.x, 0}) + QPointF(-24, 18)});
+    for (const auto& [id, n] : m.nodes()) {
+        const auto s = m.supports().count(id) ? m.supports().at(id) : model::Support{};
+        const bool leftSymbol = s.ux && !s.uy && supportSide(id) != 1;
+        out.append({QString("N%1").arg(id),
+                    camera_.toScreen({n.x, 0}) + (leftSymbol               ? QPointF(8, 24)
+                                                  : s == model::Support{} ? QPointF(-24, 18)
+                                                                          : QPointF(-37, 18))});
+    }
     for (const auto& [id, e] : m.elements()) {
         const double middle = (m.nodes().at(e.start).x + m.nodes().at(e.end).x) / 2;
         out.append({QString("E%1").arg(id), camera_.toScreen({middle, 0}) + QPointF(-8, 34)});

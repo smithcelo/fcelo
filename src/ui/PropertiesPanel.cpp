@@ -1,12 +1,14 @@
 #include "ui/PropertiesPanel.h"
 
 #include "core/units/Number.h"
+#include "ui/Symbols.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -19,6 +21,38 @@ QLabel* value(const QString& text, const char* name) {
     label->setObjectName(name);
     return label;
 }
+
+// Como o apoio será desenhado na extremidade esquerda de uma viga.
+class SupportPreview : public QWidget {
+public:
+    explicit SupportPreview(model::Support support) : support_(support) {
+        setObjectName("supportPreview");
+        setMinimumSize(150, 96);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::white);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPointF node(width() / 2.0, 40);
+        p.setPen(QPen(QColor(35, 40, 50), 4));
+        p.drawLine(node, node + QPointF(60, 0));
+        drawSupport(p, node, support_, -1);
+        p.setPen(QPen(QColor(35, 40, 50), 2));
+        p.setBrush(Qt::white);
+        p.drawEllipse(node, 5, 5);
+    }
+
+private:
+    model::Support support_;
+};
+}
+
+void PropertiesPanel::setSupportTool(bool active) {
+    if (supportTool_ == active) return;
+    supportTool_ = active;
+    refresh();
 }
 
 PropertiesPanel::PropertiesPanel(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
@@ -94,37 +128,52 @@ void PropertiesPanel::refresh() {
     const auto& loads = document_->selectedLoads();
     const auto& supports = document_->selectedSupports();
 
+    // Três travamentos independentes. ids vazio configura o apoio da ferramenta.
     const auto supportRows = [&](const QSet<int>& ids) {
-        auto* box = new QComboBox;
-        box->setObjectName("nodeSupport");
-        const std::pair<const char*, model::Support> types[] = {{"Sem apoio", {}},
-            {"Móvel (1º gênero)", model::kRoller}, {"Articulado (2º gênero)", model::kPinned},
-            {"Engaste (3º gênero)", model::kFixed}, {"Guiado", model::kGuided}};
-        std::optional<model::Support> common;
-        bool varied = false;
+        using Direction = bool model::Support::*;
+        const std::tuple<const char*, const char*, Direction> rows[] = {
+            {"lockX", "Travar X (horizontal)", &model::Support::ux},
+            {"lockY", "Travar Y (vertical)", &model::Support::uy},
+            {"lockR", "Travar rotação", &model::Support::rz}};
+        const auto of = [&](int id) { return m.supports().count(id) ? m.supports().at(id) : model::Support{}; };
+        const model::Support first = ids.isEmpty() ? newSupport_ : of(*ids.begin());
+        bool same = true, anyX = first.ux;
         for (int id : ids) {
-            const auto s = m.supports().count(id) ? m.supports().at(id) : model::Support{};
-            if (common && *common != s) varied = true;
-            common = s;
+            same = same && of(id) == first;
+            anyX = anyX || of(id).ux;
         }
-        int current = -1;
-        for (int i = 0; i < 5; ++i) {
-            box->addItem(QString::fromUtf8(types[i].first), i);
-            if (!varied && *common == types[i].second) current = i;
+        form->addRow(value(ids.isEmpty() ? tr("Novo apoio") : tr("Travamentos"), "supportTitle"));
+        for (const auto& [name, text, direction] : rows) {
+            auto* check = new QCheckBox(QString::fromUtf8(text));
+            check->setObjectName(name);
+            int locked = 0;
+            for (int id : ids) locked += of(id).*direction;
+            if (locked && locked < ids.size()) {
+                check->setTristate(true);
+                check->setCheckState(Qt::PartiallyChecked);
+            } else {
+                check->setChecked(ids.isEmpty() ? newSupport_.*direction : locked > 0);
+            }
+            connect(check, &QCheckBox::clicked, this, [this, check, ids, direction = direction] {
+                const bool lock = check->checkState() != Qt::Unchecked;
+                if (ids.isEmpty()) {
+                    newSupport_.*direction = lock;
+                    emit newSupportChanged(newSupport_);
+                    refresh();
+                    return;
+                }
+                const bool wasSupport = !document_->selectedSupports().isEmpty();
+                if (!document_->setRestraint(ids, direction, lock)) refresh();
+                // Sem travamento o apoio some; os nós continuam selecionados para escolher outro.
+                else if (wasSupport && document_->selectedSupports().size() < ids.size())
+                    document_->select(ids, {});
+            });
+            form->addRow(check);
         }
-        if (current < 0) {
-            box->insertItem(0, varied ? tr("Valores variados") : tr("Personalizado"), -1);
-            current = 0;
-        }
-        box->setCurrentIndex(current);
-        connect(box, &QComboBox::activated, this, [this, box, ids](int index) {
-            const model::Support list[] = {{}, model::kRoller, model::kPinned, model::kFixed, model::kGuided};
-            const int i = box->itemData(index).toInt();
-            if (i >= 0 && !document_->setSupport(ids, list[i])) refresh();
-        });
-        form->addRow(tr("Apoio"), box);
-        if (!varied && (*common == model::kRoller || *common == model::kPinned)) {
-            auto* note = value(tr("Sem carga axial nesta versão, móvel e articulado dão o mesmo resultado."),
+        form->addRow(value(same ? supportName(first) : tr("Valores variados"), "supportName"));
+        if (same) form->addRow(new SupportPreview(first));
+        if (anyX) {
+            auto* note = value(tr("Ainda não há cargas horizontais: a trava em X não muda o resultado."),
                                "supportNote");
             note->setWordWrap(true);
             form->addRow(note);
@@ -193,7 +242,13 @@ void PropertiesPanel::refresh() {
     };
 
     const int total = nodes.size() + elements.size() + loads.size() + supports.size();
-    if (total && loads.size() == total) {
+    if (supportTool_) {
+        supportRows({});
+        auto* hint = value(tr("Clique em um nó para colocar o apoio. Sem nenhuma trava, o clique remove o apoio."),
+                           "supportHint");
+        hint->setWordWrap(true);
+        form->addRow(hint);
+    } else if (total && loads.size() == total) {
         form->addRow(value(total == 1 ? tr("Carga C%1").arg(*loads.begin()) : tr("%1 cargas").arg(total),
                            "selectionTitle"));
         loadRows();
