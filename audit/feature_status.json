@@ -11,8 +11,8 @@
       "testIds": [
         "T-APP-001"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -25,8 +25,8 @@
       "testIds": [
         "T-APP-002"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -42,8 +42,8 @@
         "T-AUD-003",
         "T-AUD-009"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -56,8 +56,8 @@
       "testIds": [
         "T-AUD-004"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -70,8 +70,8 @@
       "testIds": [
         "T-AUD-005"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -86,8 +86,8 @@
         "T-AUD-007",
         "T-AUD-008"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -96,13 +96,13 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T08:05:53Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:32Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -118,8 +118,8 @@
         "T-GEO-001-03",
         "T-GEO-001-04"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -132,8 +132,8 @@
       "testIds": [
         "T-GEO-002-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -146,8 +146,8 @@
       "testIds": [
         "T-GEO-003-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -161,8 +161,8 @@
         "T-GEO-004-01",
         "T-GEO-004-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -176,8 +176,8 @@
         "T-GEO-005-01",
         "T-GEO-005-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -190,8 +190,8 @@
       "testIds": [
         "T-GEO-006-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -205,8 +205,8 @@
         "T-VIS-001-01",
         "T-VIS-001-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -220,8 +220,8 @@
         "T-SNAP-001-01",
         "T-SNAP-001-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -234,8 +234,8 @@
       "testIds": [
         "T-SEL-001-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -248,8 +248,8 @@
       "testIds": [
         "T-SEL-002-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -262,8 +262,8 @@
       "testIds": [
         "T-EDIT-001-01"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -277,8 +277,8 @@
         "T-PER-001-01",
         "T-PER-001-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -292,8 +292,8 @@
         "T-PER-002-01",
         "T-PER-002-02"
       ],
-      "lastRun": "2026-12-22T07:56:22Z",
-      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -302,10 +302,13 @@
       "description": "Criar, alterar e excluir materiais com E e unidade.",
       "category": "Materiais",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-MAT-001-01",
+        "T-MAT-001-02"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -314,10 +317,13 @@
       "description": "Criar, alterar e excluir seções com A, I e unidades.",
       "category": "Seções",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-SEC-001-01",
+        "T-SEC-001-02"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -326,10 +332,12 @@
       "description": "Fatores centralizados.",
       "category": "Unidades",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-UNIT-001-01"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -338,10 +346,13 @@
       "description": "Elementos referenciam itens do projeto; edição em lote altera só o escolhido.",
       "category": "Propriedades",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-PROP-001-01",
+        "T-PROP-001-02"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -350,10 +361,12 @@
       "description": "Cópias entre projeto e biblioteca do usuário, sem vínculo.",
       "category": "Bibliotecas",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-LIB-001-01"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -362,10 +375,13 @@
       "description": "Formato 1.1 com materiais e seções; abre 1.0.",
       "category": "Persistência",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-PER-003-01",
+        "T-PER-003-02"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": ""
     },
     {
@@ -374,10 +390,12 @@
       "description": "Botões da barra mostram a tecla de atalho.",
       "category": "Interface",
       "introducedIn": "0.3.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-APP-003"
+      ],
+      "lastRun": "2026-12-22T08:11:29Z",
+      "testedCommit": "47e2c14abd3421b6220a9daf473d71c44fce80db",
       "notes": "Pedido do usuário no Marco 2."
     }
   ]
