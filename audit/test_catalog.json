@@ -602,66 +602,6 @@
       "reference": "docs/convencoes.md"
     },
     {
-      "id": "T-LOAD-002-01",
-      "name": "Posicionamento",
-      "objective": "Posicionamento",
-      "type": "unitario",
-      "featureId": "LOAD-002",
-      "gtest": "Loads.PlacementOnNodesAndElements",
-      "criterion": "Nó, elemento e trechos corretos; posições inválidas recusadas.",
-      "reference": "docs/convencoes.md"
-    },
-    {
-      "id": "T-LOAD-002-02",
-      "name": "Criação na tela",
-      "objective": "Criação na tela",
-      "type": "interface",
-      "featureId": "LOAD-002",
-      "gtest": "LoadUi.ToolsCreateLoadsWithSign",
-      "criterion": "Valor em N e sinal pela convenção.",
-      "reference": "docs/convencoes.md"
-    },
-    {
-      "id": "T-LOAD-002-03",
-      "name": "Arquivo",
-      "objective": "Arquivo",
-      "type": "integracao",
-      "featureId": "LOAD-002",
-      "gtest": "Loads.SavedAndReopened",
-      "criterion": "Ida e volta sem perdas.",
-      "reference": "docs/convencoes.md"
-    },
-    {
-      "id": "T-LOAD-003-01",
-      "name": "Posicionamento",
-      "objective": "Posicionamento",
-      "type": "unitario",
-      "featureId": "LOAD-003",
-      "gtest": "Loads.PlacementOnNodesAndElements",
-      "criterion": "Nó, elemento e trechos corretos; posições inválidas recusadas.",
-      "reference": "docs/convencoes.md"
-    },
-    {
-      "id": "T-LOAD-003-02",
-      "name": "Criação na tela",
-      "objective": "Criação na tela",
-      "type": "interface",
-      "featureId": "LOAD-003",
-      "gtest": "LoadUi.ToolsCreateLoadsWithSign",
-      "criterion": "Valor em N e sinal pela convenção.",
-      "reference": "docs/convencoes.md"
-    },
-    {
-      "id": "T-LOAD-003-03",
-      "name": "Arquivo",
-      "objective": "Arquivo",
-      "type": "integracao",
-      "featureId": "LOAD-003",
-      "gtest": "Loads.SavedAndReopened",
-      "criterion": "Ida e volta sem perdas.",
-      "reference": "docs/convencoes.md"
-    },
-    {
       "id": "T-LOAD-004-01",
       "name": "Editar na tela",
       "objective": "Editar na tela",
@@ -699,6 +639,26 @@
       "featureId": "LOAD-004",
       "gtest": "Loads.DeletingRemovesDependents",
       "criterion": "Dependentes removidos.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-002-04",
+      "name": "Momento: sinal, nó e arquivo",
+      "objective": "Momento: sinal, nó e arquivo",
+      "type": "unitario",
+      "featureId": "LOAD-002",
+      "gtest": "Loads.PointMomentSignNodeAndFile",
+      "criterion": "Horário é negativo; ida e volta no arquivo.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-003-04",
+      "name": "Distribuída parcial: trechos e arquivo",
+      "objective": "Distribuída parcial: trechos e arquivo",
+      "type": "unitario",
+      "featureId": "LOAD-003",
+      "gtest": "Loads.PartialDistributedSegmentsAndFile",
+      "criterion": "Trechos corretos em dois elementos.",
       "reference": "docs/convencoes.md"
     }
   ]

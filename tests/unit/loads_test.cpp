@@ -114,3 +114,20 @@ TEST(Loads, SavedAndReopened) {
     broken.replace(broken.find("\"point_moment\""), 14, "\"other\"");
     EXPECT_THROW(viga::persistence::fromJson(broken), std::runtime_error);
 }
+
+TEST(Loads, PointMomentSignNodeAndFile) {
+    viga::persistence::Project p;
+    p.model = beam();
+    ASSERT_FALSE(p.model.addLoad(LoadType::PointMoment, 4, 4, -7000));  // horário, sobre N2
+    EXPECT_EQ(p.model.loads().at(1).node, 2);
+    EXPECT_DOUBLE_EQ(p.model.loads().at(1).value, -7000);
+    EXPECT_EQ(viga::persistence::fromJson(viga::persistence::toJson(p)).model, p.model);
+}
+
+TEST(Loads, PartialDistributedSegmentsAndFile) {
+    viga::persistence::Project p;
+    p.model = beam();
+    ASSERT_FALSE(p.model.addLoad(LoadType::Distributed, 2, 6, -3000));
+    EXPECT_EQ(p.model.loads().at(1).segments, (std::vector<Segment>{{1, 2, 4}, {2, 0, 2}}));
+    EXPECT_EQ(viga::persistence::fromJson(viga::persistence::toJson(p)).model, p.model);
+}
