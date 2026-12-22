@@ -11,8 +11,8 @@
       "testIds": [
         "T-APP-001"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -25,8 +25,8 @@
       "testIds": [
         "T-APP-002"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -42,8 +42,8 @@
         "T-AUD-003",
         "T-AUD-009"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -56,8 +56,8 @@
       "testIds": [
         "T-AUD-004"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -70,8 +70,8 @@
       "testIds": [
         "T-AUD-005"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -86,8 +86,8 @@
         "T-AUD-007",
         "T-AUD-008"
       ],
-      "lastRun": "2026-12-22T07:42:34Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -96,13 +96,13 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T07:49:03Z",
-      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
+      "lastRun": "2026-12-22T07:56:25Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -111,10 +111,15 @@
       "description": "Nós únicos no eixo X; elementos orientados, sem sobreposição; divisão sob confirmação.",
       "category": "Geometria",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-001-01",
+        "T-GEO-001-02",
+        "T-GEO-001-03",
+        "T-GEO-001-04"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -123,10 +128,12 @@
       "description": "Clique insere um nó no eixo.",
       "category": "Geometria",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-002-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -135,10 +142,12 @@
       "description": "Dois cliques em nós criam um elemento.",
       "category": "Geometria",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-003-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -147,10 +156,13 @@
       "description": "Exclusão com aviso dos elementos dependentes.",
       "category": "Edição",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-004-01",
+        "T-GEO-004-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -159,10 +171,13 @@
       "description": "Painel cria e move nós por valor digitado.",
       "category": "Edição",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-005-01",
+        "T-GEO-005-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -171,10 +186,12 @@
       "description": "Rótulos N e E.",
       "category": "Visualização",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-GEO-006-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -183,10 +200,13 @@
       "description": "Câmera independente das coordenadas físicas.",
       "category": "Visualização",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-VIS-001-01",
+        "T-VIS-001-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -195,10 +215,13 @@
       "description": "Encaixe na grade, configurável e desligável.",
       "category": "Geometria",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-SNAP-001-01",
+        "T-SNAP-001-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -207,10 +230,12 @@
       "description": "Clique e Shift+clique.",
       "category": "Edição",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-SEL-001-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -219,10 +244,12 @@
       "description": "Valor comum ou \"Valores variados\".",
       "category": "Interface",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-SEL-002-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -231,10 +258,12 @@
       "description": "Ctrl+Z e Ctrl+Y.",
       "category": "Edição",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-EDIT-001-01"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -243,10 +272,13 @@
       "description": "Formato .viga versionado.",
       "category": "Persistência",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-PER-001-01",
+        "T-PER-001-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     },
     {
@@ -255,10 +287,13 @@
       "description": "Mensagens claras; campos desconhecidos preservados.",
       "category": "Persistência",
       "introducedIn": "0.2.0",
-      "status": "NOT_TESTED",
-      "testIds": [],
-      "lastRun": null,
-      "testedCommit": null,
+      "status": "PASS",
+      "testIds": [
+        "T-PER-002-01",
+        "T-PER-002-02"
+      ],
+      "lastRun": "2026-12-22T07:56:22Z",
+      "testedCommit": "a3142f5455bf6d2581a6a8447403180773b5a783",
       "notes": ""
     }
   ]
