@@ -39,8 +39,8 @@ double obtained(const Results& r, const nlohmann::json& e) {
     if (what == "momento_em") {
         const double x = e.at("x");
         for (const auto& p : r.pieces)
-            if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return units::toKilo(p.moment(x));
-        return units::toKilo(r.pieces.back().moment(x));
+            if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return units::toKilo(p.moment(x - p.ox));
+        return units::toKilo(r.pieces.back().moment(x - r.pieces.back().ox));
     }
     const int node = e.at("no");
     for (const auto& x : r.reactions) {
@@ -124,7 +124,7 @@ void expectCompatible(const StructuralModel& m, const std::string& name) {
         double v = at(e.start).v, rotation = at(e.start).rotationRight;
         for (const auto& p : r.pieces) {
             if (p.element != id) continue;
-            const double h = p.x1 - p.x0;
+            const double h = p.s1 - p.s0;
             v += rotation * h + (p.m0 * h * h / 2 + p.v0 * h * h * h / 6 + p.q * h * h * h * h / 24) / ei;
             rotation += (p.m0 * h + p.v0 * h * h / 2 + p.q * h * h * h / 6) / ei;
         }

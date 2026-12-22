@@ -20,17 +20,25 @@ inline constexpr double kMaxCoordinate = 1e6;
 
 struct Node {
     NodeId id = 0;
-    double x = 0, y = 0, z = 0;  // nesta versão y = z = 0
+    double x = 0, y = 0, z = 0;  // z = 0: estruturas planas
     bool operator==(const Node&) const = default;
 };
 
 enum class ElementType { BeamEulerBernoulli };
 
+struct Point {
+    double x = 0, y = 0;
+};
+
+// Ligações liberadas na extremidade de uma barra (soma de bits).
+inline constexpr unsigned kReleaseAxial = 1, kReleaseShear = 2, kReleaseMoment = 4;
+
 struct Element {
     ElementId id = 0;
-    NodeId start = 0, end = 0;  // start sempre à esquerda de end
+    NodeId start = 0, end = 0;  // start à esquerda de end (ou abaixo, se vertical)
     ElementType type = ElementType::BeamEulerBernoulli;
     int material = 0, section = 0;  // 0 = não definido
+    unsigned releaseStart = 0, releaseEnd = 0;
     bool operator==(const Element&) const = default;
 };
 
@@ -60,9 +68,16 @@ public:
     bool insertSection(const Section& s);
 
     // Sobre um elemento, só insere se splitElement for verdadeiro.
-    std::optional<std::string> addNode(double x, bool splitElement, NodeId* created = nullptr);
+    std::optional<std::string> addNode(double x, bool splitElement, NodeId* created = nullptr) {
+        return addNodeAt(x, 0, splitElement, created);
+    }
+    std::optional<std::string> addNodeAt(double x, double y, bool splitElement, NodeId* created = nullptr);
     std::optional<std::string> addElement(NodeId a, NodeId b, ElementId* created = nullptr);
-    std::optional<std::string> moveNode(NodeId id, double x);
+    std::optional<std::string> moveNode(NodeId id, double x) {
+        return moveNodeTo(id, x, nodes_.count(id) ? nodes_.at(id).y : 0);
+    }
+    std::optional<std::string> moveNodeTo(NodeId id, double x, double y);
+    std::optional<std::string> setReleases(ElementId id, unsigned start, unsigned end);
     // Exclui os itens pedidos e tudo que depende deles.
     void remove(const std::vector<NodeId>& nodes, const std::vector<ElementId>& elements,
                 const std::vector<int>& loads = {});
@@ -73,18 +88,33 @@ public:
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
     std::optional<std::string> setHinge(NodeId node, bool hinge);
-    // Cargas em coordenadas globais. x2 só vale para a distribuída.
-    std::optional<std::string> addLoad(LoadType type, double x1, double x2, double value, int* created = nullptr);
-    std::optional<std::string> moveLoad(int id, double x1, double x2);
+    // spec traz tipo, valores, direção e excentricidade; a e b são a posição
+    // (b só vale para a distribuída). As versões com x valem para o eixo y = 0.
+    std::optional<std::string> addLoad(const Load& spec, Point a, Point b, int* created = nullptr);
+    std::optional<std::string> addLoad(LoadType type, double x1, double x2, double value, int* created = nullptr) {
+        return addLoad(Load{0, type, value}, {x1, 0}, {x2, 0}, created);
+    }
+    std::optional<std::string> moveLoad(int id, Point a, Point b);
+    std::optional<std::string> moveLoad(int id, double x1, double x2) { return moveLoad(id, {x1, 0}, {x2, 0}); }
+    // Altera valores, direção e excentricidade sem mudar a posição.
+    std::optional<std::string> changeLoad(const Load& changed);
     std::optional<std::string> setLoadValue(int id, double value);
-    std::pair<double, double> loadSpan(int id) const;  // posição global atual
+    std::pair<Point, Point> loadEnds(int id) const;    // posição global atual
+    std::pair<double, double> loadSpan(int id) const {
+        const auto [a, b] = loadEnds(id);
+        return {a.x, b.x};
+    }
     bool loadInside(int id) const;                     // cabe nos elementos
     // Situações que impedem a análise, criadas por edições de geometria.
     std::vector<std::string> diagnose() const;
 
-    std::optional<ElementId> elementContaining(double x) const;  // estritamente no interior
+    std::optional<ElementId> elementContaining(double x, double y = 0) const;  // estritamente no interior
     std::vector<ElementId> elementsOf(NodeId node) const;
     double length(ElementId id) const;
+    Point direction(ElementId id) const;               // unitário, do início ao fim
+    Point pointOn(ElementId id, double s) const;       // a uma distância s do início
+    Point position(NodeId id) const { return {nodes_.at(id).x, nodes_.at(id).y}; }
+    bool horizontal() const;                           // todos os nós na mesma altura
 
     // Carga direta usada ao abrir arquivos; valide com validate().
     bool insertNode(const Node& node);
@@ -97,7 +127,7 @@ public:
 private:
     void orient();
     bool momentAt(NodeId node) const;
-    std::optional<std::string> place(Load& load, double x1, double x2) const;
+    std::optional<std::string> place(Load& load, Point a, Point b) const;
     void splitLoads(ElementId left, ElementId right, NodeId node, double at);
 
     std::map<NodeId, Node> nodes_;

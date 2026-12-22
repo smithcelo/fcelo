@@ -8,6 +8,7 @@ namespace viga::persistence {
 namespace {
 using Json = nlohmann::ordered_json;
 constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
+constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y"};
 
 // Objeto original com o mesmo id, para não perder campos desconhecidos.
 Json previous(const Json& source, const char* key, int id) {
@@ -30,7 +31,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) != kFormatMajor)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajor)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -58,7 +59,8 @@ Project fromJson(const std::string& text) {
                 throw std::runtime_error("Tipo de elemento desconhecido.");
             if (!p.model.insertElement({e.at("id"), e.at("nodes").at(0), e.at("nodes").at(1),
                                         model::ElementType::BeamEulerBernoulli,
-                                        e.value("material", 0), e.value("section", 0)}))
+                                        e.value("material", 0), e.value("section", 0),
+                                        e.value("releaseStart", 0u), e.value("releaseEnd", 0u)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
         }
         for (const auto& s : j.value("supports", Json::array()))
@@ -79,6 +81,14 @@ Project fromJson(const std::string& text) {
             load.node = l.value("node", 0);
             for (const auto& s : l.value("segments", Json::array()))
                 load.segments.push_back({s.at("element"), s.at("a"), s.at("b")});
+            const std::string direction = l.value("direction", "y");
+            int axis = -1;
+            for (int i = 0; i < 4; ++i)
+                if (direction == kDirectionNames[i]) axis = i;
+            if (axis < 0) throw std::runtime_error("Direção de carga desconhecida.");
+            load.direction = static_cast<model::LoadDirection>(axis);
+            if (l.contains("valueEnd")) load.valueEnd = l.at("valueEnd").get<double>();
+            load.offset = l.value("offset", 0.0);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
     } catch (const nlohmann::json::exception& e) {
@@ -98,7 +108,8 @@ std::string toJson(const Project& p) {
     const std::string current = std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
-    j["formatVersion"] = std::stoi(read.substr(read.find('.') + 1)) > kFormatMinor ? read : current;
+    const bool newer = std::stoi(read) == kFormatMajor && std::stoi(read.substr(read.find('.') + 1)) > kFormatMinor;
+    j["formatVersion"] = newer ? read : current;
     j["settings"]["snapEnabled"] = p.snap.enabled;
     j["settings"]["gridSpacing"] = p.snap.spacing;
     Json nodes = Json::array(), elements = Json::array();
@@ -117,6 +128,8 @@ std::string toJson(const Project& p) {
         item["nodes"] = {e.start, e.end};
         item["material"] = e.material;
         item["section"] = e.section;
+        item["releaseStart"] = e.releaseStart;
+        item["releaseEnd"] = e.releaseEnd;
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();
@@ -150,6 +163,10 @@ std::string toJson(const Project& p) {
         item["id"] = id;
         item["type"] = kLoadNames[static_cast<int>(l.type)];
         item["value"] = l.value;
+        item["direction"] = kDirectionNames[static_cast<int>(l.direction)];
+        if (l.valueEnd) item["valueEnd"] = *l.valueEnd;
+        else item.erase("valueEnd");
+        item["offset"] = l.offset;
         item["node"] = l.node;
         Json segments = Json::array();
         for (const auto& s : l.segments) segments.push_back({{"element", s.element}, {"a", s.a}, {"b", s.b}});

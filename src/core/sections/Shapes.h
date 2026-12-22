@@ -15,6 +15,7 @@ struct Shape {
 struct Properties {
     double area = 0;     // m²
     double inertia = 0;  // m⁴, eixo horizontal pelo centro de gravidade
+    double top = 0, bottom = 0;  // distância do centro às fibras extremas (m)
 };
 
 // "custom" (A e I digitados) é o primeiro item.

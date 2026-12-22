@@ -39,25 +39,25 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
 
     constexpr double pi = std::numbers::pi;
     const auto cube = [](double v) { return v * v * v; };
-    if (id == "rectangle") return Properties{d[0] * d[1], d[0] * cube(d[1]) / 12};
-    if (id == "square") return Properties{d[0] * d[0], d[0] * cube(d[0]) / 12};
-    if (id == "circle") return Properties{pi * d[0] * d[0] / 4, pi * d[0] * cube(d[0]) / 64};
+    if (id == "rectangle") return Properties{d[0] * d[1], d[0] * cube(d[1]) / 12, d[1] / 2, d[1] / 2};
+    if (id == "square") return Properties{d[0] * d[0], d[0] * cube(d[0]) / 12, d[0] / 2, d[0] / 2};
+    if (id == "circle") return Properties{pi * d[0] * d[0] / 4, pi * d[0] * cube(d[0]) / 64, d[0] / 2, d[0] / 2};
     if (id == "circular_tube") {
         const double D = d[0], di = D - 2 * d[1];
         if (di <= 0) return fail("A espessura deve ser menor que metade do diâmetro.");
-        return Properties{pi * (D * D - di * di) / 4, pi * (D * cube(D) - di * cube(di)) / 64};
+        return Properties{pi * (D * D - di * di) / 4, pi * (D * cube(D) - di * cube(di)) / 64, D / 2, D / 2};
     }
     if (id == "rectangular_tube") {
         const double b = d[0], h = d[1], bi = b - 2 * d[2], hi = h - 2 * d[2];
         if (bi <= 0 || hi <= 0) return fail("A espessura é grande demais para o tubo.");
-        return Properties{b * h - bi * hi, (b * cube(h) - bi * cube(hi)) / 12};
+        return Properties{b * h - bi * hi, (b * cube(h) - bi * cube(hi)) / 12, h / 2, h / 2};
     }
     if (id == "i" || id == "h" || id == "u") {
         // Sobre o eixo horizontal, o U tem as mesmas expressões do I.
         const double h = d[0], bf = d[1], tw = d[2], tf = d[3], web = h - 2 * tf;
         if (web <= 0) return fail("As duas mesas não cabem na altura.");
         if (tw >= bf) return fail("A alma deve ser mais fina que a largura da mesa.");
-        return Properties{2 * bf * tf + web * tw, (bf * cube(h) - (bf - tw) * cube(web)) / 12};
+        return Properties{2 * bf * tf + web * tw, (bf * cube(h) - (bf - tw) * cube(web)) / 12, h / 2, h / 2};
     }
     // Cantoneira: momentos em relação à base e depois ao centro de gravidade.
     const double h = d[0], b = d[1], t = d[2];
@@ -65,6 +65,6 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
     const double area = t * h + (b - t) * t;
     const double first = t * h * h / 2 + (b - t) * t * t / 2;
     const double second = t * cube(h) / 3 + (b - t) * cube(t) / 3;
-    return Properties{area, second - first * first / area};
+    return Properties{area, second - first * first / area, h - first / area, first / area};
 }
 }

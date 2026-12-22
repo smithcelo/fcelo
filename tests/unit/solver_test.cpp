@@ -54,13 +54,13 @@ double deflection(const Results& r, NodeId node) {
 // Cortante e momento imediatamente à direita (ou à esquerda, no fim) de x.
 double shearAt(const Results& r, double x) {
     for (const auto& p : r.pieces)
-        if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return p.shear(x);
-    return r.pieces.back().shear(x);
+        if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return p.shear(x - p.ox);
+    return r.pieces.back().shear(x - r.pieces.back().ox);
 }
 double momentAt(const Results& r, double x) {
     for (const auto& p : r.pieces)
-        if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return p.moment(x);
-    return r.pieces.back().moment(x);
+        if (x >= p.x0 - 1e-9 && x < p.x1 - 1e-9) return p.moment(x - p.ox);
+    return r.pieces.back().moment(x - r.pieces.back().ox);
 }
 
 #define EXPECT_CLOSE(a, b) EXPECT_NEAR(a, b, 1e-6 * std::max(1.0, std::abs(double(b))))

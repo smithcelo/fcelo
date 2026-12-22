@@ -85,7 +85,7 @@ if(VIGA_BUILD_TESTS)
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
-    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp)
+    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
   add_test(NAME viga_tests COMMAND viga_tests)

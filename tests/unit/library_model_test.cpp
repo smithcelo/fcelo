@@ -80,5 +80,5 @@ TEST(Library, OpensVersionOneZero) {
         EXPECT_EQ(e.material, 0);
         EXPECT_EQ(e.section, 0);
     }
-    EXPECT_NE(persistence::toJson(p).find("\"formatVersion\": \"1.3\""), std::string::npos);
+    EXPECT_NE(persistence::toJson(p).find("\"formatVersion\": \"2.0\""), std::string::npos);
 }
