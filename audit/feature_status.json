@@ -11,8 +11,8 @@
       "testIds": [
         "T-APP-001"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -25,8 +25,8 @@
       "testIds": [
         "T-APP-002"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -42,8 +42,8 @@
         "T-AUD-003",
         "T-AUD-009"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -56,8 +56,8 @@
       "testIds": [
         "T-AUD-004"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -70,8 +70,8 @@
       "testIds": [
         "T-AUD-005"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -86,8 +86,8 @@
         "T-AUD-007",
         "T-AUD-008"
       ],
-      "lastRun": "2026-12-22T07:38:27Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:34Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     },
     {
@@ -96,13 +96,13 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "FAIL",
+      "status": "PARTIAL",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T07:38:30Z",
-      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
+      "lastRun": "2026-12-22T07:42:38Z",
+      "testedCommit": "763583110eb0c08499fc42428d5ceb31429d9460",
       "notes": ""
     }
   ]
