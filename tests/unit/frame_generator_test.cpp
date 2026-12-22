@@ -1,5 +1,6 @@
 // Etapa D: gerador de pórticos e resultados por pavimento.
 #include "core/model/Frame.h"
+#include "persistence/ProjectSerializer.h"
 #include "core/solver/Solver.h"
 
 #include <gtest/gtest.h>
@@ -92,4 +93,16 @@ TEST(FrameGenerator, LargeFrameStillGivesBucklingAndSecondOrder) {
         std::printf("    %zu elementos: fator %.4f em %.2f s\n", m->elements().size(), buckled.modes[0].factor,
                     std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
     }
+}
+
+TEST(StageCD, FileKeepsAnalysisAndSprings) {
+    viga::persistence::Project p;
+    p.model = library();
+    ASSERT_FALSE(buildFrame(p.model, spec({5}, {3, 3})));
+    ASSERT_FALSE(p.model.setSpring(1, true, 2e7));
+    ASSERT_FALSE(p.model.setSpring(3, false, 5e6));
+    p.analysis = {AnalysisType::PDelta, 0.005, 0.008, 40};
+    const auto back = viga::persistence::fromJson(viga::persistence::toJson(p));
+    EXPECT_EQ(back.model, p.model);
+    EXPECT_EQ(back.analysis, p.analysis);
 }

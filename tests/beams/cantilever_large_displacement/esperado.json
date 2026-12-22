@@ -1,0 +1,19 @@
+{
+  "descricao": "Grandes deslocamentos: balanço com força na ponta, P·L²/EI = 1 (L = 10 m)",
+  "formulas": "Elástica exata (Mattiasson, 1981): flecha = 0,30172·L; encurtamento = 0,05643·L",
+  "tolerancia_relativa": 0.003,
+  "esperado": [
+    {
+      "grandeza": "deslocamento",
+      "no": 2,
+      "valor": -3017.2,
+      "unidade": "mm"
+    },
+    {
+      "grandeza": "deslocamento_horizontal",
+      "no": 2,
+      "valor": -564.3,
+      "unidade": "mm"
+    }
+  ]
+}

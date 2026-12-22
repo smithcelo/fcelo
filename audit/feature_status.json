@@ -826,7 +826,7 @@
     },
     {
       "id": "PER-004",
-      "name": "Arquivo de projeto 2.0",
+      "name": "Arquivo de projeto: dados de pórtico",
       "description": "Gravar coordenadas, liberações e direções de carga.",
       "category": "Persistência",
       "introducedIn": "0.10.0",
@@ -847,6 +847,149 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-VAL-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "APP-004",
+      "name": "Ícone do programa",
+      "description": "Ícone próprio no executável, na janela e na barra de tarefas.",
+      "category": "Interface",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-APP-004-01",
+        "T-APP-004-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "BUC-001",
+      "name": "Flambagem por autovalores",
+      "description": "Cargas críticas, modos e comprimentos de flambagem.",
+      "category": "Estabilidade",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-BUC-001-01",
+        "T-BUC-001-02",
+        "T-BUC-001-03",
+        "T-BUC-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PDL-001",
+      "name": "Segunda ordem (P-Delta)",
+      "description": "Equilíbrio na posição deformada pelo efeito das forças normais.",
+      "category": "Estabilidade",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PDL-001-01",
+        "T-PDL-001-02",
+        "T-PDL-001-03",
+        "T-PDL-001-04",
+        "T-PDL-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "IMP-001",
+      "name": "Imperfeições iniciais",
+      "description": "Desaprumo global e curvatura com a forma do 1º modo.",
+      "category": "Estabilidade",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-IMP-001-01",
+        "T-IMP-001-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "NLG-001",
+      "name": "Grandes deslocamentos",
+      "description": "Não linearidade geométrica corrotacional, com incrementos de carga.",
+      "category": "Estabilidade",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-NLG-001-01",
+        "T-NLG-001-02",
+        "T-NLG-001-03",
+        "T-NLG-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "CON-001",
+      "name": "Ligações semirrígidas",
+      "description": "Mola rotacional nas pontas das barras.",
+      "category": "Pórticos",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CON-001-01",
+        "T-CON-001-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FRM-002",
+      "name": "Gerador de pórticos",
+      "description": "Vãos, pavimentos, apoios, propriedades e cargas em um passo; selecionar vigas e pilares.",
+      "category": "Pórticos",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FRM-002-01",
+        "T-FRM-002-02",
+        "T-FRM-002-03",
+        "T-FRM-002-04",
+        "T-FRM-002-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-005",
+      "name": "Arquivo de projeto 3.0",
+      "description": "Gravar tipo de análise, imperfeições e molas.",
+      "category": "Persistência",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-005-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-004",
+      "name": "Conferência das Etapas C e D pelo usuário",
+      "description": "Teste manual no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.11.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-004-01"
       ],
       "lastRun": null,
       "testedCommit": null,

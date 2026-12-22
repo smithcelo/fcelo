@@ -1,0 +1,12 @@
+{
+  "descricao": "Flambagem de pilar em balanço (L = 4 m, P = 1000 kN)",
+  "formulas": "λ = π²·EI / (4·L²·P)",
+  "tolerancia_relativa": 0.0001,
+  "esperado": [
+    {
+      "grandeza": "fator_flambagem",
+      "valor": 32.898681,
+      "unidade": "—"
+    }
+  ]
+}

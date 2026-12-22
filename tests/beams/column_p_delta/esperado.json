@@ -1,0 +1,25 @@
+{
+  "descricao": "Segunda ordem em pilar em balanço (L = 6 m, P = 7000 kN, H = 50 kN)",
+  "formulas": "δ = H/(P·k)·(tan kL − kL); M = H·tan(kL)/k; k = √(P/EI)",
+  "tolerancia_relativa": 0.001,
+  "esperado": [
+    {
+      "grandeza": "deslocamento_horizontal",
+      "no": 2,
+      "valor": 32.16159,
+      "unidade": "mm"
+    },
+    {
+      "grandeza": "reacao_momento",
+      "no": 1,
+      "valor": 525.1311,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 7000,
+      "unidade": "kN"
+    }
+  ]
+}

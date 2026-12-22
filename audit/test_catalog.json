@@ -1213,8 +1213,8 @@
     },
     {
       "id": "T-PER-004-01",
-      "name": "Ida e volta do arquivo 2.0",
-      "objective": "Ida e volta do arquivo 2.0",
+      "name": "Ida e volta de coordenadas, liberações e direções",
+      "objective": "Ida e volta de coordenadas, liberações e direções",
       "type": "integracao",
       "featureId": "PER-004",
       "gtest": "StageB.FileFormatKeepsNewData",
@@ -1229,6 +1229,266 @@
       "featureId": "VAL-003",
       "gtest": null,
       "criterion": "Valores iguais aos da referência, sem deformação por cortante.",
+      "reference": "Livro ou Ftool"
+    },
+    {
+      "id": "T-APP-004-01",
+      "name": "Ícone da janela",
+      "objective": "Ícone da janela",
+      "type": "interface",
+      "featureId": "APP-004",
+      "gtest": "MainWindowUi.HasProgramIcon",
+      "criterion": "A janela tem o ícone do programa.",
+      "reference": null
+    },
+    {
+      "id": "T-APP-004-02",
+      "name": "Ícone gravado no executável",
+      "objective": "Ícone gravado no executável",
+      "type": "distribuicao",
+      "featureId": "APP-004",
+      "gtest": null,
+      "criterion": "Ícone extraído do .exe no Windows é o do programa.",
+      "reference": null
+    },
+    {
+      "id": "T-BUC-001-01",
+      "name": "Colunas de Euler",
+      "objective": "Colunas de Euler",
+      "type": "validacao_estrutural",
+      "featureId": "BUC-001",
+      "gtest": "Stability.EulerColumns",
+      "criterion": "Fatores e K iguais aos de Euler (0,02%).",
+      "reference": "Euler"
+    },
+    {
+      "id": "T-BUC-001-02",
+      "name": "Pórtico deslocável com viga rígida",
+      "objective": "Pórtico deslocável com viga rígida",
+      "type": "validacao_estrutural",
+      "featureId": "BUC-001",
+      "gtest": "Stability.SwayPortalWithStiffBeam",
+      "criterion": "Fator igual ao analítico (0,1%).",
+      "reference": "Solução clássica"
+    },
+    {
+      "id": "T-BUC-001-03",
+      "name": "Modos na tela",
+      "objective": "Modos na tela",
+      "type": "interface",
+      "featureId": "BUC-001",
+      "gtest": "StabilityUi.BucklingViewListsModes",
+      "criterion": "Vista, seletor de modo e tabelas.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-BUC-001-04",
+      "name": "Vista 7 sem compressão",
+      "objective": "Vista 7 sem compressão",
+      "type": "interface",
+      "featureId": "BUC-001",
+      "gtest": "StabilityUi.ViewSevenSwitchesAnalysisAndTensionRestoresIt",
+      "criterion": "Sem compressão, volta à análise anterior.",
+      "reference": null
+    },
+    {
+      "id": "T-PDL-001-01",
+      "name": "Balanço com carga axial e lateral",
+      "objective": "Balanço com carga axial e lateral",
+      "type": "validacao_estrutural",
+      "featureId": "PDL-001",
+      "gtest": "Stability.PDeltaCantilever",
+      "criterion": "Flecha e momento da solução exata (0,05%).",
+      "reference": "Teoria de vigas-coluna"
+    },
+    {
+      "id": "T-PDL-001-02",
+      "name": "Viga-coluna comprimida e tracionada",
+      "objective": "Viga-coluna comprimida e tracionada",
+      "type": "validacao_estrutural",
+      "featureId": "PDL-001",
+      "gtest": "Stability.BeamColumnInCompressionAndTension",
+      "criterion": "Momento e flecha exatos (0,05%).",
+      "reference": "Timoshenko e Gere"
+    },
+    {
+      "id": "T-PDL-001-03",
+      "name": "Sem normal é igual ao linear",
+      "objective": "Sem normal é igual ao linear",
+      "type": "unitario",
+      "featureId": "PDL-001",
+      "gtest": "Stability.PDeltaWithoutAxialForceEqualsLinear",
+      "criterion": "Resultados iguais aos lineares.",
+      "reference": null
+    },
+    {
+      "id": "T-PDL-001-04",
+      "name": "Acima da carga crítica",
+      "objective": "Acima da carga crítica",
+      "type": "unitario",
+      "featureId": "PDL-001",
+      "gtest": "Stability.AboveCriticalLoadHasNoSecondOrderResult",
+      "criterion": "Recusa com mensagem; sem resultado.",
+      "reference": null
+    },
+    {
+      "id": "T-PDL-001-05",
+      "name": "Trocar o tipo de análise na tela",
+      "objective": "Trocar o tipo de análise na tela",
+      "type": "interface",
+      "featureId": "PDL-001",
+      "gtest": "StabilityUi.ChangingAnalysisRecalculatesAndKeepsView",
+      "criterion": "Recalcula e mostra a comparação.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-IMP-001-01",
+      "name": "Amplificação das imperfeições",
+      "objective": "Amplificação das imperfeições",
+      "type": "validacao_estrutural",
+      "featureId": "IMP-001",
+      "gtest": "Stability.ImperfectionsAmplify",
+      "criterion": "Valores da solução analítica (0,5%).",
+      "reference": "Perry-Robertson"
+    },
+    {
+      "id": "T-IMP-001-02",
+      "name": "Opções de imperfeição na tela",
+      "objective": "Opções de imperfeição na tela",
+      "type": "interface",
+      "featureId": "IMP-001",
+      "gtest": "StabilityUi.ImperfectionDialogChangesResults",
+      "criterion": "Valores gravados e usados no cálculo.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-NLG-001-01",
+      "name": "Viga enrolada por momento na ponta",
+      "objective": "Viga enrolada por momento na ponta",
+      "type": "validacao_estrutural",
+      "featureId": "NLG-001",
+      "gtest": "Stability.LargeDisplacementRollUp",
+      "criterion": "Meia volta e volta completa (1% de L).",
+      "reference": "Elástica de Euler"
+    },
+    {
+      "id": "T-NLG-001-02",
+      "name": "Balanço com força na ponta",
+      "objective": "Balanço com força na ponta",
+      "type": "validacao_estrutural",
+      "featureId": "NLG-001",
+      "gtest": "Stability.LargeDisplacementCantileverWithEndForce",
+      "criterion": "Flecha e encurtamento de Mattiasson.",
+      "reference": "Mattiasson, 1981"
+    },
+    {
+      "id": "T-NLG-001-03",
+      "name": "Cargas pequenas concordam entre análises",
+      "objective": "Cargas pequenas concordam entre análises",
+      "type": "integracao",
+      "featureId": "NLG-001",
+      "gtest": "Stability.SmallLoadsAgreeAcrossAnalyses",
+      "criterion": "Diferença menor que 1% da linear.",
+      "reference": null
+    },
+    {
+      "id": "T-NLG-001-04",
+      "name": "Liberação de cortante é recusada",
+      "objective": "Liberação de cortante é recusada",
+      "type": "unitario",
+      "featureId": "NLG-001",
+      "gtest": "Stability.LargeDisplacementRefusesSlidingReleases",
+      "criterion": "Mensagem indica o elemento.",
+      "reference": null
+    },
+    {
+      "id": "T-CON-001-01",
+      "name": "Mola no engaste e nas pontas da viga",
+      "objective": "Mola no engaste e nas pontas da viga",
+      "type": "validacao_estrutural",
+      "featureId": "CON-001",
+      "gtest": "SemiRigid.SpringAtCantileverBaseAndBeamEnds",
+      "criterion": "Valores analíticos.",
+      "reference": "Resistência dos materiais"
+    },
+    {
+      "id": "T-CON-001-02",
+      "name": "Definir a mola no painel",
+      "objective": "Definir a mola no painel",
+      "type": "interface",
+      "featureId": "CON-001",
+      "gtest": "FrameGeneratorUi.PanelSetsSemiRigidConnection",
+      "criterion": "Rigidez gravada e desfeita.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-FRM-002-01",
+      "name": "Pórtico gerado e pavimentos",
+      "objective": "Pórtico gerado e pavimentos",
+      "type": "unitario",
+      "featureId": "FRM-002",
+      "gtest": "FrameGenerator.BuildsColumnsBeamsSupportsAndLoads",
+      "criterion": "Contagens, equilíbrio e deslocamentos por pavimento.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-FRM-002-02",
+      "name": "Pedidos inválidos",
+      "objective": "Pedidos inválidos",
+      "type": "unitario",
+      "featureId": "FRM-002",
+      "gtest": "FrameGenerator.RefusesBadRequestsAndKeepsModel",
+      "criterion": "Recusa sem alterar o modelo.",
+      "reference": null
+    },
+    {
+      "id": "T-FRM-002-03",
+      "name": "Pórtico grande",
+      "objective": "Pórtico grande",
+      "type": "integracao",
+      "featureId": "FRM-002",
+      "gtest": "FrameGenerator.LargeFrameStillGivesBucklingAndSecondOrder",
+      "criterion": "20 pavimentos calculados em menos de 30 s.",
+      "reference": null
+    },
+    {
+      "id": "T-FRM-002-04",
+      "name": "Janela do gerador e seleção",
+      "objective": "Janela do gerador e seleção",
+      "type": "interface",
+      "featureId": "FRM-002",
+      "gtest": "FrameGeneratorUi.DialogBuildsFrameAsOneUndoStep",
+      "criterion": "Gera, seleciona e desfaz.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-FRM-002-05",
+      "name": "Listas de medidas",
+      "objective": "Listas de medidas",
+      "type": "unitario",
+      "featureId": "FRM-002",
+      "gtest": "FrameGeneratorUi.ParsesListsOfSpans",
+      "criterion": "Aceita listas e repetições; recusa o inválido.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-005-01",
+      "name": "Ida e volta de análise e molas",
+      "objective": "Ida e volta de análise e molas",
+      "type": "integracao",
+      "featureId": "PER-005",
+      "gtest": "StageCD.FileKeepsAnalysisAndSprings",
+      "criterion": "Modelo e opções idênticos após salvar e abrir.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-VAL-004-01",
+      "name": "Conferir flambagem, P-Delta e pórticos com livro ou Ftool",
+      "objective": "Conferir flambagem, P-Delta e pórticos com livro ou Ftool",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-004",
+      "gtest": null,
+      "criterion": "Valores iguais aos da referência.",
       "reference": "Livro ou Ftool"
     }
   ]

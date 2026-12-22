@@ -34,6 +34,7 @@ double obtained(const Results& r, const nlohmann::json& e) {
     const std::string what = e.at("grandeza");
     if (what == "momento_maximo") return units::toKilo(r.maxMoment.value);
     if (what == "momento_minimo") return units::toKilo(r.minMoment.value);
+    if (what == "fator_flambagem") return r.modes.empty() ? NAN : r.modes.front().factor;
     if (what == "cortante_maximo") return units::toKilo(r.maxShear.value);
     if (what == "cortante_minimo") return units::toKilo(r.minShear.value);
     if (what == "momento_em") {
@@ -47,8 +48,10 @@ double obtained(const Results& r, const nlohmann::json& e) {
         if (x.node == node && what == "reacao_forca") return units::toKilo(x.force);
         if (x.node == node && what == "reacao_momento") return units::toKilo(x.moment);
     }
-    for (const auto& d : r.displacements)
+    for (const auto& d : r.displacements) {
         if (d.node == node && what == "deslocamento") return units::toMilli(d.v);
+        if (d.node == node && what == "deslocamento_horizontal") return units::toMilli(d.u);
+    }
     ADD_FAILURE() << "grandeza desconhecida ou ausente: " << what;
     return NAN;
 }
@@ -59,7 +62,8 @@ std::string label(const nlohmann::json& e) {
         {"reacao_forca", "Reação (força)"}, {"reacao_momento", "Reação (momento)"},
         {"momento_maximo", "Momento máximo"}, {"momento_minimo", "Momento mínimo"},
         {"momento_em", "Momento"}, {"cortante_maximo", "Cortante máximo"},
-        {"cortante_minimo", "Cortante mínimo"}, {"deslocamento", "Deslocamento vertical"}};
+        {"cortante_minimo", "Cortante mínimo"}, {"deslocamento", "Deslocamento vertical"},
+        {"deslocamento_horizontal", "Deslocamento horizontal"}, {"fator_flambagem", "Fator crítico λ"}};
     std::string text = names.count(what) ? names.at(what) : what;
     if (e.contains("no")) text += " em N" + std::to_string(e.at("no").get<int>());
     if (e.contains("x")) text += " (x = " + std::to_string(e.at("x").get<int>()) + " m)";
@@ -70,10 +74,11 @@ std::string number(double v) { return units::formatDecimal(std::abs(v) < 1e-9 ? 
 
 std::string describeModel(const StructuralModel& m) {
     std::ostringstream out;
-    out << "- Geometria: nós em x =";
+    out << (m.horizontal() ? "- Geometria: nós em x =" : "- Geometria: nós em (x | y) =");
     const char* separator = " ";
     for (const auto& [id, n] : m.nodes()) {
         out << separator << number(n.x);
+        if (!m.horizontal()) out << " | " << number(n.y);
         separator = "; ";
     }
     out << " m\n";
@@ -92,15 +97,21 @@ std::string describeModel(const StructuralModel& m) {
     for (int node : m.hinges()) out << "; rótula em N" << node;
     out << "\n- Cargas:";
     for (const auto& [id, load] : m.loads()) {
-        const auto [a, b] = m.loadSpan(id);
         const bool spread = load.type == viga::model::LoadType::Distributed;
         const bool moment = load.type == viga::model::LoadType::PointMoment;
+        const auto [from, to] = m.loadEnds(id);
+        const auto place = [&m](viga::model::Point point) {
+            return m.horizontal() ? number(point.x) : "(" + number(point.x) + " | " + number(point.y) + ")";
+        };
         out << " " << number(units::toKilo(load.value)) << (spread ? " kN/m de " : moment ? " kN·m em " : " kN em ")
-            << number(a);
-        if (spread) out << " a " << number(b);
-        out << " m;";
+            << place(from);
+        if (spread) out << " a " << place(to);
+        out << " m";
+        if (load.direction == viga::model::LoadDirection::X) out << ", horizontal";
+        out << ";";
     }
-    out << " (positivo: para cima ou anti-horário)\n";
+    out << (m.horizontal() ? " (positivo: para cima ou anti-horário)\n"
+                           : " (positivo: para cima, para a direita ou anti-horário)\n");
     return out.str();
 }
 
@@ -138,14 +149,15 @@ TEST(Validation, ReferenceCasesMatchExpectedValues) {
     std::ostringstream report;
     report << "# Relatório de validação\n\nGerado pelos testes automatizados. Cada valor obtido é o "
               "calculado pelo programa nesta execução.\n";
-    ASSERT_GE(cases().size(), 6u);
+    ASSERT_GE(cases().size(), 9u);
     for (const auto& name : cases()) {
         const fs::path dir = fs::path(VIGA_TESTS_DIR) / "beams" / name;
         std::ifstream in(dir / "esperado.json");
         ASSERT_TRUE(in) << name;
         const auto spec = nlohmann::json::parse(in);
-        const auto model = viga::persistence::load(dir / (name + ".viga")).model;
-        const auto a = viga::solver::analyze(model);
+        const auto project = viga::persistence::load(dir / (name + ".viga"));
+        const auto& model = project.model;
+        const auto a = viga::solver::analyze(model, project.analysis);
         ASSERT_TRUE(a.results) << name;
         const double tolerance = spec.at("tolerancia_relativa");
         report << "\n## " << spec.at("descricao").get<std::string>() << "\n\nModelo: `" << name << ".viga`\n\n"
@@ -170,9 +182,12 @@ TEST(Validation, ReferenceCasesMatchExpectedValues) {
 }
 
 TEST(Validation, DisplacementsAreCompatibleWithMomentDiagram) {
-    for (const auto& name : cases())
-        expectCompatible(viga::persistence::load(fs::path(VIGA_TESTS_DIR) / "beams" / name / (name + ".viga")).model,
-                         name);
+    for (const auto& name : cases()) {
+        const auto project = viga::persistence::load(fs::path(VIGA_TESTS_DIR) / "beams" / name / (name + ".viga"));
+        // A integração de M/EI vale para vigas retas na análise linear.
+        if (project.model.horizontal() && project.analysis.type == viga::solver::AnalysisType::Linear)
+            expectCompatible(project.model, name);
+    }
     // Caso com rótula, momento concentrado e carga parcial.
     expectCompatible(
         viga::persistence::load(fs::path(VIGA_TESTS_DIR) / "integration" / "exemplo_cargas.viga").model,
