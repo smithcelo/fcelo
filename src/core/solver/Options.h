@@ -1,0 +1,21 @@
+#pragma once
+
+// Tipo de análise e seus parâmetros. São gravados no projeto.
+namespace viga::solver {
+
+enum class AnalysisType {
+    Linear,             // primeira ordem
+    PDelta,             // segunda ordem: rigidez geométrica na posição inicial
+    LargeDisplacement,  // não linearidade geométrica (formulação corrotacional)
+    Buckling            // flambagem elástica linear (autovalores)
+};
+
+struct Options {
+    AnalysisType type = AnalysisType::Linear;
+    // Imperfeições iniciais, só nas análises P-Delta e não linear.
+    double plumb = 0;  // desaprumo: deslocamento horizontal por altura (ex.: 1/200)
+    double bow = 0;    // amplitude (m) da imperfeição com a forma do 1º modo de flambagem
+    int steps = 20;    // incrementos de carga da análise não linear
+    bool operator==(const Options&) const = default;
+};
+}

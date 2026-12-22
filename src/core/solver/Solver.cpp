@@ -1,338 +1,55 @@
+// Análises (linear, segunda ordem, flambagem), trechos dos diagramas e resultados.
 #include "core/solver/Solver.h"
 
 #include "core/sections/Shapes.h"
+#include "core/solver/Internal.h"
 
 #include <Eigen/Dense>
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <map>
-#include <set>
+#include <numbers>
 
 namespace viga::solver {
-namespace {
-using model::ElementId;
-using model::LoadDirection;
-using model::LoadType;
-using model::NodeId;
+namespace detail {
 using model::Point;
 using model::StructuralModel;
-using Vector6 = Eigen::Matrix<double, 6, 1>;
-using Matrix6 = Eigen::Matrix<double, 6, 6>;
+using Poly = std::array<double, 6>;
 
-// Cargas no interior de uma barra, já nos eixos locais; a e b desde o início.
-struct ElementLoads {
-    struct Force { double a, t, n; };                  // axial e transversal
-    struct Couple { double a, m; };                    // anti-horário
-    struct Spread { double a, b, pa, pb, qa, qb; };    // linear de a até b
-    std::vector<Force> forces;
-    std::vector<Couple> moments;
-    std::vector<Spread> spread;
-};
-
-struct NodeLoad { double x = 0, y = 0, m = 0; };
-
-struct Member {
-    ElementId id = 0;
-    NodeId start = 0, end = 0;
-    double length = 0, c = 1, s = 0, ea = 0, ei = 0;
-    ElementLoads loads;
-    std::vector<int> released;  // graus locais liberados (0 a 5)
-    Matrix6 k, condensed, T;
-    Vector6 f, condensedF;
-};
-
-// Barras em ordem de X (e de Y nas verticais).
-std::vector<ElementId> ordered(const StructuralModel& m) {
-    std::vector<ElementId> ids;
-    for (const auto& [id, e] : m.elements()) ids.push_back(id);
-    std::stable_sort(ids.begin(), ids.end(), [&m](ElementId a, ElementId b) {
-        const Point p = m.position(m.elements().at(a).start), q = m.position(m.elements().at(b).start);
-        return p.x != q.x ? p.x < q.x : p.y < q.y;
-    });
-    return ids;
+Piece placed(const StructuralModel& m, const Member& e, const Bar& bar, bool first) {
+    const Point start = m.position(e.start);
+    Piece piece{e.id, start.x + e.c * bar.s0, start.x + e.c * bar.s1, bar.s0, bar.s1, start.x, start.y, e.c, e.s};
+    piece.ea = e.ea, piece.ei = e.ei;
+    // Divisão só do cálculo: nenhuma carga começa, termina ou se concentra aqui.
+    const auto here = [&](double a) { return std::abs(a - bar.s0) <= model::kCoincidence; };
+    bool change = first;
+    for (const auto& p : e.loads.forces) change = change || here(p.a);
+    for (const auto& p : e.loads.moments) change = change || here(p.a);
+    for (const auto& u : e.loads.spread) change = change || here(u.a) || here(u.b);
+    piece.continuation = !change;
+    return piece;
 }
 
-std::string list(const std::vector<int>& ids, const char* prefix) {
-    std::string out;
-    for (int id : ids) out += (out.empty() ? "" : ", ") + std::string(prefix) + std::to_string(id);
-    return out;
-}
-
-// Componentes (t, n) nos eixos locais de um valor dado na direção da carga.
-std::pair<double, double> local(LoadDirection direction, double value, double c, double s) {
-    switch (direction) {
-    case LoadDirection::Y: return {value * s, value * c};
-    case LoadDirection::X: return {value * c, -value * s};
-    case LoadDirection::Local: return {0, value};
-    case LoadDirection::ProjectedY: return {value * std::abs(c) * s, value * std::abs(c) * c};
-    }
-    return {0, 0};
-}
-
-void collectLoads(const StructuralModel& m, std::map<ElementId, Member>& members,
-                  std::map<NodeId, NodeLoad>& nodal) {
-    for (const auto& [id, load] : m.loads()) {
-        if (load.node) {
-            NodeLoad& n = nodal[load.node];
-            if (load.type == LoadType::PointMoment) n.m += load.value;
-            else if (load.direction == LoadDirection::X) n.x += load.value;
-            else n.y += load.value;
-            continue;
-        }
-        double total = 0, at = 0;
-        for (const auto& seg : load.segments) total += seg.b - seg.a;
-        for (const auto& seg : load.segments) {
-            Member& e = members.at(seg.element);
-            const double a = std::clamp(seg.a, 0.0, e.length), b = std::clamp(seg.b, 0.0, e.length);
-            if (load.type == LoadType::PointMoment) {
-                e.loads.moments.push_back({a, load.value});
-            } else if (load.type == LoadType::PointForce) {
-                const auto [t, n] = local(load.direction, load.value, e.c, e.s);
-                e.loads.forces.push_back({a, t, n});
-                if (load.offset != 0) e.loads.moments.push_back({a, -load.offset * t});
-            } else {
-                // A intensidade varia linearmente ao longo de toda a carga.
-                const auto value = [&](double along) {
-                    return total > 0 ? load.value + (load.endValue() - load.value) * along / total : load.value;
-                };
-                const auto [ta, na] = local(load.direction, value(at), e.c, e.s);
-                at += seg.b - seg.a;
-                const auto [tb, nb] = local(load.direction, value(at), e.c, e.s);
-                if (b > a) e.loads.spread.push_back({a, b, ta, tb, na, nb});
-            }
-        }
-    }
-}
-
-// Forças nodais equivalentes: linear para o axial, Hermite para a flexão.
-Vector6 equivalent(const ElementLoads& loads, double L) {
-    Vector6 f = Vector6::Zero();
-    const auto force = [&](double x, double t, double n) {
-        const double s = x / L;
-        f(0) += t * (1 - s);
-        f(3) += t * s;
-        f(1) += n * (1 - 3 * s * s + 2 * s * s * s);
-        f(2) += n * L * (s - 2 * s * s + s * s * s);
-        f(4) += n * (3 * s * s - 2 * s * s * s);
-        f(5) += n * L * (s * s * s - s * s);
-    };
-    for (const auto& p : loads.forces) force(p.a, p.t, p.n);
-    for (const auto& p : loads.moments) {  // trabalho do momento: derivada das funções de forma
-        const double s = p.a / L;
-        f(1) += p.m * (6 * s * s - 6 * s) / L;
-        f(2) += p.m * (1 - 4 * s + 3 * s * s);
-        f(4) += p.m * (6 * s - 6 * s * s) / L;
-        f(5) += p.m * (3 * s * s - 2 * s);
-    }
-    // Gauss com três pontos: exato para carga linear vezes forma cúbica.
-    const double g = std::sqrt(0.6);
-    const double points[] = {-g, 0, g}, weights[] = {5.0 / 9, 8.0 / 9, 5.0 / 9};
-    for (const auto& u : loads.spread) {
-        const double half = (u.b - u.a) / 2;
-        for (int i = 0; i < 3; ++i) {
-            const double r = (points[i] + 1) / 2, x = u.a + (u.b - u.a) * r, w = weights[i] * half;
-            force(x, w * (u.pa + (u.pb - u.pa) * r), w * (u.qa + (u.qb - u.qa) * r));
-        }
-    }
-    return f;
-}
-
-Matrix6 stiffness(double ea, double ei, double L) {
-    Matrix6 k = Matrix6::Zero();
-    const double a = ea / L;
-    k(0, 0) = k(3, 3) = a;
-    k(0, 3) = k(3, 0) = -a;
-    const auto bending = elementStiffness(ei, L);
-    const int map[] = {1, 2, 4, 5};
-    for (int i = 0; i < 4; ++i)
-        for (int j = 0; j < 4; ++j) k(map[i], map[j]) = bending[4 * i + j];
-    return k;
-}
-
-// Elimina os graus liberados: neles a força na extremidade é nula.
-bool condense(Member& e) {
-    e.condensed = e.k;
-    e.condensedF = e.f;
-    const int r = static_cast<int>(e.released.size());
-    if (!r) return true;
-    Eigen::MatrixXd krr(r, r), krc(r, 6);
-    Eigen::VectorXd fr(r);
-    for (int i = 0; i < r; ++i) {
-        fr(i) = e.f(e.released[i]);
-        krc.row(i) = e.k.row(e.released[i]);
-        for (int j = 0; j < r; ++j) krr(i, j) = e.k(e.released[i], e.released[j]);
-    }
-    Eigen::FullPivLU<Eigen::MatrixXd> lu(krr);
-    lu.setThreshold(1e-10);
-    if (!lu.isInvertible()) return false;
-    e.condensed -= krc.transpose() * lu.solve(krc);
-    e.condensedF -= krc.transpose() * lu.solve(fr);
-    for (int i : e.released) {
-        e.condensed.row(i).setZero();
-        e.condensed.col(i).setZero();
-        e.condensedF(i) = 0;
-    }
-    return true;
-}
-
-// Deslocamentos locais completos, recuperando os graus liberados.
-Vector6 expand(const Member& e, Vector6 d) {
-    const int r = static_cast<int>(e.released.size());
-    if (!r) return d;
-    for (int i : e.released) d(i) = 0;
-    Eigen::MatrixXd krr(r, r);
-    Eigen::VectorXd rhs(r);
-    for (int i = 0; i < r; ++i) {
-        rhs(i) = e.f(e.released[i]) - e.k.row(e.released[i]).dot(d);
-        for (int j = 0; j < r; ++j) krr(i, j) = e.k(e.released[i], e.released[j]);
-    }
-    const Eigen::VectorXd x = krr.fullPivLu().solve(rhs);
-    for (int i = 0; i < r; ++i) d(e.released[i]) = x(i);
-    return d;
-}
-
-// Nós que precisam de uma trava horizontal fictícia: trechos sem apoio em X cujas
-// cargas não têm resultante horizontal (o movimento de translação não é excitado).
-std::set<NodeId> horizontalAnchors(const StructuralModel& m, const std::map<ElementId, Member>& members,
-                                   const std::map<NodeId, NodeLoad>& nodal, double total) {
-    std::map<NodeId, NodeId> parent;
-    const std::function<NodeId(NodeId)> root = [&](NodeId n) {
-        return parent.at(n) == n ? n : parent[n] = root(parent.at(n));
-    };
-    for (const auto& [id, e] : members) {
-        parent.emplace(e.start, e.start);
-        parent.emplace(e.end, e.end);
-        parent[root(e.start)] = root(e.end);
-    }
-    std::map<NodeId, double> resultant;
-    std::set<NodeId> held;
-    std::map<NodeId, NodeId> chosen;
-    for (const auto& [node, up] : parent) {
-        const NodeId r = root(node);
-        resultant[r] += nodal.count(node) ? nodal.at(node).x : 0;
-        if (m.supports().count(node) && m.supports().at(node).ux) held.insert(r);
-        if (!chosen.count(r) || (m.supports().count(node) && !m.supports().count(chosen.at(r)))) chosen[r] = node;
-    }
-    for (const auto& [id, e] : members) {
-        const NodeId r = root(e.start);
-        for (const auto& p : e.loads.forces) resultant[r] += p.t * e.c - p.n * e.s;
-        for (const auto& u : e.loads.spread)
-            resultant[r] += ((u.pa + u.pb) * e.c - (u.qa + u.qb) * e.s) / 2 * (u.b - u.a);
-    }
-    std::set<NodeId> out;
-    for (const auto& [r, node] : chosen)
-        if (!held.count(r) && std::abs(resultant[r]) <= 1e-9 * std::max(total, 1.0)) out.insert(node);
-    return out;
-}
-
-// Mecanismo: existe movimento sem deformar nenhuma barra. Cada barra é um corpo
-// rígido ligado aos nós nas direções não liberadas. A verificação só usa a
-// geometria, portanto não depende de E, A, I nem de arredondamentos da rigidez.
-std::string mechanism(const StructuralModel& m, const std::map<ElementId, Member>& members,
-                      const std::vector<NodeId>& nodes, const std::set<NodeId>& anchors) {
-    const int bars = static_cast<int>(members.size()), points = static_cast<int>(nodes.size());
-    std::map<NodeId, int> at;
-    for (int i = 0; i < points; ++i) at[nodes[i]] = 3 * bars + 3 * i;
-    const Point origin = m.position(nodes.front());
-    double span = 0;
-    for (NodeId node : nodes)
-        span = std::max(span, std::hypot(m.position(node).x - origin.x, m.position(node).y - origin.y));
-
-    std::vector<Eigen::RowVectorXd> rows;
-    const int size = 3 * (bars + points);
-    const auto row = [&] { return Eigen::RowVectorXd::Zero(size).eval(); };
-    int bar = 0;
-    for (const auto& [id, e] : members) {
-        const Point ref = m.position(e.start);
-        for (int side = 0; side < 2; ++side) {
-            const NodeId node = side ? e.end : e.start;
-            const Point p = m.position(node);
-            const double dx = (p.x - ref.x) / span, dy = (p.y - ref.y) / span;
-            const auto released = [&](int k) {
-                return std::find(e.released.begin(), e.released.end(), 3 * side + k) != e.released.end();
-            };
-            // Movimento relativo barra - nó, projetado em um eixo local.
-            const auto along = [&](double ax, double ay) {
-                auto r = row();
-                r(3 * bar) = ax, r(3 * bar + 1) = ay, r(3 * bar + 2) = -ax * dy + ay * dx;
-                r(at[node]) = -ax, r(at[node] + 1) = -ay;
-                rows.push_back(r);
-            };
-            if (!released(0)) along(e.c, e.s);
-            if (!released(1)) along(-e.s, e.c);
-            if (!released(2)) {
-                auto r = row();
-                r(3 * bar + 2) = 1, r(at[node] + 2) = -1;
-                rows.push_back(r);
-            }
-        }
-        ++bar;
-    }
-    for (NodeId node : nodes) {
-        const model::Support s = m.supports().count(node) ? m.supports().at(node) : model::Support{};
-        const bool held[] = {s.ux || anchors.count(node) > 0, s.uy, s.rz};
-        for (int k = 0; k < 3; ++k)
-            if (held[k]) {
-                auto r = row();
-                r(at[node] + k) = 1;
-                rows.push_back(r);
-            }
-    }
-    Eigen::MatrixXd c = Eigen::MatrixXd::Zero(std::max<std::size_t>(rows.size(), 1), size);
-    for (std::size_t i = 0; i < rows.size(); ++i) c.row(i) = rows[i];
-    Eigen::FullPivLU<Eigen::MatrixXd> lu(c);
-    lu.setThreshold(1e-10);
-    if (lu.dimensionOfKernel() == 0) return "";
-    const Eigen::MatrixXd modes = lu.kernel();
-    std::vector<int> moving, floating;
-    bar = 0;
-    for (const auto& [id, e] : members) {
-        if (modes.middleRows(3 * bar, 3).norm() > 1e-8) moving.push_back(id);
-        ++bar;
-    }
-    for (NodeId node : nodes)  // o giro solto de um nó articulado não é mecanismo
-        if (modes.middleRows(at[node], 2).norm() > 1e-8) floating.push_back(node);
-    if (!moving.empty()) return list(moving, "E");
-    return list(floating, "N");
-}
-
-std::vector<std::string> preconditions(const StructuralModel& m) {
-    std::vector<std::string> errors = m.diagnose();
-    if (m.elements().empty()) {
-        errors.push_back("Não há elementos para calcular.");
-        return errors;
-    }
-    std::vector<int> noMaterial, noSection;
-    for (const auto& [id, e] : m.elements()) {
-        if (!m.materials().count(e.material)) noMaterial.push_back(id);
-        if (!m.sections().count(e.section)) noSection.push_back(id);
-    }
-    if (!noMaterial.empty()) errors.push_back("Defina o material de: " + list(noMaterial, "E") + ".");
-    if (!noSection.empty()) errors.push_back("Defina a seção de: " + list(noSection, "E") + ".");
-    for (NodeId node : m.hinges())
-        if (m.supports().count(node) && m.supports().at(node).rz)
-            errors.push_back("O nó N" + std::to_string(node) + " tem rótula e um apoio que impede o giro.");
-    return errors;
-}
-
-// Percorre a barra a partir das forças e deslocamentos na extremidade inicial.
-void recover(std::vector<Piece>& out, const Member& e, Point start, const Vector6& d, const Vector6& end) {
-    std::set<double> cuts = {0, e.length};
-    for (const auto& p : e.loads.forces) cuts.insert(p.a);
-    for (const auto& p : e.loads.moments) cuts.insert(p.a);
-    for (const auto& u : e.loads.spread) cuts.insert({u.a, u.b});
-    double n = -end(0), v = end(1), m = -end(2), u = d(0), w = d(1), th = d(2);
+void recoverLinear(std::vector<Piece>& out, const Member& member, const StructuralModel& m, const Bar& bar,
+                   const BarState& state) {
+    std::set<double> cuts = {0, bar.length};
+    for (const auto& p : bar.loads.forces) cuts.insert(p.a);
+    for (const auto& p : bar.loads.moments) cuts.insert(p.a);
+    for (const auto& u : bar.loads.spread) cuts.insert({u.a, u.b});
+    const Vector6 &d = state.d, &end = state.end;
+    const Point start = m.position(member.start);
+    double n = -end(0), v = end(1), mo = -end(2), u = d(0), w = d(1), th = d(2);
     for (auto at = cuts.begin(); std::next(at) != cuts.end(); ++at) {
         const double a = *at, b = *std::next(at), h = b - a;
-        for (const auto& p : e.loads.forces)
+        for (const auto& p : bar.loads.forces)
             if (p.a == a) v += p.n, n -= p.t;
-        for (const auto& p : e.loads.moments)
-            if (p.a == a) m -= p.m;  // momento anti-horário: salto para baixo
+        for (const auto& p : bar.loads.moments)
+            if (p.a == a) mo -= p.m;  // momento anti-horário: salto para baixo
         if (h <= model::kCoincidence / 10) continue;
-        Piece piece{e.id, start.x + e.c * a, start.x + e.c * b, a, b, start.x, start.y, e.c, e.s};
-        for (const auto& s : e.loads.spread) {
+        const double s0 = bar.s0 + a, s1 = bar.s0 + b;
+        Piece piece{member.id, start.x + member.c * s0, start.x + member.c * s1, s0, s1, start.x, start.y,
+                    member.c, member.s};
+        for (const auto& s : bar.loads.spread) {
             if (s.a > a + h / 2 || a + h / 2 > s.b) continue;
             const double span = s.b - s.a;
             const double dp = (s.pb - s.pa) / span, dq = (s.qb - s.qa) / span;
@@ -341,13 +58,71 @@ void recover(std::vector<Piece>& out, const Member& e, Point start, const Vector
             piece.q += s.qa + dq * (a - s.a);
             piece.dq += dq;
         }
-        piece.n0 = n, piece.v0 = v, piece.m0 = m, piece.u0 = u, piece.w0 = w, piece.th0 = th;
-        piece.ea = e.ea, piece.ei = e.ei;
+        piece.n0 = n, piece.v0 = v, piece.m0 = mo, piece.u0 = u, piece.w0 = w, piece.th0 = th;
+        piece.ea = member.ea, piece.ei = member.ei;
         out.push_back(piece);
-        n = piece.axial(b), v = piece.shear(b), m = piece.moment(b);
-        u = piece.axialDisplacement(b), w = piece.deflection(b), th = piece.rotation(b);
+        n = piece.axial(s1), v = piece.shear(s1), mo = piece.moment(s1);
+        u = piece.axialDisplacement(s1), w = piece.deflection(s1), th = piece.rotation(s1);
     }
 }
+
+// Cargas distribuídas de um trecho cortado nos pontos de carga: valores nas pontas.
+void spreadAt(const ElementLoads& loads, double L, double& p0, double& p1, double& q0, double& q1) {
+    p0 = p1 = q0 = q1 = 0;
+    for (const auto& u : loads.spread) {
+        if (u.a > L / 2 || u.b < L / 2) continue;
+        const auto at = [&](double va, double vb, double x) { return va + (vb - va) * (x - u.a) / (u.b - u.a); };
+        p0 += at(u.pa, u.pb, 0), p1 += at(u.pa, u.pb, L);
+        q0 += at(u.qa, u.qb, 0), q1 += at(u.qa, u.qb, L);
+    }
+}
+
+Piece fitted(const Fit& f) {
+    Piece piece = f.piece;
+    const double L = piece.s1 - piece.s0, ea = piece.ea, ei = piece.ei;
+    const double dp = (f.p1 - f.p0) / L, dq = (f.q1 - f.q0) / L;
+
+    // Flexão dentro do trecho, em relação à corda: inclinações nas pontas e carga.
+    const double slope = f.corotational ? 0 : (f.w1 - f.w0) / L;
+    const double a = f.th0 - slope, b = f.th1 - slope;
+    Poly local{0, a, -(2 * a + b) / L, (a + b) / (L * L), 0, 0};
+    local[2] += f.q0 * L * L / (24 * ei) + dq * L * L * L / (60 * ei);
+    local[3] += -f.q0 * L / (12 * ei) - dq * L * L / (40 * ei);
+    local[4] += f.q0 / (24 * ei);
+    local[5] += dq / (120 * ei);
+
+    // Corda e alongamento (com a parcela da carga axial).
+    Poly chordU{f.u0, (f.u1 - f.u0) / L + f.p0 * L / (2 * ea) + dp * L * L / (6 * ea), -f.p0 / (2 * ea),
+                -dp / (6 * ea), 0, 0};
+    Poly chordW{f.w0, (f.w1 - f.w0) / L, 0, 0, 0, 0};
+
+    const Poly normal{f.n0, -f.p0, -dp / 2, 0, 0, 0};
+    Poly moment{f.m0, (f.m1 - f.m0) / L - (f.q0 * L / 2 + dq * L * L / 6), f.q0 / 2, dq / 6, 0, 0};
+    for (int i = 0; i < 6; ++i) moment[i] += f.axialForDelta * local[i];
+    Poly shear{}, rotation{}, deflection{}, along = chordU;
+    for (int i = 1; i < 6; ++i) shear[i - 1] = i * moment[i];
+    const double cosine = f.corotational ? std::cos(f.alpha) : 1, sine = f.corotational ? std::sin(f.alpha) : 0;
+    for (int i = 0; i < 6; ++i) {
+        deflection[i] = chordW[i] + cosine * local[i];
+        along[i] -= sine * local[i];
+    }
+    for (int i = 1; i < 6; ++i) rotation[i - 1] = i * local[i];
+    rotation[0] += f.corotational ? f.alpha : slope;
+
+    piece.fitted = {{normal, shear, moment, rotation, deflection, along}};
+    piece.n0 = normal[0], piece.v0 = shear[0], piece.m0 = moment[0];
+    piece.u0 = along[0], piece.w0 = deflection[0], piece.th0 = rotation[0];
+    piece.p = f.p0, piece.dp = dp, piece.q = f.q0, piece.dq = dq;
+    return piece;
+}
+}
+
+namespace {
+using namespace detail;
+using model::ElementId;
+using model::NodeId;
+using model::Point;
+using model::StructuralModel;
 
 // Maior e menor valor de um polinômio ao longo dos trechos.
 class Range {
@@ -385,6 +160,10 @@ void extremes(Results& r, const StructuralModel& m, double forceScale) {
     for (auto& p : r.pieces) {
         for (double* v : {&p.n0, &p.v0, &p.m0})
             if (std::abs(*v) < zero) *v = 0;
+        if (p.fitted)
+            for (int quantity = 0; quantity < 3; ++quantity)
+                for (double& c : (*p.fitted)[quantity])
+                    if (std::abs(c) < zero) c = 0;
         deflection = std::max({deflection, std::abs(p.deflection(p.s0)), std::abs(p.deflection(p.s1))});
         rotation = std::max({rotation, std::abs(p.rotation(p.s0)), std::abs(p.rotation(p.s1))});
     }
@@ -430,174 +209,124 @@ void extremes(Results& r, const StructuralModel& m, double forceScale) {
                           ": seção personalizada ou cantoneira.");
     }
 }
+
+using Members = std::map<ElementId, Member>;
+
+// Forças nas pontas: k·d (com a rigidez geométrica, se houver) menos as cargas.
+std::vector<BarState> states(const Mesh& mesh, const Eigen::VectorXd& d, const std::vector<double>* axial) {
+    std::vector<BarState> out;
+    out.reserve(mesh.bars.size());
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+        const Bar& bar = mesh.bars[i];
+        const Vector6 local = localDisplacement(rows(bar), d);
+        Matrix6 k = stiffness(bar.ea, bar.ei, bar.length);
+        if (axial) k += geometric((*axial)[i], bar.length);
+        out.push_back({local, k * local - equivalent(bar.loads, bar.length)});
+    }
+    return out;
 }
 
-std::array<double, 16> elementStiffness(double ei, double L) {
-    const double a = 12 * ei / (L * L * L), b = 6 * ei / (L * L), c = 4 * ei / L, d = 2 * ei / L;
-    return {a,  b,  -a, b,
-            b,  c,  -b, d,
-            -a, -b, a,  -b,
-            b,  d,  -b, c};
+// Cargas concentradas exatamente nas pontas do trecho.
+struct Ends { double n0, n1, m0, m1; };
+Ends ends(const Bar& bar, const BarState& state) {
+    double t0 = 0, t1 = 0, m0 = 0, m1 = 0;
+    for (const auto& p : bar.loads.forces) (p.a < bar.length / 2 ? t0 : t1) += p.t;
+    for (const auto& p : bar.loads.moments) (p.a < bar.length / 2 ? m0 : m1) += p.m;
+    return {-state.end(0) - t0, state.end(3) + t1, -state.end(2) - m0, state.end(5) + m1};
 }
 
-Analysis analyze(const StructuralModel& m) {
-    Analysis out;
-    out.errors = preconditions(m);
-    if (!out.errors.empty()) return out;
+std::vector<double> axialForces(const Mesh& mesh, const Eigen::VectorXd& d, const std::vector<double>* axial,
+                                double zero) {
+    const auto all = states(mesh, d, axial);
+    std::vector<double> out;
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+        const Ends e = ends(mesh.bars[i], all[i]);
+        const double n = (e.n0 + e.n1) / 2;
+        out.push_back(std::abs(n) < zero ? 0 : n);
+    }
+    return out;
+}
 
-    // Numeração dos graus de liberdade, da esquerda para a direita.
-    const auto ids = ordered(m);
-    std::map<NodeId, int> dof;  // u em dof, v em dof+1, rotação em dof+2
-    std::vector<NodeId> nodes;  // somente nós ligados a barras
-    std::map<ElementId, Member> members;
-    for (ElementId id : ids) {
-        const auto& e = m.elements().at(id);
-        for (NodeId node : {e.start, e.end})
-            if (dof.emplace(node, 3 * static_cast<int>(nodes.size())).second) nodes.push_back(node);
-        Member& member = members[id];
-        const Point t = m.direction(id);
-        const double modulus = m.materials().at(e.material).e;
-        member.id = id, member.start = e.start, member.end = e.end;
-        member.length = m.length(id), member.c = t.x, member.s = t.y;
-        member.ea = modulus * m.sections().at(e.section).area;
-        member.ei = modulus * m.sections().at(e.section).inertia;
-        for (int side = 0; side < 2; ++side) {
-            unsigned release = side ? e.releaseEnd : e.releaseStart;
-            if (m.hinges().count(side ? e.end : e.start)) release |= model::kReleaseMoment;
-            for (int k = 0; k < 3; ++k)
-                if (release & (1u << k)) member.released.push_back(3 * side + k);
-        }
-    }
-    const int count = 3 * static_cast<int>(nodes.size());
+std::vector<Piece> linearPieces(const StructuralModel& m, const Members& members, const Mesh& mesh,
+                                const Eigen::VectorXd& d) {
+    const auto all = states(mesh, d, nullptr);
+    std::vector<Piece> out;
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i)
+        recoverLinear(out, members.at(mesh.bars[i].element), m, mesh.bars[i], all[i]);
+    return out;
+}
 
-    std::map<NodeId, NodeLoad> nodal;
-    collectLoads(m, members, nodal);
-    double total = 0;  // ordem de grandeza das cargas, para tratar arredondamentos
-    for (const auto& [node, load] : nodal) total += std::abs(load.x) + std::abs(load.y) + std::abs(load.m);
-    for (const auto& [id, e] : members) {
-        for (const auto& p : e.loads.forces) total += std::abs(p.t) + std::abs(p.n);
-        for (const auto& p : e.loads.moments) total += std::abs(p.m);
-        for (const auto& u : e.loads.spread)
-            total += (std::abs(u.pa) + std::abs(u.pb) + std::abs(u.qa) + std::abs(u.qb)) / 2 * (u.b - u.a);
+std::vector<Piece> secondOrderPieces(const StructuralModel& m, const Members& members, const Mesh& mesh,
+                                     const Eigen::VectorXd& d, const std::vector<double>& axial) {
+    const auto all = states(mesh, d, &axial);
+    std::vector<Piece> out;
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+        const Bar& bar = mesh.bars[i];
+        const Member& e = members.at(bar.element);
+        Fit fit;
+        fit.piece = placed(m, e, bar, bar.s0 == 0);
+        const Vector6& local = all[i].d;
+        fit.u0 = local(0), fit.w0 = local(1), fit.th0 = local(2);
+        fit.u1 = local(3), fit.w1 = local(4), fit.th1 = local(5);
+        const Ends end = ends(bar, all[i]);
+        fit.n0 = end.n0, fit.m0 = end.m0, fit.m1 = end.m1;
+        spreadAt(bar.loads, bar.length, fit.p0, fit.p1, fit.q0, fit.q1);
+        fit.axialForDelta = axial[i];
+        out.push_back(fitted(fit));
     }
+    return out;
+}
 
-    const auto anchors = horizontalAnchors(m, members, nodal, total);
-    const auto unstable = [&](const std::string& who) {
-        out.errors.push_back("Estrutura instável (mecanismo): " + who +
-                             " pode(m) se mover sem deformar. Acrescente apoios ou retire rótulas e liberações.");
-    };
-    if (const auto loose = mechanism(m, members, nodes, anchors); !loose.empty()) {
-        unstable(loose);
-        return out;
+void storeys(Results& r, const StructuralModel& m, const Mesh& mesh) {
+    if (m.horizontal()) return;
+    std::vector<double> levels;
+    for (NodeId node : mesh.nodes) levels.push_back(m.position(node).y);
+    const double base = *std::min_element(levels.begin(), levels.end());
+    levels = {base};
+    for (const auto& [id, e] : m.elements())
+        if (std::abs(m.position(e.start).y - m.position(e.end).y) <= model::kCoincidence)
+            levels.push_back(m.position(e.start).y);
+    std::sort(levels.begin(), levels.end());
+    levels.erase(std::unique(levels.begin(), levels.end(),
+                             [](double a, double b) { return b - a <= model::kCoincidence; }),
+                 levels.end());
+    if (levels.size() < 2) return;
+    double below = 0;
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        double sum = 0, largest = 0;
+        int count = 0;
+        for (const auto& d : r.displacements)
+            if (std::abs(m.position(d.node).y - levels[i]) <= model::kCoincidence) {
+                sum += d.u, largest = std::max(largest, std::abs(d.u)), ++count;
+            }
+        const double mean = count ? sum / count : 0;
+        if (i) r.storeys.push_back({levels[i], levels[i] - levels[i - 1], largest, std::abs(mean - below)});
+        below = mean;
     }
+}
 
-    Eigen::MatrixXd K = Eigen::MatrixXd::Zero(count, count);
-    Eigen::VectorXd F = Eigen::VectorXd::Zero(count);
-    for (const auto& [node, load] : nodal) {
-        F(dof.at(node)) += load.x;
-        F(dof.at(node) + 1) += load.y;
-        F(dof.at(node) + 2) += load.m;
-    }
-    const auto degrees = [&](const Member& e) {
-        const int a = dof.at(e.start), b = dof.at(e.end);
-        return std::array<int, 6>{a, a + 1, a + 2, b, b + 1, b + 2};
-    };
-    for (auto& [id, e] : members) {
-        e.k = stiffness(e.ea, e.ei, e.length);
-        e.f = equivalent(e.loads, e.length);
-        e.T = Matrix6::Zero();
-        for (int i = 0; i < 6; i += 3) {
-            e.T(i, i) = e.T(i + 1, i + 1) = e.c;
-            e.T(i, i + 1) = e.s;
-            e.T(i + 1, i) = -e.s;
-            e.T(i + 2, i + 2) = 1;
-        }
-        if (!condense(e)) {
-            unstable("E" + std::to_string(id));
-            return out;
-        }
-        const Matrix6 k = e.T.transpose() * e.condensed * e.T;
-        const Vector6 f = e.T.transpose() * e.condensedF;
-        const auto d = degrees(e);
-        for (int i = 0; i < 6; ++i) {
-            F(d[i]) += f(i);
-            for (int j = 0; j < 6; ++j) K(d[i], d[j]) += k(i, j);
-        }
-    }
-
-    // Condições de contorno: graus restringidos ficam com deslocamento zero.
-    std::vector<bool> fixed(count, false);
-    for (NodeId node : nodes) {
-        const model::Support s = m.supports().count(node) ? m.supports().at(node) : model::Support{};
-        const int i = dof.at(node);
-        if (s.ux || anchors.count(node)) fixed[i] = true;
-        if (s.uy) fixed[i + 1] = true;
-        if (s.rz) fixed[i + 2] = true;
-    }
-    std::vector<int> free;
-    for (int i = 0; i < count; ++i) {
-        if (fixed[i]) continue;
-        if (K(i, i) != 0) {
-            free.push_back(i);
-        } else if (std::abs(F(i)) > 1e-9 * std::max(total, 1.0)) {
-            out.errors.push_back("Há uma carga aplicada em uma ligação liberada, sem barra que a receba.");
-            return out;
-        }
-    }
-
-    Eigen::VectorXd d = Eigen::VectorXd::Zero(count);
-    if (!free.empty()) {
-        const int n = static_cast<int>(free.size());
-        Eigen::MatrixXd k(n, n);
-        Eigen::VectorXd f(n);
-        for (int i = 0; i < n; ++i) {
-            f(i) = F(free[i]);
-            for (int j = 0; j < n; ++j) k(i, j) = K(free[i], free[j]);
-        }
-        // Escala pela diagonal, para que graus diferentes tenham o mesmo peso numérico.
-        const Eigen::VectorXd scale = k.diagonal().cwiseSqrt().cwiseInverse();
-        const Eigen::MatrixXd scaled = scale.asDiagonal() * k * scale.asDiagonal();
-        const Eigen::VectorXd rhs = scale.asDiagonal() * f;
-        const Eigen::LDLT<Eigen::MatrixXd> ldlt(scaled);
-        const Eigen::VectorXd y = ldlt.solve(rhs);
-        const double residual = (scaled * y - rhs).norm();
-        if (ldlt.info() != Eigen::Success || !ldlt.isPositive() || !y.allFinite() ||
-            residual > 1e-6 * std::max(rhs.norm(), 1e-30)) {
-            out.errors.push_back("O sistema está mal condicionado para um resultado confiável. "
-                                 "Verifique elementos muito curtos ou rigidezes muito diferentes.");
-            return out;
-        }
-        const Eigen::VectorXd x = scale.asDiagonal() * y;
-        for (int i = 0; i < n; ++i) d(free[i]) = x(i);
-    }
-
-    Results r;
+// Reações, deslocamentos, extremos e avisos a partir da solução.
+void complete(Results& r, const StructuralModel& m, const Mesh& mesh, const Eigen::VectorXd& d,
+              const Eigen::VectorXd& residual, double total) {
     r.horizontal = m.horizontal();
-    const Eigen::VectorXd residual = K * d - F;
     const double zero = 1e-9 * std::max(total, 1.0);
     const auto clean = [zero](double v) { return std::abs(v) < zero ? 0.0 : v; };
 
     std::map<NodeId, std::vector<double>> before, after;  // giros nas pontas das barras
-    for (ElementId id : ids) {
-        const Member& e = members.at(id);
-        const auto g = degrees(e);
-        Vector6 global;
-        for (int i = 0; i < 6; ++i) global(i) = d(g[i]);
-        const Vector6 local = expand(e, e.T * global);
-        // Forças nas extremidades: k·d menos as equivalentes das cargas no vão.
-        const Vector6 end = e.k * local - e.f;
-        recover(r.pieces, e, m.position(e.start), local, end);
-        after[e.start].push_back(local(2));
-        before[e.end].push_back(local(5));
+    for (const auto& bar : mesh.bars) {
+        const auto& e = m.elements().at(bar.element);
+        const Rows row = rows(bar);
+        const Vector6 local = localDisplacement(row, d);
+        if (bar.s0 == 0) after[e.start].push_back(local(2));
+        if (std::abs(bar.s1 - m.length(bar.element)) <= model::kCoincidence) before[e.end].push_back(local(5));
     }
-
-    std::vector<NodeId> sorted = nodes;
+    std::vector<NodeId> sorted = mesh.nodes;
     std::stable_sort(sorted.begin(), sorted.end(), [&m](NodeId a, NodeId b) {
         const Point p = m.position(a), q = m.position(b);
         return p.x != q.x ? p.x < q.x : p.y < q.y;
     });
     for (NodeId node : sorted) {
-        const int i = dof.at(node);
+        const int i = 3 * mesh.index.at(node);
         std::vector<double> turns = before[node];
         turns.insert(turns.end(), after[node].begin(), after[node].end());
         r.displacements.push_back({node, d(i + 1), turns.front(), turns.back(), d(i)});
@@ -609,15 +338,262 @@ Analysis analyze(const StructuralModel& m) {
         if (s.rz) reaction.moment = clean(residual(i + 2));
         if (s.ux || s.uy || s.rz) r.reactions.push_back(reaction);
     }
+    storeys(r, m, mesh);
     extremes(r, m, std::max(total, 1.0));
 
     if (m.loads().empty()) r.notes.push_back("Não há cargas: todos os resultados são zero.");
-    if (!anchors.empty())
-        r.notes.push_back("Nenhum apoio impede o deslocamento horizontal. Como as cargas não têm resultante "
-                          "horizontal, o cálculo foi feito mesmo assim.");
     for (const auto& [id, n] : m.nodes())
-        if (!dof.count(id))
+        if (!mesh.index.count(id))
             r.notes.push_back("O nó N" + std::to_string(id) + " não pertence a nenhum elemento e foi ignorado.");
+}
+
+struct Mode { double factor; Eigen::VectorXd shape; };
+
+// Autovalores de (K + λ Kg) φ = 0: os menores fatores positivos, no máximo seis.
+std::optional<std::vector<Mode>> buckling(const Mesh& mesh, const std::vector<double>& axial, const Sparse& k,
+                                          const std::vector<int>& free) {
+    std::vector<Mode> modes;
+    if (std::none_of(axial.begin(), axial.end(), [](double n) { return n < 0; })) return modes;
+    const int n = static_cast<int>(free.size());
+    if (n > 3000) return std::nullopt;
+    const Sparse g = assembleGeometric(mesh, axial);
+    Eigen::MatrixXd a(n, n), b(n, n);
+    Eigen::VectorXd scale(n);
+    for (int i = 0; i < n; ++i) scale(i) = 1 / std::sqrt(k.coeff(free[i], free[i]));
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j) {
+            b(i, j) = scale(i) * k.coeff(free[i], free[j]) * scale(j);
+            a(i, j) = -scale(i) * g.coeff(free[i], free[j]) * scale(j);
+        }
+    // −Kg φ = μ K φ, com μ = 1/λ: os maiores μ são as menores cargas críticas.
+    const Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver(a, b);
+    if (solver.info() != Eigen::Success) return std::nullopt;
+    const Eigen::VectorXd& mu = solver.eigenvalues();
+    const double largest = mu.cwiseAbs().maxCoeff();
+    for (int i = n - 1; i >= 0 && modes.size() < 6; --i) {
+        if (mu(i) <= 1e-9 * largest) break;
+        Eigen::VectorXd shape = Eigen::VectorXd::Zero(mesh.dofs);
+        for (int j = 0; j < n; ++j) shape(free[j]) = scale(j) * solver.eigenvectors()(j, i);
+        modes.push_back({1 / mu(i), std::move(shape)});
+    }
+    return modes;
+}
+
+BucklingMode modeShape(const StructuralModel& m, const Members& members, const Mesh& mesh, const Mode& mode) {
+    BucklingMode out{mode.factor, {}};
+    for (const auto& bar : mesh.bars) {
+        const Member& e = members.at(bar.element);
+        const Vector6 d = localDisplacement(rows(bar), mode.shape);
+        Fit fit;
+        fit.piece = placed(m, e, bar, bar.s0 == 0);
+        fit.piece.continuation = bar.s0 != 0;
+        fit.u0 = d(0), fit.w0 = d(1), fit.th0 = d(2), fit.u1 = d(3), fit.w1 = d(4), fit.th1 = d(5);
+        out.pieces.push_back(fitted(fit));
+    }
+    // Normaliza: maior deslocamento igual a 1, apontando para o lado positivo.
+    double largest = 0, sign = 1;
+    for (const auto& p : out.pieces)
+        for (int i = 0; i <= 8; ++i) {
+            const double s = p.s0 + (p.s1 - p.s0) * i / 8;
+            const double u = p.axialDisplacement(s), w = p.deflection(s);
+            if (std::hypot(u, w) <= largest * (1 + 1e-9)) continue;
+            largest = std::hypot(u, w);
+            const double x = u * p.cx - w * p.cy, y = u * p.cy + w * p.cx;
+            sign = (std::abs(x) >= std::abs(y) ? x : y) < 0 ? -1 : 1;
+        }
+    if (largest > 0)
+        for (auto& p : out.pieces)
+            for (auto& polynomial : *p.fitted)
+                for (double& c : polynomial) c *= sign / largest;
+    return out;
+}
+
+void memberBuckling(Results& r, const Members& members, const Mesh& mesh, const std::vector<double>& axial,
+                    double factor, double zero) {
+    std::map<ElementId, double> compression;
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+        double& n = compression[mesh.bars[i].element];
+        n = std::max(n, -axial[i]);
+    }
+    for (const auto& [id, n] : compression) {
+        if (n <= zero) continue;
+        const Member& e = members.at(id);
+        const double critical = factor * n;
+        const double length = std::numbers::pi * std::sqrt(e.ei / critical);
+        r.compressed.push_back({id, n, critical, length, length / e.length});
+    }
+}
+
+double sway(const Mesh& mesh, const Eigen::VectorXd& d) {
+    double out = 0;
+    for (NodeId node : mesh.nodes) out = std::max(out, std::abs(d(3 * mesh.index.at(node))));
+    return out;
+}
+
+double largestMoment(const std::vector<Piece>& pieces) {
+    double out = 0;
+    for (const auto& p : pieces) {
+        const auto c = p.polynomial(Quantity::Moment);
+        std::array<double, 6> derivative{};
+        for (int i = 1; i < 6; ++i) derivative[i - 1] = i * c[i];
+        const double h = p.s1 - p.s0;
+        out = std::max({out, std::abs(evaluate(c, 0)), std::abs(evaluate(c, h))});
+        for (double x : roots(derivative, h)) out = std::max(out, std::abs(evaluate(c, x)));
+    }
+    return out;
+}
+
+int divisionsFor(std::size_t members) {
+    return members <= 20 ? 16 : std::clamp(static_cast<int>(360 / members), 2, 16);
+}
+
+const char* const kIllConditioned =
+    "O sistema está mal condicionado para um resultado confiável. "
+    "Verifique elementos muito curtos ou rigidezes muito diferentes.";
+const char* const kLooseLoad = "Há uma carga aplicada em uma ligação liberada, sem barra que a receba.";
+}
+
+Analysis analyze(const StructuralModel& m, const Options& options) {
+    Analysis out;
+    out.errors = preconditions(m);
+    if (!out.errors.empty()) return out;
+    const auto fail = [&out](const std::string& why) {
+        out.results.reset();
+        out.errors.push_back(why);
+        return out;
+    };
+
+    const Members members = buildMembers(m);
+    const auto nodal = nodeLoads(m);
+    const double total = loadScale(members, nodal);
+    const auto anchors = horizontalAnchors(m, members, nodal, total);
+    if (const auto loose = mechanism(m, members, anchors); !loose.empty())
+        return fail("Estrutura instável (mecanismo): " + loose +
+                    " pode(m) se mover sem deformar. Acrescente apoios ou retire rótulas e liberações.");
+
+    const AnalysisType type = options.type;
+    if (type == AnalysisType::LargeDisplacement) {
+        std::vector<int> sliding;
+        for (const auto& [id, e] : members)
+            if ((e.release[0] | e.release[1]) & (model::kReleaseAxial | model::kReleaseShear)) sliding.push_back(id);
+        if (!sliding.empty())
+            return fail("A análise não linear geométrica não aceita liberação de cortante ou normal (" +
+                        list(sliding, "E") + ").");
+    }
+
+    // A análise linear usa um trecho por elemento (resultados exatos); as demais dividem.
+    const bool linear = type == AnalysisType::Linear;
+    Mesh mesh = buildMesh(m, members, anchors, linear ? 0 : divisionsFor(members.size()));
+    Sparse k = assembleStiffness(mesh, nullptr);
+    Eigen::VectorXd f = assembleLoads(mesh, nodal);
+    std::vector<int> free;
+    if (!freeDofs(mesh, k, f, total, free)) return fail(kLooseLoad);
+    Solution first = solveSystem(k, f, free);
+    if (!first.d || !first.positive) return fail(kIllConditioned);
+    const double zero = 1e-9 * std::max(total, 1.0);
+
+    std::vector<std::string> notes;
+    if (!anchors.empty())
+        notes.push_back("Nenhum apoio impede o deslocamento horizontal. Como as cargas não têm resultante "
+                        "horizontal, o cálculo foi feito mesmo assim.");
+
+    Results r;
+    r.type = type;
+    if (linear) {
+        r.pieces = linearPieces(m, members, mesh, *first.d);
+        r.notes = notes;
+        complete(r, m, mesh, *first.d, k * *first.d - f, total);
+        out.results = std::move(r);
+        return out;
+    }
+
+    const bool imperfect = type != AnalysisType::Buckling && (options.plumb != 0 || options.bow != 0);
+    std::vector<double> axial = axialForces(mesh, *first.d, nullptr, zero);
+    const Results::FirstOrder reference{largestMoment(linearPieces(m, members, mesh, *first.d)),
+                                        sway(mesh, *first.d)};
+
+    if (type == AnalysisType::Buckling) {
+        const auto modes = buckling(mesh, axial, k, free);
+        if (!modes) return fail("A estrutura é grande demais para a análise de flambagem.");
+        if (modes->empty())
+            return fail("Nenhuma barra está comprimida: com estas cargas não há flambagem.");
+        // Os diagramas mostrados são os da análise linear.
+        Options simple = options;
+        simple.type = AnalysisType::Linear;
+        Analysis base = analyze(m, simple);
+        if (!base.results) return base;
+        base.results->type = type;
+        for (const auto& mode : *modes) base.results->modes.push_back(modeShape(m, members, mesh, mode));
+        memberBuckling(*base.results, members, mesh, axial, modes->front().factor, zero);
+        return base;
+    }
+
+    if (imperfect) {
+        std::vector<Point> moved = mesh.points;
+        if (options.bow != 0) {
+            const auto modes = buckling(mesh, axial, k, free);
+            if (!modes) return fail("A estrutura é grande demais para calcular a imperfeição do 1º modo.");
+            if (modes->empty()) {
+                notes.push_back("Não há barras comprimidas: a imperfeição com a forma do 1º modo foi ignorada.");
+            } else {
+                const auto& shape = modes->front().shape;
+                double largest = 0;
+                for (std::size_t i = 0; i < mesh.points.size(); ++i)
+                    largest = std::max(largest, std::hypot(shape(3 * i), shape(3 * i + 1)));
+                for (std::size_t i = 0; i < mesh.points.size() && largest > 0; ++i) {
+                    moved[i].x += options.bow * shape(3 * i) / largest;
+                    moved[i].y += options.bow * shape(3 * i + 1) / largest;
+                }
+            }
+        }
+        double base = mesh.points.front().y;
+        for (const auto& p : mesh.points) base = std::min(base, p.y);
+        for (std::size_t i = 0; i < moved.size(); ++i) moved[i].x += options.plumb * (mesh.points[i].y - base);
+        mesh.points = std::move(moved);
+        applyGeometry(mesh);
+        k = assembleStiffness(mesh, nullptr);
+        f = assembleLoads(mesh, nodal);
+        first = solveSystem(k, f, free);
+        if (!first.d || !first.positive) return fail(kIllConditioned);
+        axial = axialForces(mesh, *first.d, nullptr, zero);
+        notes.push_back("Há imperfeições iniciais: os deslocamentos são medidos a partir da posição imperfeita.");
+    }
+
+    Eigen::VectorXd d, residual;
+    if (type == AnalysisType::PDelta) {
+        const char* const unstable =
+            "As cargas chegam à carga crítica de flambagem: não há equilíbrio estável em segunda ordem. "
+            "Use a análise de flambagem para ver o fator crítico.";
+        bool converged = false;
+        for (int iteration = 0; iteration < 100 && !converged; ++iteration) {
+            const Sparse total_ = assembleStiffness(mesh, &axial);
+            const Solution solution = solveSystem(total_, f, free);
+            if (!solution.positive || !solution.d) return fail(unstable);
+            d = *solution.d;
+            const auto next = axialForces(mesh, d, &axial, zero);
+            double change = 0, size = std::max(total, 1.0);
+            for (std::size_t i = 0; i < next.size(); ++i) {
+                change = std::max(change, std::abs(next[i] - axial[i]));
+                size = std::max(size, std::abs(next[i]));
+            }
+            residual = total_ * d - f;
+            r.pieces = secondOrderPieces(m, members, mesh, d, axial);
+            converged = change <= 1e-7 * size;
+            axial = next;
+        }
+        if (!converged) return fail(unstable);
+    } else {
+        auto solution = solveNonlinear(m, members, mesh, nodal, free, options.steps, total);
+        if (!solution.error.empty()) return fail(solution.error);
+        d = std::move(solution.d);
+        residual = solution.internal - f;
+        r.pieces = std::move(solution.pieces);
+        if (!solution.stable)
+            notes.push_back("Atenção: a posição de equilíbrio encontrada é instável (além da carga crítica).");
+    }
+    r.notes = notes;
+    r.firstOrder = reference;
+    complete(r, m, mesh, d, residual, total);
     out.results = std::move(r);
     return out;
 }

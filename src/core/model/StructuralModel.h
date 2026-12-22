@@ -39,6 +39,8 @@ struct Element {
     ElementType type = ElementType::BeamEulerBernoulli;
     int material = 0, section = 0;  // 0 = não definido
     unsigned releaseStart = 0, releaseEnd = 0;
+    // Ligação semirrígida: rigidez à rotação na ponta (N·m/rad); 0 = rígida.
+    double springStart = 0, springEnd = 0;
     bool operator==(const Element&) const = default;
 };
 
@@ -78,6 +80,8 @@ public:
     }
     std::optional<std::string> moveNodeTo(NodeId id, double x, double y);
     std::optional<std::string> setReleases(ElementId id, unsigned start, unsigned end);
+    // Uma ponta com mola deixa de ter o momento liberado; stiffness 0 volta a ser rígida.
+    std::optional<std::string> setSpring(ElementId id, bool atStart, double stiffness);
     // Exclui os itens pedidos e tudo que depende deles.
     void remove(const std::vector<NodeId>& nodes, const std::vector<ElementId>& elements,
                 const std::vector<int>& loads = {});

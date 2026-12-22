@@ -46,8 +46,10 @@ std::optional<std::string> StructuralModel::addNodeAt(double x, double y, bool s
         piece.id = right;
         piece.start = id;
         left.end = id;
-        left.releaseEnd = 0;  // as liberações ficam nas extremidades originais
+        left.releaseEnd = 0;  // liberações e molas ficam nas extremidades originais
         piece.releaseStart = 0;
+        left.springEnd = 0;
+        piece.springStart = 0;
         elements_[right] = piece;
         splitLoads(*host, right, id, at);
     }
@@ -86,8 +88,20 @@ std::optional<std::string> StructuralModel::setReleases(ElementId id, unsigned s
     if (start > 7 || end > 7) return "Liberação inválida.";
     if (start & end & (kReleaseAxial | kReleaseShear))
         return "Liberar o mesmo esforço (normal ou cortante) nas duas pontas deixa a barra solta.";
-    elements_.at(id).releaseStart = start;
-    elements_.at(id).releaseEnd = end;
+    Element& e = elements_.at(id);
+    e.releaseStart = start;
+    e.releaseEnd = end;
+    if (start & kReleaseMoment) e.springStart = 0;
+    if (end & kReleaseMoment) e.springEnd = 0;
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::setSpring(ElementId id, bool atStart, double stiffness) {
+    if (!elements_.count(id)) return "Elemento inexistente.";
+    if (!std::isfinite(stiffness) || stiffness < 0) return "A rigidez da ligação não pode ser negativa.";
+    Element& e = elements_.at(id);
+    (atStart ? e.springStart : e.springEnd) = stiffness;
+    if (stiffness > 0) (atStart ? e.releaseStart : e.releaseEnd) &= ~kReleaseMoment;
     return std::nullopt;
 }
 
@@ -257,6 +271,8 @@ std::vector<std::string> StructuralModel::validate() const {
         if (e.releaseStart > 7 || e.releaseEnd > 7 ||
             (e.releaseStart & e.releaseEnd & (kReleaseAxial | kReleaseShear)))
             problems.push_back("elemento " + name + " com liberações inválidas.");
+        if (!std::isfinite(e.springStart) || !std::isfinite(e.springEnd) || e.springStart < 0 || e.springEnd < 0)
+            problems.push_back("elemento " + name + " com rigidez de ligação inválida.");
         const Point a = position(e.start), t = direction(id);
         for (const auto& [nid, n] : nodes_) {
             const double along = (n.x - a.x) * t.x + (n.y - a.y) * t.y;
@@ -275,6 +291,7 @@ void StructuralModel::orient() {
         if (vertical ? a.y < b.y : a.x < b.x) continue;
         std::swap(e.start, e.end);
         std::swap(e.releaseStart, e.releaseEnd);
+        std::swap(e.springStart, e.springEnd);
         // As distâncias passam a ser medidas do outro nó; a carga não sai do lugar relativo.
         const double length = this->length(id);
         for (auto& [key, load] : loads_) {

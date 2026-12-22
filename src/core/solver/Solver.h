@@ -1,15 +1,17 @@
 #pragma once
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
+#include "core/solver/Options.h"
 
 #include <array>
 #include <optional>
 #include <string>
 #include <vector>
 
-// Análise linear de vigas e pórticos planos pelo método da rigidez direta
-// (Euler-Bernoulli, três graus de liberdade por nó: u, v e rotação). Não depende
-// da interface. Unidades SI. Sinais: ver docs/convencoes.md.
+// Análise de vigas e pórticos planos pelo método da rigidez direta
+// (Euler-Bernoulli, três graus de liberdade por nó: u, v e rotação): linear,
+// segunda ordem, grandes deslocamentos e flambagem. Não depende da interface.
+// Unidades SI. Sinais: ver docs/convencoes.md.
 namespace viga::solver {
 
 // Ou há resultados, ou há pelo menos um motivo para não haver.
@@ -21,5 +23,5 @@ struct Analysis {
 // Parte de flexão, 4x4 por linhas, na ordem v1, θ1, v2, θ2 (eixos locais).
 std::array<double, 16> elementStiffness(double ei, double length);
 
-Analysis analyze(const model::StructuralModel& model);
+Analysis analyze(const model::StructuralModel& model, const Options& options = {});
 }

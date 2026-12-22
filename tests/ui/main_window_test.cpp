@@ -32,6 +32,16 @@ TEST(MainWindowUi, OpensWithExpectedLayout) {
     EXPECT_EQ(w.menuBar()->actions().size(), 6);
 }
 
+TEST(MainWindowUi, HasProgramIcon) {
+    viga::ui::MainWindow w{"inexistente"};
+    const QImage image = w.windowIcon().pixmap(256, 256).toImage();
+    ASSERT_FALSE(image.isNull());
+    // O centro do diagrama de momento é laranja.
+    const QColor c = image.pixelColor(image.width() / 2, image.height() * 6 / 10);
+    EXPECT_GT(c.red(), 200);
+    EXPECT_LT(c.blue(), 90);
+}
+
 TEST(MainWindowUi, QuitActionClosesWindow) {
     MainWindow w("inexistente");
     w.show();

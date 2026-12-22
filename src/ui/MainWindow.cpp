@@ -27,10 +27,15 @@
 #include <QTextEdit>
 #include <QToolBar>
 
+// Fora do namespace: exigência do Q_INIT_RESOURCE em biblioteca estática.
+static void loadResources() { Q_INIT_RESOURCE(app); }
+
 namespace viga::ui {
 MainWindow::MainWindow(QString auditDir, QWidget* parent)
     : QMainWindow(parent), auditDir_(std::move(auditDir)),
       document_(new Document(this)), canvas_(new Canvas(document_)) {
+    loadResources();
+    setWindowIcon(QIcon(":/app.png"));
     resize(1100, 700);
     const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!data.isEmpty()) document_->libraryPath = data + "/biblioteca.viga";

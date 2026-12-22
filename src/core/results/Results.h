@@ -1,5 +1,6 @@
 #pragma once
 #include "core/model/Ids.h"
+#include "core/solver/Options.h"
 
 #include <array>
 #include <optional>
@@ -41,6 +42,10 @@ struct Piece {
     double m0 = 0;                  // momento fletor em s0
     double u0 = 0, w0 = 0, th0 = 0; // deslocamentos locais e rotação em s0
     double ea = 1, ei = 1;
+    // Análises não lineares e modos de flambagem: polinômios dados diretamente,
+    // na ordem de Quantity.
+    std::optional<std::array<std::array<double, 6>, 6>> fitted;
+    bool continuation = false;  // continua o trecho anterior, sem mudança de carga
 
     // Coeficientes em h = s - s0, do termo constante ao de grau 5.
     std::array<double, 6> polynomial(Quantity quantity) const;
@@ -63,6 +68,27 @@ struct Extreme {
     double s = 0, y = 0;            // posição na barra e Y global
 };
 
+struct BucklingMode {
+    double factor = 0;          // a carga atual multiplicada por este fator é crítica
+    std::vector<Piece> pieces;  // forma do modo, com o maior deslocamento igual a 1
+};
+
+// Barra comprimida na análise de flambagem.
+struct Compressed {
+    model::ElementId element = 0;
+    double axial = 0;            // N de compressão atual, positivo
+    double critical = 0;         // N quando a estrutura flamba
+    double effectiveLength = 0;  // comprimento de flambagem (m)
+    double k = 0;                // comprimento de flambagem / comprimento da barra
+};
+
+// Deslocamento lateral de um nível (pavimento).
+struct Storey {
+    double y = 0, height = 0;
+    double displacement = 0;  // maior |u| no nível
+    double drift = 0;         // diferença para o nível de baixo (maior, em módulo)
+};
+
 struct Results {
     std::vector<Reaction> reactions;          // em ordem de X
     std::vector<Displacement> displacements;  // em ordem de X
@@ -72,6 +98,13 @@ struct Results {
     // Tensão normal nas fibras extremas (N + M). Vazio sem seção calculável.
     std::optional<Extreme> maxStress, minStress;
     bool horizontal = true;                   // viga reta horizontal
+    AnalysisType type = AnalysisType::Linear;
+    std::vector<BucklingMode> modes;
+    std::vector<Compressed> compressed;
+    std::vector<Storey> storeys;              // só em estruturas com mais de um nível
+    // Nas análises de segunda ordem: maiores valores da análise linear, para comparar.
+    struct FirstOrder { double moment = 0, sway = 0; };
+    std::optional<FirstOrder> firstOrder;
     std::vector<std::string> notes;           // avisos que não impedem o cálculo
 };
 

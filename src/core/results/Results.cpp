@@ -46,6 +46,7 @@ std::vector<double> roots(const std::array<double, 6>& c, double h) {
 }
 
 std::array<double, 6> Piece::polynomial(Quantity quantity) const {
+    if (fitted) return (*fitted)[static_cast<std::size_t>(quantity)];
     switch (quantity) {
     case Quantity::Axial: return {n0, -p, -dp / 2, 0, 0, 0};
     case Quantity::Shear: return {v0, q, dq / 2, 0, 0, 0};
@@ -101,6 +102,11 @@ std::vector<KeyPoint> keyPoints(const Results& r, Quantity quantity) {
                                       next.oy + next.cy * next.s0 - (p.oy + p.cy * p.s1));
         const bool straight = std::abs(p.cx - next.cx) < 1e-9 && std::abs(p.cy - next.cy) < 1e-9;
         const double left = p.value(quantity, p.s1), right = next.value(quantity, next.s0);
+        if (next.continuation) {  // divisão interna do cálculo: só interessam os extremos
+            const double a = derivative(p, p.s1).second, b = derivative(next, next.s0).second;
+            if ((a > zeroSlope && b < -zeroSlope) || (a < -zeroSlope && b > zeroSlope)) add(i, p.s1, 0);
+            continue;
+        }
         if (gap > 1e-6 || !straight || std::abs(left - right) > zero) {  // outra barra ou salto
             add(i, p.s1, -1);
             add(i + 1, next.s0, 1);

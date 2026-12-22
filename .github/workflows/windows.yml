@@ -72,6 +72,20 @@ jobs:
           build/Release/audit_tool.exe record audit T-DIST-001 $result "GitHub Actions windows-2022" "$env:RUN_URL" "codigo de saida $code; arquivos ausentes: $($faltam -join ', ')"
           if ($result -ne 'PASS') { exit 1 }
 
+      - name: Conferir o ícone do executável
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path dist/AnaliseDeVigas/AnaliseDeVigas.exe).Path
+          $bitmap = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+          $bitmap.Save("$pwd/audit/evidence/windows-icone.png")
+          # Centro do diagrama de momento: laranja. O ícone padrão do Windows não é.
+          $c = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height * 6 / 10))
+          $result = if ($c.R -gt 200 -and $c.B -lt 90) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-APP-004-02 $result "GitHub Actions windows-2022" "$env:RUN_URL" "pixel central R=$($c.R) G=$($c.G) B=$($c.B)"
+          if ($result -ne 'PASS') { exit 1 }
+
       - name: Atualizar e conferir a auditoria
         if: always()
         run: |
