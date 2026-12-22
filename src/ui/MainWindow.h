@@ -37,6 +37,11 @@ private:
     void updateToolOptions();
     void reportProblems();
     void showResults();
+    void calculate();
+    // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
+    void chooseAnalysis(solver::AnalysisType type);
+    void syncAnalysis();
+    void updateModes();
 
     QString auditDir_;
     Document* document_;
@@ -54,7 +59,11 @@ private:
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
-    QAction* plotActions_[6] = {};
+    QAction* plotActions_[7] = {};
+    QComboBox* analysisBox_ = nullptr;
+    QList<QAction*> analysisActions_;
+    QComboBox* modeBox_ = nullptr;
+    QList<QAction*> modeOptions_;
     QList<QAction*> scaleOptions_;
 };
 }

@@ -3,6 +3,7 @@
 #include "persistence/GlobalLibrary.h"
 
 #include <QUndoCommand>
+#include <cmath>
 #include <filesystem>
 
 namespace viga::ui {
@@ -315,6 +316,26 @@ bool Document::setSpring(const QSet<int>& elements, bool atStart, double stiffne
     for (int id : elements)
         if (const auto error = next.setSpring(id, atStart, stiffness)) return refuse(*error);
     return commit(next, tr("Ligação semirrígida"));
+}
+
+bool Document::generateFrame(const model::FrameSpec& spec) {
+    auto next = project_.model;
+    if (const auto error = model::buildFrame(next, spec)) return refuse(*error);
+    if (!project_.model.nodes().empty() && next != project_.model &&
+        !confirm(tr("O pórtico substitui a estrutura atual, com apoios e cargas. Continuar? "
+                    "(É possível desfazer.)")))
+        return false;
+    clearSelection();
+    return commit(next, tr("Gerar pórtico"));
+}
+
+void Document::selectElements(std::optional<bool> vertical) {
+    QSet<int> chosen;
+    for (const auto& [id, e] : project_.model.elements()) {
+        const auto t = project_.model.direction(id);
+        if (!vertical || std::abs(*vertical ? t.x : t.y) < 1e-6) chosen.insert(id);
+    }
+    select({}, chosen);
 }
 
 void Document::reset() {

@@ -1,0 +1,446 @@
+{
+  "format": "analise-de-vigas",
+  "formatVersion": "3.0",
+  "settings": {
+    "snapEnabled": true,
+    "gridSpacing": 1.0,
+    "analysis": {
+      "type": "buckling",
+      "plumb": 0.0,
+      "bow": 0.0,
+      "steps": 20
+    }
+  },
+  "supports": [
+    {
+      "node": 1,
+      "ux": true,
+      "uy": true,
+      "rz": true
+    },
+    {
+      "node": 2,
+      "ux": true,
+      "uy": true,
+      "rz": true
+    },
+    {
+      "node": 3,
+      "ux": true,
+      "uy": true,
+      "rz": true
+    }
+  ],
+  "hinges": [],
+  "loads": [
+    {
+      "id": 1,
+      "type": "distributed",
+      "value": -25000.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 4,
+          "a": 0.0,
+          "b": 5.0
+        },
+        {
+          "element": 5,
+          "a": 0.0,
+          "b": 4.0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 4,
+      "segments": []
+    },
+    {
+      "id": 3,
+      "type": "distributed",
+      "value": -25000.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 9,
+          "a": 0.0,
+          "b": 5.0
+        },
+        {
+          "element": 10,
+          "a": 0.0,
+          "b": 4.0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 7,
+      "segments": []
+    },
+    {
+      "id": 5,
+      "type": "distributed",
+      "value": -25000.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 14,
+          "a": 0.0,
+          "b": 5.0
+        },
+        {
+          "element": 15,
+          "a": 0.0,
+          "b": 4.0
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 10,
+      "segments": []
+    }
+  ],
+  "materials": [
+    {
+      "id": 1,
+      "name": "Aço (exemplo)",
+      "e": 200000000000.0,
+      "unit": "GPa"
+    },
+    {
+      "id": 2,
+      "name": "Concreto (exemplo)",
+      "e": 25000000000.0,
+      "unit": "GPa"
+    },
+    {
+      "id": 3,
+      "name": "Madeira (exemplo)",
+      "e": 12000000000.0,
+      "unit": "GPa"
+    }
+  ],
+  "sections": [
+    {
+      "id": 1,
+      "name": "Retangular 20x40 cm (exemplo)",
+      "area": 0.08000000000000002,
+      "inertia": 0.001066666666666667,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "rectangle",
+      "dimensions": [
+        0.2,
+        0.4
+      ],
+      "dimensionUnit": "cm"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": 2,
+      "x": 5.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": 3,
+      "x": 9.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": 4,
+      "x": 0.0,
+      "y": 3.5,
+      "z": 0.0
+    },
+    {
+      "id": 5,
+      "x": 5.0,
+      "y": 3.5,
+      "z": 0.0
+    },
+    {
+      "id": 6,
+      "x": 9.0,
+      "y": 3.5,
+      "z": 0.0
+    },
+    {
+      "id": 7,
+      "x": 0.0,
+      "y": 6.5,
+      "z": 0.0
+    },
+    {
+      "id": 8,
+      "x": 5.0,
+      "y": 6.5,
+      "z": 0.0
+    },
+    {
+      "id": 9,
+      "x": 9.0,
+      "y": 6.5,
+      "z": 0.0
+    },
+    {
+      "id": 10,
+      "x": 0.0,
+      "y": 9.5,
+      "z": 0.0
+    },
+    {
+      "id": 11,
+      "x": 5.0,
+      "y": 9.5,
+      "z": 0.0
+    },
+    {
+      "id": 12,
+      "x": 9.0,
+      "y": 9.5,
+      "z": 0.0
+    }
+  ],
+  "elements": [
+    {
+      "id": 1,
+      "type": "beam_eb",
+      "nodes": [
+        1,
+        4
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 2,
+      "type": "beam_eb",
+      "nodes": [
+        2,
+        5
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 3,
+      "type": "beam_eb",
+      "nodes": [
+        3,
+        6
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 4,
+      "type": "beam_eb",
+      "nodes": [
+        4,
+        5
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 5,
+      "type": "beam_eb",
+      "nodes": [
+        5,
+        6
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 6,
+      "type": "beam_eb",
+      "nodes": [
+        4,
+        7
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 7,
+      "type": "beam_eb",
+      "nodes": [
+        5,
+        8
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 8,
+      "type": "beam_eb",
+      "nodes": [
+        6,
+        9
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 9,
+      "type": "beam_eb",
+      "nodes": [
+        7,
+        8
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 10,
+      "type": "beam_eb",
+      "nodes": [
+        8,
+        9
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 11,
+      "type": "beam_eb",
+      "nodes": [
+        7,
+        10
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 12,
+      "type": "beam_eb",
+      "nodes": [
+        8,
+        11
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 13,
+      "type": "beam_eb",
+      "nodes": [
+        9,
+        12
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 14,
+      "type": "beam_eb",
+      "nodes": [
+        10,
+        11
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 15,
+      "type": "beam_eb",
+      "nodes": [
+        11,
+        12
+      ],
+      "material": 1,
+      "section": 1,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 20000000.0
+    }
+  ]
+}

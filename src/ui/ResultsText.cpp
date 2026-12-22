@@ -26,8 +26,68 @@ QString sideSense(double v) { return v > 0 ? "para a direita" : v < 0 ? "para a 
 QString momentSense(double v) { return v > 0 ? "anti-horário" : v < 0 ? "horário" : ""; }
 }
 
+namespace {
+QString analysisName(solver::AnalysisType type) {
+    switch (type) {
+    case solver::AnalysisType::PDelta: return "segunda ordem (P-Delta)";
+    case solver::AnalysisType::LargeDisplacement: return "grandes deslocamentos (não linear geométrica)";
+    case solver::AnalysisType::Buckling: return "flambagem (autovalores)";
+    default: return "linear (1ª ordem)";
+    }
+}
+
+// Cargas críticas e comprimentos de flambagem.
+QString bucklingTables(const solver::Results& r) {
+    QString html = "<b>Cargas críticas de flambagem</b><table>" +
+                   row({"Modo", "Fator λ (carga crítica = λ × cargas atuais)"}, "th");
+    for (std::size_t i = 0; i < r.modes.size(); ++i)
+        html += row({QString::number(i + 1), number(r.modes[i].factor)});
+    html += "</table>";
+    if (r.modes.front().factor < 1)
+        html += "<p style='color:#b02020'><b>λ menor que 1: as cargas atuais já passam da carga crítica.</b></p>";
+    html += "<br><b>Barras comprimidas, no 1º modo</b><table>" +
+            row({"Barra", "N atual (kN)", "N crítico (kN)", "Comprimento de flambagem (m)", "K"}, "th");
+    for (const auto& c : r.compressed)
+        html += row({QString("E%1").arg(c.element), number(units::toKilo(c.axial)),
+                     number(units::toKilo(c.critical)), number(c.effectiveLength), number(c.k)});
+    return html + "</table><p>K é o comprimento de flambagem dividido pelo comprimento da barra. Em barras pouco "
+                  "comprimidas, que não comandam a flambagem, K sai alto e não serve para dimensionar.</p>";
+}
+
+QString storeyTable(const solver::Results& r) {
+    QString html = "<b>Deslocamento lateral por pavimento</b><table>" +
+                   row({"Nível Y (m)", "Altura h (m)", "Deslocamento (mm)", "Relativo Δ (mm)", "h / Δ"}, "th");
+    for (const auto& s : r.storeys)
+        html += row({number(s.y), number(s.height), number(units::toMilli(s.displacement)),
+                     number(units::toMilli(s.drift)),
+                     std::abs(s.drift) > 1e-9 ? number(std::round(s.height / std::abs(s.drift))) : "—"});
+    return html + "</table><p>Deslocamento: média dos nós do nível. Nenhum limite de norma é verificado.</p>";
+}
+
+QString secondOrderTable(const solver::Results& r) {
+    const double moment = std::max(std::abs(r.maxMoment.value), std::abs(r.minMoment.value));
+    double sway = 0;
+    for (const auto& d : r.displacements) sway = std::max(sway, std::abs(d.u));
+    const auto ratio = [](double now, double before) {
+        return before > 1e-9 ? number(now / before) : QString("—");
+    };
+    return "<b>Comparação com a análise linear</b><table>" +
+           row({"", "Linear", "Esta análise", "Razão"}, "th") +
+           row({"Maior momento, em módulo (kN·m)", number(units::toKilo(r.firstOrder->moment)),
+                number(units::toKilo(moment)), ratio(moment, r.firstOrder->moment)}) +
+           row({"Maior deslocamento horizontal de nó (mm)", number(units::toMilli(r.firstOrder->sway)),
+                number(units::toMilli(sway)), ratio(sway, r.firstOrder->sway)}) +
+           "</table><br>";
+}
+}
+
 QString resultsHtml(const solver::Results& r) {
-    QString html = "<b>Reações de apoio</b><table>" +
+    QString html = "<p>Análise: <b>" + analysisName(r.type) + "</b></p>";
+    if (r.type == solver::AnalysisType::Buckling && !r.modes.empty())
+        html += bucklingTables(r) + "<br>";
+    if (r.firstOrder) html += secondOrderTable(r);
+    if (!r.storeys.empty()) html += storeyTable(r) + "<br>";
+    html += "<b>Reações de apoio</b><table>" +
                    row({"Nó", "Força vertical (kN)", "", "Força horizontal (kN)", "", "Momento (kN·m)", ""}, "th");
     for (const auto& x : r.reactions)
         html += row({QString("N%1").arg(x.node),
@@ -79,7 +139,15 @@ QString resultsHtml(const solver::Results& r) {
         if (sideways) cells.insert(1, number(units::toMilli(d.u)));
         html += row(cells);
     }
-    html += "</table><p>O cálculo é linear e não inclui peso próprio nem deformação por cortante.</p>";
+    const char* const scope =
+        r.type == solver::AnalysisType::PDelta
+            ? "Segunda ordem: o equilíbrio considera a posição deformada para o efeito das forças normais."
+        : r.type == solver::AnalysisType::LargeDisplacement
+            ? "Grandes deslocamentos e giros, com material elástico; as cargas mantêm a direção."
+        : r.type == solver::AnalysisType::Buckling
+            ? "Os esforços e deslocamentos são os da análise linear; a flambagem é elástica."
+            : "O cálculo é linear.";
+    html += QString("</table><p>%1 Não inclui peso próprio nem deformação por cortante.</p>").arg(scope);
     for (const auto& note : r.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     return html;
 }

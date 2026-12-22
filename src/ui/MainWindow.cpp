@@ -2,7 +2,9 @@
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
+#include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
+#include "ui/FrameDialog.h"
 #include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
 #include "ui/ResultsText.h"
@@ -20,6 +22,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QScrollArea>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -46,7 +49,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     panel_ = new PropertiesPanel(document_);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
             [this](const model::Support& support) { canvas_->supportType = support; });
-    properties->setWidget(panel_);
+    auto* scroll = new QScrollArea;  // o painel pode ser mais alto que a janela
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setMinimumWidth(312);
+    scroll->setWidget(panel_);
+    properties->setWidget(scroll);
     addDockWidget(Qt::RightDockWidgetArea, properties);
 
     auto* messages = new QDockWidget(tr("Mensagens e resultados"), this);
@@ -81,6 +90,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         bottom_->setCurrentIndex(0);  // uma mensagem nova não pode ficar escondida
     });
     connect(document_, &Document::resultsChanged, this, &MainWindow::showResults);
+    connect(document_, &Document::analysisChanged, this, &MainWindow::syncAnalysis);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
     connect(document_, &Document::changed, this, &MainWindow::reportProblems);
 
@@ -136,6 +146,31 @@ void MainWindow::buildActions() {
     redo->setIconText(tr("Refazer (Ctrl+Y)"));
     remove->setIconText(tr("Excluir (Del)"));
     edit->addActions({undo, redo, remove});
+    edit->addSeparator();
+    edit->addAction(action(tr("Selecionar tudo"), "actionSelectAll", {QKeySequence(Qt::CTRL | Qt::Key_A)},
+                           [this] {
+                               showPlot(Plot::Structure);
+                               document_->selectElements();
+                           }));
+    edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams", {}, [this] {
+        showPlot(Plot::Structure);
+        document_->selectElements(false);
+    }));
+    edit->addAction(action(tr("Selecionar os pilares"), "actionSelectColumns", {}, [this] {
+        showPlot(Plot::Structure);
+        document_->selectElements(true);
+    }));
+    edit->addSeparator();
+    edit->addAction(action(tr("Gerar pórtico..."), "actionGenerateFrame", {QKeySequence(Qt::CTRL | Qt::Key_G)},
+                           [this] {
+                               auto* dialog = new FrameDialog(document_, this);
+                               dialog->setAttribute(Qt::WA_DeleteOnClose);
+                               connect(dialog, &FrameDialog::generated, this, [this] {
+                                   showPlot(Plot::Structure);
+                                   canvas_->fitToModel();
+                               });
+                               dialog->open();
+                           }));
 
     auto* view = menuBar()->addMenu(tr("E&xibir"));
     auto* zoomIn = action(tr("Ampliar"), "actionZoomIn", {QKeySequence(Qt::CTRL | Qt::Key_Plus),
@@ -158,9 +193,38 @@ void MainWindow::buildActions() {
                             [library] { library(LibraryDialog::Kind::Sections); }));
 
     auto* calculate = action(tr("Calcular"), "actionAnalyze", {QKeySequence(Qt::Key_F5)},
-                             [this] { document_->analyze(); });
+                             [this] { this->calculate(); });
     calculate->setIconText(tr("Calcular (F5)"));
-    menuBar()->addMenu(tr("A&nalisar"))->addAction(calculate);
+    auto* analyzeMenu = menuBar()->addMenu(tr("A&nalisar"));
+    analyzeMenu->addAction(calculate);
+    analyzeMenu->addSeparator();
+    const std::tuple<QString, const char*, solver::AnalysisType> types[] = {
+        {tr("Linear"), "analysisLinear", solver::AnalysisType::Linear},
+        {tr("Segunda ordem (P-Delta)"), "analysisPDelta", solver::AnalysisType::PDelta},
+        {tr("Grandes deslocamentos"), "analysisLarge", solver::AnalysisType::LargeDisplacement},
+        {tr("Flambagem"), "analysisBuckling", solver::AnalysisType::Buckling}};
+    analysisBox_ = new QComboBox;
+    analysisBox_->setObjectName("analysisType");
+    analysisBox_->setToolTip(tr("Tipo de análise"));
+    auto* typeGroup = new QActionGroup(this);
+    for (const auto& [text, name, type] : types) {
+        auto* a = action(text, name, {}, [this, type = type] { chooseAnalysis(type); });
+        a->setCheckable(true);
+        typeGroup->addAction(a);
+        analyzeMenu->addAction(a);
+        analysisActions_ << a;
+        analysisBox_->addItem(text, static_cast<int>(type));
+    }
+    connect(analysisBox_, &QComboBox::activated, this, [this](int index) {
+        chooseAnalysis(static_cast<solver::AnalysisType>(analysisBox_->itemData(index).toInt()));
+    });
+    analyzeMenu->addSeparator();
+    analyzeMenu->addAction(action(tr("Imperfeições e opções..."), "actionAnalysisOptions", {}, [this] {
+        auto* dialog = new AnalysisDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    }));
+    syncAnalysis();
 
     auto* plots = new QActionGroup(this);
     const auto plot = [&](const QString& text, const char* name, Qt::Key key, Plot value) {
@@ -176,6 +240,7 @@ void MainWindow::buildActions() {
     plot(tr("DEN (4)"), "plotAxial", Qt::Key_4, Plot::Axial);
     plot(tr("Elástica (5)"), "plotDeformed", Qt::Key_5, Plot::Deformed);
     plot(tr("Rotações (6)"), "plotRotation", Qt::Key_6, Plot::Rotation);
+    plot(tr("Flambagem (7)"), "plotBuckling", Qt::Key_7, Plot::Buckling);
     view->addSeparator();
     view->addActions(plots->actions());
 
@@ -217,6 +282,7 @@ void MainWindow::buildActions() {
 
     toolbar->addSeparator();
     toolbar->addAction(calculate);
+    toolbar->addWidget(analysisBox_);
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -253,6 +319,13 @@ void MainWindow::buildActions() {
     toolbar = addToolBar(tr("Vistas e cargas"));
     toolbar->setObjectName("viewToolBar");
     toolbar->addActions(plots->actions());
+    modeBox_ = new QComboBox;
+    modeBox_->setObjectName("bucklingMode");
+    modeBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    modeOptions_ = {toolbar->addSeparator(), toolbar->addWidget(modeBox_)};
+    for (auto* a : modeOptions_) a->setVisible(false);
+    connect(modeBox_, &QComboBox::currentIndexChanged, this,
+            [this](int index) { canvas_->setBucklingMode(std::max(index, 0)); });
     loadOptions_ = {toolbar->addSeparator()};
     loadEdit_ = new QLineEdit("10");
     loadEdit_->setObjectName("newLoadValue");
@@ -296,7 +369,54 @@ void MainWindow::buildActions() {
     connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
 }
 
+void MainWindow::calculate() {
+    if (!document_->analyze()) return;
+    // Na análise de flambagem, o que se quer ver é o modo.
+    if (!document_->results()->modes.empty()) showPlot(Plot::Buckling);
+}
+
+void MainWindow::chooseAnalysis(solver::AnalysisType type) {
+    const Plot plot = canvas_->plot();
+    const bool had = document_->results().has_value();
+    auto options = document_->analysisOptions();
+    if (options.type == type) return;
+    options.type = type;
+    document_->setAnalysisOptions(options);
+    if (!had || !document_->analyze()) return;
+    const bool modes = !document_->results()->modes.empty();
+    showPlot(modes ? Plot::Buckling : plot == Plot::Buckling ? Plot::Structure : plot);
+}
+
+void MainWindow::syncAnalysis() {
+    const int type = static_cast<int>(document_->analysisOptions().type);
+    if (analysisBox_) analysisBox_->setCurrentIndex(analysisBox_->findData(type));
+    if (type < analysisActions_.size()) analysisActions_[type]->setChecked(true);
+}
+
+void MainWindow::updateModes() {
+    const QSignalBlocker block(modeBox_);
+    const auto& results = document_->results();
+    const int count = results ? static_cast<int>(results->modes.size()) : 0;
+    modeBox_->clear();
+    for (int i = 0; i < count; ++i)
+        modeBox_->addItem(tr("Modo %1: λ = %2").arg(i + 1).arg(
+            QString::number(results->modes[i].factor, 'f', 3).replace('.', ',')));
+    canvas_->setBucklingMode(0);
+}
+
 bool MainWindow::showPlot(Plot plot) {
+    if (plot == Plot::Buckling && (!document_->results() || document_->results()->modes.empty())) {
+        // Os modos só existem na análise de flambagem.
+        const auto previous = document_->analysisOptions();
+        auto options = previous;
+        options.type = solver::AnalysisType::Buckling;
+        document_->setAnalysisOptions(options);
+        // Sem modos (nada comprimido, por exemplo), o tipo de análise volta a ser o anterior.
+        if (!document_->results() && !document_->analyze()) {
+            document_->setAnalysisOptions(previous);
+            return false;
+        }
+    }
     const bool available = plot == Plot::Structure || document_->results() || document_->analyze();
     if (!available) plot = Plot::Structure;
     if (plot != Plot::Structure) {
@@ -307,10 +427,12 @@ bool MainWindow::showPlot(Plot plot) {
     canvas_->setPlot(plot);
     plotActions_[static_cast<int>(plot)]->setChecked(true);
     for (auto* a : scaleOptions_) a->setVisible(plot != Plot::Structure);
+    for (auto* a : modeOptions_) a->setVisible(plot == Plot::Buckling);
     return available;
 }
 
 void MainWindow::showResults() {
+    updateModes();
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
     if (const auto& results = document_->results()) {

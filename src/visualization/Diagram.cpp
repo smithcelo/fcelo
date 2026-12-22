@@ -5,6 +5,8 @@
 #include <QColor>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <vector>
 
 namespace viga::ui {
 namespace {
@@ -31,15 +33,20 @@ QColor diagramColor(Plot plot) {
     case Plot::Axial: return {120, 60, 150};
     case Plot::Deformed: return {20, 130, 60};
     case Plot::Rotation: return {150, 100, 20};
+    case Plot::Buckling: return {200, 90, 0};
     default: return {180, 50, 40};
     }
 }
 
 DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Camera& camera, double scale,
-                            const QFontMetricsF& font) {
+                            const QFontMetricsF& font, int mode) {
     DiagramLayout out;
-    if (plot == Plot::Structure || r.pieces.empty()) return out;
-    const bool deformed = plot == Plot::Deformed;
+    const bool buckling = plot == Plot::Buckling;
+    if (plot == Plot::Structure || r.pieces.empty() || (buckling && r.modes.empty())) return out;
+    const int count = static_cast<int>(r.modes.size());
+    mode = std::clamp(mode, 0, std::max(count - 1, 0));
+    const auto& pieces = buckling ? r.modes[mode].pieces : r.pieces;
+    const bool deformed = plot == Plot::Deformed || buckling;
     const Quantity quantity = plot == Plot::Shear    ? Quantity::Shear
                               : plot == Plot::Moment ? Quantity::Moment
                               : plot == Plot::Axial  ? Quantity::Axial
@@ -60,14 +67,27 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
     };
 
     // Maior ordenada (ou maior deslocamento) define a escala.
-    double largest = std::max(std::abs(max.value), std::abs(min.value));
+    double largest = buckling ? 0 : std::max(std::abs(max.value), std::abs(min.value));
     if (deformed)
-        for (const auto& p : r.pieces)
+        for (const auto& p : pieces)
             for (int i = 0; i <= 16; ++i) {
                 const double s = p.s0 + (p.s1 - p.s0) * i / 16;
                 largest = std::max(largest, std::hypot(p.axialDisplacement(s), p.deflection(s)));
             }
-    const double pixels = largest > 0 ? kDiagramHeight * scale / largest : 0;
+    // Grandes deslocamentos, quando visíveis, são desenhados em escala real.
+    const bool real = plot == Plot::Deformed && r.type == solver::AnalysisType::LargeDisplacement &&
+                      largest * camera.scale() >= 20;
+    // Em pórticos, o diagrama encolhe com as barras na tela, para não encobrir as vizinhas.
+    double height = kDiagramHeight;
+    if (!r.horizontal) {
+        std::map<int, double> lengths;
+        for (const auto& p : r.pieces) lengths[p.element] = std::max(lengths[p.element], p.s1 * camera.scale());
+        std::vector<double> sorted;
+        for (const auto& [element, length] : lengths) sorted.push_back(length);
+        std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+        height = std::clamp(0.6 * sorted[sorted.size() / 2], 28.0, kDiagramHeight);
+    }
+    const double pixels = real ? camera.scale() * scale : largest > 0 ? height * scale / largest : 0;
     const double direction = plot == Plot::Moment ? -1 : 1;  // momento positivo do lado -y local
 
     const auto baseAt = [&](const solver::Piece& p, double s) {
@@ -91,7 +111,7 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
     const auto close = [&] {
         if (previous && !deformed) out.area.lineTo(baseAt(*previous, previous->s1));
     };
-    for (const auto& piece : r.pieces) {
+    for (const auto& piece : pieces) {
         bool joined = false;
         if (previous) {
             const QPointF gap = baseAt(piece, piece.s0) - baseAt(*previous, previous->s1);
@@ -114,6 +134,13 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
     }
     close();
 
+    if (buckling) {  // a forma do modo não tem escala: não há valores a marcar
+        out.title << QString("Flambagem — modo %1 de %2: fator crítico λ = %3").arg(mode + 1).arg(count)
+                         .arg(number(r.modes[mode].factor));
+        out.title << QString("A estrutura flamba com as cargas atuais multiplicadas por λ; forma sem escala");
+        return out;
+    }
+
     const QString unit = plot == Plot::Moment     ? "kN·m"
                          : deformed               ? "mm"
                          : plot == Plot::Rotation ? "mrad"
@@ -130,7 +157,8 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
     else if (plot == Plot::Axial)
         out.title << QString("DEN — esforço normal (kN), tração positiva");
     else if (deformed)
-        out.title << QString("Linha elástica — flecha (mm, perpendicular à barra); desenho ampliado");
+        out.title << QString("Linha elástica — flecha (mm, perpendicular à barra); %1")
+                         .arg(real && scale == 1 ? "deslocamentos em escala real" : "desenho ampliado");
     else
         out.title << QString("Rotações (mrad), anti-horário positivo");
     const double peak = std::max(std::abs(max.value), std::abs(min.value));
@@ -167,13 +195,14 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
                                QPointF(outward.x() * (width / 2 + 2), outward.y() * (height / 2 + 2)) +
                                tangent(p) * (k.side * (width / 2 + 2));
         label.box = QRectF(center.x() - width / 2, center.y() - height / 2, width, height);
-        for (int tries = 0; tries < 6; ++tries) {
-            const bool overlaps = std::any_of(out.labels.begin(), out.labels.end(), [&](const DiagramLabel& o) {
+        const auto overlaps = [&] {
+            return std::any_of(out.labels.begin(), out.labels.end(), [&](const DiagramLabel& o) {
                 return o.box.intersects(label.box);
             });
-            if (!overlaps) break;
-            label.box.translate(outward * (height + 1));
-        }
+        };
+        for (int tries = 0; tries < 6 && overlaps(); ++tries) label.box.translate(outward * (height + 1));
+        // Em um pórtico visto de longe, um valor sem espaço é omitido; aproxime para vê-lo.
+        if (!r.horizontal && !label.extreme && overlaps()) continue;
         out.labels << label;
     }
     return out;

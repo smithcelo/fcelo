@@ -22,6 +22,7 @@ public:
     Plot plot() const { return plot_; }
     void setPlot(Plot plot);
     void setDiagramScale(double scale);
+    void setBucklingMode(int mode);
     DiagramLayout diagram() const;
     void zoom(double factor);
     // Opções das ferramentas, definidas pela barra.
@@ -58,6 +59,7 @@ private:
     Tool tool_ = Tool::Select;
     Plot plot_ = Plot::Structure;
     double diagramScale_ = 1;
+    int bucklingMode_ = 0;
     std::optional<int> firstNode_;      // criação de elemento
     std::optional<QPointF> panFrom_;    // arraste da vista
     std::optional<QPointF> cursor_;

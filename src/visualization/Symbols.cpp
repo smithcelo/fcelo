@@ -4,6 +4,7 @@
 
 #include <QSet>
 #include <algorithm>
+#include <QPainterPath>
 #include <cmath>
 #include <numbers>
 
@@ -132,6 +133,23 @@ void drawReleases(QPainter& p, QPointF end, QPointF inward, unsigned release) {
         for (double d : {-4.0, 4.0}) p.drawLine(end + t * (at - 2) + n * d, end + t * (at + 10) + n * d);
     }
     p.setBrush(Qt::NoBrush);
+}
+
+void drawSpring(QPainter& p, QPointF end, QPointF inward) {
+    const double length = std::hypot(inward.x(), inward.y());
+    if (length <= 0) return;
+    const QPointF center = end + inward / length * 12;
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::white);
+    p.drawEllipse(center, 7.5, 7.5);
+    QPainterPath spiral(center);
+    for (int i = 1; i <= 60; ++i) {
+        const double angle = i * 4 * std::numbers::pi / 60, radius = 7.5 * i / 60;
+        spiral.lineTo(center + QPointF(std::cos(angle), std::sin(angle)) * radius);
+    }
+    p.setPen(QPen(kSupport, 1.4));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(spiral);
 }
 
 void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r) {

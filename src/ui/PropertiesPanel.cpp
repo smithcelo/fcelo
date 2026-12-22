@@ -302,6 +302,43 @@ void PropertiesPanel::refresh() {
         }
     };
 
+    // Ligação semirrígida: rigidez à rotação; vazio ou zero é ligação rígida.
+    const auto springRows = [&] {
+        for (bool atStart : {true, false}) {
+            const auto of = [&m, atStart](int id) {
+                const auto& e = m.elements().at(id);
+                return atStart ? e.springStart : e.springEnd;
+            };
+            const double first = of(*elements.begin());
+            bool same = true, released = true;
+            for (int id : elements) {
+                const auto& e = m.elements().at(id);
+                same = same && of(id) == first;
+                released = released && ((atStart ? e.releaseStart : e.releaseEnd) & model::kReleaseMoment);
+            }
+            const QString text = same && first > 0 ? number(units::toKilo(first)) : QString();
+            auto* edit = new QLineEdit(text);
+            edit->setObjectName(atStart ? "springStart" : "springEnd");
+            edit->setPlaceholderText(!same ? tr("Valores variados") : released ? tr("momento liberado") : tr("rígida"));
+            connect(edit, &QLineEdit::editingFinished, this, [this, edit, text, elements, atStart] {
+                if (edit->text() == text) return;
+                const QString typed = edit->text();
+                edit->setText(text);
+                const auto v = typed.trimmed().isEmpty() ? std::optional<double>(0)
+                                                         : units::parseDecimal(typed.toStdString());
+                if (v) document_->setSpring(elements, atStart, units::fromKilo(*v));
+                else emit document_->message(tr("Número inválido: %1").arg(typed));
+            });
+            form->addRow(atStart ? tr("Mola no início (kN·m/rad)") : tr("Mola no fim (kN·m/rad)"), edit);
+        }
+    };
+
+    // Viga, pilar ou barra inclinada, pela direção.
+    const auto memberKind = [&m](int id) {
+        const auto t = m.direction(id);
+        return std::abs(t.y) < 1e-6 ? tr("Viga") : std::abs(t.x) < 1e-6 ? tr("Pilar") : tr("Barra inclinada");
+    };
+
     // Ligações liberadas nas pontas das barras selecionadas.
     const auto releaseRows = [&] {
         const std::pair<unsigned, const char*> kinds[] = {{model::kReleaseMoment, "Momento"},
@@ -391,10 +428,12 @@ void PropertiesPanel::refresh() {
         const int id = *elements.begin();
         const auto& e = m.elements().at(id);
         form->addRow(value(tr("Elemento E%1").arg(id), "selectionTitle"));
+        form->addRow(tr("Tipo"), value(memberKind(id), "elementKind"));
         form->addRow(tr("Nós"), value(QString("N%1 – N%2").arg(e.start).arg(e.end), "elementNodes"));
         form->addRow(tr("Comprimento (m)"), value(number(m.length(id)), "elementLength"));
         propertyRows();
         releaseRows();
+        springRows();
         if (e.material && e.section) {
             const double ei = m.materials().at(e.material).e * m.sections().at(e.section).inertia;
             form->addRow(tr("EI (kN·m²)"), value(number(units::toKilo(ei)), "elementEI"));
@@ -408,6 +447,7 @@ void PropertiesPanel::refresh() {
             form->addRow(tr("Comprimento (m)"), value(same ? number(first) : tr("Valores variados"), "elementLength"));
             propertyRows();
             releaseRows();
+            springRows();
         } else if (elements.isEmpty()) {
             supportRows(nodes);
             hingeRow(nodes);

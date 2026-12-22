@@ -12,7 +12,7 @@
 // positivos ficam no lado +y local (acima de uma viga); o momento é desenhado
 // no lado tracionado (positivo abaixo).
 namespace viga::ui {
-enum class Plot { Structure, Shear, Moment, Axial, Deformed, Rotation };
+enum class Plot { Structure, Shear, Moment, Axial, Deformed, Rotation, Buckling };
 
 struct DiagramLabel {
     QString text;
@@ -33,6 +33,6 @@ struct DiagramLayout {
 // scale 1 = maior valor com kDiagramHeight pixels.
 inline constexpr double kDiagramHeight = 90;
 DiagramLayout layoutDiagram(const solver::Results& results, Plot plot, const view::Camera& camera,
-                            double scale, const QFontMetricsF& font);
+                            double scale, const QFontMetricsF& font, int mode = 0);
 QColor diagramColor(Plot plot);
 }

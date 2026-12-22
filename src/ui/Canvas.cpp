@@ -49,9 +49,14 @@ void Canvas::setDiagramScale(double scale) {
     update();
 }
 
+void Canvas::setBucklingMode(int mode) {
+    bucklingMode_ = mode;
+    update();
+}
+
 DiagramLayout Canvas::diagram() const {
     if (!document_->results()) return {};
-    return layoutDiagram(*document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()));
+    return layoutDiagram(*document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()), bucklingMode_);
 }
 
 void Canvas::zoom(double factor) {
@@ -169,7 +174,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         if (diagramLayout.filled) p.fillPath(diagramLayout.area, fill);
         p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
-    const bool faded = plot_ == Plot::Deformed;  // a estrutura original fica ao fundo
+    const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
         p.setPen(QPen(selected ? kSelected : faded ? kAxis : kInk, selected ? 6 : 4, Qt::SolidLine, Qt::FlatCap));
@@ -179,6 +184,8 @@ void Canvas::paintEvent(QPaintEvent*) {
         const QPointF along = nodeOnScreen(e.end) - nodeOnScreen(e.start);
         drawReleases(p, nodeOnScreen(e.start), along, e.releaseStart);
         drawReleases(p, nodeOnScreen(e.end), -along, e.releaseEnd);
+        if (e.springStart > 0) drawSpring(p, nodeOnScreen(e.start), along);
+        if (e.springEnd > 0) drawSpring(p, nodeOnScreen(e.end), -along);
     }
     for (const auto& [id, s] : m.supports()) {
         const QPointF at = nodeOnScreen(id);

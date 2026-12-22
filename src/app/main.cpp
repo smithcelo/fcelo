@@ -38,6 +38,11 @@ int main(int argc, char** argv) {
                     QCoreApplication::processEvents();
                     ok = ok && window.grab().save(base + suffix);
                 }
+                if (ok && !window.document()->results()->modes.empty()) {
+                    ok = window.showPlot(viga::ui::Plot::Buckling);
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + "-flambagem.png");
+                }
             }
             QCoreApplication::exit(ok ? 0 : 1);
         });

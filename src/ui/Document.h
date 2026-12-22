@@ -1,4 +1,5 @@
 #pragma once
+#include "core/model/Frame.h"
 #include "core/solver/Solver.h"
 #include "persistence/ProjectSerializer.h"
 
@@ -65,6 +66,10 @@ public:
     void setAnalysisOptions(const solver::Options& options);
     // Rigidez de ligação semirrígida (N·m/rad; 0 = rígida).
     bool setSpring(const QSet<int>& elements, bool atStart, double stiffness);
+    // Substitui a estrutura por um pórtico regular (pede confirmação se houver uma).
+    bool generateFrame(const model::FrameSpec& spec);
+    // Vigas (horizontais) ou pilares (verticais); sem argumento, todas as barras.
+    void selectElements(std::optional<bool> vertical = {});
 
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();

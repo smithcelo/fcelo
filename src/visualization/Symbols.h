@@ -19,6 +19,8 @@ QRectF supportArea(QPointF node, model::Support s, int side);
 void drawHinge(QPainter& p, QPointF node);
 // Ligações liberadas nas pontas de uma barra (momento, cortante, normal).
 void drawReleases(QPainter& p, QPointF end, QPointF inward, unsigned release);
+// Ligação semirrígida: mola em espiral junto à ponta da barra.
+void drawSpring(QPainter& p, QPointF end, QPointF inward);
 // Setas das forças de reação e arco do momento.
 void drawReaction(QPainter& p, QPointF node, const solver::Reaction& reaction);
 

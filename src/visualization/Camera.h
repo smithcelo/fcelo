@@ -46,7 +46,7 @@ public:
         }
         const double mx = std::min(110.0, viewport_.width() * 0.2);
         // Em cima sobra mais, para o título do diagrama.
-        const double above = std::min(150.0, viewport_.height() * 0.38);
+        const double above = std::min(110.0, viewport_.height() * 0.28);
         const double below = std::min(130.0, viewport_.height() * 0.32);
         const double wide = (viewport_.width() - 2 * mx) / std::max(maxX - minX, 1.0);
         const double tall = (viewport_.height() - above - below) / height;
