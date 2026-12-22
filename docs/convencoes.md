@@ -31,11 +31,21 @@ Os fatores de conversão ficam só em `src/core/units/Number.h`.
 
 - Método da rigidez direta, pórtico plano de Euler-Bernoulli, graus `u`, `v` e `θ`
   por nó; elemento 6×6 (EA/L e flexão).
-- Liberações nas pontas (N, V, M) saem por condensação estática; os graus
-  condensados são recuperados depois.
+- Liberações e molas nas pontas (N, V, M) usam graus de liberdade próprios da
+  ponta da barra.
 - Cargas no vão (uniformes, trapezoidais, pontuais) viram forças nodais
-  equivalentes; N, V, M, rotação e deslocamentos são polinômios exatos por trecho
-  (até grau 5 na flecha), sem subdividir elementos. Os extremos saem das raízes.
+  equivalentes. Na análise linear, N, V, M, rotação e deslocamentos são
+  polinômios exatos por trecho (até grau 5 na flecha), sem subdividir elementos.
+- Nas demais análises cada barra é subdividida (16 trechos; menos em estruturas
+  com mais de 20 barras, no mínimo 2) e os diagramas são ajustados por trecho.
+- Segunda ordem: (K + Kg(N)) d = f, repetido até a força normal N se estabilizar.
+- Flambagem: (K + λ·Kg) φ = 0 com o N da análise linear. Comprimento de
+  flambagem de cada barra: π·√(EI / (λ·N)).
+- Grandes deslocamentos: formulação corrotacional, incrementos de carga com
+  Newton-Raphson e matriz tangente consistente.
+- Imperfeições deslocam os nós antes do cálculo; o desaprumo φ move cada ponto
+  de φ·(y − y da base) para a direita.
+- Pavimentos: níveis em que há vigas; o deslocamento é a média dos nós do nível.
 - Mecanismos são detectados pela geometria (núcleo das restrições de corpo
   rígido). Componentes sem trava em X e com força horizontal resultante nula
   recebem uma restrição virtual, com aviso.

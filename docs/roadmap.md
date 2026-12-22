@@ -9,7 +9,7 @@ Antecipado para a primeira versão, a pedido do usuário: seções paramétricas
 ## Etapas futuras
 
 Entregas em pares, cada uma testada pelo usuário: A+B (versão 0.10.0, feita),
-C+D, E+F.
+C+D (versão 0.11.0), E+F.
 
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas

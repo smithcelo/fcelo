@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versão 1.3
+# Formato de projeto (.viga), versão 3.0
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -7,12 +7,17 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps` |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y`, `z` (y = z = 0) |
 | `elements[]` | `id`, `type` (`beam_eb`), `nodes` [inicial, final], `material`, `section` (0 = não definido) |
 
-Versão maior diferente é recusada. Campos desconhecidos na raiz, nos nós e nos
+Cada elemento também guarda `releaseStart`, `releaseEnd` (bits: normal 1,
+cortante 2, momento 4) e `springStart`, `springEnd` (N·m/rad; 0 = rígida).
+Versões anteriores à 0.11.0 não abrem arquivos 3.0.
+
+Versão maior que a do programa é recusada. Campos desconhecidos na raiz, nos nós e nos
 elementos são preservados ao regravar. Campos desconhecidos dentro de
 `settings` também são mantidos. Um exemplo está em
 `tests/integration/exemplo.viga`.

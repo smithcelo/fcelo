@@ -64,6 +64,11 @@ jobs:
           $portico = "$pwd/audit/evidence/windows-portico.png"
           $q = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_portico.viga', '--smoke-test', "`"$portico`"" -PassThru
           if (-not $q.WaitForExit(60000)) { $q.Kill(); $code = -1 } elseif ($q.ExitCode -ne 0) { $code = $q.ExitCode }
+          # Terceiro exemplo: o prédio, com flambagem.
+          $predio = "$pwd/audit/evidence/windows-predio.png"
+          $r = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_predio.viga', '--smoke-test', "`"$predio`"" -PassThru
+          if (-not $r.WaitForExit(60000)) { $r.Kill(); $code = -1 } elseif ($r.ExitCode -ne 0) { $code = $r.ExitCode }
+          if (-not (Test-Path ($predio -replace '\.png$', '-flambagem.png'))) { $code = -2 }
           $env:PATH = $original
           # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.
           $faltam = 'Qt6Widgets.dll','platforms/qwindows.dll','msvcp140.dll','vcruntime140.dll' |

@@ -1,4 +1,4 @@
-Análise de Vigas 0.10.0
+Análise de Vigas 0.11.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -9,8 +9,8 @@ PASSO A PASSO
   2. Elemento (E): clique em dois nós.
   3. Selecione os elementos e escolha material e seção no painel da direita.
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
-  5. Calcular (F5). Depois, DEC (2), DMF (3), DEN (4), Elástica (5) e
-     Rotações (6).
+  5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
+     DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
 
 DESENHAR E EDITAR
   S                 selecionar (Shift+clique adiciona ou remove)
@@ -20,6 +20,19 @@ DESENHAR E EDITAR
   Painel da direita: digite X e Y para criar ou mover um nó. Vírgula ou ponto
   decimal.
   Snap e espaçamento da grade ficam na segunda barra.
+
+PÓRTICOS
+  Editar > Gerar pórtico (Ctrl+G): vãos, alturas dos pavimentos, apoios da
+  base, material, seções, carga nas vigas e força lateral por pavimento.
+  "5; 4,5" são dois vãos; "3x5" são três vãos de 5 m. O pórtico substitui a
+  estrutura atual (Ctrl+Z desfaz).
+  Editar > Selecionar as vigas / os pilares: para trocar a seção de todos de
+  uma vez. Ctrl+A seleciona todas as barras.
+
+LIGAÇÕES SEMIRRÍGIDAS
+  Selecione barras e digite a rigidez da mola à rotação no início ou no fim,
+  em kN·m/rad. Vazio (ou zero): ligação rígida. Para rótula, use "Momento" nas
+  liberações. A espiral no desenho marca a mola.
 
 VISTA
   Roda do mouse                            zoom
@@ -69,19 +82,42 @@ CÁLCULO
   um apoio travando X não é necessário (o programa avisa).
   Qualquer alteração no modelo descarta o resultado.
 
+TIPOS DE ANÁLISE
+  Linear                 1ª ordem, como nas versões anteriores.
+  Segunda ordem          P-Delta: as forças normais atuam na posição deformada.
+                         Recusa cargas iguais ou acima da crítica.
+  Grandes deslocamentos  não linearidade geométrica: deslocamentos e giros
+                         grandes, material elástico, cargas com direção fixa.
+  Flambagem              até 6 modos: fator λ (carga crítica = λ x cargas
+                         atuais), forma de cada modo e, por barra comprimida,
+                         N crítico, comprimento de flambagem e K. Os diagramas
+                         de esforços continuam sendo os lineares.
+  Analisar > Imperfeições e opções: desaprumo 1/n, imperfeição com a forma do
+  1º modo (mm) e número de incrementos de carga. Valem para a segunda ordem e
+  para os grandes deslocamentos.
+  A aba Resultados compara com a análise linear e, em estruturas com mais de um
+  nível, mostra o deslocamento de cada pavimento, o relativo e h/Δ.
+  Nas análises não lineares os resultados não se somam: calcule com todas as
+  cargas de uma combinação ao mesmo tempo, já multiplicadas pelos coeficientes.
+
 DIAGRAMAS
   DEC (2): cortante, positivo acima da viga (lado +y de cada barra).
   DMF (3): momento, desenhado no lado tracionado.
   DEN (4): esforço normal, tração positiva.
   Elástica (5): estrutura deformada, ampliada; valores são as flechas em mm.
+  Em grandes deslocamentos visíveis, o desenho é em escala real.
+  Flambagem (7): forma do modo escolhido, sem escala.
+  Em pórticos vistos de longe, valores sem espaço são omitidos: aproxime com a
+  roda do mouse.
   Rotações (6): rotação das seções em mrad.
   Estrutura (1): volta a editar. Máximo e mínimo aparecem em negrito.
   "Escala do diagrama" muda só o desenho, não os valores.
 
 LIMITES DESTA VERSÃO
-  Estruturas no plano X-Y (vigas e pórticos planos), análise linear e estática
-  de primeira ordem (Euler-Bernoulli). Não entram: flambagem, efeitos de
-  segunda ordem, deformação por cortante, peso próprio e terceira dimensão.
+  Estruturas no plano X-Y (vigas e pórticos planos), análise estática,
+  material elástico (Euler-Bernoulli). Não entram: deformação por cortante,
+  peso próprio, plasticidade, flambagem fora do plano ou lateral com torção,
+  dinâmica e terceira dimensão. Molas são só de rotação, lineares.
   Não há dimensionamento nem verificação normativa. Confira os resultados antes
   de usá-los em um projeto real.
 
