@@ -21,6 +21,8 @@ public:
     Document* document() { return document_; }
     Canvas* canvas() { return canvas_; }
     bool openProject(const QString& path);
+    // Calcula se preciso; devolve false (e fica na estrutura) se não houver resultado.
+    bool showPlot(Plot plot);
     // Pergunta se pode descartar alterações não salvas; os testes substituem.
     std::function<bool()> confirmDiscard;
 
@@ -49,5 +51,7 @@ private:
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
+    QAction* plotActions_[3] = {};
+    QList<QAction*> scaleOptions_;
 };
 }

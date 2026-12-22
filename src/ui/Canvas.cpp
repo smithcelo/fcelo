@@ -34,6 +34,26 @@ void Canvas::setTool(Tool tool) {
     update();
 }
 
+void Canvas::setPlot(Plot plot) {
+    if (plot != Plot::Structure) {
+        document_->clearSelection();  // nada invisível pode ficar selecionado
+        firstNode_.reset();
+        firstX_.reset();
+    }
+    plot_ = plot;
+    update();
+}
+
+void Canvas::setDiagramScale(double scale) {
+    diagramScale_ = scale;
+    update();
+}
+
+DiagramLayout Canvas::diagram() const {
+    if (!document_->results()) return {};
+    return layoutDiagram(*document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()));
+}
+
 void Canvas::zoom(double factor) {
     camera_.zoomAt({width() / 2.0, height() / 2.0}, factor);
     update();
@@ -108,6 +128,14 @@ void Canvas::paintEvent(QPaintEvent*) {
     p.drawLine(QPointF(0, axis), QPointF(width(), axis));
 
     const auto& m = document_->model();
+    const bool editing = plot_ == Plot::Structure;
+    const DiagramLayout diagramLayout = diagram();
+    if (!editing) {
+        QColor fill = diagramColor(plot_);
+        fill.setAlpha(45);
+        p.fillPath(diagramLayout.area, fill);
+        p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), 1.6));
+    }
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
         p.setPen(QPen(selected ? kSelected : kInk, selected ? 6 : 4, Qt::SolidLine, Qt::FlatCap));
@@ -115,14 +143,16 @@ void Canvas::paintEvent(QPaintEvent*) {
     }
     for (const auto& [id, s] : m.supports()) {
         const QPointF at = camera_.toScreen({m.nodes().at(id).x, 0});
+        p.setOpacity(editing ? 1.0 : 0.45);
         drawSupport(p, at, s, supportSide(id));
+        p.setOpacity(1.0);
         if (document_->selectedSupports().contains(id)) {
             p.setPen(QPen(kSelected, 2, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
             p.drawRect(supportArea(at, s, supportSide(id)));
         }
     }
-    for (const auto& shape : loadShapes(m, camera_)) {
+    for (const auto& shape : editing ? loadShapes(m, camera_) : QList<LoadShape>{}) {
         const bool selected = document_->selectedLoads().contains(shape.id);
         drawLoad(p, m.loads().at(shape.id), shape,
                  !m.loadInside(shape.id) ? kWrong : selected ? kSelected : kLoad);
@@ -141,11 +171,43 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
         }
     }
-    if (const auto& results = document_->results()) {
+    if (const auto& results = document_->results(); results && editing) {
         for (const auto& r : results->reactions)
             drawReaction(p, camera_.toScreen({m.nodes().at(r.node).x, 0}), r);
     }
     // Rótulos por cima de tudo, com fundo claro para continuarem legíveis.
+    if (!editing) {
+        const QColor color = diagramColor(plot_);
+        const QFont normal = p.font();
+        QFont bold = normal;
+        bold.setBold(true);
+        for (const auto& label : diagramLayout.labels) {  // ordenadas nos pontos com valor
+            p.setPen(QPen(color, 0.8));
+            p.drawLine(QPointF(label.point.x(), camera_.toScreen({0, 0}).y()), label.point);
+        }
+        for (const auto& label : diagramLayout.labels) {
+            p.setFont(label.extreme ? bold : normal);
+            if (label.extreme) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(color);
+                p.drawEllipse(label.point, 3.5, 3.5);
+            }
+            p.fillRect(label.box, QColor(255, 255, 255, 215));
+            p.setPen(color);
+            p.drawText(label.box, Qt::AlignCenter, label.text);
+        }
+        p.setFont(bold);
+        double y = 6;
+        for (const auto& line : diagramLayout.title) {
+            const QRectF box(8, y, p.fontMetrics().horizontalAdvance(line) + 8, p.fontMetrics().height());
+            p.fillRect(box, QColor(255, 255, 255, 230));
+            p.setPen(y < 10 ? color : kInk);
+            p.drawText(box, Qt::AlignCenter, line);
+            y += box.height() + 2;
+            p.setFont(normal);
+        }
+        return;
+    }
     p.setPen(kInk);
     for (const auto& [text, at] : labels()) {
         const QRectF box = p.fontMetrics().boundingRect(text);
@@ -175,7 +237,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         panFrom_ = pos;
         return;
     }
-    if (event->button() != Qt::LeftButton) return;
+    if (event->button() != Qt::LeftButton || plot_ != Plot::Structure) return;
     const auto& m = document_->model();
     const auto node = view::nodeAt(m, camera_, pos);
 

@@ -53,6 +53,14 @@ struct Analysis {
     std::vector<std::string> errors;
 };
 
+// Pontos em que o diagrama deve mostrar o valor: extremidades, saltos, mudanças
+// de carga e extremos locais. side: -1 à esquerda de um salto, +1 à direita.
+struct KeyPoint {
+    double x = 0, value = 0;
+    int side = 0;
+};
+std::vector<KeyPoint> keyPoints(const Results& results, bool moment);
+
 // Matriz 4x4 por linhas, na ordem v1, θ1, v2, θ2.
 std::array<double, 16> elementStiffness(double ei, double length);
 

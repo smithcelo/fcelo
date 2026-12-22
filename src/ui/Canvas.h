@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/Diagram.h"
 #include "ui/Document.h"
 #include "visualization/Camera.h"
 
@@ -17,6 +18,11 @@ public:
     const view::Camera& camera() const { return camera_; }
     Tool tool() const { return tool_; }
     void setTool(Tool tool);
+    // Vista: estrutura (editável), DEC ou DMF (somente leitura).
+    Plot plot() const { return plot_; }
+    void setPlot(Plot plot);
+    void setDiagramScale(double scale);
+    DiagramLayout diagram() const;
     void zoom(double factor);
     // Opções das ferramentas, definidas pela barra.
     model::Support supportType = model::kPinned;
@@ -47,6 +53,8 @@ private:
     std::optional<double> firstX_;      // início da carga distribuída
     view::Camera camera_;
     Tool tool_ = Tool::Select;
+    Plot plot_ = Plot::Structure;
+    double diagramScale_ = 1;
     std::optional<int> firstNode_;      // criação de elemento
     std::optional<QPointF> panFrom_;    // arraste da vista
     std::optional<QPointF> cursor_;

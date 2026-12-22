@@ -25,7 +25,17 @@ int main(int argc, char** argv) {
         const bool solved = args.isEmpty() || (opened && window.document()->analyze());
         QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved] {
             QDir().mkpath(QFileInfo(screenshot).absolutePath());
-            const bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
+            bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
+            if (ok && window.document()->results()) {
+                const QFileInfo file(screenshot);
+                const QString base = file.absolutePath() + "/" + file.completeBaseName();
+                for (auto [plot, suffix] : {std::pair{viga::ui::Plot::Shear, "-dec.png"},
+                                            std::pair{viga::ui::Plot::Moment, "-dmf.png"}}) {
+                    ok = ok && window.showPlot(plot);
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + suffix);
+                }
+            }
             QCoreApplication::exit(ok ? 0 : 1);
         });
     }

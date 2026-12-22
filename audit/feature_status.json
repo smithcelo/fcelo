@@ -591,6 +591,42 @@
       "lastRun": "2026-12-22T09:13:46Z",
       "testedCommit": "8066acd9669db8afa0c7c9ca555ca17a3ae5b81b",
       "notes": ""
+    },
+    {
+      "id": "DIA-001",
+      "name": "Diagrama de cortante (DEC)",
+      "description": "Positivo acima da viga, com valores nos extremos e saltos.",
+      "category": "Diagramas",
+      "introducedIn": "0.7.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIA-002",
+      "name": "Diagrama de momento (DMF)",
+      "description": "Desenhado no lado tracionado, com extremos locais e saltos.",
+      "category": "Diagramas",
+      "introducedIn": "0.7.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIA-003",
+      "name": "Vistas e escala",
+      "description": "Alternar estrutura, DEC e DMF; ajustar a escala.",
+      "category": "Diagramas",
+      "introducedIn": "0.7.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

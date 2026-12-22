@@ -20,6 +20,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QSlider>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -153,6 +154,20 @@ void MainWindow::buildActions() {
     calculate->setIconText(tr("Calcular (F5)"));
     menuBar()->addMenu(tr("A&nalisar"))->addAction(calculate);
 
+    auto* plots = new QActionGroup(this);
+    const auto plot = [&](const QString& text, const char* name, Qt::Key key, Plot value) {
+        auto* a = action(text, name, {QKeySequence(key)}, [this, value] { showPlot(value); });
+        a->setCheckable(true);
+        plots->addAction(a);
+        plotActions_[static_cast<int>(value)] = a;
+        return a;
+    };
+    plot(tr("Estrutura (1)"), "plotStructure", Qt::Key_1, Plot::Structure)->setChecked(true);
+    plot(tr("DEC (2)"), "plotShear", Qt::Key_2, Plot::Shear);
+    plot(tr("DMF (3)"), "plotMoment", Qt::Key_3, Plot::Moment);
+    view->addSeparator();
+    view->addActions(plots->actions());
+
     auto* help = menuBar()->addMenu(tr("A&juda"));
     auto* audit = action(tr("Estado da auditoria"), "actionAudit", {}, [this] {
         auto* dialog = new AuditDialog(auditDir_, this);
@@ -191,6 +206,8 @@ void MainWindow::buildActions() {
 
     toolbar->addSeparator();
     toolbar->addAction(calculate);
+    toolbar->addSeparator();
+    toolbar->addActions(plots->actions());
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -227,6 +244,17 @@ void MainWindow::buildActions() {
     loadOptions_ = {toolbar->addWidget(new QLabel(tr("  Valor: "))), toolbar->addWidget(loadEdit_),
                     toolbar->addWidget(unit), toolbar->addWidget(senseBox_)};
     unitLabel_ = loadOptions_[2];
+    auto* slider = new QSlider(Qt::Horizontal);
+    slider->setObjectName("diagramScale");
+    slider->setRange(25, 300);
+    slider->setValue(100);
+    slider->setMaximumWidth(160);
+    scaleOptions_ = {toolbar->addSeparator(), toolbar->addWidget(new QLabel(tr("  Escala do diagrama: "))),
+                     toolbar->addWidget(slider)};
+    for (auto* a : scaleOptions_) a->setVisible(false);
+    connect(slider, &QSlider::valueChanged, this, [this](int v) { canvas_->setDiagramScale(v / 100.0); });
+    // Escolher uma ferramenta de desenho volta para a estrutura.
+    connect(tools, &QActionGroup::triggered, this, [this] { showPlot(Plot::Structure); });
     connect(supportBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     connect(senseBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     connect(loadEdit_, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
@@ -247,7 +275,23 @@ void MainWindow::buildActions() {
     connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
 }
 
+bool MainWindow::showPlot(Plot plot) {
+    const bool available = plot == Plot::Structure || document_->results() || document_->analyze();
+    if (!available) plot = Plot::Structure;
+    if (plot != Plot::Structure) {
+        canvas_->setTool(Canvas::Tool::Select);
+        findChild<QAction*>("toolSelect")->setChecked(true);
+        updateToolOptions();
+    }
+    canvas_->setPlot(plot);
+    plotActions_[static_cast<int>(plot)]->setChecked(true);
+    for (auto* a : scaleOptions_) a->setVisible(plot != Plot::Structure);
+    return available;
+}
+
 void MainWindow::showResults() {
+    // Sem resultados não há diagrama.
+    if (!document_->results() && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
     if (const auto& results = document_->results()) {
         results_->setHtml(resultsHtml(*results));
         bottom_->setCurrentWidget(results_);

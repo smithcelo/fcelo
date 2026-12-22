@@ -1,4 +1,4 @@
-Análise de Vigas 0.6.0
+Análise de Vigas 0.7.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -53,3 +53,10 @@ Esta versão ainda não tem apoios, cargas nem cálculo.
 - Qualquer alteração no modelo descarta o resultado: calcule de novo.
 - Não entram no cálculo: peso próprio, deformação por cortante e forças horizontais.
 - A pasta `exemplos` tem vigas prontas para abrir e calcular.
+
+## Diagramas
+
+- **DEC (2)** mostra o cortante; **DMF (3)**, o momento; **Estrutura (1)** volta a editar.
+- Cortante positivo fica acima da viga. O momento é desenhado no lado tracionado.
+- O máximo e o mínimo aparecem em negrito e no alto do desenho.
+- A barra **Escala do diagrama** altera só o desenho, não os valores.

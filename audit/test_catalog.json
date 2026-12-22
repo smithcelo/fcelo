@@ -840,6 +840,76 @@
       "gtest": "ResultsUi.UnstableModelShowsReasonAndNoResults",
       "criterion": "Mensagem e nenhum resultado.",
       "reference": "docs/uso.md"
+    },
+    {
+      "id": "T-DIA-001-01",
+      "name": "Valores do DEC",
+      "objective": "Valores do DEC",
+      "type": "unitario",
+      "featureId": "DIA-001",
+      "gtest": "Diagram.ShearValuesAtEndsAndJumps",
+      "criterion": "Extremidades e saltos corretos.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-001-02",
+      "name": "Lado do DEC",
+      "objective": "Lado do DEC",
+      "type": "interface",
+      "featureId": "DIA-001",
+      "gtest": "DiagramUi.ShearPositiveIsDrawnAbove",
+      "criterion": "Positivo acima, negativo abaixo.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-002-01",
+      "name": "Valores do DMF",
+      "objective": "Valores do DMF",
+      "type": "unitario",
+      "featureId": "DIA-002",
+      "gtest": "Diagram.MomentValuesIncludeLocalExtremes",
+      "criterion": "qL²/8, 9qL²/128 e −qL²/8 nos pontos certos.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-002-02",
+      "name": "Salto de momento",
+      "objective": "Salto de momento",
+      "type": "unitario",
+      "featureId": "DIA-002",
+      "gtest": "Diagram.MomentJumpHasBothSides",
+      "criterion": "Valores dos dois lados.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-002-03",
+      "name": "Lado tracionado",
+      "objective": "Lado tracionado",
+      "type": "interface",
+      "featureId": "DIA-002",
+      "gtest": "DiagramUi.MomentIsDrawnOnTensionSide",
+      "criterion": "Positivo abaixo, negativo acima.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-003-01",
+      "name": "Escala",
+      "objective": "Escala",
+      "type": "interface",
+      "featureId": "DIA-003",
+      "gtest": "DiagramUi.ScaleChangesHeight",
+      "criterion": "200% dobra a altura.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-DIA-003-02",
+      "name": "Alternância",
+      "objective": "Alternância",
+      "type": "interface",
+      "featureId": "DIA-003",
+      "gtest": "DiagramUi.EditingToolOrChangeReturnsToStructure",
+      "criterion": "Editar ou desenhar volta à estrutura; diagrama é somente leitura.",
+      "reference": "docs/convencoes.md"
     }
   ]
 }

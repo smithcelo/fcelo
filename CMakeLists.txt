@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.6.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,7 +56,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eige
 
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
-  src/ui/Document.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/ui/Symbols.cpp src/ui/ResultsText.cpp)
+  src/ui/Document.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/ui/Symbols.cpp src/ui/ResultsText.cpp src/ui/Diagram.cpp)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
 target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit viga_core)
 add_dependencies(viga_ui viga_build_info)
@@ -84,7 +84,8 @@ if(VIGA_BUILD_TESTS)
     tests/main.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
-    tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp)
+    tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
+    tests/unit/diagram_test.cpp tests/ui/diagram_ui_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
   add_test(NAME viga_tests COMMAND viga_tests)
