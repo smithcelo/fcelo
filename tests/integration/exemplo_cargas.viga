@@ -144,8 +144,8 @@
         1,
         2
       ],
-      "material": 0,
-      "section": 0
+      "material": 1,
+      "section": 1
     },
     {
       "id": 2,
@@ -154,8 +154,8 @@
         2,
         3
       ],
-      "material": 0,
-      "section": 0
+      "material": 1,
+      "section": 1
     },
     {
       "id": 3,
@@ -164,8 +164,8 @@
         3,
         4
       ],
-      "material": 0,
-      "section": 0
+      "material": 1,
+      "section": 1
     }
   ]
 }

@@ -21,9 +21,11 @@ int main(int argc, char** argv) {
     }
     const bool opened = args.isEmpty() || window.openProject(args.first());
     if (!screenshot.isEmpty()) {
-        QTimer::singleShot(1500, &app, [&window, screenshot, opened] {
+        // Com um projeto, o teste também calcula: o pacote precisa chegar aos resultados.
+        const bool solved = args.isEmpty() || (opened && window.document()->analyze());
+        QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved] {
             QDir().mkpath(QFileInfo(screenshot).absolutePath());
-            const bool ok = opened && window.isVisible() && window.grab().save(screenshot);
+            const bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
             QCoreApplication::exit(ok ? 0 : 1);
         });
     }

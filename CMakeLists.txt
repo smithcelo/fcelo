@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.5.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,16 @@ if(NOT nlohmann_json_FOUND)
   FetchContent_MakeAvailable(nlohmann_json)
 endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+# Eigen é só cabeçalhos; quando não instalado, baixa sem usar o CMake dele.
+find_package(Eigen3 3.4 QUIET NO_MODULE)
+if(NOT Eigen3_FOUND)
+  FetchContent_Declare(eigen
+    URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
+    SOURCE_SUBDIR sem-cmake)
+  FetchContent_MakeAvailable(eigen)
+  add_library(Eigen3::Eigen INTERFACE IMPORTED)
+  set_target_properties(Eigen3::Eigen PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${eigen_SOURCE_DIR}")
+endif()
 
 # Commit e estado do repositório, regravados a cada compilação.
 set(VIGA_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
@@ -39,13 +49,14 @@ target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(viga_core STATIC
   src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
+  src/core/solver/Solver.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
 target_include_directories(viga_core PUBLIC src)
-target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eigen3::Eigen)
 
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
-  src/ui/Document.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/ui/Symbols.cpp)
+  src/ui/Document.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/ui/Symbols.cpp src/ui/ResultsText.cpp)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
 target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit viga_core)
 add_dependencies(viga_ui viga_build_info)
@@ -72,7 +83,8 @@ if(VIGA_BUILD_TESTS)
   add_executable(viga_tests
     tests/main.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
-    tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp)
+    tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
+    tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
   add_test(NAME viga_tests COMMAND viga_tests)
@@ -82,6 +94,9 @@ endif()
 install(TARGETS AnaliseDeVigas RUNTIME DESTINATION .)
 install(FILES docs/uso.md DESTINATION . RENAME LEIA-ME.txt)
 install(DIRECTORY packaging/licencas DESTINATION .)
+# Vigas de exemplo: são os modelos de referência usados nos testes.
+install(DIRECTORY tests/beams/ DESTINATION exemplos FILES_MATCHING PATTERN "*.viga")
+install(FILES tests/integration/exemplo_cargas.viga DESTINATION exemplos RENAME viga_com_rotula_e_cargas.viga)
 if(MSVC)
   set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
   include(InstallRequiredSystemLibraries)

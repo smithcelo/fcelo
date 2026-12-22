@@ -3,3 +3,6 @@ distribuída sob a GNU LGPL versão 3 (textos nesta pasta). As DLLs do Qt podem
 ser substituídas por outra compilação compatível. Código-fonte do Qt:
 https://download.qt.io/official_releases/qt/
 O código deste programa está em https://github.com/smithcelo/fcelo
+
+O cálculo usa a biblioteca Eigen (https://eigen.tuxfamily.org), sob a Mozilla Public
+License 2.0 (MPL-2.0.txt), sem modificações.

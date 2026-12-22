@@ -1,4 +1,5 @@
 #pragma once
+#include "core/solver/Solver.h"
 #include "persistence/ProjectSerializer.h"
 
 #include <QObject>
@@ -50,6 +51,10 @@ public:
     int importLibrary();  // itens copiados para o projeto
     void setSnap(bool enabled, double spacing);
 
+    // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
+    bool analyze();
+    const std::optional<solver::Results>& results() const { return results_; }
+
     void reset();
     bool open(const QString& path);
     bool save(const QString& path);
@@ -62,13 +67,16 @@ public:
 signals:
     void changed();
     void selectionChanged();
+    void resultsChanged();
     void message(const QString& text);
 
 private:
     bool commit(const model::StructuralModel& next, const QString& text);
     bool refuse(const std::string& reason);
+    void discardResults();
 
     persistence::Project project_;
+    std::optional<solver::Results> results_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

@@ -23,6 +23,7 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
     setMinimumSize(300, 200);
     connect(document_, &Document::changed, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::selectionChanged, this, QOverload<>::of(&QWidget::update));
+    connect(document_, &Document::resultsChanged, this, QOverload<>::of(&QWidget::update));
 }
 
 void Canvas::setTool(Tool tool) {
@@ -140,8 +141,17 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
         }
     }
+    if (const auto& results = document_->results()) {
+        for (const auto& r : results->reactions)
+            drawReaction(p, camera_.toScreen({m.nodes().at(r.node).x, 0}), r);
+    }
+    // Rótulos por cima de tudo, com fundo claro para continuarem legíveis.
     p.setPen(kInk);
-    for (const auto& [text, at] : labels()) p.drawText(at, text);
+    for (const auto& [text, at] : labels()) {
+        const QRectF box = p.fontMetrics().boundingRect(text);
+        p.fillRect(box.translated(at).adjusted(-1, 0, 1, 0), QColor(255, 255, 255, 215));
+        p.drawText(at, text);
+    }
 
     if (firstX_) {
         p.setPen(QPen(kPreview, 2));

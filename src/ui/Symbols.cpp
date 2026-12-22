@@ -71,6 +71,38 @@ void drawHinge(QPainter& p, QPointF n) {
     p.setBrush(Qt::NoBrush);
 }
 
+void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r) {
+    const QColor green(20, 130, 60);
+    p.setPen(QPen(green, 2.2));
+    p.setBrush(Qt::NoBrush);
+    double textY = n.y() + 108;
+    const auto centered = [&](const QString& text) {
+        const double width = p.fontMetrics().horizontalAdvance(text);
+        p.drawText(QPointF(n.x() - width / 2, textY), text);
+        textY += 15;
+    };
+    const auto amount = [](double si) {
+        QString text = QString::number(std::abs(si) / 1000, 'f', 2);
+        return text.replace('.', ',');
+    };
+    if (r.hasForce && r.force != 0) {
+        const QPointF high(n.x(), n.y() + 44), low(n.x(), n.y() + 92);
+        const QPointF tip = r.force > 0 ? high : low, tail = r.force > 0 ? low : high;
+        p.drawLine(tail, tip);
+        arrowHead(p, tip, tip - tail);
+    }
+    if (r.hasForce) centered(amount(r.force) + " kN");
+    if (r.hasMoment && r.moment != 0) {
+        const bool counterclockwise = r.moment > 0;
+        p.drawArc(QRectF(n.x() - 26, n.y() - 26, 52, 52), -45 * 16, 270 * 16);
+        const double end = (counterclockwise ? 225.0 : -45.0) * std::numbers::pi / 180;
+        const QPointF at = n + QPointF(26 * std::cos(end), -26 * std::sin(end));
+        const QPointF tangent(-std::sin(end), -std::cos(end));
+        arrowHead(p, at, counterclockwise ? tangent : -tangent);
+    }
+    if (r.hasMoment) centered(amount(r.moment) + " kN·m");
+}
+
 QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera& c) {
     QList<LoadShape> out;
     QList<std::pair<double, double>> usedUp, usedDown;  // trechos distribuídos já desenhados

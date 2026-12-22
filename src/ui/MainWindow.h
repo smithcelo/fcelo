@@ -7,6 +7,8 @@
 
 class QCheckBox;
 class QComboBox;
+class QTabWidget;
+class QTextEdit;
 class QLineEdit;
 
 namespace viga::ui {
@@ -31,6 +33,7 @@ private:
     void updateState();
     void updateToolOptions();
     void reportProblems();
+    void showResults();
 
     QString auditDir_;
     Document* document_;
@@ -44,5 +47,7 @@ private:
     QList<QAction*> supportOptions_, loadOptions_;
     QAction* unitLabel_ = nullptr;
     QStringList problems_;
+    QTabWidget* bottom_ = nullptr;
+    QTextEdit* results_ = nullptr;
 };
 }

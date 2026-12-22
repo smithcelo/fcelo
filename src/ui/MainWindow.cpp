@@ -5,6 +5,7 @@
 #include "ui/AuditDialog.h"
 #include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
+#include "ui/ResultsText.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -21,6 +22,8 @@
 #include <QPlainTextEdit>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTabWidget>
+#include <QTextEdit>
 #include <QToolBar>
 
 namespace viga::ui {
@@ -44,9 +47,16 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     log->setReadOnly(true);
     log->setPlainText(tr("Versão %1, commit %2")
                           .arg(build::kVersion, QString::fromLatin1(build::kCommit).left(10)));
-    log->setMaximumHeight(120);
-    messages->setWidget(log);
+    bottom_ = new QTabWidget;
+    bottom_->setObjectName("bottomTabs");
+    results_ = new QTextEdit;
+    results_->setObjectName("results");
+    results_->setReadOnly(true);
+    bottom_->addTab(log, tr("Mensagens"));
+    bottom_->addTab(results_, tr("Resultados"));
+    messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
+    resizeDocks({messages}, {220}, Qt::Vertical);
 
     document_->confirm = [this](const QString& question) {
         return QMessageBox::question(this, tr("Confirmar"), question) == QMessageBox::Yes;
@@ -57,7 +67,11 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
                                      QMessageBox::Discard | QMessageBox::Cancel,
                                      QMessageBox::Cancel) == QMessageBox::Discard;
     };
-    connect(document_, &Document::message, log, &QPlainTextEdit::appendPlainText);
+    connect(document_, &Document::message, this, [this, log](const QString& text) {
+        log->appendPlainText(text);
+        bottom_->setCurrentIndex(0);  // uma mensagem nova não pode ficar escondida
+    });
+    connect(document_, &Document::resultsChanged, this, &MainWindow::showResults);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
     connect(document_, &Document::changed, this, &MainWindow::reportProblems);
 
@@ -134,6 +148,11 @@ void MainWindow::buildActions() {
     props->addAction(action(tr("&Seções..."), "actionSections", {},
                             [library] { library(LibraryDialog::Kind::Sections); }));
 
+    auto* calculate = action(tr("Calcular"), "actionAnalyze", {QKeySequence(Qt::Key_F5)},
+                             [this] { document_->analyze(); });
+    calculate->setIconText(tr("Calcular (F5)"));
+    menuBar()->addMenu(tr("A&nalisar"))->addAction(calculate);
+
     auto* help = menuBar()->addMenu(tr("A&juda"));
     auto* audit = action(tr("Estado da auditoria"), "actionAudit", {}, [this] {
         auto* dialog = new AuditDialog(auditDir_, this);
@@ -169,6 +188,9 @@ void MainWindow::buildActions() {
     tool(tr("Força (P)"), "toolForce", Qt::Key_P, Canvas::Tool::AddForce);
     tool(tr("Momento (M)"), "toolMoment", Qt::Key_M, Canvas::Tool::AddMoment);
     tool(tr("Distribuída (Q)"), "toolDistributed", Qt::Key_Q, Canvas::Tool::AddDistributed);
+
+    toolbar->addSeparator();
+    toolbar->addAction(calculate);
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -223,6 +245,15 @@ void MainWindow::buildActions() {
     };
     connect(spacingBox_, &QComboBox::textActivated, this, applySpacing);
     connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
+}
+
+void MainWindow::showResults() {
+    if (const auto& results = document_->results()) {
+        results_->setHtml(resultsHtml(*results));
+        bottom_->setCurrentWidget(results_);
+    } else if (!results_->toPlainText().isEmpty()) {
+        results_->setPlainText(tr("O modelo mudou ou não pôde ser calculado. Use Calcular (F5)."));
+    }
 }
 
 void MainWindow::updateToolOptions() {

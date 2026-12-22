@@ -29,7 +29,7 @@ TEST(MainWindowUi, OpensWithExpectedLayout) {
         EXPECT_TRUE(dock->isVisible()) << name;
     }
     EXPECT_NE(w.findChild<QToolBar*>("mainToolBar"), nullptr);
-    EXPECT_EQ(w.menuBar()->actions().size(), 5);
+    EXPECT_EQ(w.menuBar()->actions().size(), 6);
 }
 
 TEST(MainWindowUi, QuitActionClosesWindow) {

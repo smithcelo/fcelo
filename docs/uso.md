@@ -1,4 +1,4 @@
-Análise de Vigas 0.5.0
+Análise de Vigas 0.6.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -44,3 +44,12 @@ Esta versão ainda não tem apoios, cargas nem cálculo.
 - **Distribuída (Q):** clique no início e no fim.
 - Selecione uma carga ou um apoio para editar no painel ou excluir com Del.
 - Carga desenhada em vermelho ficou fora da viga após uma mudança de geometria.
+
+## Cálculo
+
+- **Calcular (F5):** exige material e seção em todos os elementos e uma estrutura estável.
+- As reações aparecem em verde no desenho; a aba **Resultados** traz reações, valores
+  extremos de cortante e momento e deslocamentos nos nós.
+- Qualquer alteração no modelo descarta o resultado: calcule de novo.
+- Não entram no cálculo: peso próprio, deformação por cortante e forças horizontais.
+- A pasta `exemplos` tem vigas prontas para abrir e calcular.

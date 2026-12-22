@@ -660,6 +660,186 @@
       "gtest": "Loads.PartialDistributedSegmentsAndFile",
       "criterion": "Trechos corretos em dois elementos.",
       "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-SOL-001-01",
+      "name": "Matriz do elemento",
+      "objective": "Matriz do elemento",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Solver.ElementStiffnessMatrix",
+      "criterion": "Simétrica, coeficientes 12EI/L³ etc. e corpo rígido sem forças.",
+      "reference": "Método da rigidez direta, viga de Euler-Bernoulli"
+    },
+    {
+      "id": "T-SOL-001-02",
+      "name": "Refino da malha",
+      "objective": "Refino da malha",
+      "type": "regressao",
+      "featureId": "SOL-001",
+      "gtest": "Solver.SubdividingElementsDoesNotChangeResults",
+      "criterion": "Mais de 40 elementos dão o mesmo resultado que 2.",
+      "reference": "Método da rigidez direta, viga de Euler-Bernoulli"
+    },
+    {
+      "id": "T-SOL-002-01",
+      "name": "Mecanismos",
+      "objective": "Mecanismos",
+      "type": "unitario",
+      "featureId": "SOL-002",
+      "gtest": "Solver.RejectsUnstableStructures",
+      "criterion": "Instáveis recusados, com os elementos soltos.",
+      "reference": "Método da rigidez direta, viga de Euler-Bernoulli"
+    },
+    {
+      "id": "T-SOL-002-02",
+      "name": "Comprimentos muito diferentes",
+      "objective": "Comprimentos muito diferentes",
+      "type": "regressao",
+      "featureId": "SOL-002",
+      "gtest": "Solver.VeryDifferentLengthsAreNotMistakenForMechanism",
+      "criterion": "1 mm ao lado de 99,999 m continua estável e correto.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-002-03",
+      "name": "Modelos incompletos",
+      "objective": "Modelos incompletos",
+      "type": "unitario",
+      "featureId": "SOL-002",
+      "gtest": "Solver.RefusesIncompleteModels",
+      "criterion": "Sem material, seção ou com carga fora: sem resultados.",
+      "reference": "Método da rigidez direta, viga de Euler-Bernoulli"
+    },
+    {
+      "id": "T-SOL-002-04",
+      "name": "Guiado e engaste",
+      "objective": "Guiado e engaste",
+      "type": "unitario",
+      "featureId": "SOL-002",
+      "gtest": "Solver.GuidedEqualsFixedWithoutAxialLoads",
+      "criterion": "Mesmas reações sem carga axial.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-002-05",
+      "name": "Viga com rótula",
+      "objective": "Viga com rótula",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-002",
+      "gtest": "Reference.InternalHinge",
+      "criterion": "40 kN, 60 kN·m, 20 kN; M = 0 na rótula.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-01",
+      "name": "Biapoiada, carga central",
+      "objective": "Biapoiada, carga central",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Reference.SimplySupportedPointLoad",
+      "criterion": "R = P/2; M = PL/4; flecha PL³/48EI.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-02",
+      "name": "Biapoiada, carga uniforme",
+      "objective": "Biapoiada, carga uniforme",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Reference.SimplySupportedUniformLoad",
+      "criterion": "R = qL/2; M = qL²/8; flecha 5qL⁴/384EI.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-03",
+      "name": "Balanço, carga na ponta",
+      "objective": "Balanço, carga na ponta",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Reference.CantileverPointLoad",
+      "criterion": "R = P; M = PL; flecha PL³/3EI.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-04",
+      "name": "Balanço, carga uniforme",
+      "objective": "Balanço, carga uniforme",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Reference.CantileverUniformLoad",
+      "criterion": "R = qL; M = qL²/2; flecha qL⁴/8EI.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-05",
+      "name": "Dois vãos iguais",
+      "objective": "Dois vãos iguais",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Reference.TwoEqualSpans",
+      "criterion": "3qL/8, 5qL/4, 3qL/8; −qL²/8; 9qL²/128.",
+      "reference": "Fórmulas clássicas de Resistência dos Materiais"
+    },
+    {
+      "id": "T-SOL-003-06",
+      "name": "Equilíbrio global",
+      "objective": "Equilíbrio global",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-003",
+      "gtest": "Solver.GlobalEquilibrium",
+      "criterion": "Somas de forças e momentos nulas.",
+      "reference": "Estática"
+    },
+    {
+      "id": "T-SOL-004-01",
+      "name": "Carga parcial",
+      "objective": "Carga parcial",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-004",
+      "gtest": "Solver.PartialDistributedLoad",
+      "criterion": "R = 14,4 e 9,6 kN; Mmáx 46,08 kN·m em 4,4 m.",
+      "reference": "Estática"
+    },
+    {
+      "id": "T-SOL-004-02",
+      "name": "Força no vão",
+      "objective": "Força no vão",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-004",
+      "gtest": "Solver.PointForceInsideElement",
+      "criterion": "Salto de cortante no ponto da carga.",
+      "reference": "Estática"
+    },
+    {
+      "id": "T-SOL-004-03",
+      "name": "Momento no vão",
+      "objective": "Momento no vão",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-004",
+      "gtest": "Solver.PointMomentMakesDiagramJump",
+      "criterion": "Salto de momento de +8 para −12 kN·m.",
+      "reference": "Estática"
+    },
+    {
+      "id": "T-SOL-005-01",
+      "name": "Calcular e invalidar",
+      "objective": "Calcular e invalidar",
+      "type": "interface",
+      "featureId": "SOL-005",
+      "gtest": "ResultsUi.CalculateShowsReactionsAndEditingClearsThem",
+      "criterion": "Mostra reações; editar o modelo descarta.",
+      "reference": "docs/uso.md"
+    },
+    {
+      "id": "T-SOL-005-02",
+      "name": "Motivo quando não calcula",
+      "objective": "Motivo quando não calcula",
+      "type": "interface",
+      "featureId": "SOL-005",
+      "gtest": "ResultsUi.UnstableModelShowsReasonAndNoResults",
+      "criterion": "Mensagem e nenhum resultado.",
+      "reference": "docs/uso.md"
     }
   ]
 }

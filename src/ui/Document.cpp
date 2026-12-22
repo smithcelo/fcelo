@@ -40,8 +40,24 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
     emit selectionChanged();
 }
 
+void Document::discardResults() {
+    if (!results_) return;
+    results_.reset();
+    emit resultsChanged();
+}
+
+bool Document::analyze() {
+    auto analysis = solver::analyze(project_.model);
+    results_ = std::move(analysis.results);
+    emit resultsChanged();
+    for (const auto& error : analysis.errors)
+        emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
+    return results_.has_value();
+}
+
 void Document::restore(const model::StructuralModel& m) {
     project_.model = m;
+    discardResults();
     nodes_.removeIf([&](int id) { return !m.nodes().count(id); });
     elements_.removeIf([&](int id) { return !m.elements().count(id); });
     loads_.removeIf([&](int id) { return !m.loads().count(id); });
@@ -243,6 +259,7 @@ void Document::setSnap(bool enabled, double spacing) {
 }
 
 void Document::reset() {
+    discardResults();
     project_ = {};
     project_.model.addExampleLibrary();
     path_.clear();

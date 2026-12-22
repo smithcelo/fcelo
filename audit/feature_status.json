@@ -508,6 +508,66 @@
       "lastRun": "2026-12-22T08:55:10Z",
       "testedCommit": "62a15e03337aedd84bceb6da75fea8c248cb45ff",
       "notes": ""
+    },
+    {
+      "id": "SOL-001",
+      "name": "Rigidez e montagem global",
+      "description": "Matriz do elemento de Euler-Bernoulli, montagem e solução.",
+      "category": "Cálculo",
+      "introducedIn": "0.6.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-002",
+      "name": "Apoios, rótulas e estabilidade",
+      "description": "Condições de contorno, liberação em rótulas, mecanismos e modelos incompletos.",
+      "category": "Cálculo",
+      "introducedIn": "0.6.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-003",
+      "name": "Reações de apoio",
+      "description": "Forças verticais e momentos nos apoios.",
+      "category": "Cálculo",
+      "introducedIn": "0.6.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-004",
+      "name": "Esforços internos",
+      "description": "Cortante e momento ao longo da viga, com saltos e extremos.",
+      "category": "Cálculo",
+      "introducedIn": "0.6.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-005",
+      "name": "Exibição dos resultados",
+      "description": "Calcular (F5), painel de resultados e reações no desenho.",
+      "category": "Cálculo",
+      "introducedIn": "0.6.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
