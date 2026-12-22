@@ -293,14 +293,14 @@ void storeys(Results& r, const StructuralModel& m, const Mesh& mesh) {
     if (levels.size() < 2) return;
     double below = 0;
     for (std::size_t i = 0; i < levels.size(); ++i) {
-        double sum = 0, largest = 0;
+        double sum = 0;
         int count = 0;
         for (const auto& d : r.displacements)
             if (std::abs(m.position(d.node).y - levels[i]) <= model::kCoincidence) {
-                sum += d.u, largest = std::max(largest, std::abs(d.u)), ++count;
+                sum += d.u, ++count;
             }
         const double mean = count ? sum / count : 0;
-        if (i) r.storeys.push_back({levels[i], levels[i] - levels[i - 1], largest, std::abs(mean - below)});
+        if (i) r.storeys.push_back({levels[i], levels[i] - levels[i - 1], mean, mean - below});
         below = mean;
     }
 }
@@ -350,31 +350,99 @@ void complete(Results& r, const StructuralModel& m, const Mesh& mesh, const Eige
 struct Mode { double factor; Eigen::VectorXd shape; };
 
 // Autovalores de (K + λ Kg) φ = 0: os menores fatores positivos, no máximo seis.
+// Lanczos com reortogonalização completa, no produto interno de K, para
+// estruturas grandes demais para a solução densa.
+std::optional<std::vector<std::pair<double, Eigen::VectorXd>>> lanczos(const Sparse& k, const Sparse& a) {
+    const int n = static_cast<int>(k.rows());
+    const Eigen::SimplicialLDLT<Sparse> ldlt(k);
+    if (ldlt.info() != Eigen::Success) return std::nullopt;
+    const int most = std::min(n, 400);
+    Eigen::MatrixXd q(n, most), kq(n, most);
+    std::vector<double> diagonal, below;
+    Eigen::VectorXd v(n);
+    for (int i = 0; i < n; ++i) v(i) = std::sin(1.0 + 12.9898 * i) + 0.5 * std::cos(78.233 * i);  // sempre igual
+    v /= std::sqrt(v.dot(k * v));
+    for (int step = 0; step < most; ++step) {
+        q.col(step) = v;
+        kq.col(step) = k * v;
+        Eigen::VectorXd w = ldlt.solve(a * v);
+        diagonal.push_back(w.dot(kq.col(step)));
+        for (int pass = 0; pass < 2; ++pass)
+            w -= q.leftCols(step + 1) * (kq.leftCols(step + 1).transpose() * w);
+        const double norm = std::sqrt(std::max(0.0, w.dot(k * w)));
+        const bool exhausted = norm < 1e-12 || step + 1 == most;
+        if (exhausted || (step >= 30 && step % 10 == 0)) {
+            const int m = step + 1;
+            Eigen::MatrixXd t = Eigen::MatrixXd::Zero(m, m);
+            for (int i = 0; i < m; ++i) {
+                t(i, i) = diagonal[i];
+                if (i + 1 < m) t(i, i + 1) = t(i + 1, i) = below[i];
+            }
+            const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> ritz(t);
+            const double largest = ritz.eigenvalues().cwiseAbs().maxCoeff();
+            std::vector<std::pair<double, Eigen::VectorXd>> out;
+            bool converged = true;
+            for (int i = m - 1; i >= 0 && out.size() < 6; --i) {
+                const double mu = ritz.eigenvalues()(i);
+                if (mu <= 1e-9 * largest) break;
+                converged = converged && norm * std::abs(ritz.eigenvectors()(m - 1, i)) <= 1e-7 * mu;
+                out.emplace_back(mu, q.leftCols(m) * ritz.eigenvectors().col(i));
+            }
+            if (converged && (exhausted || out.size() == 6)) return out;
+            if (exhausted) return std::nullopt;
+        }
+        below.push_back(norm);
+        v = w / norm;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::vector<Mode>> buckling(const Mesh& mesh, const std::vector<double>& axial, const Sparse& k,
                                           const std::vector<int>& free) {
     std::vector<Mode> modes;
     if (std::none_of(axial.begin(), axial.end(), [](double n) { return n < 0; })) return modes;
     const int n = static_cast<int>(free.size());
-    if (n > 3000) return std::nullopt;
+    if (n > 40000) return std::nullopt;
     const Sparse g = assembleGeometric(mesh, axial);
-    Eigen::MatrixXd a(n, n), b(n, n);
     Eigen::VectorXd scale(n);
-    for (int i = 0; i < n; ++i) scale(i) = 1 / std::sqrt(k.coeff(free[i], free[i]));
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j) {
-            b(i, j) = scale(i) * k.coeff(free[i], free[j]) * scale(j);
-            a(i, j) = -scale(i) * g.coeff(free[i], free[j]) * scale(j);
-        }
+    std::vector<int> position(mesh.dofs, -1);
+    for (int i = 0; i < n; ++i) {
+        scale(i) = 1 / std::sqrt(k.coeff(free[i], free[i]));
+        position[free[i]] = i;
+    }
+    const auto reduce = [&](const Sparse& full, double sign) {
+        std::vector<Eigen::Triplet<double>> entries;
+        for (int column = 0; column < full.outerSize(); ++column)
+            for (Sparse::InnerIterator it(full, column); it; ++it) {
+                const int i = position[it.row()], j = position[it.col()];
+                if (i >= 0 && j >= 0) entries.emplace_back(i, j, sign * scale(i) * it.value() * scale(j));
+            }
+        Sparse out(n, n);
+        out.setFromTriplets(entries.begin(), entries.end());
+        return out;
+    };
     // −Kg φ = μ K φ, com μ = 1/λ: os maiores μ são as menores cargas críticas.
-    const Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver(a, b);
-    if (solver.info() != Eigen::Success) return std::nullopt;
-    const Eigen::VectorXd& mu = solver.eigenvalues();
-    const double largest = mu.cwiseAbs().maxCoeff();
-    for (int i = n - 1; i >= 0 && modes.size() < 6; --i) {
-        if (mu(i) <= 1e-9 * largest) break;
+    const Sparse a = reduce(g, -1), b = reduce(k, 1);
+    std::vector<std::pair<double, Eigen::VectorXd>> found;
+    if (n <= 900) {
+        const Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver{Eigen::MatrixXd(a),
+                                                                              Eigen::MatrixXd(b)};
+        if (solver.info() != Eigen::Success) return std::nullopt;
+        const Eigen::VectorXd& mu = solver.eigenvalues();
+        const double largest = mu.cwiseAbs().maxCoeff();
+        for (int i = n - 1; i >= 0 && found.size() < 6; --i) {
+            if (mu(i) <= 1e-9 * largest) break;
+            found.emplace_back(mu(i), solver.eigenvectors().col(i));
+        }
+    } else {
+        auto sparse = lanczos(b, a);
+        if (!sparse) return std::nullopt;
+        found = std::move(*sparse);
+    }
+    for (const auto& [mu, vector] : found) {
         Eigen::VectorXd shape = Eigen::VectorXd::Zero(mesh.dofs);
-        for (int j = 0; j < n; ++j) shape(free[j]) = scale(j) * solver.eigenvectors()(j, i);
-        modes.push_back({1 / mu(i), std::move(shape)});
+        for (int j = 0; j < n; ++j) shape(free[j]) = scale(j) * vector(j);
+        modes.push_back({1 / mu, std::move(shape)});
     }
     return modes;
 }
@@ -514,7 +582,7 @@ Analysis analyze(const StructuralModel& m, const Options& options) {
 
     if (type == AnalysisType::Buckling) {
         const auto modes = buckling(mesh, axial, k, free);
-        if (!modes) return fail("A estrutura é grande demais para a análise de flambagem.");
+        if (!modes) return fail("Não foi possível obter os modos de flambagem desta estrutura.");
         if (modes->empty())
             return fail("Nenhuma barra está comprimida: com estas cargas não há flambagem.");
         // Os diagramas mostrados são os da análise linear.
@@ -532,7 +600,7 @@ Analysis analyze(const StructuralModel& m, const Options& options) {
         std::vector<Point> moved = mesh.points;
         if (options.bow != 0) {
             const auto modes = buckling(mesh, axial, k, free);
-            if (!modes) return fail("A estrutura é grande demais para calcular a imperfeição do 1º modo.");
+            if (!modes) return fail("Não foi possível obter o 1º modo para a imperfeição.");
             if (modes->empty()) {
                 notes.push_back("Não há barras comprimidas: a imperfeição com a forma do 1º modo foi ignorada.");
             } else {

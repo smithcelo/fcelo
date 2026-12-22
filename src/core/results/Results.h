@@ -85,8 +85,8 @@ struct Compressed {
 // Deslocamento lateral de um nível (pavimento).
 struct Storey {
     double y = 0, height = 0;
-    double displacement = 0;  // maior |u| no nível
-    double drift = 0;         // diferença para o nível de baixo (maior, em módulo)
+    double displacement = 0;  // média de u nos nós do nível, com sinal
+    double drift = 0;         // diferença para o nível de baixo, com sinal
 };
 
 struct Results {

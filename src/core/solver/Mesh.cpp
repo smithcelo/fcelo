@@ -192,6 +192,13 @@ std::string mechanism(const StructuralModel& m, const std::map<ElementId, Member
     }
     Eigen::MatrixXd c = Eigen::MatrixXd::Zero(std::max<std::size_t>(rows.size(), 1), size);
     for (std::size_t i = 0; i < rows.size(); ++i) c.row(i) = rows[i];
+    // Atalho: se CᵀC é claramente positiva definida, não há movimento livre. A
+    // decomposição densa, muito mais lenta, só é feita quando há dúvida.
+    const Sparse sparse = c.sparseView();
+    const Eigen::SimplicialLDLT<Sparse> normal(Sparse(sparse.transpose() * sparse));
+    if (normal.info() == Eigen::Success &&
+        normal.vectorD().minCoeff() > 1e-9 * std::max(1.0, normal.vectorD().maxCoeff()))
+        return "";
     Eigen::FullPivLU<Eigen::MatrixXd> lu(c);
     lu.setThreshold(1e-10);
     if (lu.dimensionOfKernel() == 0) return "";

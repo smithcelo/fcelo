@@ -49,7 +49,7 @@ target_include_directories(viga_audit PUBLIC src)
 target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(viga_core STATIC
-  src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
+  src/core/model/StructuralModel.cpp src/core/model/Frame.cpp src/core/model/Loads.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
   src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/results/Results.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
 target_include_directories(viga_core PUBLIC src)
@@ -91,7 +91,7 @@ if(VIGA_BUILD_TESTS)
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
-    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp)
+    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
   add_test(NAME viga_tests COMMAND viga_tests)
