@@ -7,12 +7,12 @@
       "description": "Abre com área de desenho, painel de propriedades, mensagens, menus e barra de ferramentas.",
       "category": "Interface",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-APP-001"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -21,12 +21,12 @@
       "description": "Menu Arquivo > Sair fecha o programa.",
       "category": "Interface",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-APP-002"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -35,14 +35,15 @@
       "description": "Registro cumulativo em test_runs.jsonl com detecção de alteração.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-AUD-001",
         "T-AUD-002",
-        "T-AUD-003"
+        "T-AUD-003",
+        "T-AUD-009"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -51,12 +52,12 @@
       "description": "Estado de cada funcionalidade calculado a partir das execuções.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-AUD-004"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -65,12 +66,12 @@
       "description": "Toda funcionalidade tem ao menos um teste e todo teste tem funcionalidade.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-AUD-005"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -79,14 +80,14 @@
       "description": "Janela do programa que mostra o estado das funcionalidades.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-AUD-006",
         "T-AUD-007",
         "T-AUD-008"
       ],
-      "lastRun": "2026-12-22T07:35:04Z",
-      "testedCommit": "5b0811f2a14b53ac3ccc42ba4ca7dc2395b76671",
+      "lastRun": "2026-12-22T07:38:27Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     },
     {
@@ -95,13 +96,13 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "NOT_TESTED",
+      "status": "FAIL",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": null,
-      "testedCommit": null,
+      "lastRun": "2026-12-22T07:38:30Z",
+      "testedCommit": "8439ce96be4adae0435d31867909cffbfa6076a0",
       "notes": ""
     }
   ]
