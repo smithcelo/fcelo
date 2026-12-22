@@ -1,6 +1,8 @@
 #include "ui/MainWindow.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QTimer>
 
 int main(int argc, char** argv) {
@@ -15,6 +17,7 @@ int main(int argc, char** argv) {
     if (i >= 0 && i + 1 < args.size()) {
         const QString file = args[i + 1];
         QTimer::singleShot(1500, &app, [&window, file] {
+            QDir().mkpath(QFileInfo(file).absolutePath());
             const bool ok = window.isVisible() && window.grab().save(file);
             QCoreApplication::exit(ok ? 0 : 1);
         });
