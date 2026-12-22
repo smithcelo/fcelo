@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 #include "visualization/Symbols.h"
 
+#include <algorithm>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
@@ -24,10 +25,10 @@ QLabel* value(const QString& text, const char* name) {
     return label;
 }
 
-// Como o apoio será desenhado na extremidade esquerda de uma viga.
+// Como o apoio é desenhado. A barra de exemplo sai para o lado livre.
 class SupportPreview : public QWidget {
 public:
-    explicit SupportPreview(model::Support support) : support_(support) {
+    SupportPreview(model::Support support, model::Facing facing) : support_(support), facing_(facing) {
         setObjectName("supportPreview");
         setMinimumSize(150, 96);
     }
@@ -37,10 +38,11 @@ protected:
         QPainter p(this);
         p.fillRect(rect(), Qt::white);
         p.setRenderHint(QPainter::Antialiasing);
-        const QPointF node(width() / 2.0, 40);
+        const QPointF node(width() / 2.0, facing_ == model::Facing::Up ? 56 : 40);
         p.setPen(QPen(QColor(35, 40, 50), 4));
-        p.drawLine(node, node + QPointF(60, 0));
-        drawSupport(p, node, support_, -1);
+        const QPointF bar = facing_ == model::Facing::Right ? QPointF(-60, 0) : QPointF(60, 0);
+        p.drawLine(node, node + bar);
+        drawSupport(p, node, support_, facing_);
         p.setPen(QPen(QColor(35, 40, 50), 2));
         p.setBrush(Qt::white);
         p.drawEllipse(node, 5, 5);
@@ -48,6 +50,7 @@ protected:
 
 private:
     model::Support support_;
+    model::Facing facing_;
 };
 }
 
@@ -173,7 +176,22 @@ void PropertiesPanel::refresh() {
             form->addRow(check);
         }
         form->addRow(value(same ? supportName(first) : tr("Valores variados"), "supportName"));
-        if (same) form->addRow(new SupportPreview(first));
+        if (same) {
+            // Ainda sem nó: a ponta esquerda de uma viga.
+            const bool left = (first.ux && !first.uy) || (first.ux && first.rz);
+            const auto facing = !ids.isEmpty() ? m.supportFacing(*ids.begin())
+                                : left         ? model::Facing::Left
+                                               : model::Facing::Down;
+            form->addRow(new SupportPreview(first, facing));
+        }
+        const bool any = std::any_of(ids.begin(), ids.end(), [&](int id) { return m.supports().count(id) > 0; });
+        if (any) {
+            auto* turn = new QPushButton(tr("Girar 90° (G)"));
+            turn->setObjectName("rotateSupport");
+            turn->setToolTip(tr("Gira o desenho do apoio. Se ele trava uma só direção, ela gira junto."));
+            connect(turn, &QPushButton::clicked, this, [this, ids] { document_->rotateSupports(ids); });
+            form->addRow(turn);
+        }
     };
     const auto hingeRow = [&](const QSet<int>& ids) {
         auto* check = new QCheckBox(tr("Rótula interna"));

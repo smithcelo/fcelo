@@ -5,6 +5,7 @@
 #include <QSet>
 #include <algorithm>
 #include <QPainterPath>
+#include <QTransform>
 #include <cmath>
 #include <numbers>
 
@@ -30,27 +31,22 @@ void arrowHead(QPainter& p, QPointF tip, QPointF direction) {
 }
 }
 
-void drawSupport(QPainter& p, QPointF n, model::Support s, int side) {
+void drawSupport(QPainter& p, QPointF n, model::Support s, model::Facing facing) {
     if (s == model::Support{}) return;
     p.setPen(QPen(kSupport, 1.6));
     p.setBrush(Qt::NoBrush);
-    if (s.ux && s.uy && s.rz) {  // engaste
-        if (side == 0) {
-            p.drawLine(n, n + QPointF(0, 11));
-            hatch(p, n + QPointF(-15, 11), n + QPointF(15, 11), {-6, 7});
-        }
-        else hatch(p, n + QPointF(side * 6, -18), n + QPointF(side * 6, 18), {side * 7.0, 6});
-        return;
-    }
     if (s.rz && !s.ux && !s.uy) {  // só rotação: quadrado no nó
         p.drawRect(QRectF(n - QPointF(11, 11), QSizeF(22, 22)));
         return;
     }
-    // Os demais são desenhados para baixo (trava em Y) e girados se a trava for em X.
+    // Todos são desenhados apontando para baixo e girados para a orientação.
     p.save();
     p.translate(n);
-    if (s.ux && !s.uy) p.rotate(side == 1 ? -90 : 90);
-    if (s.rz) {  // mancal: placa presa ao nó, roletes e base
+    p.rotate(90 * static_cast<int>(facing));
+    if (s.ux && s.uy && s.rz) {  // engaste
+        p.drawLine(QPointF(0, 0), QPointF(0, 7));
+        hatch(p, {-17, 7}, {17, 7}, {-6, 7});
+    } else if (s.rz) {  // mancal: placa presa ao nó, roletes e base
         p.drawLine(QPointF(0, 0), QPointF(0, 10));
         p.drawLine(QPointF(-14, 10), QPointF(14, 10));
         p.drawEllipse(QPointF(-7, 15), 4.5, 4.5);
@@ -70,27 +66,14 @@ void drawSupport(QPainter& p, QPointF n, model::Support s, int side) {
     p.restore();
 }
 
-QRectF supportArea(QPointF n, model::Support s, int side) {
-    if (s.ux && s.uy && s.rz) {
-        if (side == 0) return QRectF(n + QPointF(-16, 6), n + QPointF(16, 24));
-        return QRectF(n + QPointF(side * 4, -20), n + QPointF(side * 16, 20)).normalized();
-    }
+QRectF supportArea(QPointF n, model::Support s, model::Facing facing) {
     if (s.rz && !s.ux && !s.uy) return QRectF(n - QPointF(13, 13), QSizeF(26, 26));
-    const double far = s.rz ? 28 : 36;
-    if (s.ux && !s.uy) {  // de lado
-        const double d = side == 1 ? 1 : -1;
-        return QRectF(n + QPointF(d * 6, -16), n + QPointF(d * far, 16)).normalized();
-    }
-    return QRectF(n + QPointF(-16, 6), n + QPointF(16, far));
-}
-
-int supportSide(const model::StructuralModel& m, model::NodeId node) {
-    const auto elements = m.elementsOf(node);
-    if (elements.size() != 1) return 0;
-    const bool first = m.elements().at(elements.front()).start == node;
-    const auto t = m.direction(elements.front());
-    if (std::abs(t.y) > std::abs(t.x)) return 0;  // pilar: o apoio fica embaixo
-    return first ? -1 : 1;
+    const bool fixed = s.ux && s.uy && s.rz;
+    const QRectF down = fixed ? QRectF(-18, 4, 36, 14) : QRectF(-16, 6, 32, (s.rz ? 28 : 36) - 6);
+    QTransform turn;
+    turn.translate(n.x(), n.y());
+    turn.rotate(90 * static_cast<int>(facing));
+    return turn.mapRect(down);
 }
 
 QString supportName(model::Support s) {
@@ -152,11 +135,13 @@ void drawSpring(QPainter& p, QPointF end, QPointF inward) {
     p.drawPath(spiral);
 }
 
-void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r) {
+void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r, bool above, bool right) {
     const QColor green(20, 130, 60);
     p.setPen(QPen(green, 2.2));
     p.setBrush(Qt::NoBrush);
-    double textY = n.y() + 108;
+    // Num apoio virado para cima (topo de pilar) a reação vertical vai por cima;
+    // num apoio virado para a direita, a horizontal vai pela direita.
+    double textY = above ? n.y() - (r.hasForce && r.hasMoment ? 91 : 76) : n.y() + 108;
     const auto centered = [&](const QString& text) {
         const double width = p.fontMetrics().horizontalAdvance(text);
         p.drawText(QPointF(n.x() - width / 2, textY), text);
@@ -167,18 +152,23 @@ void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r) {
         return text.replace('.', ',');
     };
     if (r.hasForce && r.force != 0) {
-        const QPointF high(n.x(), n.y() + 44), low(n.x(), n.y() + 92);
+        const double toward = above ? -1 : 1;
+        const QPointF near(n.x(), n.y() + toward * (above ? 30 : 44)), far(n.x(), n.y() + toward * (above ? 69 : 92));
+        const QPointF high = above ? far : near, low = above ? near : far;
         const QPointF tip = r.force > 0 ? high : low, tail = r.force > 0 ? low : high;
         p.drawLine(tail, tip);
         arrowHead(p, tip, tip - tail);
     }
     if (r.hasForce) centered(amount(r.force) + " kN");
-    if (r.hasForceX && r.forceX != 0) {  // sempre à esquerda do nó
-        const QPointF far(n.x() - 84, n.y()), near(n.x() - 36, n.y());
-        const QPointF tip = r.forceX > 0 ? near : far, tail = r.forceX > 0 ? far : near;
+    if (r.hasForceX && r.forceX != 0) {
+        const double toward = right ? 1 : -1;
+        const QPointF far(n.x() + toward * 84, n.y()), near(n.x() + toward * 36, n.y());
+        const bool pointsRight = r.forceX > 0;
+        const QPointF leftEnd = right ? near : far, rightEnd = right ? far : near;
+        const QPointF tip = pointsRight ? rightEnd : leftEnd, tail = pointsRight ? leftEnd : rightEnd;
         p.drawLine(tail, tip);
         arrowHead(p, tip, tip - tail);
-        p.drawText(QPointF(far.x(), n.y() - 7), amount(r.forceX) + " kN");
+        p.drawText(QPointF(leftEnd.x(), n.y() - 7), amount(r.forceX) + " kN");
     }
     if (r.hasMoment && r.moment != 0) {
         const bool counterclockwise = r.moment > 0;
@@ -318,6 +308,21 @@ QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera&
             where = m.pointOn(element, s);
         }
         QPointF at = screen(where);
+        // Há barra saindo do ponto neste sentido (na tela)?
+        const auto occupied = [&](QPointF toward) {
+            const auto along = [&](int id, model::NodeId other) {
+                return dot(unit(screen(m.position(other)) - at), toward) > 0.96;
+            };
+            if (load.node) {
+                for (int id : m.elementsOf(load.node)) {
+                    const auto& e = m.elements().at(id);
+                    if (along(id, e.start == load.node ? e.end : e.start)) return true;
+                }
+                return false;
+            }
+            const auto& e = m.elements().at(element);
+            return (s > 1e-6 && along(element, e.start)) || (s < m.length(element) - 1e-6 && along(element, e.end));
+        };
         if (load.type == LoadType::PointMoment) {
             shape.text = amountText(load.value) + " kN·m";
             shape.moment = at;
@@ -326,22 +331,28 @@ QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera&
         } else {
             shape.text = amountText(load.value) + " kN";
             const QPointF sense = forceSense(load.direction, load.value, t);
-            const QPointF side(-t.y, -t.x), tangent(t.x, -t.y);
+            const QPointF side(-t.y, -t.x);
+            // A seta fica na linha de ação, centrada no ponto. Normalmente chega
+            // nele; se ali há barra (tração no topo de um pilar), sai dele.
+            bool away = false;
             if (load.offset != 0) {  // excentricidade: haste até o ponto de aplicação
                 const QPointF lifted = at + side * (load.offset > 0 ? 14 : -14);
                 shape.lines << QLineF(at, lifted);
                 at = lifted;
-            } else if (std::abs(dot(sense, tangent)) > 0.95) {
-                at += side * 10;
+            } else if (element && occupied(-sense)) {
+                if (!occupied(sense)) away = true;
+                else at += side * 10;  // barra dos dois lados: ao lado dela
             }
             const int under = element ? stacked(element, s, s, sense) : 0;
             const double length = 54 + under * 34;  // sobressai acima das distribuídas
-            const QPointF tip = at - sense * 8, tail = at - sense * (8 + length);
+            const QPointF tail = away ? at + sense * 8 : at - sense * (8 + length);
+            const QPointF tip = tail + sense * length;
             shape.arrows << QLineF(tail, tip);
             const QPointF across(-sense.y() * 7, sense.x() * 7);
             shape.outline << tail - across << tail + across << tip + across << tip - across;
-            shape.textAt = std::abs(sense.x()) > 0.7 ? tail + QPointF(sense.x() > 0 ? 0 : -30, -6)
-                                                     : tail + QPointF(6, sense.y() > 0 ? 10 : 0);
+            const QPointF far = away ? tip : tail;
+            shape.textAt = std::abs(sense.x()) > 0.7 ? far + QPointF(far.x() < at.x() ? 0 : -30, -6)
+                                                     : far + QPointF(6, far.y() < at.y() ? 10 : 0);
         }
         shape.area = shape.outline.boundingRect();
         out.append(shape);

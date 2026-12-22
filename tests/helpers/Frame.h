@@ -1,7 +1,7 @@
 #pragma once
 #include "core/model/StructuralModel.h"
 
-// Gerador de pórticos planos regulares: pilares, vigas, apoios e cargas.
+// Monta pórticos planos regulares para os testes (pilares, vigas, apoios, cargas).
 namespace viga::model {
 
 inline constexpr int kMaxBays = 20, kMaxStoreys = 30;

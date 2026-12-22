@@ -1,5 +1,5 @@
 #pragma once
-#include "core/model/Frame.h"
+#include "core/model/StructuralModel.h"
 #include "core/solver/Solver.h"
 #include "persistence/ProjectSerializer.h"
 
@@ -37,6 +37,8 @@ public:
     bool deleteSelection();
     bool setSupport(const QSet<int>& nodes, model::Support support);
     bool setHinge(const QSet<int>& nodes, bool hinge);
+    // Gira 90° os apoios dos nós indicados.
+    bool rotateSupports(const QSet<int>& nodes);
     // Altera um único travamento, preservando os outros de cada nó.
     bool setRestraint(const QSet<int>& nodes, bool model::Support::* direction, bool locked);
     bool addLoad(model::LoadType type, double x1, double x2, double value);
@@ -66,14 +68,14 @@ public:
     void setAnalysisOptions(const solver::Options& options);
     // Rigidez de ligação semirrígida (N·m/rad; 0 = rígida).
     bool setSpring(const QSet<int>& elements, bool atStart, double stiffness);
-    // Substitui a estrutura por um pórtico regular (pede confirmação se houver uma).
-    bool generateFrame(const model::FrameSpec& spec);
     // Vigas (horizontais) ou pilares (verticais); sem argumento, todas as barras.
     void selectElements(std::optional<bool> vertical = {});
 
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
     const std::optional<solver::Results>& results() const { return results_; }
+    // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
+    const std::optional<solver::Stability>& overload() const { return overload_; }
 
     void reset();
     bool open(const QString& path);
@@ -98,6 +100,7 @@ private:
 
     persistence::Project project_;
     std::optional<solver::Results> results_;
+    std::optional<solver::Stability> overload_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

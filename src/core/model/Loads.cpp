@@ -1,4 +1,5 @@
 // Apoios, rótulas e cargas do modelo estrutural.
+#include <array>
 #include "core/model/StructuralModel.h"
 
 #include <algorithm>
@@ -19,8 +20,50 @@ std::optional<std::string> StructuralModel::setSupport(NodeId node, Support s) {
     if (!nodes_.count(node)) return "Nó inexistente.";
     if (s.rz && hinges_.count(node))
         return "O nó " + name(node) + " tem rótula interna: engaste e apoio guiado não são permitidos nele.";
+    // Travamentos novos voltam à orientação automática.
+    const bool same = supports_.count(node) && supports_.at(node) == s;
+    if (!same) facings_.erase(node);
     if (s == Support{}) supports_.erase(node);
     else supports_[node] = s;
+    return std::nullopt;
+}
+
+Facing StructuralModel::supportFacing(NodeId node) const {
+    if (const auto it = facings_.find(node); it != facings_.end()) return it->second;
+    const Support s = supports_.count(node) ? supports_.at(node) : Support{};
+    // Quadrantes ocupados por barras que saem do nó.
+    std::array<bool, 4> taken{};
+    const auto elements = elementsOf(node);
+    for (ElementId id : elements) {
+        const Element& e = elements_.at(id);
+        const Point from = position(node), to = position(e.start == node ? e.end : e.start);
+        const double dx = to.x - from.x, dy = to.y - from.y;
+        // Empate (45°) conta como vertical.
+        const Facing side = std::abs(dy) >= std::abs(dx) * (1 - 1e-9) ? (dy < 0 ? Facing::Down : Facing::Up)
+                                                                      : (dx < 0 ? Facing::Left : Facing::Right);
+        taken[static_cast<int>(side)] = true;
+    }
+    // O engaste na ponta de uma barra continua a barra para fora.
+    const bool fixed = s.ux && s.uy && s.rz;
+    if (fixed && elements.size() == 1)
+        for (int i = 0; i < 4; ++i)
+            if (taken[i]) return static_cast<Facing>((i + 2) % 4);
+    std::vector<Facing> options;
+    if (s.ux && !s.uy) options = {Facing::Left, Facing::Right};
+    else if (fixed) options = {Facing::Down, Facing::Up, Facing::Left, Facing::Right};
+    else options = {Facing::Down, Facing::Up};
+    for (Facing option : options)
+        if (!taken[static_cast<int>(option)]) return option;
+    return options.front();
+}
+
+std::optional<std::string> StructuralModel::rotateSupport(NodeId node) {
+    if (!supports_.count(node)) return "Não há apoio neste nó.";
+    Support& s = supports_.at(node);
+    if (!s.ux && !s.uy) return std::nullopt;  // só rotação: o quadrado é simétrico
+    const Facing next = static_cast<Facing>((static_cast<int>(supportFacing(node)) + 1) % 4);
+    if (s.ux != s.uy) std::swap(s.ux, s.uy);
+    facings_[node] = next;
     return std::nullopt;
 }
 
@@ -216,6 +259,7 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
     for (NodeId id : nodes) {
         nodes_.erase(id);
         supports_.erase(id);
+        facings_.erase(id);
         hinges_.erase(id);
     }
     for (auto it = loads_.begin(); it != loads_.end();) {
@@ -228,6 +272,14 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
 
 bool StructuralModel::insertSupport(NodeId node, const Support& s) {
     return nodes_.count(node) && supports_.emplace(node, s).second;
+}
+bool StructuralModel::insertFacing(NodeId node, Facing facing) {
+    if (!supports_.count(node)) return false;
+    const Support s = supports_.at(node);
+    // Com uma só translação travada, o desenho tem de concordar com ela.
+    const bool sideways = facing == Facing::Left || facing == Facing::Right;
+    if (s.ux != s.uy && sideways != s.ux) return false;
+    return facings_.emplace(node, facing).second;
 }
 bool StructuralModel::insertHinge(NodeId node) { return nodes_.count(node) && hinges_.insert(node).second; }
 bool StructuralModel::insertLoad(const Load& l) { return l.id > 0 && loads_.emplace(l.id, l).second; }

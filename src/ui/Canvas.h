@@ -23,6 +23,12 @@ public:
     void setPlot(Plot plot);
     void setDiagramScale(double scale);
     void setBucklingMode(int mode);
+    // Setas e valores das reações na vista da estrutura.
+    bool showReactions() const { return showReactions_; }
+    void setShowReactions(bool show);
+    // Aviso de carga acima da crítica: frase da faixa e texto junto às barras.
+    QString overloadBanner() const;
+    QList<std::pair<QString, QPointF>> overloadLabels() const;
     DiagramLayout diagram() const;
     void zoom(double factor);
     // Opções das ferramentas, definidas pela barra.
@@ -52,6 +58,7 @@ private:
     model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QPointF nodeOnScreen(int node) const;
+    void drawOverload(QPainter& p) const;
 
     Document* document_;
     std::optional<model::Point> first_;  // início da carga distribuída
@@ -60,6 +67,7 @@ private:
     Plot plot_ = Plot::Structure;
     double diagramScale_ = 1;
     int bucklingMode_ = 0;
+    bool showReactions_ = true;
     std::optional<int> firstNode_;      // criação de elemento
     std::optional<QPointF> panFrom_;    // arraste da vista
     std::optional<QPointF> cursor_;

@@ -9,9 +9,10 @@
 namespace viga::view {
 inline constexpr double kNodeRadiusPx = 8, kElementRadiusPx = 6;
 
-inline std::optional<model::NodeId> nodeAt(const model::StructuralModel& m, const Camera& c, QPointF screen) {
+inline std::optional<model::NodeId> nodeAt(const model::StructuralModel& m, const Camera& c, QPointF screen,
+                                           double radius = kNodeRadiusPx) {
     std::optional<model::NodeId> best;
-    double bestDistance = kNodeRadiusPx;
+    double bestDistance = radius;
     for (const auto& [id, n] : m.nodes()) {
         const QPointF d = c.toScreen({n.x, n.y}) - screen;
         const double distance = std::hypot(d.x(), d.y());

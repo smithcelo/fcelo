@@ -1,6 +1,5 @@
-// Etapas C e D na interface: tipo de análise, flambagem, gerador e molas.
+// Etapas C e D na interface: tipo de análise, flambagem e molas.
 #include "ui/AnalysisDialog.h"
-#include "ui/FrameDialog.h"
 #include "ui/MainWindow.h"
 
 #include <QAction>
@@ -143,47 +142,7 @@ TEST(StabilityUi, ImperfectionDialogChangesResults) {
     EXPECT_NE(s.doc().results()->displacements.back().u, before);
 }
 
-TEST(FrameGeneratorUi, ParsesListsOfSpans) {
-    const auto list = FrameDialog::parseList(" 5; 4,5 ;2x3 ");
-    ASSERT_TRUE(list);
-    EXPECT_EQ(*list, (std::vector<double>{5, 4.5, 3, 3}));
-    for (const char* bad : {"", "a", "5;x3", "0x3", "3x", "2x3x4", "1000x1"})
-        EXPECT_FALSE(FrameDialog::parseList(bad)) << bad;
-}
-
-TEST(FrameGeneratorUi, DialogBuildsFrameAsOneUndoStep) {
-    Screen s;
-    FrameDialog dialog(&s.doc());
-    s.type(&dialog, "frameSpans", "0");
-    Screen::accept(&dialog);
-    EXPECT_FALSE(dialog.findChild<QLabel*>("frameError")->text().isEmpty());
-    EXPECT_TRUE(s.doc().model().nodes().empty());
-
-    s.type(&dialog, "frameSpans", "5; 4");
-    s.type(&dialog, "frameHeights", "3x3");
-    Screen::accept(&dialog);
-    EXPECT_EQ(s.doc().model().nodes().size(), 12u);
-    EXPECT_EQ(s.doc().model().elements().size(), 15u);
-    s.action("actionSelectColumns");
-    EXPECT_EQ(s.doc().selectedElements().size(), 9);
-    s.action("actionSelectBeams");
-    EXPECT_EQ(s.doc().selectedElements().size(), 6);
-    s.action("actionSelectAll");
-    EXPECT_EQ(s.doc().selectedElements().size(), 15);
-    s.action("actionAnalyze");
-    ASSERT_TRUE(s.doc().results());
-    EXPECT_TRUE(s.results().contains("Deslocamento lateral por pavimento"));
-    s.action("actionUndo");
-    EXPECT_TRUE(s.doc().model().nodes().empty());
-
-    // Recusar a substituição mantém a estrutura atual.
-    s.doc().addNode(7, 0);
-    s.doc().confirm = [](const QString&) { return false; };
-    Screen::accept(&dialog);
-    EXPECT_EQ(s.doc().model().nodes().size(), 1u);
-}
-
-TEST(FrameGeneratorUi, PanelSetsSemiRigidConnection) {
+TEST(StabilityUi, PanelSetsSemiRigidConnection) {
     Screen s;
     s.buildColumn();
     s.doc().select({}, {1});

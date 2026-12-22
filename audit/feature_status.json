@@ -850,7 +850,7 @@
       ],
       "lastRun": null,
       "testedCommit": null,
-      "notes": ""
+      "notes": "22/12/2026: o usuário relatou que, fora os ajustes pedidos, tudo funcionou; não informou comparação de valores com livro ou Ftool."
     },
     {
       "id": "APP-004",
@@ -951,21 +951,19 @@
     },
     {
       "id": "FRM-002",
-      "name": "Gerador de pórticos",
-      "description": "Vãos, pavimentos, apoios, propriedades e cargas em um passo; selecionar vigas e pilares.",
+      "name": "Vigas e pilares: seleção e pavimentos",
+      "description": "Selecionar todas as vigas ou pilares; deslocamento de cada pavimento.",
       "category": "Pórticos",
       "introducedIn": "0.11.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-FRM-002-01",
-        "T-FRM-002-02",
         "T-FRM-002-03",
-        "T-FRM-002-04",
-        "T-FRM-002-05"
+        "T-FRM-002-06"
       ],
       "lastRun": "2026-12-22T11:56:17Z",
       "testedCommit": "7d7caecbd79bd0fc37d99af1e631d375b9dded1c",
-      "notes": ""
+      "notes": "O gerador de pórticos foi retirado da interface na 0.12.0, a pedido do usuário."
     },
     {
       "id": "PER-005",
@@ -990,6 +988,84 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-VAL-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SUP-003",
+      "name": "Orientação e giro dos apoios",
+      "description": "Apoio virado para o lado livre; girar 90° (G).",
+      "category": "Apoios",
+      "introducedIn": "0.12.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SUP-003-01",
+        "T-SUP-003-02",
+        "T-SUP-003-03",
+        "T-SUP-003-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LOAD-007",
+      "name": "Forças centradas nos nós",
+      "description": "Seta na linha do nó; clique próximo carrega o nó.",
+      "category": "Cargas",
+      "introducedIn": "0.12.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LOAD-007-01",
+        "T-LOAD-007-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIA-004",
+      "name": "Ocultar reações",
+      "description": "Ver a estrutura sem as reações, sem perder o cálculo (V).",
+      "category": "Vista",
+      "introducedIn": "0.12.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIA-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "BUC-002",
+      "name": "Aviso de carga crítica",
+      "description": "Barras em vermelho quando as cargas passam da crítica de flambagem.",
+      "category": "Estabilidade",
+      "introducedIn": "0.12.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-BUC-002-01",
+        "T-BUC-002-02",
+        "T-BUC-002-03",
+        "T-BUC-002-04",
+        "T-BUC-002-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-005",
+      "name": "Conferência dos ajustes pelo usuário",
+      "description": "Forças, apoios, reações, atalhos e aviso vermelho no PC do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.12.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-005-01"
       ],
       "lastRun": null,
       "testedCommit": null,

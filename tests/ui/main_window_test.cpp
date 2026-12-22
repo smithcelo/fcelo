@@ -22,7 +22,7 @@ TEST(MainWindowUi, OpensWithExpectedLayout) {
     w.show();
     ASSERT_TRUE(QTest::qWaitForWindowExposed(&w));
     ASSERT_NE(w.centralWidget(), nullptr);
-    EXPECT_EQ(w.centralWidget()->objectName(), "drawingArea");
+    EXPECT_NE(w.centralWidget()->findChild<QWidget*>("drawingArea"), nullptr);
     for (const char* name : {"propertiesDock", "messagesDock"}) {
         auto* dock = w.findChild<QDockWidget*>(name);
         ASSERT_NE(dock, nullptr) << name;

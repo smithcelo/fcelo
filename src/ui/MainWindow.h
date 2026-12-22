@@ -5,6 +5,7 @@
 #include <QMainWindow>
 #include <functional>
 
+class QLabel;
 class QCheckBox;
 class QComboBox;
 class QTabWidget;
@@ -46,6 +47,7 @@ private:
     QString auditDir_;
     Document* document_;
     Canvas* canvas_;
+    QLabel* banner_ = nullptr;
     QCheckBox* snapBox_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.

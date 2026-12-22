@@ -42,14 +42,16 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 }
 
 void Document::discardResults() {
-    if (!results_) return;
+    if (!results_ && !overload_) return;
     results_.reset();
+    overload_.reset();
     emit resultsChanged();
 }
 
 bool Document::analyze() {
     auto analysis = solver::analyze(project_.model, project_.analysis);
     results_ = std::move(analysis.results);
+    overload_ = std::move(analysis.overload);
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -152,6 +154,26 @@ bool Document::setHinge(const QSet<int>& nodes, bool hinge) {
     for (int node : nodes)
         if (const auto error = next.setHinge(node, hinge)) return refuse(*error);
     return commit(next, tr("Rótula"));
+}
+
+bool Document::rotateSupports(const QSet<int>& nodes) {
+    auto next = project_.model;
+    bool any = false;
+    QStringList now;
+    for (int node : nodes) {
+        if (!next.supports().count(node)) continue;
+        const auto before = next.supports().at(node);
+        if (const auto error = next.rotateSupport(node)) return refuse(*error);
+        any = true;
+        const auto after = next.supports().at(node);
+        if (after != before)
+            now << tr("N%1 agora trava %2").arg(node).arg(after.ux ? tr("X") : tr("Y"));
+    }
+    if (!any) return refuse("Selecione um apoio (ou o nó dele) para girar.");
+    commit(next, tr("Girar apoio"));
+    // Num apoio que trava uma só direção, girar muda o que ele segura: avisa.
+    if (!now.isEmpty()) emit message(tr("Apoio girado: %1.").arg(now.join("; ")));
+    return true;
 }
 
 bool Document::addLoad(model::LoadType type, double x1, double x2, double value) {
@@ -316,17 +338,6 @@ bool Document::setSpring(const QSet<int>& elements, bool atStart, double stiffne
     for (int id : elements)
         if (const auto error = next.setSpring(id, atStart, stiffness)) return refuse(*error);
     return commit(next, tr("Ligação semirrígida"));
-}
-
-bool Document::generateFrame(const model::FrameSpec& spec) {
-    auto next = project_.model;
-    if (const auto error = model::buildFrame(next, spec)) return refuse(*error);
-    if (!project_.model.nodes().empty() && next != project_.model &&
-        !confirm(tr("O pórtico substitui a estrutura atual, com apoios e cargas. Continuar? "
-                    "(É possível desfazer.)")))
-        return false;
-    clearSelection();
-    return commit(next, tr("Gerar pórtico"));
 }
 
 void Document::selectElements(std::optional<bool> vertical) {

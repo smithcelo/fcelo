@@ -1417,29 +1417,19 @@
       "objective": "Definir a mola no painel",
       "type": "interface",
       "featureId": "CON-001",
-      "gtest": "FrameGeneratorUi.PanelSetsSemiRigidConnection",
+      "gtest": "StabilityUi.PanelSetsSemiRigidConnection",
       "criterion": "Rigidez gravada e desfeita.",
       "reference": "Especificação, seção 14"
     },
     {
       "id": "T-FRM-002-01",
-      "name": "Pórtico gerado e pavimentos",
-      "objective": "Pórtico gerado e pavimentos",
+      "name": "Pórtico e deslocamentos por pavimento",
+      "objective": "Pórtico e deslocamentos por pavimento",
       "type": "unitario",
       "featureId": "FRM-002",
       "gtest": "FrameGenerator.BuildsColumnsBeamsSupportsAndLoads",
       "criterion": "Contagens, equilíbrio e deslocamentos por pavimento.",
       "reference": "Especificação, seção 14"
-    },
-    {
-      "id": "T-FRM-002-02",
-      "name": "Pedidos inválidos",
-      "objective": "Pedidos inválidos",
-      "type": "unitario",
-      "featureId": "FRM-002",
-      "gtest": "FrameGenerator.RefusesBadRequestsAndKeepsModel",
-      "criterion": "Recusa sem alterar o modelo.",
-      "reference": null
     },
     {
       "id": "T-FRM-002-03",
@@ -1449,26 +1439,6 @@
       "featureId": "FRM-002",
       "gtest": "FrameGenerator.LargeFrameStillGivesBucklingAndSecondOrder",
       "criterion": "20 pavimentos calculados em menos de 30 s.",
-      "reference": null
-    },
-    {
-      "id": "T-FRM-002-04",
-      "name": "Janela do gerador e seleção",
-      "objective": "Janela do gerador e seleção",
-      "type": "interface",
-      "featureId": "FRM-002",
-      "gtest": "FrameGeneratorUi.DialogBuildsFrameAsOneUndoStep",
-      "criterion": "Gera, seleciona e desfaz.",
-      "reference": "Especificação, seção 14"
-    },
-    {
-      "id": "T-FRM-002-05",
-      "name": "Listas de medidas",
-      "objective": "Listas de medidas",
-      "type": "unitario",
-      "featureId": "FRM-002",
-      "gtest": "FrameGeneratorUi.ParsesListsOfSpans",
-      "criterion": "Aceita listas e repetições; recusa o inválido.",
       "reference": null
     },
     {
@@ -1490,6 +1460,146 @@
       "gtest": null,
       "criterion": "Valores iguais aos da referência.",
       "reference": "Livro ou Ftool"
+    },
+    {
+      "id": "T-FRM-002-06",
+      "name": "Atalhos de vigas e pilares",
+      "objective": "Atalhos de vigas e pilares",
+      "type": "interface",
+      "featureId": "FRM-002",
+      "gtest": "Marco10Ui.HotkeysSelectBeamsAndColumns",
+      "criterion": "Ctrl+Shift+V e Ctrl+Shift+P selecionam; não há gerador.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SUP-003-01",
+      "name": "Orientação automática",
+      "objective": "Orientação automática",
+      "type": "unitario",
+      "featureId": "SUP-003",
+      "gtest": "SupportFacing.AutomaticPointsAwayFromBars",
+      "criterion": "Topo de pilar para cima; pontas de viga para fora.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SUP-003-02",
+      "name": "Giro e travamento",
+      "objective": "Giro e travamento",
+      "type": "unitario",
+      "featureId": "SUP-003",
+      "gtest": "SupportFacing.RotationTurnsSymbolAndSingleRestraint",
+      "criterion": "Quatro giros voltam ao início; X e Y trocam no apoio de uma direção.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SUP-003-03",
+      "name": "Orientação gravada",
+      "objective": "Orientação gravada",
+      "type": "unitario",
+      "featureId": "SUP-003",
+      "gtest": "SupportFacing.ProjectFileKeepsOrientation",
+      "criterion": "Salvar e abrir mantém; valor inválido é recusado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SUP-003-04",
+      "name": "Giro pela tecla e botão",
+      "objective": "Giro pela tecla e botão",
+      "type": "interface",
+      "featureId": "SUP-003",
+      "gtest": "Marco10Ui.RotateSupportByKeyAndButton",
+      "criterion": "Gira e desfaz.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-LOAD-007-01",
+      "name": "Setas alinhadas",
+      "objective": "Setas alinhadas",
+      "type": "interface",
+      "featureId": "LOAD-007",
+      "gtest": "Marco10Ui.ForcesAlongABarStayCenteredOnTheNode",
+      "criterion": "Cauda e ponta na linha do nó, sem cobrir a barra.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-LOAD-007-02",
+      "name": "Clique próximo ao nó",
+      "objective": "Clique próximo ao nó",
+      "type": "interface",
+      "featureId": "LOAD-007",
+      "gtest": "Marco10Ui.ClickNearTheNodeLoadsTheNode",
+      "criterion": "Carga presa ao nó.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DIA-004-01",
+      "name": "Liga e desliga",
+      "objective": "Liga e desliga",
+      "type": "interface",
+      "featureId": "DIA-004",
+      "gtest": "Marco10Ui.ReactionsCanBeHidden",
+      "criterion": "Reações somem e voltam; resultados mantidos.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-BUC-002-01",
+      "name": "Só acima da crítica",
+      "objective": "Só acima da crítica",
+      "type": "validacao_estrutural",
+      "featureId": "BUC-002",
+      "gtest": "Overload.WarnsOnlyAboveCriticalLoad",
+      "criterion": "Balanço: λ = P crítico / P, com erro < 0,1%.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-BUC-002-02",
+      "name": "Em toda análise",
+      "objective": "Em toda análise",
+      "type": "unitario",
+      "featureId": "BUC-002",
+      "gtest": "Overload.AppearsInEveryAnalysisType",
+      "criterion": "Aviso nos quatro tipos.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-BUC-002-03",
+      "name": "Barras certas",
+      "objective": "Barras certas",
+      "type": "unitario",
+      "featureId": "BUC-002",
+      "gtest": "Overload.NamesOnlyTheBarsThatBuckle",
+      "criterion": "Não marca a coluna folgada nem a viga.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-BUC-002-04",
+      "name": "Pilar em trechos",
+      "objective": "Pilar em trechos",
+      "type": "unitario",
+      "featureId": "BUC-002",
+      "gtest": "Overload.ColumnSplitInPiecesIsMarkedWhole",
+      "criterion": "Todos os trechos marcados.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-BUC-002-05",
+      "name": "Aviso na tela",
+      "objective": "Aviso na tela",
+      "type": "interface",
+      "featureId": "BUC-002",
+      "gtest": "Marco10Ui.RedWarningAboveCriticalLoad",
+      "criterion": "Faixa, rótulos e barras vermelhas; somem ao editar.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-005-01",
+      "name": "Conferir os ajustes da 0.12.0",
+      "objective": "Conferir os ajustes da 0.12.0",
+      "type": "manual",
+      "featureId": "VAL-005",
+      "gtest": null,
+      "criterion": "O usuário confirma cada ajuste pedido.",
+      "reference": "Pedido do usuário de 22/12/2026"
     }
   ]
 }

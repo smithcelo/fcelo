@@ -88,15 +88,15 @@ TEST(SupportUi, LocksChangeOneDirectionInEveryNode) {
 
 TEST(SupportUi, SymbolFollowsRestraints) {
     using viga::ui::supportArea;
+    using model::Facing;
     const QPointF node(100, 100);
-    // Só Y: embaixo. Só X: de lado, para fora da viga.
-    EXPECT_GT(supportArea(node, model::kRoller, -1).top(), node.y());
-    EXPECT_LT(supportArea(node, {true, false, false}, -1).right(), node.x());
-    EXPECT_GT(supportArea(node, {true, false, false}, 1).left(), node.x());
-    EXPECT_GT(supportArea(node, model::kGuided, -1).top(), node.y());
-    EXPECT_LT(supportArea(node, {true, false, true}, -1).right(), node.x());
-    EXPECT_EQ(supportArea(node, {false, false, true}, -1).center(), node);
-    EXPECT_GT(supportArea(node, model::kPinned, 1).top(), node.y());
+    // O desenho sai do nó para o lado escolhido.
+    EXPECT_GT(supportArea(node, model::kRoller, Facing::Down).top(), node.y());
+    EXPECT_LT(supportArea(node, model::kRoller, Facing::Up).bottom(), node.y());
+    EXPECT_LT(supportArea(node, {true, false, false}, Facing::Left).right(), node.x());
+    EXPECT_GT(supportArea(node, {true, false, false}, Facing::Right).left(), node.x());
+    EXPECT_LT(supportArea(node, model::kFixed, Facing::Up).bottom(), node.y());
+    EXPECT_EQ(supportArea(node, {false, false, true}, Facing::Left).center(), node);
 }
 
 TEST(SupportUi, DeletingSelectedSupportKeepsTheNode) {

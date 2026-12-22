@@ -10,19 +10,18 @@
 
 // Desenho e área clicável dos apoios e cargas. Tamanhos fixos em pixels.
 namespace viga::ui {
-// O símbolo segue os travamentos: trava só em X gira 90° para o lado.
-// side: -1 extremidade esquerda, 1 direita, 0 meio (ou base de um pilar).
-void drawSupport(QPainter& p, QPointF node, model::Support s, int side);
-int supportSide(const model::StructuralModel& m, model::NodeId node);
+// facing: para onde o desenho aponta (StructuralModel::supportFacing).
+void drawSupport(QPainter& p, QPointF node, model::Support s, model::Facing facing);
 QString supportName(model::Support s);
-QRectF supportArea(QPointF node, model::Support s, int side);
+QRectF supportArea(QPointF node, model::Support s, model::Facing facing);
 void drawHinge(QPainter& p, QPointF node);
 // Ligações liberadas nas pontas de uma barra (momento, cortante, normal).
 void drawReleases(QPainter& p, QPointF end, QPointF inward, unsigned release);
 // Ligação semirrígida: mola em espiral junto à ponta da barra.
 void drawSpring(QPainter& p, QPointF end, QPointF inward);
 // Setas das forças de reação e arco do momento.
-void drawReaction(QPainter& p, QPointF node, const solver::Reaction& reaction);
+void drawReaction(QPainter& p, QPointF node, const solver::Reaction& reaction, bool above = false,
+                  bool right = false);
 
 struct LoadShape {
     int id = 0;

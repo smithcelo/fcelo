@@ -1,4 +1,4 @@
-Análise de Vigas 0.11.0
+Análise de Vigas 0.12.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -21,13 +21,11 @@ DESENHAR E EDITAR
   decimal.
   Snap e espaçamento da grade ficam na segunda barra.
 
-PÓRTICOS
-  Editar > Gerar pórtico (Ctrl+G): vãos, alturas dos pavimentos, apoios da
-  base, material, seções, carga nas vigas e força lateral por pavimento.
-  "5; 4,5" são dois vãos; "3x5" são três vãos de 5 m. O pórtico substitui a
-  estrutura atual (Ctrl+Z desfaz).
-  Editar > Selecionar as vigas / os pilares: para trocar a seção de todos de
-  uma vez. Ctrl+A seleciona todas as barras.
+SELECIONAR EM GRUPO
+  Ctrl+A            todas as barras
+  Ctrl+Shift+V      só as vigas (barras horizontais)
+  Ctrl+Shift+P      só os pilares (barras verticais)
+  Útil para trocar material ou seção de várias barras de uma vez.
 
 LIGAÇÕES SEMIRRÍGIDAS
   Selecione barras e digite a rigidez da mola à rotação no início ou no fim,
@@ -58,6 +56,12 @@ APOIOS, RÓTULAS E CARGAS
   Apoio (A): marque no painel o que ele trava (X, Y, rotação) e clique em um nó.
   Só Y: apoio móvel. X e Y: articulado. As três: engaste. Rotação com uma
   direção: mancal. Só X: móvel de lado. Só rotação: quadrado.
+  O desenho se vira sozinho para o lado livre (no topo de um pilar, para cima).
+  Girar 90° (tecla G ou botão no painel), com o apoio selecionado. Engaste e
+  articulado giram só o desenho. Num apoio que trava uma única direção, girar
+  troca também o que ele trava (Y vira X): o programa avisa na barra de baixo.
+  Pilar biapoiado: o apoio do topo deve travar só X. Se travar Y, a carga do
+  topo vai direto para ele e o pilar não é comprimido.
   Rótula (R): clique em um nó entre dois elementos; de novo para retirar.
   Força e Momento: informe valor e sentido na barra e clique na estrutura.
   Distribuída: informe o valor (e, se variar, o valor no fim) e clique no
@@ -81,6 +85,14 @@ CÁLCULO
   Força horizontal exige um apoio que trave X. Se não houver carga horizontal,
   um apoio travando X não é necessário (o programa avisa).
   Qualquer alteração no modelo descarta o resultado.
+  V mostra ou esconde as reações no desenho, sem perder o cálculo.
+
+AVISO DE CARGA CRÍTICA (em vermelho)
+  Ao calcular, em qualquer tipo de análise, o programa verifica a flambagem
+  elástica no plano. Se as cargas chegam à crítica, as barras envolvidas ficam
+  vermelhas, com a compressão aplicada (N) e a crítica (Ncr), e uma faixa mostra
+  o fator λ. Os demais resultados não valem nesse caso. O aviso não considera
+  imperfeições nem resistência do material, e não é verificação de norma.
 
 TIPOS DE ANÁLISE
   Linear                 1ª ordem, como nas versões anteriores.

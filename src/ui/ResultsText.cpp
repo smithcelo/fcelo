@@ -81,6 +81,17 @@ QString secondOrderTable(const solver::Results& r) {
 }
 }
 
+QString overloadHtml(const solver::Stability& overload) {
+    QString html = "<p style='color:#c81e1e'><b>CARGA ACIMA DA CRÍTICA DE FLAMBAGEM.</b> A estrutura flamba com " +
+                   QString::number(overload.factor, 'f', 3).replace('.', ',') +
+                   " × as cargas aplicadas; os demais resultados não representam o comportamento real.</p>"
+                   "<table>" + row({"Barra", "Compressão aplicada (kN)", "Compressão crítica (kN)"}, "th");
+    for (const auto& bar : overload.bars)
+        html += row({QString("E%1").arg(bar.element), number(units::toKilo(bar.axial)),
+                     number(units::toKilo(bar.critical))});
+    return html + "</table><br>";
+}
+
 QString resultsHtml(const solver::Results& r) {
     QString html = "<p>Análise: <b>" + analysisName(r.type) + "</b></p>";
     if (r.type == solver::AnalysisType::Buckling && !r.modes.empty())

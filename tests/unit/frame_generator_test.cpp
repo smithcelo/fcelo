@@ -1,5 +1,5 @@
-// Etapa D: gerador de pórticos e resultados por pavimento.
-#include "core/model/Frame.h"
+// Etapa D: pórticos regulares (montados pelo auxiliar de teste) e pavimentos.
+#include "helpers/Frame.h"
 #include "persistence/ProjectSerializer.h"
 #include "core/solver/Solver.h"
 
@@ -60,20 +60,6 @@ TEST(FrameGenerator, BuildsColumnsBeamsSupportsAndLoads) {
         previous = storey.displacement;
     }
     EXPECT_NEAR(sum, r.storeys.back().displacement, 1e-12);
-}
-
-TEST(FrameGenerator, RefusesBadRequestsAndKeepsModel) {
-    auto m = library();
-    ASSERT_FALSE(m.addNodeAt(1, 0, false));
-    const auto before = m;
-    for (const auto& bad : {spec({}, {3}), spec({5}, {}), spec({5}, {0}), spec({-1}, {3}),
-                            spec(std::vector<double>(21, 5), {3}), spec({5}, std::vector<double>(31, 3))}) {
-        EXPECT_TRUE(buildFrame(m, bad));
-        EXPECT_EQ(m, before);
-    }
-    auto missing = spec({5}, {3});
-    missing.beamSection = 99;
-    EXPECT_TRUE(buildFrame(m, missing));
 }
 
 TEST(FrameGenerator, LargeFrameStillGivesBucklingAndSecondOrder) {

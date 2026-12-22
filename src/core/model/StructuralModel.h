@@ -88,6 +88,12 @@ public:
 
     const std::map<NodeId, Support>& supports() const { return supports_; }
     const std::set<NodeId>& hinges() const { return hinges_; }
+    // Orientação escolhida pelo usuário; sem entrada, é a automática.
+    const std::map<NodeId, Facing>& chosenFacings() const { return facings_; }
+    Facing supportFacing(NodeId node) const;  // a escolhida ou a automática
+    // Gira o apoio 90°. Se ele trava uma só translação, a direção travada
+    // acompanha o desenho (X vira Y e vice-versa).
+    std::optional<std::string> rotateSupport(NodeId node);
     const std::map<int, Load>& loads() const { return loads_; }
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
@@ -125,6 +131,7 @@ public:
     bool insertElement(const Element& element);
     bool insertSupport(NodeId node, const Support& support);
     bool insertHinge(NodeId node);
+    bool insertFacing(NodeId node, Facing facing);  // depois do apoio
     bool insertLoad(const Load& load);
     std::vector<std::string> validate() const;
 
@@ -139,6 +146,7 @@ private:
     std::map<int, Material> materials_;
     std::map<int, Section> sections_;
     std::map<NodeId, Support> supports_;
+    std::map<NodeId, Facing> facings_;
     std::set<NodeId> hinges_;
     std::map<int, Load> loads_;
 };

@@ -4,11 +4,11 @@
 #include "core/units/Number.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
-#include "ui/FrameDialog.h"
 #include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
 #include "ui/ResultsText.h"
 
+#include <QVBoxLayout>
 #include <QAction>
 #include <QActionGroup>
 #include <QCheckBox>
@@ -42,7 +42,20 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     resize(1100, 700);
     const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!data.isEmpty()) document_->libraryPath = data + "/biblioteca.viga";
-    setCentralWidget(canvas_);
+    // A faixa de aviso fica acima do desenho, sem encobrir nada.
+    auto* central = new QWidget;
+    auto* stack = new QVBoxLayout(central);
+    stack->setContentsMargins(0, 0, 0, 0);
+    stack->setSpacing(0);
+    banner_ = new QLabel;
+    banner_->setObjectName("overloadBanner");
+    banner_->setWordWrap(true);
+    banner_->setAlignment(Qt::AlignCenter);
+    banner_->setStyleSheet("background:#c81e1e; color:white; font-weight:bold; padding:4px;");
+    banner_->hide();
+    stack->addWidget(banner_);
+    stack->addWidget(canvas_, 1);
+    setCentralWidget(central);
 
     auto* properties = new QDockWidget(tr("Propriedades"), this);
     properties->setObjectName("propertiesDock");
@@ -152,25 +165,23 @@ void MainWindow::buildActions() {
                                showPlot(Plot::Structure);
                                document_->selectElements();
                            }));
-    edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams", {}, [this] {
+    edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams",
+                           {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V)}, [this] {
         showPlot(Plot::Structure);
         document_->selectElements(false);
     }));
-    edit->addAction(action(tr("Selecionar os pilares"), "actionSelectColumns", {}, [this] {
+    edit->addAction(action(tr("Selecionar os pilares"), "actionSelectColumns",
+                           {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P)}, [this] {
         showPlot(Plot::Structure);
         document_->selectElements(true);
     }));
     edit->addSeparator();
-    edit->addAction(action(tr("Gerar pórtico..."), "actionGenerateFrame", {QKeySequence(Qt::CTRL | Qt::Key_G)},
-                           [this] {
-                               auto* dialog = new FrameDialog(document_, this);
-                               dialog->setAttribute(Qt::WA_DeleteOnClose);
-                               connect(dialog, &FrameDialog::generated, this, [this] {
-                                   showPlot(Plot::Structure);
-                                   canvas_->fitToModel();
-                               });
-                               dialog->open();
-                           }));
+    auto* turn = action(tr("Girar apoio 90°"), "actionRotateSupport", {QKeySequence(Qt::Key_G)}, [this] {
+        showPlot(Plot::Structure);
+        document_->rotateSupports(document_->selectedSupports() + document_->selectedNodes());
+    });
+    turn->setIconText(tr("Girar apoio (G)"));
+    edit->addAction(turn);
 
     auto* view = menuBar()->addMenu(tr("E&xibir"));
     auto* zoomIn = action(tr("Ampliar"), "actionZoomIn", {QKeySequence(Qt::CTRL | Qt::Key_Plus),
@@ -179,7 +190,14 @@ void MainWindow::buildActions() {
                            [this] { canvas_->zoom(0.8); });
     auto* fit = action(tr("Enquadrar"), "actionFit", {QKeySequence(Qt::Key_F)}, [this] { canvas_->fitToModel(); });
     fit->setIconText(tr("Enquadrar (F)"));  // texto do botão na barra
+    auto* reactions = action(tr("Mostrar reações de apoio"), "actionReactions", {QKeySequence(Qt::Key_V)}, [] {});
+    reactions->setIconText(tr("Reações (V)"));
+    reactions->setCheckable(true);
+    reactions->setChecked(true);
+    connect(reactions, &QAction::toggled, this, [this](bool on) { canvas_->setShowReactions(on); });
     view->addActions({zoomIn, zoomOut, fit});
+    view->addSeparator();
+    view->addAction(reactions);
 
     auto* props = menuBar()->addMenu(tr("&Propriedades"));
     const auto library = [this](LibraryDialog::Kind kind) {
@@ -289,7 +307,7 @@ void MainWindow::buildActions() {
     toolbar->setObjectName("editToolBar");
     toolbar->addActions({undo, redo, remove});
     toolbar->addSeparator();
-    toolbar->addAction(fit);
+    toolbar->addActions({turn, fit, reactions});
     toolbar->addSeparator();
 
     snapBox_ = new QCheckBox(tr("Snap"));
@@ -435,8 +453,16 @@ void MainWindow::showResults() {
     updateModes();
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
+    const auto& overload = document_->overload();
+    banner_->setText(canvas_->overloadBanner());
+    banner_->setVisible(overload.has_value());
+    const QString warning = overload ? overloadHtml(*overload) : QString();
     if (const auto& results = document_->results()) {
-        results_->setHtml(resultsHtml(*results));
+        results_->setHtml(warning + resultsHtml(*results));
+        bottom_->setCurrentWidget(results_);
+    } else if (overload) {
+        // A análise de segunda ordem não chega a resultados, mas o aviso vale.
+        results_->setHtml(warning);
         bottom_->setCurrentWidget(results_);
     } else if (!results_->toPlainText().isEmpty()) {
         results_->setPlainText(tr("O modelo mudou ou não pôde ser calculado. Use Calcular (F5)."));

@@ -1,8 +1,10 @@
 #include "ui/Canvas.h"
 
+#include "core/units/Number.h"
 #include "visualization/Symbols.h"
 #include "visualization/HitTester.h"
 
+#include <algorithm>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -82,6 +84,10 @@ void Canvas::fitToModel() {
     update();
 }
 
+namespace {
+QString kiloText(double si) { return QString::number(units::toKilo(si), 'f', 1).replace('.', ','); }
+}
+
 model::Point Canvas::gridPoint(QPointF screen) const {
     const auto& grid = document_->snap();
     const QPointF world = camera_.toWorld(screen);
@@ -99,7 +105,8 @@ model::Point Canvas::gridPoint(QPointF screen) const {
 
 model::Point Canvas::placement(QPointF screen) const {
     const auto& m = document_->model();
-    if (const auto node = view::nodeAt(m, camera_, screen)) return m.position(*node);
+    // Cargas "grudam" no nó com folga, para não ficarem um pouco fora dele.
+    if (const auto node = view::nodeAt(m, camera_, screen, 14)) return m.position(*node);
     const auto element = view::elementAt(m, camera_, screen, 2 * view::kElementRadiusPx);
     if (!element) return gridPoint(screen);
     // Sobre a barra: o snap vale para X, para Y ou para a distância, conforme a direção.
@@ -129,7 +136,7 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
     QList<std::pair<QString, QPointF>> out;
     for (const auto& [id, n] : m.nodes()) {
         const auto s = m.supports().count(id) ? m.supports().at(id) : model::Support{};
-        const bool leftSymbol = s.ux && !s.uy && supportSide(m, id) != 1;
+        const bool leftSymbol = s.ux && !s.uy && m.supportFacing(id) == model::Facing::Left;
         out.append({QString("N%1").arg(id),
                     nodeOnScreen(id) + (leftSymbol               ? QPointF(8, 24)
                                         : s == model::Support{} ? QPointF(-24, 18)
@@ -175,9 +182,16 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
     const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
+    const auto& overload = document_->overload();
+    const auto overloaded = [&](int id) {
+        return overload && std::any_of(overload->bars.begin(), overload->bars.end(),
+                                       [id](const auto& bar) { return bar.element == id; });
+    };
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
-        p.setPen(QPen(selected ? kSelected : faded ? kAxis : kInk, selected ? 6 : 4, Qt::SolidLine, Qt::FlatCap));
+        const bool over = overloaded(id);
+        p.setPen(QPen(selected ? kSelected : over ? kWrong : faded ? kAxis : kInk, selected || over ? 6 : 4,
+                      Qt::SolidLine, Qt::FlatCap));
         p.drawLine(nodeOnScreen(e.start), nodeOnScreen(e.end));
     }
     for (const auto& [id, e] : m.elements()) {
@@ -190,12 +204,12 @@ void Canvas::paintEvent(QPaintEvent*) {
     for (const auto& [id, s] : m.supports()) {
         const QPointF at = nodeOnScreen(id);
         p.setOpacity(editing ? 1.0 : 0.45);
-        drawSupport(p, at, s, supportSide(m, id));
+        drawSupport(p, at, s, m.supportFacing(id));
         p.setOpacity(1.0);
         if (document_->selectedSupports().contains(id)) {
             p.setPen(QPen(kSelected, 2, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
-            p.drawRect(supportArea(at, s, supportSide(m, id)));
+            p.drawRect(supportArea(at, s, m.supportFacing(id)));
         }
     }
     for (const auto& shape : editing ? loadShapes(m, camera_) : QList<LoadShape>{}) {
@@ -217,8 +231,21 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
         }
     }
-    if (const auto& results = document_->results(); results && editing) {
-        for (const auto& r : results->reactions) drawReaction(p, nodeOnScreen(r.node), r);
+    if (const auto& results = document_->results(); results && editing && showReactions_) {
+        for (const auto& r : results->reactions) {
+            // Com força vertical no mesmo nó, a reação fica embaixo para não encobri-la.
+            // Havendo força no nó na mesma direção, fica do lado de sempre para não cobri-la.
+            const auto force = [&](model::LoadDirection direction) {
+                return std::any_of(m.loads().begin(), m.loads().end(), [&](const auto& item) {
+                    return item.second.node == r.node && item.second.type == model::LoadType::PointForce &&
+                           item.second.direction == direction;
+                });
+            };
+            const auto facing = m.supportFacing(r.node);
+            drawReaction(p, nodeOnScreen(r.node), r,
+                         facing == model::Facing::Up && !force(model::LoadDirection::Y),
+                         facing == model::Facing::Right && !force(model::LoadDirection::X));
+        }
     }
     // Rótulos por cima de tudo, com fundo claro para continuarem legíveis.
     if (!editing) {
@@ -251,6 +278,7 @@ void Canvas::paintEvent(QPaintEvent*) {
             y += box.height() + 2;
             p.setFont(normal);
         }
+        drawOverload(p);
         return;
     }
     p.setPen(kInk);
@@ -271,6 +299,61 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(camera_.toScreen({at.x, at.y}), 6, 6);
     }
+    drawOverload(p);
+}
+
+// Aviso em vermelho junto a cada barra: compressão aplicada e crítica.
+void Canvas::drawOverload(QPainter& p) const {
+    if (!document_->overload() || plot_ != Plot::Structure) return;
+    QFont bold = p.font();
+    bold.setBold(true);
+    p.setFont(bold);
+    for (const auto& [text, anchor] : overloadLabels()) {
+        const QStringList lines = text.split('\n');
+        const double line = p.fontMetrics().height();
+        double width = 0;
+        for (const auto& t : lines) width = std::max<double>(width, p.fontMetrics().horizontalAdvance(t));
+        // À esquerda da âncora (pilar) ou abaixo dela (viga), sem cobrir a barra.
+        const QRectF box(anchor.x() - width - 6, anchor.y() - line, width + 6, 2 * line + 2);
+        p.fillRect(box, QColor(255, 255, 255, 235));
+        p.setPen(QPen(kWrong, 1));
+        p.drawRect(box);
+        for (int i = 0; i < lines.size(); ++i)
+            p.drawText(QRectF(box.left() + 3, box.top() + 1 + i * line, width, line), Qt::AlignLeft, lines[i]);
+    }
+}
+
+QList<std::pair<QString, QPointF>> Canvas::overloadLabels() const {
+    QList<std::pair<QString, QPointF>> out;
+    const auto& overload = document_->overload();
+    if (!overload) return out;
+    const auto& m = document_->model();
+    for (const auto& bar : overload->bars) {
+        const auto& e = m.elements().at(bar.element);
+        const auto t = m.direction(bar.element);
+        const QPointF middle = (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2;
+        // Âncora no canto direito da caixa: do lado oposto ao nome da barra.
+        const QPointF side(-t.y, -t.x);
+        QPointF anchor = middle + side * 10;
+        if (std::abs(side.x()) < 0.5) anchor += QPointF(60, side.y() < 0 ? -24 : 24);  // barra deitada
+        out.append({tr("N = %1 kN\nNcr = %2 kN").arg(kiloText(bar.axial), kiloText(bar.critical)), anchor});
+    }
+    return out;
+}
+
+QString Canvas::overloadBanner() const {
+    const auto& overload = document_->overload();
+    if (!overload) return {};
+    QStringList bars;
+    for (const auto& bar : overload->bars) bars << QString("E%1").arg(bar.element);
+    const QString factor = QString::number(overload->factor, 'f', 3).replace('.', ',');
+    return tr("CARGA ACIMA DA CRÍTICA DE FLAMBAGEM (%1): a estrutura flamba com %2 × as cargas aplicadas. "
+              "Os resultados não valem.").arg(bars.join(", "), factor);
+}
+
+void Canvas::setShowReactions(bool show) {
+    showReactions_ = show;
+    update();
 }
 
 void Canvas::resizeEvent(QResizeEvent*) { camera_.setViewport(size()); }
@@ -342,7 +425,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         for (const auto& shape : loadShapes(m, camera_))
             if (shape.outline.containsPoint(pos, Qt::OddEvenFill)) load = shape.id;
         for (const auto& [id, s] : m.supports())
-            if (supportArea(nodeOnScreen(id), s, supportSide(m, id)).contains(pos)) support = id;
+            if (supportArea(nodeOnScreen(id), s, m.supportFacing(id)).contains(pos)) support = id;
         if (node) toggle(nodes, *node);
         else if (load) toggle(loads, *load);
         else if (support) toggle(supports, *support);

@@ -511,6 +511,56 @@ double largestMoment(const std::vector<Piece>& pieces) {
     return out;
 }
 
+// Cargas acima da crítica: quais barras participam dos modos ultrapassados.
+std::optional<Stability> overloadOf(const StructuralModel& m, const Mesh& mesh,
+                                    const std::vector<double>& axial, const std::vector<Mode>& modes, double zero) {
+    constexpr double kLimit = 1 + 1e-9;
+    if (modes.empty() || modes.front().factor > kLimit) return std::nullopt;
+
+    std::map<ElementId, double> compression;
+    for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+        double& n = compression[mesh.bars[i].element];
+        n = std::max(n, -axial[i]);
+    }
+    std::map<ElementId, double> flagged;  // barra -> menor fator em que participa
+    for (const Mode& mode : modes) {
+        if (mode.factor > kLimit) break;
+        // Trabalho desestabilizante de cada elemento neste modo, −φᵀ Kg φ.
+        std::map<ElementId, double> work;
+        for (std::size_t i = 0; i < mesh.bars.size(); ++i) {
+            const Bar& bar = mesh.bars[i];
+            const Vector6 d = localDisplacement(rows(bar), mode.shape);
+            work[bar.element] -= d.dot(geometric(axial[i], bar.length) * d);
+        }
+        double largest = 0;
+        for (const auto& [id, w] : work) largest = std::max(largest, w);
+        for (const auto& [id, w] : work)
+            if (w > 0.1 * largest && compression[id] > zero) flagged.emplace(id, mode.factor);
+    }
+    // Uma barra reta partida em vários elementos flamba inteira: estende pelos
+    // nós que só emendam dois trechos alinhados, sem apoio.
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& [node, n] : m.nodes()) {
+            const auto touching = m.elementsOf(node);
+            if (touching.size() != 2 || m.supports().count(node) || m.hinges().count(node)) continue;
+            const Point a = m.direction(touching[0]), b = m.direction(touching[1]);
+            if (std::abs(a.x * b.y - a.y * b.x) > 1e-6) continue;
+            for (int i = 0; i < 2; ++i) {
+                const ElementId from = touching[i], to = touching[1 - i];
+                if (flagged.count(from) && !flagged.count(to) && compression[to] > zero) {
+                    flagged.emplace(to, flagged.at(from));
+                    grew = true;
+                }
+            }
+        }
+    }
+    Stability out{modes.front().factor, {}};
+    for (const auto& [id, factor] : flagged)
+        out.bars.push_back({id, compression[id], factor * compression[id]});
+    return out;
+}
+
 int divisionsFor(std::size_t members) {
     return members <= 20 ? 16 : std::clamp(static_cast<int>(360 / members), 2, 16);
 }
@@ -521,7 +571,8 @@ const char* const kIllConditioned =
 const char* const kLooseLoad = "Há uma carga aplicada em uma ligação liberada, sem barra que a receba.";
 }
 
-Analysis analyze(const StructuralModel& m, const Options& options) {
+namespace {
+Analysis run(const StructuralModel& m, const Options& options, bool checkStability) {
     Analysis out;
     out.errors = preconditions(m);
     if (!out.errors.empty()) return out;
@@ -560,7 +611,27 @@ Analysis analyze(const StructuralModel& m, const Options& options) {
     if (!first.d || !first.positive) return fail(kIllConditioned);
     const double zero = 1e-9 * std::max(total, 1.0);
 
+    // Antes de qualquer tipo de análise: as cargas passam da crítica? Usa a
+    // malha dividida (uma barra com um só trecho não representa a flambagem).
     std::vector<std::string> notes;
+    if (checkStability && type != AnalysisType::Buckling) {
+        const Mesh fine = buildMesh(m, members, anchors, divisionsFor(members.size()));
+        const Sparse fineK = assembleStiffness(fine, nullptr);
+        const Eigen::VectorXd fineF = assembleLoads(fine, nodal);
+        std::vector<int> fineFree;
+        std::optional<std::vector<Mode>> modes;
+        std::vector<double> compression;
+        if (freeDofs(fine, fineK, fineF, total, fineFree)) {
+            const Solution solution = solveSystem(fineK, fineF, fineFree);
+            if (solution.d && solution.positive) {
+                compression = axialForces(fine, *solution.d, nullptr, zero);
+                modes = buckling(fine, compression, fineK, fineFree);
+            }
+        }
+        if (modes) out.overload = overloadOf(m, fine, compression, *modes, zero);
+        else notes.push_back("Não foi possível verificar se as cargas passam da crítica de flambagem.");
+    }
+
     if (!anchors.empty())
         notes.push_back("Nenhum apoio impede o deslocamento horizontal. Como as cargas não têm resultante "
                         "horizontal, o cálculo foi feito mesmo assim.");
@@ -588,8 +659,9 @@ Analysis analyze(const StructuralModel& m, const Options& options) {
         // Os diagramas mostrados são os da análise linear.
         Options simple = options;
         simple.type = AnalysisType::Linear;
-        Analysis base = analyze(m, simple);
+        Analysis base = run(m, simple, false);
         if (!base.results) return base;
+        base.overload = overloadOf(m, mesh, axial, *modes, zero);
         base.results->type = type;
         for (const auto& mode : *modes) base.results->modes.push_back(modeShape(m, members, mesh, mode));
         memberBuckling(*base.results, members, mesh, axial, modes->front().factor, zero);
@@ -665,4 +737,8 @@ Analysis analyze(const StructuralModel& m, const Options& options) {
     out.results = std::move(r);
     return out;
 }
+}
+
+Analysis analyze(const StructuralModel& m, const Options& options) { return run(m, options, true); }
+
 }

@@ -17,6 +17,10 @@ Cada elemento também guarda `releaseStart`, `releaseEnd` (bits: normal 1,
 cortante 2, momento 4) e `springStart`, `springEnd` (N·m/rad; 0 = rígida).
 Versões anteriores à 0.11.0 não abrem arquivos 3.0.
 
+Cada item de `supports` (`node`, `ux`, `uy`, `rz`) pode ter `facing` (`down`,
+`left`, `up`, `right`): o lado escolhido com o giro. Sem o campo, a orientação é
+automática. A versão 0.11.0 abre o arquivo e ignora o campo.
+
 Versão maior que a do programa é recusada. Campos desconhecidos na raiz, nos nós e nos
 elementos são preservados ao regravar. Campos desconhecidos dentro de
 `settings` também são mantidos. Um exemplo está em
