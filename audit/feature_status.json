@@ -96,13 +96,13 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T10:11:35Z",
-      "testedCommit": "93b4d3ede0f3bb0e20ed63064bc31317a1624e83",
+      "lastRun": "2026-12-22T10:20:23Z",
+      "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
       "notes": ""
     },
     {
@@ -654,6 +654,21 @@
       "lastRun": "2026-12-22T10:10:53Z",
       "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
       "notes": "Pedido do usuário."
+    },
+    {
+      "id": "VAL-001",
+      "name": "Validação contra referências externas",
+      "description": "Resultados conferidos fora do projeto: livro do Soriano e Ftool.",
+      "category": "Validação",
+      "introducedIn": "0.8.0",
+      "status": "PARTIAL",
+      "testIds": [
+        "T-VAL-001-01",
+        "T-VAL-001-02"
+      ],
+      "lastRun": "2026-12-22T10:20:23Z",
+      "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
+      "notes": "Manual, feito pelo usuário. Ftool ainda não comparado."
     }
   ]
 }

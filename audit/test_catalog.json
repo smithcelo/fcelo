@@ -950,6 +950,24 @@
       "gtest": "Solver.RotationOnlySupport",
       "criterion": "R = qL; M = qL²/2.",
       "reference": "Estática e simetria"
+    },
+    {
+      "id": "T-VAL-001-01",
+      "name": "Reações conferidas com exemplos do livro do Soriano",
+      "objective": "Reações conferidas com exemplos do livro do Soriano",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-001",
+      "criterion": "Reações iguais às do livro.",
+      "reference": "Soriano, exemplos escolhidos pelo usuário (não especificados)"
+    },
+    {
+      "id": "T-VAL-001-02",
+      "name": "Comparação com o Ftool",
+      "objective": "Comparação com o Ftool",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-001",
+      "criterion": "Reações e diagramas iguais aos do Ftool, sem deformação por cortante.",
+      "reference": "Ftool"
     }
   ]
 }
