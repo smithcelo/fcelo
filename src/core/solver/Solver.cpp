@@ -1,5 +1,6 @@
 // Análises (linear, segunda ordem, flambagem), trechos dos diagramas e resultados.
 #include "core/solver/Solver.h"
+#include "core/results/Checks.h"
 
 #include "core/sections/Shapes.h"
 #include "core/solver/Internal.h"
@@ -196,6 +197,9 @@ void extremes(Results& r, const StructuralModel& m, double forceScale) {
             Extreme high, low;
             Range range(high, low, 1e-9 * forceScale / section.area);
             range.add(p, stress);
+            auto& own = r.stresses[p.element];
+            own.tension = std::max(own.tension, high.value);
+            own.compression = std::max(own.compression, -low.value);
             if (first || high.value > maxStress.value) maxStress = high;
             if (first || low.value < minStress.value) minStress = low;
             first = false;
@@ -739,6 +743,10 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
 }
 }
 
-Analysis analyze(const StructuralModel& m, const Options& options) { return run(m, options, true); }
+Analysis analyze(const StructuralModel& m, const Options& options) {
+    Analysis out = run(m, options, true);
+    if (out.results) checkLimits(m, options, *out.results);
+    return out;
+}
 
 }

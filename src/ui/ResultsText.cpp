@@ -92,10 +92,40 @@ QString overloadHtml(const solver::Stability& overload) {
     return html + "</table><br>";
 }
 
+// O que foi verificado e o que passou do limite.
+QString checksHtml(const solver::Results& r) {
+    QString html = "<b>Verificações de limite</b>";
+    if (!r.stressWarnings.empty()) {
+        html += "<table style='color:#8428a5'>" + row({"Barra", "Tensão atuante (MPa)", "Permitida (MPa)", ""}, "th");
+        for (const auto& w : r.stressWarnings)
+            html += row({QString("E%1").arg(w.element), number(units::toMega(w.stress)), number(units::toMega(w.limit)),
+                         w.tension ? "tração" : "compressão"});
+        html += "</table>";
+    } else if (r.stressChecked) {
+        html += "<p>Tensões normais dentro da resistência nas barras verificadas.</p>";
+    } else {
+        html += "<p>Tensões não comparadas: falta resistência no material ou seção com medidas.</p>";
+    }
+    if (!r.deflectionWarnings.empty()) {
+        html += "<table style='color:#966400'>" + row({"Vão", "Flecha atuante (mm)", "Permitida (mm)", "Vão (m)"}, "th");
+        for (const auto& w : r.deflectionWarnings) {
+            QStringList bars;
+            for (int id : w.elements) bars << QString("E%1").arg(id);
+            html += row({bars.join("+") + (w.cantilever ? " (balanço)" : ""), number(units::toMilli(w.deflection)),
+                         number(units::toMilli(w.limit)), number(w.length)});
+        }
+        html += "</table>";
+    } else if (r.spansChecked) {
+        html += "<p>Flechas das vigas dentro do limite.</p>";
+    }
+    return html + "<br>";
+}
+
 QString resultsHtml(const solver::Results& r) {
     QString html = "<p>Análise: <b>" + analysisName(r.type) + "</b></p>";
     if (r.type == solver::AnalysisType::Buckling && !r.modes.empty())
         html += bucklingTables(r) + "<br>";
+    html += checksHtml(r);
     if (r.firstOrder) html += secondOrderTable(r);
     if (!r.storeys.empty()) html += storeyTable(r) + "<br>";
     html += "<b>Reações de apoio</b><table>" +

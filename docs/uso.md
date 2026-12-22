@@ -1,4 +1,4 @@
-Análise de Vigas 0.12.0
+Análise de Vigas 0.13.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -51,6 +51,12 @@ MATERIAIS E SEÇÕES
   Os itens marcados "(exemplo)" são ilustrativos: confira os valores.
   "Prontos" (em Materiais) adiciona aço (200 GPa), alumínio (70 GPa) ou
   concreto C20 a C50 (módulo secante Ecs da NBR 6118, agregado de granito).
+  Cada material pode ter resistência à tração e à compressão (MPa). Vazio: o
+  programa não verifica a tensão. Os prontos já vêm com: aço A36 (250), aço
+  A572 grau 50 (345), concreto (compressão fck; tração fct,m = 0,3 fck^(2/3),
+  sem armadura). O alumínio vem sem resistência, pois depende da liga.
+  Projetos salvos antes da 0.13.0 têm materiais sem resistência: preencha em
+  Propriedades > Materiais.
 
 APOIOS, RÓTULAS E CARGAS
   Apoio (A): marque no painel o que ele trava (X, Y, rotação) e clique em um nó.
@@ -87,12 +93,23 @@ CÁLCULO
   Qualquer alteração no modelo descarta o resultado.
   V mostra ou esconde as reações no desenho, sem perder o cálculo.
 
-AVISO DE CARGA CRÍTICA (em vermelho)
-  Ao calcular, em qualquer tipo de análise, o programa verifica a flambagem
-  elástica no plano. Se as cargas chegam à crítica, as barras envolvidas ficam
-  vermelhas, com a compressão aplicada (N) e a crítica (Ncr), e uma faixa mostra
-  o fator λ. Os demais resultados não valem nesse caso. O aviso não considera
-  imperfeições nem resistência do material, e não é verificação de norma.
+AVISOS NA TELA
+  Aparecem depois de calcular, na vista Estrutura. Cada aviso tem sua cor, uma
+  faixa no alto, a barra engrossada e uma caixa com o nome da barra, o valor
+  permitido e, embaixo, o atuante. Barra com mais de um problema fica listrada.
+  VERMELHO: flambagem. "N máximo permitido" é a carga crítica elástica no plano;
+  a faixa mostra o fator λ. Os demais resultados não valem nesse caso.
+  ROXO: tensão acima da resistência do material, na tração ou na compressão
+  (soma de N/A e M/I). Exige seção com tipo e medidas (a "Personalizada" não tem
+  altura) e resistência no material. Não considera cisalhamento.
+  MARROM: flecha acima do limite L/250. Troque o número no campo "Flecha máx.:
+  L/" da segunda barra; vazio ou zero desliga. O valor é salvo no projeto.
+  L é o vão entre apoios (ou entre pilares), mesmo que a viga tenha vários
+  elementos; num balanço, o comprimento dele. Em Analisar > Imperfeições e
+  opções dá para usar o dobro do balanço como vão (critério da NBR 6118).
+  A flecha é medida em barras até 45° da horizontal; pilares não entram.
+  São avisos com valores sem coeficientes de segurança, e não substituem a
+  verificação de norma.
 
 TIPOS DE ANÁLISE
   Linear                 1ª ordem, como nas versões anteriores.

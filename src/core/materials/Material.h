@@ -9,6 +9,8 @@ struct Material {
     std::string name;
     double e = 0;  // Pa
     std::string unit = "GPa";
+    // Resistência usada nos avisos de tensão (Pa); 0 = não informada.
+    double strengthTension = 0, strengthCompression = 0;
     bool operator==(const Material&) const = default;
 };
 }

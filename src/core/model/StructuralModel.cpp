@@ -154,6 +154,8 @@ bool StructuralModel::insertElement(const Element& e) {
 
 std::optional<std::string> StructuralModel::putMaterial(Material m, int* created) {
     if (!positive(m.e)) return "O módulo de elasticidade deve ser maior que zero.";
+    for (double strength : {m.strengthTension, m.strengthCompression})
+        if (!(strength >= 0) || !std::isfinite(strength)) return "A resistência não pode ser negativa.";
     return put(materials_, std::move(m), created);
 }
 
@@ -211,8 +213,8 @@ std::optional<std::string> StructuralModel::assign(const std::vector<ElementId>&
 
 void StructuralModel::addExampleLibrary() {
     // Valores ilustrativos; o usuário deve conferir os do seu projeto.
-    putMaterial({0, "Aço (exemplo)", 200e9, "GPa"});
-    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa"});
+    putMaterial({0, "Aço (exemplo)", 200e9, "GPa", 250e6, 250e6});
+    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa", 2.6e6, 25e6});
     putMaterial({0, "Madeira (exemplo)", 12e9, "GPa"});
     putSection({0, "Retangular 20x40 cm (exemplo)", 0, 0, "cm2", "cm4", "rectangle", {0.2, 0.4}, "cm"});
 }

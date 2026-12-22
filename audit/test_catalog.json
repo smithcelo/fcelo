@@ -1588,7 +1588,7 @@
       "type": "interface",
       "featureId": "BUC-002",
       "gtest": "Marco10Ui.RedWarningAboveCriticalLoad",
-      "criterion": "Faixa, rótulos e barras vermelhas; somem ao editar.",
+      "criterion": "Faixa, caixa com N permitido e atuante e barra vermelha; somem ao editar.",
       "reference": "Pedido do usuário de 22/12/2026"
     },
     {
@@ -1599,6 +1599,106 @@
       "featureId": "VAL-005",
       "gtest": null,
       "criterion": "O usuário confirma cada ajuste pedido.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-001-01",
+      "name": "Avisa em tração e compressão",
+      "objective": "Avisa em tração e compressão",
+      "type": "validacao_estrutural",
+      "featureId": "CHK-001",
+      "gtest": "StressCheck.WarnsAboveStrengthInTensionAndCompression",
+      "criterion": "Tensão N/A e M/I acima do limite gera aviso; abaixo, não.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-001-02",
+      "name": "Cada resistência no seu lado",
+      "objective": "Cada resistência no seu lado",
+      "type": "unitario",
+      "featureId": "CHK-001",
+      "gtest": "StressCheck.UsesEachStrengthAndReportsMissingOnes",
+      "criterion": "Usa a de tração e a de compressão; informa o que não foi verificado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-001-03",
+      "name": "Resistências dos materiais prontos",
+      "objective": "Resistências dos materiais prontos",
+      "type": "unitario",
+      "featureId": "CHK-001",
+      "gtest": "StressCheck.PresetsCarryCharacteristicStrengths",
+      "criterion": "Aço com fy; concreto com fck e fct,m.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-001-04",
+      "name": "Campos no cadastro de material",
+      "objective": "Campos no cadastro de material",
+      "type": "interface",
+      "featureId": "CHK-001",
+      "gtest": "Marco11Ui.MaterialDialogEditsStrength",
+      "criterion": "Valor em MPa editável; texto inválido recusado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-002-01",
+      "name": "Vão entre apoios",
+      "objective": "Vão entre apoios",
+      "type": "validacao_estrutural",
+      "featureId": "CHK-002",
+      "gtest": "DeflectionCheck.SpanIsBetweenSupportsNotPerElement",
+      "criterion": "Vão dividido em elementos é medido inteiro.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-002-02",
+      "name": "Balanço e opção do dobro",
+      "objective": "Balanço e opção do dobro",
+      "type": "unitario",
+      "featureId": "CHK-002",
+      "gtest": "DeflectionCheck.CantileverLengthAndOption",
+      "criterion": "L no balanço; 2L com a opção.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-002-03",
+      "name": "Viga de pórtico",
+      "objective": "Viga de pórtico",
+      "type": "validacao_estrutural",
+      "featureId": "CHK-002",
+      "gtest": "DeflectionCheck.FrameBeamIsMeasuredBetweenColumns",
+      "criterion": "Vão entre pilares, relativo às extremidades.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-002-04",
+      "name": "Campo editável",
+      "objective": "Campo editável",
+      "type": "interface",
+      "featureId": "CHK-002",
+      "gtest": "Marco11Ui.DeflectionLimitIsEditable",
+      "criterion": "Começa em 250; mudar recalcula; vazio desliga.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-CHK-003-01",
+      "name": "Tensão e flecha com avisos próprios",
+      "objective": "Tensão e flecha com avisos próprios",
+      "type": "interface",
+      "featureId": "CHK-003",
+      "gtest": "Marco11Ui.StressAndDeflectionHaveTheirOwnWarnings",
+      "criterion": "Faixas e caixas separadas, com nome da barra, permitido e atuante.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-006-01",
+      "name": "Conferir os avisos da 0.13.0",
+      "objective": "Conferir os avisos da 0.13.0",
+      "type": "manual",
+      "featureId": "VAL-006",
+      "gtest": null,
+      "criterion": "O usuário confirma cores, textos e o campo L/250.",
       "reference": "Pedido do usuário de 22/12/2026"
     }
   ]

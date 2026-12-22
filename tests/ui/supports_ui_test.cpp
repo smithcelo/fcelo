@@ -1,10 +1,12 @@
 // Forças centradas no nó, giro dos apoios, reações ocultáveis, atalhos e o aviso
 // vermelho de flambagem.
+#include "ui/LibraryDialog.h"
 #include "ui/MainWindow.h"
 #include "visualization/Symbols.h"
 
 #include <QAction>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTest>
 #include <QTextEdit>
@@ -161,12 +163,103 @@ TEST(Marco10Ui, RedWarningAboveCriticalLoad) {
     EXPECT_TRUE(banner->isVisible());
     EXPECT_TRUE(banner->text().contains("ACIMA DA CRÍTICA") && banner->text().contains("E1"));
     EXPECT_TRUE(banner->text().contains("0,800"));
-    ASSERT_EQ(s.w.canvas()->overloadLabels().size(), 1);
-    EXPECT_TRUE(s.w.canvas()->overloadLabels()[0].first.contains("Ncr ="));
+    const auto boxes = s.w.canvas()->alertBoxes();
+    ASSERT_EQ(boxes.size(), 1);
+    EXPECT_EQ(boxes[0].type, Canvas::Alert::Buckling);
+    // O permitido em cima, o atuante embaixo, à esquerda do pilar.
+    ASSERT_EQ(boxes[0].lines.size(), 2);
+    EXPECT_TRUE(boxes[0].lines[0].startsWith("N máximo permitido: "));
+    EXPECT_TRUE(boxes[0].lines[1].startsWith("N atuante: "));
+    EXPECT_LT(boxes[0].box.right(), s.node(1).x());
     EXPECT_GT(s.pixels(red), 500);
     EXPECT_TRUE(s.w.findChild<QTextEdit*>("results")->toPlainText().contains("CARGA ACIMA DA CRÍTICA"));
     // Editar o modelo tira o aviso junto com os resultados.
     s.doc().addNode(3, 0);
     EXPECT_FALSE(s.doc().overload());
     EXPECT_FALSE(banner->isVisible());
+}
+
+TEST(Marco11Ui, StressAndDeflectionHaveTheirOwnWarnings) {
+    Screen s;
+    // Balanço de 2 m, seção 20x40 cm, aço 250 MPa: σ = 300 MPa na engaste.
+    s.doc().addNode(0, 0);
+    s.doc().addNode(2, 0);
+    s.doc().addElement(1, 2);
+    s.doc().select({}, {1});
+    ASSERT_TRUE(s.doc().assignToSelection(1, 1));
+    s.doc().setSupport({1}, model::kFixed);
+    s.doc().addLoad(model::LoadType::PointForce, 2, 2, -800e3);
+    s.doc().clearSelection();
+    s.w.canvas()->fitToModel();
+    s.action("actionAnalyze");
+    ASSERT_TRUE(s.doc().results());
+    const auto boxes = s.w.canvas()->alertBoxes();
+    ASSERT_EQ(boxes.size(), 2);
+    EXPECT_EQ(boxes[0].type, Canvas::Alert::Stress);
+    EXPECT_EQ(boxes[0].lines[0], "σ máxima permitida: 250,0 MPa");
+    EXPECT_EQ(boxes[0].bar, "E1");  // cada caixa diz de que barra é
+    EXPECT_TRUE(boxes[0].lines[1].startsWith("σ atuante: 300,0 MPa"));
+    EXPECT_EQ(boxes[1].type, Canvas::Alert::Deflection);
+    EXPECT_TRUE(boxes[1].lines[0].startsWith("Flecha máxima permitida: 8,0 mm"));
+    EXPECT_FALSE(boxes[0].box.intersects(boxes[1].box));
+    EXPECT_NE(Canvas::alertColor(Canvas::Alert::Stress), Canvas::alertColor(Canvas::Alert::Buckling));
+    auto* stress = s.w.findChild<QLabel*>("stressBanner");
+    auto* sag = s.w.findChild<QLabel*>("deflectionBanner");
+    EXPECT_TRUE(stress->isVisible() && stress->text().contains("RESISTÊNCIA"));
+    EXPECT_TRUE(sag->isVisible() && sag->text().contains("L/250"));
+    EXPECT_FALSE(s.w.findChild<QLabel*>("overloadBanner")->isVisible());
+    // Barra com os dois problemas aparece nas duas cores.
+    EXPECT_GT(s.pixels(Canvas::alertColor(Canvas::Alert::Stress)), 200);
+    EXPECT_GT(s.pixels(Canvas::alertColor(Canvas::Alert::Deflection)), 200);
+    EXPECT_TRUE(s.w.findChild<QTextEdit*>("results")->toPlainText().contains("Verificações de limite"));
+}
+
+TEST(Marco11Ui, DeflectionLimitIsEditable) {
+    Screen s;
+    s.doc().addNode(0, 0);
+    s.doc().addNode(6, 0);
+    s.doc().addElement(1, 2);
+    s.doc().select({}, {1});
+    ASSERT_TRUE(s.doc().assignToSelection(1, 1));
+    s.doc().setSupport({1}, model::kPinned);
+    s.doc().setSupport({2}, model::kRoller);
+    s.doc().addLoad(model::Load{0, model::LoadType::Distributed, -379259}, {0, 0}, {6, 0});  // δ ≈ 30 mm
+    s.action("actionAnalyze");
+    auto* sag = s.w.findChild<QLabel*>("deflectionBanner");
+    EXPECT_TRUE(sag->isVisible());
+    auto* limit = s.w.findChild<QLineEdit*>("deflectionRatio");
+    ASSERT_NE(limit, nullptr);
+    EXPECT_EQ(limit->text(), "250");
+    const auto type = [&](const QString& text) {
+        limit->setFocus();
+        limit->selectAll();
+        QTest::keyClicks(limit, text);
+        QTest::keyClick(limit, Qt::Key_Return);
+    };
+    type("150");  // 40 mm: passa
+    EXPECT_EQ(s.doc().analysisOptions().deflectionRatio, 150);
+    ASSERT_TRUE(s.doc().results());
+    EXPECT_FALSE(sag->isVisible());
+    type("500");
+    EXPECT_TRUE(sag->isVisible() && sag->text().contains("L/500"));
+    type("0,5");  // recusado
+    EXPECT_EQ(s.doc().analysisOptions().deflectionRatio, 500);
+    EXPECT_EQ(limit->text(), "500");
+}
+
+TEST(Marco11Ui, MaterialDialogEditsStrength) {
+    Screen s;
+    LibraryDialog d(&s.doc(), LibraryDialog::Kind::Materials);
+    auto* tension = d.findChild<QLineEdit*>("strengthTension");
+    auto* compression = d.findChild<QLineEdit*>("strengthCompression");
+    ASSERT_TRUE(tension && compression);
+    EXPECT_EQ(tension->text(), "250");  // aço de exemplo
+    tension->setText("300,5");
+    compression->clear();
+    d.findChild<QPushButton*>("updateItem")->click();
+    EXPECT_DOUBLE_EQ(s.doc().model().materials().at(1).strengthTension, 300.5e6);
+    EXPECT_EQ(s.doc().model().materials().at(1).strengthCompression, 0);
+    tension->setText("abc");
+    d.findChild<QPushButton*>("updateItem")->click();
+    EXPECT_DOUBLE_EQ(s.doc().model().materials().at(1).strengthTension, 300.5e6);
 }

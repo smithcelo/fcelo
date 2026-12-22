@@ -40,6 +40,7 @@ private:
     void showResults();
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
+    void applyDeflectionLimit();
     void chooseAnalysis(solver::AnalysisType type);
     void syncAnalysis();
     void updateModes();
@@ -47,7 +48,8 @@ private:
     QString auditDir_;
     Document* document_;
     Canvas* canvas_;
-    QLabel* banner_ = nullptr;
+    QLabel* banners_[3] = {};  // flambagem, tensão, flecha
+    QLineEdit* deflectionEdit_ = nullptr;
     QCheckBox* snapBox_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.

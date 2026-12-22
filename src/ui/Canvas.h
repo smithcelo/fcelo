@@ -5,6 +5,7 @@
 
 #include <QWidget>
 #include <optional>
+#include <vector>
 
 namespace viga::ui {
 // Área de desenho: converte cliques em operações do documento.
@@ -26,9 +27,18 @@ public:
     // Setas e valores das reações na vista da estrutura.
     bool showReactions() const { return showReactions_; }
     void setShowReactions(bool show);
-    // Aviso de carga acima da crítica: frase da faixa e texto junto às barras.
-    QString overloadBanner() const;
-    QList<std::pair<QString, QPointF>> overloadLabels() const;
+    // Avisos, cada tipo com sua cor: flambagem, tensão e flecha.
+    enum class Alert { Buckling, Stress, Deflection };
+    static QColor alertColor(Alert type);
+    QString alertBanner(Alert type) const;  // frase da faixa; vazia sem aviso
+    struct AlertBox {
+        Alert type;
+        QStringList lines;  // "máximo permitido" e "atuante"
+        QRectF box;         // na tela
+        QPointF anchor;     // ponto da barra a que a caixa se refere
+        QString bar;        // "E3", ou "E3–E4" num vão de vários elementos
+    };
+    QList<AlertBox> alertBoxes() const;
     DiagramLayout diagram() const;
     void zoom(double factor);
     // Opções das ferramentas, definidas pela barra.
@@ -58,7 +68,8 @@ private:
     model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QPointF nodeOnScreen(int node) const;
-    void drawOverload(QPainter& p) const;
+    void drawAlerts(QPainter& p) const;
+    std::vector<Alert> alertsOf(int element) const;
 
     Document* document_;
     std::optional<model::Point> first_;  // início da carga distribuída
@@ -68,6 +79,7 @@ private:
     double diagramScale_ = 1;
     int bucklingMode_ = 0;
     bool showReactions_ = true;
+    bool fitted_ = false;  // vista enquadrada e não mexida: acompanha o tamanho da área
     std::optional<int> firstNode_;      // criação de elemento
     std::optional<QPointF> panFrom_;    // arraste da vista
     std::optional<QPointF> cursor_;

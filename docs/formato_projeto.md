@@ -7,8 +7,8 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps` |
-| `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble` |
+| `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y`, `z` (y = z = 0) |
 | `elements[]` | `id`, `type` (`beam_eb`), `nodes` [inicial, final], `material`, `section` (0 = não definido) |
@@ -29,6 +29,10 @@ elementos são preservados ao regravar. Campos desconhecidos dentro de
 Arquivos 1.0 são abertos: recebem a biblioteca de exemplo e os elementos ficam
 sem material e seção. A biblioteca global usa este mesmo formato e fica na pasta
 de dados do usuário do Windows (`AppData`), em `biblioteca.viga`.
+
+Os campos de resistência e de flecha são da versão 0.13.0 do programa. Sem eles,
+valem 0 (não verificar), 250 e `false`. Versões anteriores abrem o arquivo, mas
+ao regravar podem perder esses campos.
 
 ## Apoios, rótulas e cargas (1.3)
 

@@ -3,6 +3,7 @@
 #include "core/solver/Options.h"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -89,6 +90,26 @@ struct Storey {
     double drift = 0;         // diferença para o nível de baixo, com sinal
 };
 
+// Maiores tensões normais de um elemento, nas fibras extremas (módulos, Pa).
+struct ElementStress {
+    double tension = 0, compression = 0;
+};
+
+// Tensão acima da resistência do material.
+struct StressWarning {
+    model::ElementId element = 0;
+    bool tension = true;          // falso: compressão
+    double stress = 0, limit = 0; // Pa, positivos
+};
+
+// Flecha acima do limite em um vão (um ou mais elementos alinhados).
+struct DeflectionWarning {
+    std::vector<model::ElementId> elements;
+    double deflection = 0, limit = 0;  // m, positivos
+    double length = 0;                 // vão medido (m)
+    bool cantilever = false;
+};
+
 struct Results {
     std::vector<Reaction> reactions;          // em ordem de X
     std::vector<Displacement> displacements;  // em ordem de X
@@ -97,6 +118,12 @@ struct Results {
     Extreme maxDeflection, minDeflection, maxRotation, minRotation;
     // Tensão normal nas fibras extremas (N + M). Vazio sem seção calculável.
     std::optional<Extreme> maxStress, minStress;
+    std::map<model::ElementId, ElementStress> stresses;  // vazio sem seção calculável
+    // Verificações de limites (core/results/Checks).
+    std::vector<StressWarning> stressWarnings;
+    std::vector<DeflectionWarning> deflectionWarnings;
+    int stressChecked = 0;      // elementos com tensão comparada à resistência
+    int spansChecked = 0;       // vãos com flecha comparada ao limite
     bool horizontal = true;                   // viga reta horizontal
     AnalysisType type = AnalysisType::Linear;
     std::vector<BucklingMode> modes;

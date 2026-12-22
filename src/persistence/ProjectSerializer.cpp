@@ -51,6 +51,9 @@ Project fromJson(const std::string& text) {
             p.analysis.plumb = a.value("plumb", 0.0);
             p.analysis.bow = a.value("bow", 0.0);
             p.analysis.steps = a.value("steps", 20);
+            p.analysis.deflectionRatio = a.value("deflectionRatio", 250.0);
+            p.analysis.cantileverDouble = a.value("cantileverDouble", false);
+            if (!(p.analysis.deflectionRatio >= 0)) throw std::runtime_error("Limite de flecha inválido.");
             if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
                 p.analysis.steps > 1000)
                 throw std::runtime_error("Configuração de análise inválida.");
@@ -59,9 +62,12 @@ Project fromJson(const std::string& text) {
             // Formato 1.0: ganha a biblioteca de exemplo, sem atribuir nada aos elementos.
             p.model.addExampleLibrary();
         }
-        for (const auto& m : j.value("materials", Json::array()))
-            if (!p.model.insertMaterial({m.at("id"), m.at("name"), m.at("e"), m.at("unit")}))
+        for (const auto& m : j.value("materials", Json::array())) {
+            const double tension = m.value("strengthTension", 0.0), compression = m.value("strengthCompression", 0.0);
+            if (!(tension >= 0) || !(compression >= 0)) throw std::runtime_error("Resistência de material inválida.");
+            if (!p.model.insertMaterial({m.at("id"), m.at("name"), m.at("e"), m.at("unit"), tension, compression}))
                 throw std::runtime_error("Identificador de material repetido ou inválido.");
+        }
         for (const auto& s : j.value("sections", Json::array()))
             if (!p.model.insertSection({s.at("id"), s.at("name"), s.at("area"), s.at("inertia"),
                                         s.at("areaUnit"), s.at("inertiaUnit"), s.value("shape", "custom"),
@@ -142,6 +148,8 @@ std::string toJson(const Project& p) {
     analysis["plumb"] = p.analysis.plumb;
     analysis["bow"] = p.analysis.bow;
     analysis["steps"] = p.analysis.steps;
+    analysis["deflectionRatio"] = p.analysis.deflectionRatio;
+    analysis["cantileverDouble"] = p.analysis.cantileverDouble;
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);
@@ -171,6 +179,8 @@ std::string toJson(const Project& p) {
         item["name"] = m.name;
         item["e"] = m.e;
         item["unit"] = m.unit;
+        item["strengthTension"] = m.strengthTension;
+        item["strengthCompression"] = m.strengthCompression;
         materials.push_back(item);
     }
     for (const auto& [id, s] : p.model.sections()) {

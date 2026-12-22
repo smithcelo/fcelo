@@ -16,6 +16,9 @@ struct Options {
     double plumb = 0;  // desaprumo: deslocamento horizontal por altura (ex.: 1/200)
     double bow = 0;    // amplitude (m) da imperfeição com a forma do 1º modo de flambagem
     int steps = 20;    // incrementos de carga da análise não linear
+    // Aviso de flecha: limite = vão / deflectionRatio (0 = não verificar).
+    double deflectionRatio = 250;
+    bool cantileverDouble = false;  // balanço: vão = 2 × comprimento
     bool operator==(const Options&) const = default;
 };
 }

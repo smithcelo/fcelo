@@ -4,6 +4,7 @@
 #include <QDialog>
 
 class QLabel;
+class QCheckBox;
 class QLineEdit;
 class QSpinBox;
 
@@ -20,6 +21,7 @@ private:
     Document* document_;
     QLineEdit *plumb_, *bow_;
     QSpinBox* steps_;
+    QCheckBox* cantilever_ = nullptr;
     QLabel* error_;
 };
 }

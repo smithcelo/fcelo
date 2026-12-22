@@ -47,13 +47,20 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     auto* stack = new QVBoxLayout(central);
     stack->setContentsMargins(0, 0, 0, 0);
     stack->setSpacing(0);
-    banner_ = new QLabel;
-    banner_->setObjectName("overloadBanner");
-    banner_->setWordWrap(true);
-    banner_->setAlignment(Qt::AlignCenter);
-    banner_->setStyleSheet("background:#c81e1e; color:white; font-weight:bold; padding:4px;");
-    banner_->hide();
-    stack->addWidget(banner_);
+    const std::pair<Canvas::Alert, const char*> alerts[] = {{Canvas::Alert::Buckling, "overloadBanner"},
+                                                            {Canvas::Alert::Stress, "stressBanner"},
+                                                            {Canvas::Alert::Deflection, "deflectionBanner"}};
+    for (const auto& [type, name] : alerts) {
+        auto* label = new QLabel;
+        label->setObjectName(name);
+        label->setWordWrap(true);
+        label->setAlignment(Qt::AlignCenter);
+        label->setStyleSheet(QString("background:%1; color:white; font-weight:bold; padding:3px;")
+                                 .arg(Canvas::alertColor(type).name()));
+        label->hide();
+        stack->addWidget(label);
+        banners_[static_cast<int>(type)] = label;
+    }
     stack->addWidget(canvas_, 1);
     setCentralWidget(central);
 
@@ -321,6 +328,15 @@ void MainWindow::buildActions() {
     toolbar->addWidget(new QLabel(tr("  Grade (m): ")));
     toolbar->addWidget(spacingBox_);
     toolbar->addSeparator();
+    deflectionEdit_ = new QLineEdit;
+    deflectionEdit_->setObjectName("deflectionRatio");
+    deflectionEdit_->setMaximumWidth(56);
+    deflectionEdit_->setToolTip(tr("Aviso quando a flecha passa do vão dividido por este número. "
+                                   "Vazio: não verificar."));
+    toolbar->addWidget(new QLabel(tr(" Flecha máx.: L/")));
+    toolbar->addWidget(deflectionEdit_);
+    connect(deflectionEdit_, &QLineEdit::editingFinished, this, [this] { applyDeflectionLimit(); });
+    syncAnalysis();
 
     auto* slider = new QSlider(Qt::Horizontal);
     slider->setObjectName("diagramScale");
@@ -393,6 +409,24 @@ void MainWindow::calculate() {
     if (!document_->results()->modes.empty()) showPlot(Plot::Buckling);
 }
 
+void MainWindow::applyDeflectionLimit() {
+    const QString text = deflectionEdit_->text().trimmed();
+    const auto value = text.isEmpty() ? std::optional<double>(0) : units::parseDecimal(text.toStdString());
+    if (!value || (*value != 0 && (*value < 1 || *value > 1e5))) {
+        emit document_->message(tr("Limite de flecha: informe um número a partir de 1 (L/250), ou deixe vazio."));
+        syncAnalysis();
+        return;
+    }
+    auto options = document_->analysisOptions();
+    if (options.deflectionRatio == *value) return;
+    const bool had = document_->results().has_value() || document_->overload().has_value();
+    const Plot plot = canvas_->plot();
+    options.deflectionRatio = *value;
+    document_->setAnalysisOptions(options);
+    // Quem já tinha calculado vê o efeito na hora.
+    if (had && document_->analyze()) showPlot(plot);
+}
+
 void MainWindow::chooseAnalysis(solver::AnalysisType type) {
     const Plot plot = canvas_->plot();
     const bool had = document_->results().has_value();
@@ -409,6 +443,10 @@ void MainWindow::syncAnalysis() {
     const int type = static_cast<int>(document_->analysisOptions().type);
     if (analysisBox_) analysisBox_->setCurrentIndex(analysisBox_->findData(type));
     if (type < analysisActions_.size()) analysisActions_[type]->setChecked(true);
+    if (deflectionEdit_) {
+        const double ratio = document_->analysisOptions().deflectionRatio;
+        deflectionEdit_->setText(ratio > 0 ? QString::number(ratio, 'g', 6).replace('.', ',') : QString());
+    }
 }
 
 void MainWindow::updateModes() {
@@ -454,8 +492,11 @@ void MainWindow::showResults() {
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
     const auto& overload = document_->overload();
-    banner_->setText(canvas_->overloadBanner());
-    banner_->setVisible(overload.has_value());
+    for (int i = 0; i < 3; ++i) {
+        const QString text = canvas_->alertBanner(static_cast<Canvas::Alert>(i));
+        banners_[i]->setText(text);
+        banners_[i]->setVisible(!text.isEmpty());
+    }
     const QString warning = overload ? overloadHtml(*overload) : QString();
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + resultsHtml(*results));

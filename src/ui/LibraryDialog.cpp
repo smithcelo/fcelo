@@ -18,6 +18,10 @@
 namespace viga::ui {
 namespace {
 QString number(double v) { return QString::fromStdString(units::formatDecimal(v)); }
+// Resistência em MPa; vazio quando não informada.
+QString strengthText(double pascal) {
+    return pascal > 0 ? QString::number(units::toMega(pascal), 'g', 6).replace('.', ',') : QString();
+}
 
 QComboBox* unitBox(const units::Unit (&table)[3], const char* name) {
     auto* box = new QComboBox;
@@ -55,6 +59,14 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         row(tr("Módulo E"), first_, firstUnit_);
         second_->setParent(this);
         second_->hide();
+        for (auto** edit : {&tension_, &compression_}) {
+            *edit = new QLineEdit;
+            (*edit)->setPlaceholderText(tr("vazio: não verificar"));
+        }
+        tension_->setObjectName("strengthTension");
+        compression_->setObjectName("strengthCompression");
+        form->addRow(tr("Resistência à tração (MPa)"), tension_);
+        form->addRow(tr("Resistência à compressão (MPa)"), compression_);
         auto* presets = new QComboBox;
         presets->setObjectName("presetMaterial");
         for (const auto& m : model::presetMaterials())
@@ -238,6 +250,8 @@ void LibraryDialog::display(int id) {
         const auto& m = document_->model().materials().at(id);
         name_->setText(QString::fromStdString(m.name));
         set(first_, firstUnit_, m.e, m.unit);
+        tension_->setText(strengthText(m.strengthTension));
+        compression_->setText(strengthText(m.strengthCompression));
     } else {
         const auto& s = document_->model().sections().at(id);
         name_->setText(QString::fromStdString(s.name));
@@ -266,6 +280,16 @@ bool LibraryDialog::apply(int id) {
         const auto old = id ? document_->model().materials().at(id) : model::Material{};
         model::Material m{id, name, read(first_, firstUnit_, old.e, old.unit),
                           firstUnit_->currentData().toString().toStdString()};
+        // Texto não alterado mantém o valor exato; texto inválido é recusado.
+        const auto strength = [](const QLineEdit* edit, double before) {
+            const QString text = edit->text().trimmed();
+            if (text.isEmpty()) return 0.0;
+            if (before > 0 && text == strengthText(before)) return before;
+            const auto value = units::parseDecimal(text.toStdString());
+            return value && *value >= 0 ? units::fromMega(*value) : -1.0;
+        };
+        m.strengthTension = strength(tension_, old.strengthTension);
+        m.strengthCompression = strength(compression_, old.strengthCompression);
         ok = document_->putMaterial(m);
         if (ok && !id) saved = document_->model().materials().rbegin()->first;
     } else {

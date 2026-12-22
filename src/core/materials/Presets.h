@@ -17,11 +17,16 @@ inline double concreteSecantModulus(double fckMPa) {
     return std::min(0.8 + 0.2 * fckMPa / 80, 1.0) * initial * 1e6;
 }
 
+// Resistências características, sem coeficientes de segurança: aço, fy; concreto,
+// fck à compressão e fct,m = 0,3·fck^(2/3) à tração (NBR 6118). O alumínio varia
+// muito com a liga e fica sem resistência.
 inline std::vector<Material> presetMaterials() {
-    std::vector<Material> out = {{0, "Aço estrutural (NBR 8800)", 200e9, "GPa"},
+    std::vector<Material> out = {{0, "Aço ASTM A36 (fy 250 MPa)", 200e9, "GPa", 250e6, 250e6},
+                                 {0, "Aço ASTM A572 grau 50 (fy 345 MPa)", 200e9, "GPa", 345e6, 345e6},
                                  {0, "Alumínio", 70e9, "GPa"}};
     for (int fck : {20, 25, 30, 35, 40, 45, 50})
-        out.push_back({0, "Concreto C" + std::to_string(fck) + " (Ecs, granito)", concreteSecantModulus(fck), "GPa"});
+        out.push_back({0, "Concreto C" + std::to_string(fck) + " (Ecs, granito)", concreteSecantModulus(fck), "GPa",
+                       0.3 * std::cbrt(double(fck) * fck) * 1e6, fck * 1e6});
     return out;
 }
 }

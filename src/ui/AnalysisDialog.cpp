@@ -2,6 +2,7 @@
 
 #include "core/units/Number.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -40,6 +41,11 @@ AnalysisDialog::AnalysisDialog(Document* document, QWidget* parent) : QDialog(pa
     form->addRow(tr("Imperfeição com a forma do 1º modo (mm)"), bow_);
     form->addRow(tr("Incrementos de carga (grandes deslocamentos)"), steps_);
 
+    cantilever_ = new QCheckBox(tr("Flecha em balanço: usar o dobro do comprimento como vão (NBR 6118)"));
+    cantilever_->setObjectName("cantileverDouble");
+    cantilever_->setChecked(options.cantileverDouble);
+    layout->addWidget(cantilever_);
+
     error_ = new QLabel;
     error_->setObjectName("analysisError");
     error_->setStyleSheet("color: #b02020");
@@ -71,6 +77,7 @@ void AnalysisDialog::apply() {
     options.plumb = *plumb > 0 ? 1 / *plumb : 0;
     options.bow = units::fromMilli(*bow);
     options.steps = steps_->value();
+    options.cantileverDouble = cantilever_->isChecked();
     document_->setAnalysisOptions(options);
     accept();
 }

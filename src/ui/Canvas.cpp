@@ -5,6 +5,8 @@
 #include "visualization/HitTester.h"
 
 #include <algorithm>
+#include <set>
+#include <map>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -24,6 +26,8 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(300, 200);
     connect(document_, &Document::changed, this, QOverload<>::of(&QWidget::update));
+    // Editando, a vista fica onde está.
+    connect(document_, &Document::changed, this, [this] { fitted_ = false; });
     connect(document_, &Document::selectionChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::resultsChanged, this, QOverload<>::of(&QWidget::update));
 }
@@ -63,6 +67,7 @@ DiagramLayout Canvas::diagram() const {
 
 void Canvas::zoom(double factor) {
     camera_.zoomAt({width() / 2.0, height() / 2.0}, factor);
+    fitted_ = false;
     update();
 }
 
@@ -81,11 +86,8 @@ void Canvas::fitToModel() {
     }
     camera_.setViewport(size());
     camera_.fit(lo, hi, bottom, top);
+    fitted_ = true;
     update();
-}
-
-namespace {
-QString kiloText(double si) { return QString::number(units::toKilo(si), 'f', 1).replace('.', ','); }
 }
 
 model::Point Canvas::gridPoint(QPointF screen) const {
@@ -182,17 +184,22 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
     const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
-    const auto& overload = document_->overload();
-    const auto overloaded = [&](int id) {
-        return overload && std::any_of(overload->bars.begin(), overload->bars.end(),
-                                       [id](const auto& bar) { return bar.element == id; });
-    };
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
-        const bool over = overloaded(id);
-        p.setPen(QPen(selected ? kSelected : over ? kWrong : faded ? kAxis : kInk, selected || over ? 6 : 4,
-                      Qt::SolidLine, Qt::FlatCap));
+        const auto alerts = alertsOf(id);
+        const QColor color = selected ? kSelected : !alerts.empty() ? alertColor(alerts.front()) : faded ? kAxis : kInk;
+        const int width = !alerts.empty() ? 8 : selected ? 6 : 4;
+        p.setPen(QPen(color, width, Qt::SolidLine, Qt::FlatCap));
         p.drawLine(nodeOnScreen(e.start), nodeOnScreen(e.end));
+        // Mais de um problema na mesma barra: tracejado com a cor dos outros.
+        for (std::size_t i = 1; i < alerts.size(); ++i) {
+            QPen dashes(alertColor(alerts[i]), width, Qt::CustomDashLine, Qt::FlatCap);
+            const double count = static_cast<double>(alerts.size());
+            dashes.setDashPattern({2, 2 * (count - 1)});
+            dashes.setDashOffset(-2.0 * static_cast<double>(i));
+            p.setPen(dashes);
+            p.drawLine(nodeOnScreen(e.start), nodeOnScreen(e.end));
+        }
     }
     for (const auto& [id, e] : m.elements()) {
         const QPointF along = nodeOnScreen(e.end) - nodeOnScreen(e.start);
@@ -278,7 +285,7 @@ void Canvas::paintEvent(QPaintEvent*) {
             y += box.height() + 2;
             p.setFont(normal);
         }
-        drawOverload(p);
+        drawAlerts(p);
         return;
     }
     p.setPen(kInk);
@@ -299,56 +306,162 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(camera_.toScreen({at.x, at.y}), 6, 6);
     }
-    drawOverload(p);
+    drawAlerts(p);
 }
 
-// Aviso em vermelho junto a cada barra: compressão aplicada e crítica.
-void Canvas::drawOverload(QPainter& p) const {
-    if (!document_->overload() || plot_ != Plot::Structure) return;
-    QFont bold = p.font();
-    bold.setBold(true);
-    p.setFont(bold);
-    for (const auto& [text, anchor] : overloadLabels()) {
-        const QStringList lines = text.split('\n');
-        const double line = p.fontMetrics().height();
-        double width = 0;
-        for (const auto& t : lines) width = std::max<double>(width, p.fontMetrics().horizontalAdvance(t));
-        // À esquerda da âncora (pilar) ou abaixo dela (viga), sem cobrir a barra.
-        const QRectF box(anchor.x() - width - 6, anchor.y() - line, width + 6, 2 * line + 2);
-        p.fillRect(box, QColor(255, 255, 255, 235));
-        p.setPen(QPen(kWrong, 1));
-        p.drawRect(box);
-        for (int i = 0; i < lines.size(); ++i)
-            p.drawText(QRectF(box.left() + 3, box.top() + 1 + i * line, width, line), Qt::AlignLeft, lines[i]);
-    }
+QColor Canvas::alertColor(Alert type) {
+    if (type == Alert::Buckling) return kWrong;                  // vermelho
+    if (type == Alert::Stress) return QColor(132, 40, 165);      // roxo
+    return QColor(150, 100, 0);                                  // flecha: âmbar escuro
 }
 
-QList<std::pair<QString, QPointF>> Canvas::overloadLabels() const {
-    QList<std::pair<QString, QPointF>> out;
+std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
+    std::vector<Alert> out;
     const auto& overload = document_->overload();
-    if (!overload) return out;
-    const auto& m = document_->model();
-    for (const auto& bar : overload->bars) {
-        const auto& e = m.elements().at(bar.element);
-        const auto t = m.direction(bar.element);
-        const QPointF middle = (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2;
-        // Âncora no canto direito da caixa: do lado oposto ao nome da barra.
-        const QPointF side(-t.y, -t.x);
-        QPointF anchor = middle + side * 10;
-        if (std::abs(side.x()) < 0.5) anchor += QPointF(60, side.y() < 0 ? -24 : 24);  // barra deitada
-        out.append({tr("N = %1 kN\nNcr = %2 kN").arg(kiloText(bar.axial), kiloText(bar.critical)), anchor});
+    if (overload && std::any_of(overload->bars.begin(), overload->bars.end(),
+                                [element](const auto& bar) { return bar.element == element; }))
+        out.push_back(Alert::Buckling);
+    if (const auto& results = document_->results()) {
+        if (std::any_of(results->stressWarnings.begin(), results->stressWarnings.end(),
+                        [element](const auto& w) { return w.element == element; }))
+            out.push_back(Alert::Stress);
+        for (const auto& w : results->deflectionWarnings)
+            if (std::find(w.elements.begin(), w.elements.end(), element) != w.elements.end()) {
+                out.push_back(Alert::Deflection);
+                break;
+            }
     }
     return out;
 }
 
-QString Canvas::overloadBanner() const {
-    const auto& overload = document_->overload();
-    if (!overload) return {};
-    QStringList bars;
-    for (const auto& bar : overload->bars) bars << QString("E%1").arg(bar.element);
-    const QString factor = QString::number(overload->factor, 'f', 3).replace('.', ',');
-    return tr("CARGA ACIMA DA CRÍTICA DE FLAMBAGEM (%1): a estrutura flamba com %2 × as cargas aplicadas. "
-              "Os resultados não valem.").arg(bars.join(", "), factor);
+QList<Canvas::AlertBox> Canvas::alertBoxes() const {
+    const auto& m = document_->model();
+    struct Entry { Alert type; QStringList lines; model::Point at, along; QString bar; };
+    QList<Entry> entries;
+    const auto middle = [&](int element) { return m.pointOn(element, m.length(element) / 2); };
+    const auto name = [](int element) { return QString("E%1").arg(element); };
+    const auto decimal = [](double value, int places) {
+        return QString::number(value, 'f', places).replace('.', ',');
+    };
+    if (const auto& overload = document_->overload())
+        for (const auto& bar : overload->bars)
+            entries.append({Alert::Buckling,
+                            {tr("N máximo permitido: %1 kN").arg(decimal(units::toKilo(bar.critical), 1)),
+                             tr("N atuante: %1 kN").arg(decimal(units::toKilo(bar.axial), 1))},
+                            middle(bar.element), m.direction(bar.element), name(bar.element)});
+    if (const auto& results = document_->results()) {
+        // Na tensão, só o pior lado de cada barra (tração ou compressão).
+        std::map<int, solver::StressWarning> worst;
+        for (const auto& w : results->stressWarnings) {
+            const auto it = worst.find(w.element);
+            if (it == worst.end() || w.stress / w.limit > it->second.stress / it->second.limit)
+                worst[w.element] = w;
+        }
+        for (const auto& [id, w] : worst)
+            entries.append({Alert::Stress,
+                            {tr("σ máxima permitida: %1 MPa").arg(decimal(units::toMega(w.limit), 1)),
+                             tr("σ atuante: %1 MPa (%2)")
+                                 .arg(decimal(units::toMega(w.stress), 1), w.tension ? tr("tração") : tr("compressão"))},
+                            middle(id), m.direction(id), name(id)});
+        for (const auto& w : results->deflectionWarnings) {
+            // No meio do vão, que pode ter vários elementos.
+            double s = w.length / 2;
+            int element = w.elements.front();
+            for (int id : w.elements) {
+                element = id;
+                if (s <= m.length(id)) break;
+                s -= m.length(id);
+            }
+            entries.append({Alert::Deflection,
+                            {tr("Flecha máxima permitida: %1 mm").arg(decimal(units::toMilli(w.limit), 1)),
+                             tr("Flecha atuante: %1 mm").arg(decimal(units::toMilli(w.deflection), 1))},
+                            m.pointOn(element, std::min(s, m.length(element))), m.direction(element),
+                            w.elements.size() == 1 ? name(element)
+                                                   : name(w.elements.front()) + "–" + name(w.elements.back())});
+        }
+    }
+
+    QFont bold = font();
+    bold.setBold(true);
+    const QFontMetricsF metrics(bold);
+    QList<AlertBox> out;
+    for (const Entry& entry : entries) {
+        double width = 0;
+        for (qsizetype i = 0; i < entry.lines.size(); ++i)
+            width = std::max(width, metrics.horizontalAdvance((i ? QString() : entry.bar + ": ") + entry.lines[i]));
+        const QSizeF size(width + 10, 2 * metrics.height() + 4);
+        const QPointF at = camera_.toScreen({entry.at.x, entry.at.y});
+        const bool upright = std::abs(entry.along.y) > std::abs(entry.along.x);
+        // Pilar: à esquerda da barra. Viga: abaixo, depois do nome dela.
+        QRectF box(upright ? QPointF(at.x() - 12 - size.width(), at.y() - size.height() / 2)
+                           : QPointF(at.x() - size.width() / 2, at.y() + 44),
+                   size);
+        // Avisos no mesmo lugar são empilhados.
+        for (bool moved = true; moved;) {
+            moved = false;
+            for (const auto& placed : out)
+                if (placed.box.intersects(box)) {
+                    box.moveTop(placed.box.bottom() + 2);
+                    moved = true;
+                }
+        }
+        out.append({entry.type, entry.lines, box, at, entry.bar});
+    }
+    return out;
+}
+
+// Junto a cada barra: o valor permitido e, embaixo, o atuante.
+void Canvas::drawAlerts(QPainter& p) const {
+    if (plot_ != Plot::Structure) return;
+    QFont bold = p.font();
+    bold.setBold(true);
+    p.setFont(bold);
+    const double line = QFontMetricsF(bold).height();
+    const auto boxes = alertBoxes();
+    // Um traço liga cada caixa à sua barra; as caixas vêm por cima dos traços.
+    for (const auto& alert : boxes) {
+        const QPointF near(std::clamp(alert.anchor.x(), alert.box.left(), alert.box.right()),
+                           std::clamp(alert.anchor.y(), alert.box.top(), alert.box.bottom()));
+        p.setPen(QPen(alertColor(alert.type), 1, Qt::DashLine));
+        p.drawLine(alert.anchor, near);
+    }
+    for (const auto& alert : boxes) {
+        const QColor color = alertColor(alert.type);
+        p.fillRect(alert.box, QColor(255, 255, 255, 240));
+        p.setPen(QPen(color, 1.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(alert.box);
+        for (int i = 0; i < alert.lines.size(); ++i)
+            p.drawText(QRectF(alert.box.left() + 5, alert.box.top() + 2 + i * line, alert.box.width() - 8, line),
+                       Qt::AlignLeft, (i ? QString() : alert.bar + ": ") + alert.lines[i]);
+    }
+}
+
+QString Canvas::alertBanner(Alert type) const {
+    const auto names = [](std::set<int> ids) {
+        QStringList out;
+        for (int id : ids) out << QString("E%1").arg(id);
+        return out.join(", ");
+    };
+    std::set<int> ids;
+    if (type == Alert::Buckling) {
+        const auto& overload = document_->overload();
+        if (!overload) return {};
+        for (const auto& bar : overload->bars) ids.insert(bar.element);
+        return tr("FLAMBAGEM: CARGA ACIMA DA CRÍTICA (%1). A estrutura flamba com %2 × as cargas aplicadas; "
+                  "os resultados não valem.")
+            .arg(names(ids), QString::number(overload->factor, 'f', 3).replace('.', ','));
+    }
+    const auto& results = document_->results();
+    if (!results) return {};
+    if (type == Alert::Stress) {
+        for (const auto& w : results->stressWarnings) ids.insert(w.element);
+        return ids.empty() ? QString() : tr("TENSÃO ACIMA DA RESISTÊNCIA DO MATERIAL (%1).").arg(names(ids));
+    }
+    for (const auto& w : results->deflectionWarnings) ids.insert(w.elements.begin(), w.elements.end());
+    if (ids.empty()) return {};
+    return tr("FLECHA ACIMA DO LIMITE L/%1 (%2).")
+        .arg(QString::number(document_->analysisOptions().deflectionRatio, 'g', 6).replace('.', ','), names(ids));
 }
 
 void Canvas::setShowReactions(bool show) {
@@ -356,7 +469,11 @@ void Canvas::setShowReactions(bool show) {
     update();
 }
 
-void Canvas::resizeEvent(QResizeEvent*) { camera_.setViewport(size()); }
+void Canvas::resizeEvent(QResizeEvent*) {
+    // Uma faixa de aviso que aparece encolhe o desenho: reenquadra se ninguém mexeu na vista.
+    if (fitted_) fitToModel();
+    else camera_.setViewport(size());
+}
 
 void Canvas::mousePressEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
@@ -439,6 +556,7 @@ void Canvas::mouseMoveEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
     if (panFrom_) {
         camera_.pan(pos - *panFrom_);
+        fitted_ = false;
         panFrom_ = pos;
     }
     cursor_ = pos;
@@ -454,6 +572,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent* event) {
 
 void Canvas::wheelEvent(QWheelEvent* event) {
     camera_.zoomAt(event->position(), std::pow(1.2, event->angleDelta().y() / 120.0));
+    fitted_ = false;
     update();
     event->accept();
 }

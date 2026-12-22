@@ -19,6 +19,7 @@ inline constexpr double fromKilo(double shown) { return shown * 1e3; }
 inline constexpr double toMilli(double si) { return si * 1e3; }
 inline constexpr double fromMilli(double shown) { return shown / 1e3; }
 inline constexpr double toMega(double si) { return si / 1e6; }  // MPa
+inline constexpr double fromMega(double shown) { return shown * 1e6; }
 double unitFactor(const std::string& id);
 // Até 10 algarismos significativos, com vírgula decimal.
 std::string formatDecimal(double value);
