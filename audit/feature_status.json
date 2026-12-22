@@ -699,6 +699,158 @@
       "lastRun": "2026-12-22T10:27:46Z",
       "testedCommit": "ffe2aaf41456d5a6e465b398bd2042ad4adf94b2",
       "notes": ""
+    },
+    {
+      "id": "LOAD-005",
+      "name": "Cargas triangulares e trapezoidais",
+      "description": "Carga distribuída com valor diferente no início e no fim.",
+      "category": "Cargas",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LOAD-005-01",
+        "T-LOAD-005-02",
+        "T-LOAD-005-03"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "DEF-001",
+      "name": "Linha elástica, rotações e flecha máxima",
+      "description": "Deslocamentos, rotações e extremos ao longo das barras.",
+      "category": "Resultados",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DEF-001-01",
+        "T-DEF-001-02"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "REL-001",
+      "name": "Liberações internas nas barras",
+      "description": "Liberar momento, cortante ou normal nas pontas de uma barra.",
+      "category": "Modelo",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-REL-001-01",
+        "T-REL-001-02",
+        "T-REL-001-03",
+        "T-REL-001-04"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "MAT-002",
+      "name": "Materiais prontos",
+      "description": "Aço, alumínio e concretos C20 a C50 copiados para o projeto.",
+      "category": "Materiais",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-MAT-002-01"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "AXI-001",
+      "name": "Esforço axial",
+      "description": "Tração, compressão e reações horizontais.",
+      "category": "Solver",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-AXI-001-01",
+        "T-AXI-001-02"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "FRM-001",
+      "name": "Pórtico plano",
+      "description": "Barras em qualquer direção com N, V e M.",
+      "category": "Solver",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FRM-001-01",
+        "T-FRM-001-02",
+        "T-FRM-001-03"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "GEO-007",
+      "name": "Geometria no plano X-Y",
+      "description": "Criar e mover nós fora do eixo.",
+      "category": "Geometria",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-GEO-007-01",
+        "T-GEO-007-02",
+        "T-GEO-007-03"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "LOAD-006",
+      "name": "Direção das cargas e excentricidade",
+      "description": "Cargas horizontais, perpendiculares, projetadas e excêntricas.",
+      "category": "Cargas",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LOAD-006-01",
+        "T-LOAD-006-02"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "PER-004",
+      "name": "Arquivo de projeto 2.0",
+      "description": "Gravar coordenadas, liberações e direções de carga.",
+      "category": "Persistência",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-004-01"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
+    },
+    {
+      "id": "VAL-003",
+      "name": "Conferência das Etapas A e B pelo usuário",
+      "description": "Teste manual no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.10.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-003-01"
+      ],
+      "lastRun": "",
+      "testedCommit": "",
+      "notes": ""
     }
   ]
 }

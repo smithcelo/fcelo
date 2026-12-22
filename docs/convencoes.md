@@ -17,19 +17,26 @@ Os fatores de conversão ficam só em `src/core/units/Number.h`.
 
 ## Sinais
 
-- Deslocamento, força e carga distribuída: positivos para +Y (cima).
+- Eixos globais: +X para a direita, +Y para cima. Eixo local x da barra vai do
+  primeiro ao segundo nó (orientado para a direita ou, se vertical, para cima);
+  local y fica 90° no sentido anti-horário.
 - Rotação e momento aplicado ou de reação: positivos no sentido anti-horário.
-- Cortante positivo: resultante à esquerda da seção aponta para cima.
-- Momento fletor positivo: traciona as fibras inferiores.
-- dV/dx = q e dM/dx = V. Um momento aplicado anti-horário M0 faz o diagrama saltar −M0.
-- DEC: positivo acima da viga. DMF: desenhado no lado tracionado (positivo para baixo).
+- Normal positivo: tração. dN/ds = −p (carga axial distribuída p).
+- Cortante positivo: resultante à esquerda da seção aponta para +y local.
+- Momento fletor positivo: traciona a fibra do lado −y local (inferior em vigas).
+- dV/ds = q e dM/ds = V. Um momento aplicado anti-horário M0 faz o diagrama saltar −M0.
+- DEC, DEN e rotações: positivos do lado +y local. DMF: no lado tracionado.
 
 ## Cálculo
 
-- Método da rigidez direta, Euler-Bernoulli, graus `v` e `θ` por nó; rótula interna tem duas
-  rotações e um só `v`.
-- Cargas no vão viram forças nodais equivalentes (funções de forma de Hermite). Cortante e
-  momento saem do equilíbrio das forças nas extremidades, sem subdividir elementos.
-- Mecanismos são detectados pela geometria: cada trecho sem rótula é um corpo rígido
-  `v = c0 + c1·x`; se apoios e rótulas não anulam todos os movimentos, não há resultado.
-- A trava em X é guardada, mas não há grau de liberdade axial nesta versão.
+- Método da rigidez direta, pórtico plano de Euler-Bernoulli, graus `u`, `v` e `θ`
+  por nó; elemento 6×6 (EA/L e flexão).
+- Liberações nas pontas (N, V, M) saem por condensação estática; os graus
+  condensados são recuperados depois.
+- Cargas no vão (uniformes, trapezoidais, pontuais) viram forças nodais
+  equivalentes; N, V, M, rotação e deslocamentos são polinômios exatos por trecho
+  (até grau 5 na flecha), sem subdividir elementos. Os extremos saem das raízes.
+- Mecanismos são detectados pela geometria (núcleo das restrições de corpo
+  rígido). Componentes sem trava em X e com força horizontal resultante nula
+  recebem uma restrição virtual, com aviso.
+- Carga excêntrica: força mais o momento de transporte.

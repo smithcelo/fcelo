@@ -30,7 +30,10 @@ int main(int argc, char** argv) {
                 const QFileInfo file(screenshot);
                 const QString base = file.absolutePath() + "/" + file.completeBaseName();
                 for (auto [plot, suffix] : {std::pair{viga::ui::Plot::Shear, "-dec.png"},
-                                            std::pair{viga::ui::Plot::Moment, "-dmf.png"}}) {
+                                            std::pair{viga::ui::Plot::Moment, "-dmf.png"},
+                                            std::pair{viga::ui::Plot::Axial, "-den.png"},
+                                            std::pair{viga::ui::Plot::Deformed, "-elastica.png"},
+                                            std::pair{viga::ui::Plot::Rotation, "-rotacoes.png"}}) {
                     ok = ok && window.showPlot(plot);
                     QCoreApplication::processEvents();
                     ok = ok && window.grab().save(base + suffix);

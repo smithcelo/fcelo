@@ -29,16 +29,23 @@ public:
     void clearSelection() { select({}, {}); }
 
     // Devolvem false e emitem message() quando a operação é recusada.
-    bool addNode(double x);
+    bool addNode(double x, double y = 0);
     bool addElement(int a, int b);
     bool moveNode(int id, double x);
+    bool moveNode(int id, double x, double y);
     bool deleteSelection();
     bool setSupport(const QSet<int>& nodes, model::Support support);
     bool setHinge(const QSet<int>& nodes, bool hinge);
     // Altera um único travamento, preservando os outros de cada nó.
     bool setRestraint(const QSet<int>& nodes, bool model::Support::* direction, bool locked);
     bool addLoad(model::LoadType type, double x1, double x2, double value);
+    bool addLoad(const model::Load& spec, model::Point a, model::Point b);
     bool moveLoad(int id, double x1, double x2);
+    bool moveLoad(int id, model::Point a, model::Point b);
+    // Altera uma característica de todas as cargas selecionadas.
+    bool editSelectedLoads(const std::function<void(model::Load&)>& change);
+    // bit: kReleaseAxial, kReleaseShear ou kReleaseMoment.
+    bool setRelease(const QSet<int>& elements, bool atStart, unsigned bit, bool released);
     // Altera o módulo ou o sentido das cargas selecionadas, sem tocar no resto.
     bool setSelectedLoads(std::optional<double> magnitude, std::optional<bool> positive);
     bool putMaterial(const model::Material& m);

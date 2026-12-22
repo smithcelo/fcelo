@@ -29,7 +29,7 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
 void Canvas::setTool(Tool tool) {
     tool_ = tool;
     firstNode_.reset();
-    firstX_.reset();
+    first_.reset();
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     update();
 }
@@ -38,7 +38,7 @@ void Canvas::setPlot(Plot plot) {
     if (plot != Plot::Structure) {
         document_->clearSelection();  // nada invisível pode ficar selecionado
         firstNode_.reset();
-        firstX_.reset();
+        first_.reset();
     }
     plot_ = plot;
     update();
@@ -61,30 +61,56 @@ void Canvas::zoom(double factor) {
 
 void Canvas::fitToModel() {
     const auto& nodes = document_->model().nodes();
-    double lo = 0, hi = 10;
+    double lo = 0, hi = 10, bottom = 0, top = 0;
     if (!nodes.empty()) {
         lo = hi = nodes.begin()->second.x;
+        bottom = top = nodes.begin()->second.y;
         for (const auto& [id, n] : nodes) {
             lo = std::min(lo, n.x);
             hi = std::max(hi, n.x);
+            bottom = std::min(bottom, n.y);
+            top = std::max(top, n.y);
         }
     }
     camera_.setViewport(size());
-    camera_.fit(lo, hi);
+    camera_.fit(lo, hi, bottom, top);
     update();
 }
 
-double Canvas::placement(QPointF screen) const {
-    const auto& m = document_->model();
-    if (const auto node = view::nodeAt(m, camera_, screen)) return m.nodes().at(*node).x;
-    return document_->snap().apply(camera_.toWorld(screen).x());
+model::Point Canvas::gridPoint(QPointF screen) const {
+    const auto& grid = document_->snap();
+    const QPointF world = camera_.toWorld(screen);
+    model::Point out{grid.apply(world.x()), grid.apply(world.y())};
+    if (grid.enabled) return out;
+    // Sem snap, ainda alinha com o eixo e com os nós: evita barras quase horizontais.
+    const double reach = view::kNodeRadiusPx / camera_.scale();
+    if (std::abs(out.y) <= reach) out.y = 0;
+    for (const auto& [id, n] : document_->model().nodes()) {
+        if (std::abs(world.y() - n.y) <= reach) out.y = n.y;
+        if (std::abs(world.x() - n.x) <= reach / 2) out.x = n.x;
+    }
+    return out;
 }
 
-int Canvas::supportSide(int node) const {
+model::Point Canvas::placement(QPointF screen) const {
     const auto& m = document_->model();
-    const auto elements = m.elementsOf(node);
-    if (elements.size() != 1) return 0;
-    return m.elements().at(elements.front()).start == node ? -1 : 1;
+    if (const auto node = view::nodeAt(m, camera_, screen)) return m.position(*node);
+    const auto element = view::elementAt(m, camera_, screen, 2 * view::kElementRadiusPx);
+    if (!element) return gridPoint(screen);
+    // Sobre a barra: o snap vale para X, para Y ou para a distância, conforme a direção.
+    const model::Point a = m.position(m.elements().at(*element).start), t = m.direction(*element);
+    const QPointF world = camera_.toWorld(screen);
+    const auto& grid = document_->snap();
+    double s = (world.x() - a.x) * t.x + (world.y() - a.y) * t.y;
+    if (std::abs(t.y) < 1e-9) s = (grid.apply(world.x()) - a.x) / t.x;
+    else if (std::abs(t.x) < 1e-9) s = (grid.apply(world.y()) - a.y) / t.y;
+    else s = grid.apply(s);
+    return m.pointOn(*element, std::clamp(s, 0.0, m.length(*element)));
+}
+
+QPointF Canvas::nodeOnScreen(int node) const {
+    const model::Point at = document_->model().position(node);
+    return camera_.toScreen({at.x, at.y});
 }
 
 QRectF Canvas::loadArea(int id) const {
@@ -98,15 +124,16 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
     QList<std::pair<QString, QPointF>> out;
     for (const auto& [id, n] : m.nodes()) {
         const auto s = m.supports().count(id) ? m.supports().at(id) : model::Support{};
-        const bool leftSymbol = s.ux && !s.uy && supportSide(id) != 1;
+        const bool leftSymbol = s.ux && !s.uy && supportSide(m, id) != 1;
         out.append({QString("N%1").arg(id),
-                    camera_.toScreen({n.x, 0}) + (leftSymbol               ? QPointF(8, 24)
-                                                  : s == model::Support{} ? QPointF(-24, 18)
-                                                                          : QPointF(-37, 18))});
+                    nodeOnScreen(id) + (leftSymbol               ? QPointF(8, 24)
+                                        : s == model::Support{} ? QPointF(-24, 18)
+                                                                : QPointF(-37, 18))});
     }
     for (const auto& [id, e] : m.elements()) {
-        const double middle = (m.nodes().at(e.start).x + m.nodes().at(e.end).x) / 2;
-        out.append({QString("E%1").arg(id), camera_.toScreen({middle, 0}) + QPointF(-8, 34)});
+        const auto t = m.direction(id);
+        const QPointF middle = (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2;
+        out.append({QString("E%1").arg(id), middle - QPointF(-t.y, -t.x) * 34 + QPointF(-8, 0)});
     }
     return out;
 }
@@ -139,23 +166,29 @@ void Canvas::paintEvent(QPaintEvent*) {
     if (!editing) {
         QColor fill = diagramColor(plot_);
         fill.setAlpha(45);
-        p.fillPath(diagramLayout.area, fill);
-        p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), 1.6));
+        if (diagramLayout.filled) p.fillPath(diagramLayout.area, fill);
+        p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
+    const bool faded = plot_ == Plot::Deformed;  // a estrutura original fica ao fundo
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
-        p.setPen(QPen(selected ? kSelected : kInk, selected ? 6 : 4, Qt::SolidLine, Qt::FlatCap));
-        p.drawLine(camera_.toScreen({m.nodes().at(e.start).x, 0}), camera_.toScreen({m.nodes().at(e.end).x, 0}));
+        p.setPen(QPen(selected ? kSelected : faded ? kAxis : kInk, selected ? 6 : 4, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(nodeOnScreen(e.start), nodeOnScreen(e.end));
+    }
+    for (const auto& [id, e] : m.elements()) {
+        const QPointF along = nodeOnScreen(e.end) - nodeOnScreen(e.start);
+        drawReleases(p, nodeOnScreen(e.start), along, e.releaseStart);
+        drawReleases(p, nodeOnScreen(e.end), -along, e.releaseEnd);
     }
     for (const auto& [id, s] : m.supports()) {
-        const QPointF at = camera_.toScreen({m.nodes().at(id).x, 0});
+        const QPointF at = nodeOnScreen(id);
         p.setOpacity(editing ? 1.0 : 0.45);
-        drawSupport(p, at, s, supportSide(id));
+        drawSupport(p, at, s, supportSide(m, id));
         p.setOpacity(1.0);
         if (document_->selectedSupports().contains(id)) {
             p.setPen(QPen(kSelected, 2, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
-            p.drawRect(supportArea(at, s, supportSide(id)));
+            p.drawRect(supportArea(at, s, supportSide(m, id)));
         }
     }
     for (const auto& shape : editing ? loadShapes(m, camera_) : QList<LoadShape>{}) {
@@ -168,18 +201,17 @@ void Canvas::paintEvent(QPaintEvent*) {
         const bool first = firstNode_ == id;
         p.setPen(QPen(selected ? kSelected : first ? kPreview : kInk, 2));
         p.setBrush(selected ? kSelected : first ? kPreview : kPaper);
-        p.drawEllipse(camera_.toScreen({n.x, 0}), 5, 5);
+        p.drawEllipse(nodeOnScreen(id), 5, 5);
         if (m.hinges().count(id)) {
-            drawHinge(p, camera_.toScreen({n.x, 0}));
+            drawHinge(p, nodeOnScreen(id));
             if (selected) {
                 p.setPen(QPen(kSelected, 2));
-                p.drawEllipse(camera_.toScreen({n.x, 0}), 11, 11);
+                p.drawEllipse(nodeOnScreen(id), 11, 11);
             }
         }
     }
     if (const auto& results = document_->results(); results && editing) {
-        for (const auto& r : results->reactions)
-            drawReaction(p, camera_.toScreen({m.nodes().at(r.node).x, 0}), r);
+        for (const auto& r : results->reactions) drawReaction(p, nodeOnScreen(r.node), r);
     }
     // Rótulos por cima de tudo, com fundo claro para continuarem legíveis.
     if (!editing) {
@@ -189,7 +221,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         bold.setBold(true);
         for (const auto& label : diagramLayout.labels) {  // ordenadas nos pontos com valor
             p.setPen(QPen(color, 0.8));
-            p.drawLine(QPointF(label.point.x(), camera_.toScreen({0, 0}).y()), label.point);
+            p.drawLine(label.base, label.point);
         }
         for (const auto& label : diagramLayout.labels) {
             p.setFont(label.extreme ? bold : normal);
@@ -221,17 +253,16 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.drawText(at, text);
     }
 
-    if (firstX_) {
+    if (first_) {
         p.setPen(QPen(kPreview, 2));
-        const QPointF at = camera_.toScreen({*firstX_, 0});
+        const QPointF at = camera_.toScreen({first_->x, first_->y});
         p.drawLine(at + QPointF(0, -30), at);
     }
     if (cursor_ && tool_ != Tool::Select && tool_ != Tool::AddElement) {
-        const double x = tool_ == Tool::AddNode ? document_->snap().apply(camera_.toWorld(*cursor_).x())
-                                                : placement(*cursor_);
+        const model::Point at = tool_ == Tool::AddNode ? gridPoint(*cursor_) : placement(*cursor_);
         p.setPen(QPen(kPreview, 1.5));
         p.setBrush(Qt::NoBrush);
-        p.drawEllipse(camera_.toScreen({x, 0}), 6, 6);
+        p.drawEllipse(camera_.toScreen({at.x, at.y}), 6, 6);
     }
 }
 
@@ -251,7 +282,9 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     if (needsNode && !node) {
         emit document_->message(tr("Clique em um nó existente."));
     } else if (tool_ == Tool::AddNode) {
-        document_->addNode(document_->snap().apply(camera_.toWorld(pos).x()));
+        // Perto de uma barra, o nó cai exatamente sobre ela (e a divide).
+        const model::Point at = view::elementAt(m, camera_, pos) ? placement(pos) : gridPoint(pos);
+        document_->addNode(at.x, at.y);
     } else if (tool_ == Tool::AddElement) {
         if (!firstNode_) {
             firstNode_ = node;
@@ -264,19 +297,25 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     } else if (tool_ == Tool::AddHinge) {
         document_->setHinge({*node}, !m.hinges().count(*node));
     } else if (tool_ != Tool::Select) {
-        const double x = placement(pos);
+        const model::Point at = placement(pos);
         if (!loadValue) {
             emit document_->message(tr("Informe na barra um valor de carga maior que zero."));
-        } else if (tool_ == Tool::AddForce) {
-            document_->addLoad(model::LoadType::PointForce, x, x, *loadValue);
-        } else if (tool_ == Tool::AddMoment) {
-            document_->addLoad(model::LoadType::PointMoment, x, x, *loadValue);
-        } else if (!firstX_) {
-            firstX_ = x;
-            emit document_->message(tr("Início em %1 m. Clique no fim da carga.").arg(x));
+        } else if (tool_ == Tool::AddDistributed && !first_) {
+            first_ = at;
+            emit document_->message(tr("Início marcado. Clique no fim da carga."));
         } else {
-            document_->addLoad(model::LoadType::Distributed, *firstX_, x, *loadValue);
-            firstX_.reset();
+            model::Load load{0, tool_ == Tool::AddForce    ? model::LoadType::PointForce
+                                : tool_ == Tool::AddMoment ? model::LoadType::PointMoment
+                                                           : model::LoadType::Distributed,
+                             *loadValue};
+            load.direction = loadDirection;
+            if (tool_ == Tool::AddDistributed) {
+                load.valueEnd = loadValueEnd;
+                document_->addLoad(load, *first_, at);
+                first_.reset();
+            } else {
+                document_->addLoad(load, at, at);
+            }
         }
     } else {
         const bool additive = event->modifiers() & Qt::ShiftModifier;
@@ -294,10 +333,9 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         // Prioridade: nó, carga, apoio, elemento.
         std::optional<int> load, support;
         for (const auto& shape : loadShapes(m, camera_))
-            if (shape.area.contains(pos)) load = shape.id;
+            if (shape.outline.containsPoint(pos, Qt::OddEvenFill)) load = shape.id;
         for (const auto& [id, s] : m.supports())
-            if (supportArea(camera_.toScreen({m.nodes().at(id).x, 0}), s, supportSide(id)).contains(pos))
-                support = id;
+            if (supportArea(nodeOnScreen(id), s, supportSide(m, id)).contains(pos)) support = id;
         if (node) toggle(nodes, *node);
         else if (load) toggle(loads, *load);
         else if (support) toggle(supports, *support);
@@ -314,8 +352,9 @@ void Canvas::mouseMoveEvent(QMouseEvent* event) {
         panFrom_ = pos;
     }
     cursor_ = pos;
-    const double x = camera_.toWorld(pos).x();
-    emit cursorMoved(tool_ == Tool::AddNode ? document_->snap().apply(x) : x);
+    const QPointF world = camera_.toWorld(pos);
+    const model::Point at = tool_ == Tool::AddNode ? gridPoint(pos) : model::Point{world.x(), world.y()};
+    emit cursorMoved(at.x, at.y);
     update();
 }
 
@@ -332,7 +371,7 @@ void Canvas::wheelEvent(QWheelEvent* event) {
 void Canvas::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Escape) {
         firstNode_.reset();
-        firstX_.reset();
+        first_.reset();
         document_->clearSelection();
         update();
     } else {

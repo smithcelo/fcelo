@@ -60,7 +60,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     bottom_->addTab(results_, tr("Resultados"));
     messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
-    resizeDocks({messages}, {220}, Qt::Vertical);
+    resizeDocks({messages}, {170}, Qt::Vertical);
 
     document_->confirm = [this](const QString& question) {
         return QMessageBox::question(this, tr("Confirmar"), question) == QMessageBox::Yes;
@@ -84,8 +84,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     auto* position = new QLabel;
     position->setObjectName("cursorPosition");
     statusBar()->addPermanentWidget(position);
-    connect(canvas_, &Canvas::cursorMoved, position, [position](double x) {
-        position->setText(QString("X = %1 m").arg(x, 0, 'f', 2).replace('.', ','));
+    connect(canvas_, &Canvas::cursorMoved, position, [position](double x, double y) {
+        position->setText(QString("X = %1 m   Y = %2 m").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).replace('.', ','));
     });
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
@@ -168,6 +168,9 @@ void MainWindow::buildActions() {
     plot(tr("Estrutura (1)"), "plotStructure", Qt::Key_1, Plot::Structure)->setChecked(true);
     plot(tr("DEC (2)"), "plotShear", Qt::Key_2, Plot::Shear);
     plot(tr("DMF (3)"), "plotMoment", Qt::Key_3, Plot::Moment);
+    plot(tr("DEN (4)"), "plotAxial", Qt::Key_4, Plot::Axial);
+    plot(tr("Elástica (5)"), "plotDeformed", Qt::Key_5, Plot::Deformed);
+    plot(tr("Rotações (6)"), "plotRotation", Qt::Key_6, Plot::Rotation);
     view->addSeparator();
     view->addActions(plots->actions());
 
@@ -209,8 +212,6 @@ void MainWindow::buildActions() {
 
     toolbar->addSeparator();
     toolbar->addAction(calculate);
-    toolbar->addSeparator();
-    toolbar->addActions(plots->actions());
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -232,16 +233,6 @@ void MainWindow::buildActions() {
     toolbar->addWidget(spacingBox_);
     toolbar->addSeparator();
 
-    loadEdit_ = new QLineEdit("10");
-    loadEdit_->setObjectName("newLoadValue");
-    loadEdit_->setMaximumWidth(80);
-    senseBox_ = new QComboBox;
-    senseBox_->setObjectName("newLoadSense");
-    auto* unit = new QLabel;
-    unit->setObjectName("newLoadUnit");
-    loadOptions_ = {toolbar->addWidget(new QLabel(tr("  Valor: "))), toolbar->addWidget(loadEdit_),
-                    toolbar->addWidget(unit), toolbar->addWidget(senseBox_)};
-    unitLabel_ = loadOptions_[2];
     auto* slider = new QSlider(Qt::Horizontal);
     slider->setObjectName("diagramScale");
     slider->setRange(25, 300);
@@ -251,10 +242,38 @@ void MainWindow::buildActions() {
                      toolbar->addWidget(slider)};
     for (auto* a : scaleOptions_) a->setVisible(false);
     connect(slider, &QSlider::valueChanged, this, [this](int v) { canvas_->setDiagramScale(v / 100.0); });
+
+    // Terceira barra: vistas e, com uma ferramenta de carga, as opções dela.
+    addToolBarBreak();
+    toolbar = addToolBar(tr("Vistas e cargas"));
+    toolbar->setObjectName("viewToolBar");
+    toolbar->addActions(plots->actions());
+    loadOptions_ = {toolbar->addSeparator()};
+    loadEdit_ = new QLineEdit("10");
+    loadEdit_->setObjectName("newLoadValue");
+    loadEdit_->setMaximumWidth(70);
+    endEdit_ = new QLineEdit;
+    endEdit_->setObjectName("newLoadEnd");
+    endEdit_->setMaximumWidth(70);
+    endEdit_->setPlaceholderText(tr("igual"));
+    endEdit_->setToolTip(tr("Valor no fim da carga distribuída. Vazio: uniforme. Zero: triangular."));
+    senseBox_ = new QComboBox;
+    senseBox_->setObjectName("newLoadSense");
+    axisBox_ = new QComboBox;
+    axisBox_->setObjectName("newLoadAxis");
+    auto* unit = new QLabel;
+    unit->setObjectName("newLoadUnit");
+    loadOptions_ << toolbar->addWidget(new QLabel(tr(" Valor: "))) << toolbar->addWidget(loadEdit_);
+    endOptions_ = {toolbar->addWidget(new QLabel(tr(" a "))), toolbar->addWidget(endEdit_)};
+    unitLabel_ = toolbar->addWidget(unit);
+    axisOptions_ = {toolbar->addWidget(axisBox_)};
+    loadOptions_ << unitLabel_ << toolbar->addWidget(senseBox_);
     // Escolher uma ferramenta de desenho volta para a estrutura.
     connect(tools, &QActionGroup::triggered, this, [this] { showPlot(Plot::Structure); });
-    connect(senseBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
-    connect(loadEdit_, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
+    for (auto* box : {senseBox_, axisBox_})
+        connect(box, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
+    for (auto* edit : {loadEdit_, endEdit_})
+        connect(edit, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
     connect(tools, &QActionGroup::triggered, this, [this] { updateToolOptions(); });
     updateToolOptions();
 
@@ -304,27 +323,67 @@ void MainWindow::updateToolOptions() {
     // O apoio é configurado no painel da direita.
     if (tool == Canvas::Tool::AddSupport) document_->clearSelection();
     panel_->setSupportTool(tool == Canvas::Tool::AddSupport);
-    for (auto* a : loadOptions_) a->setVisible(load);
-
-    // As opções de sentido dependem do tipo de carga.
     const bool moment = tool == Canvas::Tool::AddMoment;
-    if (senseBox_->count() == 0 || senseBox_->itemData(0).toBool() != moment) {
+    const bool spread = tool == Canvas::Tool::AddDistributed;
+    for (auto* a : loadOptions_) a->setVisible(load);
+    for (auto* a : endOptions_) a->setVisible(spread);
+    for (auto* a : axisOptions_) a->setVisible(load && !moment);
+
+    // Direções disponíveis dependem do tipo de carga.
+    const int axes = spread ? 4 : 3;
+    if (axisBox_->count() != axes) {
+        const QSignalBlocker block(axisBox_);
+        const int chosen = axisBox_->currentData().toInt();
+        axisBox_->clear();
+        axisBox_->addItem(tr("Vertical (Y)"), static_cast<int>(model::LoadDirection::Y));
+        axisBox_->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
+        axisBox_->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
+        if (spread)
+            axisBox_->addItem(tr("Vertical por metro horizontal"),
+                              static_cast<int>(model::LoadDirection::ProjectedY));
+        axisBox_->setCurrentIndex(std::max(0, axisBox_->findData(chosen)));
+    }
+    const auto axis = moment ? model::LoadDirection::Y
+                             : static_cast<model::LoadDirection>(axisBox_->currentData().toInt());
+
+    // E o sentido, da direção.
+    const QString kind = moment ? "moment" : axis == model::LoadDirection::X ? "x"
+                         : axis == model::LoadDirection::Local             ? "local"
+                                                                           : "y";
+    if (senseBox_->property("kind").toString() != kind) {
         const QSignalBlocker block(senseBox_);
+        senseBox_->setProperty("kind", kind);
         senseBox_->clear();
-        if (moment) {
+        if (kind == "moment") {
             senseBox_->addItem(tr("Anti-horário"), true);
             senseBox_->addItem(tr("Horário"), false);
+        } else if (kind == "x") {
+            senseBox_->addItem(tr("Para a direita"), true);
+            senseBox_->addItem(tr("Para a esquerda"), false);
+        } else if (kind == "local") {
+            senseBox_->addItem(tr("Sentido −y da barra"), false);
+            senseBox_->addItem(tr("Sentido +y da barra"), true);
         } else {
             senseBox_->addItem(tr("Para baixo"), false);
             senseBox_->addItem(tr("Para cima"), true);
         }
     }
     qobject_cast<QLabel*>(static_cast<QToolBar*>(unitLabel_->parent())->widgetForAction(unitLabel_))
-        ->setText(moment ? " kN·m " : tool == Canvas::Tool::AddDistributed ? " kN/m " : " kN ");
+        ->setText(moment ? " kN·m " : spread ? " kN/m " : " kN ");
 
+    const double sign = senseBox_->currentData().toBool() ? 1 : -1;
     const auto v = units::parseDecimal(loadEdit_->text().toStdString());
-    if (v && *v > 0) canvas_->loadValue = (senseBox_->currentData().toBool() ? 1 : -1) * units::fromKilo(*v);
-    else canvas_->loadValue.reset();
+    const bool hasEnd = spread && !endEdit_->text().trimmed().isEmpty();
+    const auto end = hasEnd ? units::parseDecimal(endEdit_->text().toStdString()) : std::nullopt;
+    canvas_->loadValue.reset();
+    canvas_->loadValueEnd.reset();
+    canvas_->loadDirection = axis;
+    // Uma das pontas pode ser zero (carga triangular), não as duas.
+    const bool valid = v && *v >= 0 && (!hasEnd || (end && *end >= 0)) && (*v > 0 || (hasEnd && *end > 0));
+    if (valid) {
+        canvas_->loadValue = sign * units::fromKilo(*v);
+        if (hasEnd) canvas_->loadValueEnd = sign * units::fromKilo(*end);
+    }
 }
 
 // Avisa uma vez cada situação que impedirá a análise.

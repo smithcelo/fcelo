@@ -8,21 +8,24 @@
 #include <QPainterPath>
 #include <QStringList>
 
-// DEC e DMF na tela. O cortante positivo fica acima da viga; o momento é
-// desenhado no lado tracionado (positivo abaixo).
+// Diagramas na tela, desenhados em relação a cada barra. Cortante e normal
+// positivos ficam no lado +y local (acima de uma viga); o momento é desenhado
+// no lado tracionado (positivo abaixo).
 namespace viga::ui {
-enum class Plot { Structure, Shear, Moment };
+enum class Plot { Structure, Shear, Moment, Axial, Deformed, Rotation };
 
 struct DiagramLabel {
     QString text;
     QRectF box;
     QPointF point;  // ponto do diagrama a que o valor se refere
+    QPointF base;   // ponto correspondente na barra
     double value = 0, x = 0;
     bool extreme = false;  // máximo ou mínimo
 };
 
 struct DiagramLayout {
     QPainterPath area;
+    bool filled = true;  // a linha elástica é só uma linha
     QList<DiagramLabel> labels;
     QStringList title;
 };

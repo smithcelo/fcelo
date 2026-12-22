@@ -27,6 +27,8 @@ public:
     // Opções das ferramentas, definidas pela barra.
     model::Support supportType = model::kPinned;
     std::optional<double> loadValue;  // SI, com sinal; vazio se o campo é inválido
+    std::optional<double> loadValueEnd;  // distribuída: intensidade no fim
+    model::LoadDirection loadDirection = model::LoadDirection::Y;
     // Área clicável da carga na tela (usada nos testes).
     QRectF loadArea(int id) const;
     void fitToModel();
@@ -43,14 +45,15 @@ protected:
     void keyPressEvent(QKeyEvent*) override;
 
 signals:
-    void cursorMoved(double x);
+    void cursorMoved(double x, double y);
 
 private:
-    double placement(QPointF screen) const;  // nó próximo ou posição com snap
-    int supportSide(int node) const;
+    model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
+    model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
+    QPointF nodeOnScreen(int node) const;
 
     Document* document_;
-    std::optional<double> firstX_;      // início da carga distribuída
+    std::optional<model::Point> first_;  // início da carga distribuída
     view::Camera camera_;
     Tool tool_ = Tool::Select;
     Plot plot_ = Plot::Structure;

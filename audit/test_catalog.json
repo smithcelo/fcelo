@@ -1010,6 +1010,226 @@
       "gtest": "Regression.CatalogEntriesDeclareUniqueGtest",
       "criterion": "Nenhuma entrada sem gtest e nenhum nome repetido.",
       "reference": "Falhas vistas nos Marcos 4 e 7"
+    },
+    {
+      "id": "T-LOAD-005-01",
+      "name": "Carga triangular em viga biapoiada",
+      "objective": "Carga triangular em viga biapoiada",
+      "type": "validacao_estrutural",
+      "featureId": "LOAD-005",
+      "gtest": "StageA.TriangularLoadOnSimpleBeam",
+      "criterion": "Reações, cortante e momento iguais às fórmulas.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-LOAD-005-02",
+      "name": "Carga trapezoidal e balanço triangular",
+      "objective": "Carga trapezoidal e balanço triangular",
+      "type": "validacao_estrutural",
+      "featureId": "LOAD-005",
+      "gtest": "StageA.TrapezoidalAndCantileverTriangular",
+      "criterion": "Valores iguais às fórmulas.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-LOAD-005-03",
+      "name": "Criar carga triangular na tela",
+      "objective": "Criar carga triangular na tela",
+      "type": "interface",
+      "featureId": "LOAD-005",
+      "gtest": "FrameUi.DistributedToolCreatesTriangularLoad",
+      "criterion": "Valor zero em uma ponta aceito; zero nas duas recusado.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-DEF-001-01",
+      "name": "Flecha entre nós",
+      "objective": "Flecha entre nós",
+      "type": "validacao_estrutural",
+      "featureId": "DEF-001",
+      "gtest": "StageA.DeflectionBetweenNodes",
+      "criterion": "Flecha e rotação iguais às fórmulas.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-DEF-001-02",
+      "name": "Vistas novas desenham o pórtico",
+      "objective": "Vistas novas desenham o pórtico",
+      "type": "interface",
+      "featureId": "DEF-001",
+      "gtest": "FrameUi.NewViewsDrawThePortal",
+      "criterion": "Cada vista tem título e valores.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-REL-001-01",
+      "name": "Liberação de cortante",
+      "objective": "Liberação de cortante",
+      "type": "validacao_estrutural",
+      "featureId": "REL-001",
+      "gtest": "StageA.InternalShearRelease",
+      "criterion": "Cortante nulo na liberação e equilíbrio.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-REL-001-02",
+      "name": "Liberação de momento igual à rótula",
+      "objective": "Liberação de momento igual à rótula",
+      "type": "validacao_estrutural",
+      "featureId": "REL-001",
+      "gtest": "StageA.MomentReleaseAtBarEndEqualsHinge",
+      "criterion": "Mesmos resultados da rótula de nó.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-REL-001-03",
+      "name": "Liberação de normal e treliça",
+      "objective": "Liberação de normal e treliça",
+      "type": "validacao_estrutural",
+      "featureId": "REL-001",
+      "gtest": "StageB.AxialReleaseAndTruss",
+      "criterion": "Normal nulo onde liberado; treliça equilibrada.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-REL-001-04",
+      "name": "Caixas de liberação no painel",
+      "objective": "Caixas de liberação no painel",
+      "type": "interface",
+      "featureId": "REL-001",
+      "gtest": "FrameUi.ReleaseCheckboxesActOnSelectedElements",
+      "criterion": "Marcações aplicadas a todas as barras selecionadas.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-MAT-002-01",
+      "name": "Adicionar material pronto",
+      "objective": "Adicionar material pronto",
+      "type": "interface",
+      "featureId": "MAT-002",
+      "gtest": "FrameUi.PresetMaterialIsAddedAsCopy",
+      "criterion": "C25 com Ecs de 24,15 GPa.",
+      "reference": "ABNT NBR 6118"
+    },
+    {
+      "id": "T-AXI-001-01",
+      "name": "Barra tracionada",
+      "objective": "Barra tracionada",
+      "type": "validacao_estrutural",
+      "featureId": "AXI-001",
+      "gtest": "StageB.AxialBar",
+      "criterion": "Normal e alongamento iguais a PL/EA.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-AXI-001-02",
+      "name": "Força horizontal exige apoio",
+      "objective": "Força horizontal exige apoio",
+      "type": "unitario",
+      "featureId": "AXI-001",
+      "gtest": "StageB.HorizontalForceNeedsHorizontalSupport",
+      "criterion": "Estrutura solta em X é recusada com explicação.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-FRM-001-01",
+      "name": "Pórtico em balanço",
+      "objective": "Pórtico em balanço",
+      "type": "validacao_estrutural",
+      "featureId": "FRM-001",
+      "gtest": "StageB.CantileverFrame",
+      "criterion": "Esforços e deslocamentos iguais aos teóricos.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-FRM-001-02",
+      "name": "Equilíbrio e subdivisão",
+      "objective": "Equilíbrio e subdivisão",
+      "type": "validacao_estrutural",
+      "featureId": "FRM-001",
+      "gtest": "StageB.PortalFrameEquilibriumAndSubdivision",
+      "criterion": "Equilíbrio global; dividir barras não muda o resultado.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-FRM-001-03",
+      "name": "Cargas em barra inclinada",
+      "objective": "Cargas em barra inclinada",
+      "type": "validacao_estrutural",
+      "featureId": "FRM-001",
+      "gtest": "StageB.InclinedBeamDirections",
+      "criterion": "Direções global, local e projetada corretas.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-GEO-007-01",
+      "name": "Regras de geometria no plano",
+      "objective": "Regras de geometria no plano",
+      "type": "unitario",
+      "featureId": "GEO-007",
+      "gtest": "StageB.ModelGeometryInThePlane",
+      "criterion": "Comprimento, orientação e validações corretos.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-GEO-007-02",
+      "name": "Clicar acima do eixo",
+      "objective": "Clicar acima do eixo",
+      "type": "interface",
+      "featureId": "GEO-007",
+      "gtest": "FrameUi.ClickAboveTheAxisCreatesNodeWithY",
+      "criterion": "Nó criado com X e Y da grade.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-GEO-007-03",
+      "name": "Criar e mover nó em Y pelo painel",
+      "objective": "Criar e mover nó em Y pelo painel",
+      "type": "interface",
+      "featureId": "GEO-007",
+      "gtest": "FrameUi.PanelCreatesAndMovesNodeInY",
+      "criterion": "Coordenadas digitadas respeitadas.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-LOAD-006-01",
+      "name": "Força excêntrica",
+      "objective": "Força excêntrica",
+      "type": "validacao_estrutural",
+      "featureId": "LOAD-006",
+      "gtest": "StageB.EccentricForce",
+      "criterion": "Momento transferido igual a força vezes excentricidade.",
+      "reference": "Fórmulas da resistência dos materiais"
+    },
+    {
+      "id": "T-LOAD-006-02",
+      "name": "Escolher direção na tela",
+      "objective": "Escolher direção na tela",
+      "type": "interface",
+      "featureId": "LOAD-006",
+      "gtest": "FrameUi.ForceToolAndPanelChooseDirection",
+      "criterion": "Direção e excentricidade gravadas na carga.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-PER-004-01",
+      "name": "Ida e volta do arquivo 2.0",
+      "objective": "Ida e volta do arquivo 2.0",
+      "type": "integracao",
+      "featureId": "PER-004",
+      "gtest": "StageB.FileFormatKeepsNewData",
+      "criterion": "Modelo idêntico após salvar e abrir.",
+      "reference": "Especificação, seção 14"
+    },
+    {
+      "id": "T-VAL-003-01",
+      "name": "Conferir pórticos e flechas com livro ou Ftool",
+      "objective": "Conferir pórticos e flechas com livro ou Ftool",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-003",
+      "gtest": null,
+      "criterion": "Valores iguais aos da referência, sem deformação por cortante.",
+      "reference": "Livro ou Ftool"
     }
   ]
 }

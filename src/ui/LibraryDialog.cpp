@@ -1,5 +1,6 @@
 #include "ui/LibraryDialog.h"
 
+#include "core/materials/Presets.h"
 #include "core/sections/Shapes.h"
 #include "core/units/Number.h"
 #include "ui/SectionPreview.h"
@@ -54,6 +55,23 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         row(tr("Módulo E"), first_, firstUnit_);
         second_->setParent(this);
         second_->hide();
+        auto* presets = new QComboBox;
+        presets->setObjectName("presetMaterial");
+        for (const auto& m : model::presetMaterials())
+            presets->addItem(QString("%1: %2 GPa").arg(QString::fromStdString(m.name),
+                                                      QString::number(m.e / units::unitFactor("GPa"), 'f', 1)
+                                                          .replace('.', ',')));
+        auto* add = new QPushButton(tr("Adicionar ao projeto"));
+        add->setObjectName("addPreset");
+        add->setAutoDefault(false);
+        connect(add, &QPushButton::clicked, this, [this, presets] {
+            const auto m = model::presetMaterials().at(presets->currentIndex());
+            if (document_->putMaterial(m)) reload(document_->model().materials().rbegin()->first);
+        });
+        auto* line = new QHBoxLayout;
+        line->addWidget(presets, 1);
+        line->addWidget(add);
+        form->addRow(tr("Prontos"), line);
     } else {
         firstUnit_ = unitBox(units::kAreaUnits, "firstUnit");
         secondUnit_ = unitBox(units::kInertiaUnits, "secondUnit");

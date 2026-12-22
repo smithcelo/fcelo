@@ -6,9 +6,11 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
+#include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -172,12 +174,6 @@ void PropertiesPanel::refresh() {
         }
         form->addRow(value(same ? supportName(first) : tr("Valores variados"), "supportName"));
         if (same) form->addRow(new SupportPreview(first));
-        if (anyX) {
-            auto* note = value(tr("Ainda não há cargas horizontais: a trava em X não muda o resultado."),
-                               "supportNote");
-            note->setWordWrap(true);
-            form->addRow(note);
-        }
     };
     const auto hingeRow = [&](const QSet<int>& ids) {
         auto* check = new QCheckBox(tr("Rótula interna"));
@@ -196,48 +192,149 @@ void PropertiesPanel::refresh() {
         form->addRow(check);
     };
     const auto loadRows = [&] {
-        const auto type = m.loads().at(*loads.begin()).type;
-        bool sameType = true, sameSize = true, sameSense = true;
-        const double first = m.loads().at(*loads.begin()).value;
+        const auto first = m.loads().at(*loads.begin());
+        const auto type = first.type;
+        bool sameType = true, sameSize = true, sameSense = true, sameAxis = true, sameEnd = true, sameOffset = true;
+        const auto up = [](const model::Load& l) { return l.value != 0 ? l.value > 0 : l.endValue() > 0; };
         for (int id : loads) {
             const auto& l = m.loads().at(id);
             sameType = sameType && l.type == type;
-            sameSize = sameSize && std::abs(std::abs(l.value) - std::abs(first)) < 1e-9;
-            sameSense = sameSense && (l.value > 0) == (first > 0);
+            sameSize = sameSize && std::abs(std::abs(l.value) - std::abs(first.value)) < 1e-9;
+            sameEnd = sameEnd && std::abs(std::abs(l.endValue()) - std::abs(first.endValue())) < 1e-9;
+            sameSense = sameSense && up(l) == up(first);
+            sameAxis = sameAxis && l.direction == first.direction;
+            sameOffset = sameOffset && l.offset == first.offset;
         }
         if (!sameType) return;
         const QString unit = type == model::LoadType::PointForce ? "kN"
                              : type == model::LoadType::PointMoment ? "kN·m" : "kN/m";
-        auto* size = coordinate("loadMagnitude", sameSize ? number(units::toKilo(std::abs(first))) : QString(),
-                                [this](double v) { document_->setSelectedLoads(units::fromKilo(v), std::nullopt); });
+        const bool spread = type == model::LoadType::Distributed;
+        auto* size = coordinate("loadMagnitude",
+                                sameSize ? number(units::toKilo(std::abs(first.value))) : QString(), [this](double v) {
+                                    // Zero só vale para a ponta de uma carga triangular.
+                                    document_->editSelectedLoads([v](model::Load& l) {
+                                        const bool positive = l.value != 0 ? l.value > 0 : l.endValue() > 0;
+                                        const double si = units::fromKilo(std::abs(v));
+                                        l.value = positive ? si : -si;
+                                    });
+                                });
         size->setPlaceholderText(tr("Valores variados"));
-        form->addRow(tr("Valor (%1)").arg(unit), size);
+        form->addRow(spread ? tr("Valor no início (%1)").arg(unit) : tr("Valor (%1)").arg(unit), size);
+        if (spread) {
+            auto* end = coordinate("loadEndValue",
+                                   sameEnd ? number(units::toKilo(std::abs(first.endValue()))) : QString(),
+                                   [this](double v) {
+                                       document_->editSelectedLoads([v](model::Load& l) {
+                                           const bool positive = l.value != 0 ? l.value > 0 : l.endValue() > 0;
+                                           const double si = units::fromKilo(std::abs(v));
+                                           l.valueEnd = positive ? si : -si;
+                                       });
+                                   });
+            end->setPlaceholderText(tr("Valores variados"));
+            form->addRow(tr("Valor no fim (%1)").arg(unit), end);
+        }
+        if (type != model::LoadType::PointMoment) {
+            auto* axis = new QComboBox;
+            axis->setObjectName("loadAxis");
+            axis->addItem(tr("Vertical (Y)"), static_cast<int>(model::LoadDirection::Y));
+            axis->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
+            axis->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
+            if (spread)
+                axis->addItem(tr("Vertical por metro horizontal"),
+                              static_cast<int>(model::LoadDirection::ProjectedY));
+            if (sameAxis) axis->setCurrentIndex(axis->findData(static_cast<int>(first.direction)));
+            else axis->setPlaceholderText(tr("Valores variados")), axis->setCurrentIndex(-1);
+            connect(axis, &QComboBox::activated, this, [this, axis](int index) {
+                const auto chosen = static_cast<model::LoadDirection>(axis->itemData(index).toInt());
+                if (!document_->editSelectedLoads([chosen](model::Load& l) { l.direction = chosen; })) refresh();
+            });
+            form->addRow(tr("Direção"), axis);
+        }
         auto* sense = new QComboBox;
         sense->setObjectName("loadDirection");
         if (type == model::LoadType::PointMoment) {
             sense->addItem(tr("Anti-horário"), true);
             sense->addItem(tr("Horário"), false);
+        } else if (sameAxis && first.direction == model::LoadDirection::X) {
+            sense->addItem(tr("Para a esquerda"), false);
+            sense->addItem(tr("Para a direita"), true);
+        } else if (sameAxis && first.direction == model::LoadDirection::Local) {
+            sense->addItem(tr("Sentido −y da barra"), false);
+            sense->addItem(tr("Sentido +y da barra"), true);
         } else {
             sense->addItem(tr("Para baixo"), false);
             sense->addItem(tr("Para cima"), true);
         }
-        if (sameSense) sense->setCurrentIndex(sense->findData(first > 0));
+        if (sameSense) sense->setCurrentIndex(sense->findData(up(first)));
         else sense->setPlaceholderText(tr("Valores variados")), sense->setCurrentIndex(-1);
         connect(sense, &QComboBox::activated, this, [this, sense](int index) {
             document_->setSelectedLoads(std::nullopt, sense->itemData(index).toBool());
         });
         form->addRow(tr("Sentido"), sense);
+        if (type == model::LoadType::PointForce) {
+            auto* offset = coordinate("loadOffset", sameOffset ? number(first.offset) : QString(), [this](double v) {
+                document_->editSelectedLoads([v](model::Load& l) { l.offset = v; });
+            });
+            offset->setPlaceholderText(tr("Valores variados"));
+            form->addRow(tr("Excentricidade (m)"), offset);
+        }
         if (loads.size() != 1) return;
         const int id = *loads.begin();
-        const auto [x1, x2] = m.loadSpan(id);
-        if (type == model::LoadType::Distributed) {
-            form->addRow(tr("Início em X (m)"), coordinate("loadStart", number(x1),
-                         [this, id, x2 = x2](double v) { document_->moveLoad(id, v, x2); }));
-            form->addRow(tr("Fim em X (m)"), coordinate("loadEnd", number(x2),
-                         [this, id, x1 = x1](double v) { document_->moveLoad(id, x1, v); }));
+        const auto [a, b] = m.loadEnds(id);
+        const bool flat = m.horizontal();
+        // Um campo por coordenada; em viga reta basta o X.
+        const auto position = [&](const QString& label, const char* nameX, const char* nameY, model::Point at,
+                                  std::function<void(model::Point)> apply) {
+            form->addRow(tr("%1 X (m)").arg(label),
+                         coordinate(nameX, number(at.x), [apply, at](double v) { apply({v, at.y}); }));
+            if (!flat)
+                form->addRow(tr("%1 Y (m)").arg(label),
+                             coordinate(nameY, number(at.y), [apply, at](double v) { apply({at.x, v}); }));
+        };
+        if (spread) {
+            position(tr("Início em"), "loadStart", "loadStartY", a,
+                     [this, id, b = b](model::Point p) { document_->moveLoad(id, p, b); });
+            position(tr("Fim em"), "loadEnd", "loadEndY", b,
+                     [this, id, a = a](model::Point p) { document_->moveLoad(id, a, p); });
         } else {
-            form->addRow(tr("Posição X (m)"), coordinate("loadPosition", number(x1),
-                         [this, id](double v) { document_->moveLoad(id, v, v); }));
+            position(tr("Posição"), "loadPosition", "loadPositionY", a,
+                     [this, id](model::Point p) { document_->moveLoad(id, p, p); });
+        }
+    };
+
+    // Ligações liberadas nas pontas das barras selecionadas.
+    const auto releaseRows = [&] {
+        const std::pair<unsigned, const char*> kinds[] = {{model::kReleaseMoment, "Momento"},
+                                                          {model::kReleaseShear, "Cortante"},
+                                                          {model::kReleaseAxial, "Normal"}};
+        const char* codes[] = {"M", "V", "N"};
+        for (bool atStart : {true, false}) {
+            form->addRow(new QLabel(atStart ? tr("Liberar no início:") : tr("Liberar no fim:")));
+            auto* line = new QWidget;
+            auto* boxes = new QHBoxLayout(line);
+            boxes->setContentsMargins(0, 0, 0, 0);
+            for (int k = 0; k < 3; ++k) {
+                const unsigned bit = kinds[k].first;
+                auto* check = new QCheckBox(QString::fromUtf8(kinds[k].second));
+                check->setObjectName(QString("release%1%2").arg(atStart ? "Start" : "End", codes[k]));
+                int count = 0;
+                for (int id : elements) {
+                    const auto& e = m.elements().at(id);
+                    count += ((atStart ? e.releaseStart : e.releaseEnd) & bit) != 0;
+                }
+                if (count && count < elements.size()) {
+                    check->setTristate(true);
+                    check->setCheckState(Qt::PartiallyChecked);
+                } else {
+                    check->setChecked(count > 0);
+                }
+                const QSet<int> ids = elements;
+                connect(check, &QCheckBox::clicked, this, [this, check, ids, atStart, bit] {
+                    if (!document_->setRelease(ids, atStart, bit, check->checkState() != Qt::Unchecked)) refresh();
+                });
+                boxes->addWidget(check);
+            }
+            form->addRow(line);
         }
     };
 
@@ -260,14 +357,34 @@ void PropertiesPanel::refresh() {
         form->addRow(value(tr("%1 itens de tipos diferentes").arg(total), "selectionTitle"));
     } else if (total == 0) {
         form->addRow(value(tr("Nada selecionado"), "selectionTitle"));
-        form->addRow(tr("Novo nó em X (m)"),
-                     coordinate("newNodeX", "", [this](double x) { document_->addNode(x); }));
+        auto* x = new QLineEdit;
+        x->setObjectName("newNodeX");
+        auto* y = new QLineEdit("0");
+        y->setObjectName("newNodeY");
+        auto* create = new QPushButton(tr("Criar nó"));
+        create->setObjectName("createNode");
+        const auto add = [this, x, y] {
+            const auto px = units::parseDecimal(x->text().toStdString());
+            const auto py = units::parseDecimal(y->text().toStdString());
+            if (px && py) document_->addNode(*px, *py);
+            else emit document_->message(tr("Número inválido nas coordenadas do nó."));
+        };
+        connect(x, &QLineEdit::returnPressed, this, add);
+        connect(y, &QLineEdit::returnPressed, this, add);
+        connect(create, &QPushButton::clicked, this, add);
+        form->addRow(tr("Novo nó em X (m)"), x);
+        form->addRow(tr("Novo nó em Y (m)"), y);
+        form->addRow(create);
     } else if (nodes.size() == 1 && elements.isEmpty()) {
         const int id = *nodes.begin();
         form->addRow(value(tr("Nó N%1").arg(id), "selectionTitle"));
-        form->addRow(tr("X (m)"), coordinate("nodeX", number(m.nodes().at(id).x),
-                                             [this, id](double x) { document_->moveNode(id, x); }));
-        form->addRow(tr("Y (m)"), value("0", "nodeY"));
+        const auto node = m.nodes().at(id);
+        form->addRow(tr("X (m)"), coordinate("nodeX", number(node.x), [this, id, y = node.y](double x) {
+                         document_->moveNode(id, x, y);
+                     }));
+        form->addRow(tr("Y (m)"), coordinate("nodeY", number(node.y), [this, id, x = node.x](double y) {
+                         document_->moveNode(id, x, y);
+                     }));
         supportRows(nodes);
         hingeRow(nodes);
     } else if (elements.size() == 1 && nodes.isEmpty()) {
@@ -277,6 +394,7 @@ void PropertiesPanel::refresh() {
         form->addRow(tr("Nós"), value(QString("N%1 – N%2").arg(e.start).arg(e.end), "elementNodes"));
         form->addRow(tr("Comprimento (m)"), value(number(m.length(id)), "elementLength"));
         propertyRows();
+        releaseRows();
         if (e.material && e.section) {
             const double ei = m.materials().at(e.material).e * m.sections().at(e.section).inertia;
             form->addRow(tr("EI (kN·m²)"), value(number(units::toKilo(ei)), "elementEI"));
@@ -289,6 +407,7 @@ void PropertiesPanel::refresh() {
             for (int id : elements) same = same && std::abs(m.length(id) - first) <= model::kCoincidence;
             form->addRow(tr("Comprimento (m)"), value(same ? number(first) : tr("Valores variados"), "elementLength"));
             propertyRows();
+            releaseRows();
         } else if (elements.isEmpty()) {
             supportRows(nodes);
             hingeRow(nodes);

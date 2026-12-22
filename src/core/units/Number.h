@@ -17,6 +17,7 @@ inline constexpr Unit kLengthUnits[] = {{"mm", "mm", 1e-3}, {"cm", "cm", 1e-2}, 
 inline constexpr double toKilo(double si) { return si / 1e3; }
 inline constexpr double fromKilo(double shown) { return shown * 1e3; }
 inline constexpr double toMilli(double si) { return si * 1e3; }
+inline constexpr double toMega(double si) { return si / 1e6; }  // MPa
 double unitFactor(const std::string& id);
 // Até 10 algarismos significativos, com vírgula decimal.
 std::string formatDecimal(double value);

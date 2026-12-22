@@ -1,0 +1,27 @@
+#pragma once
+#include "core/materials/Material.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+// Materiais prontos para copiar ao projeto. O usuário deve conferir se valem
+// para o seu caso.
+namespace viga::model {
+
+// Módulo secante do concreto pela NBR 6118 (C20 a C50, sem ensaio):
+// Ecs = (0,8 + 0,2·fck/80) · αE · 5600·√fck (MPa); αE = 1,0 (granito e gnaisse).
+inline double concreteSecantModulus(double fckMPa) {
+    const double initial = 5600 * std::sqrt(fckMPa);
+    return std::min(0.8 + 0.2 * fckMPa / 80, 1.0) * initial * 1e6;
+}
+
+inline std::vector<Material> presetMaterials() {
+    std::vector<Material> out = {{0, "Aço estrutural (NBR 8800)", 200e9, "GPa"},
+                                 {0, "Alumínio", 70e9, "GPa"}};
+    for (int fck : {20, 25, 30, 35, 40, 45, 50})
+        out.push_back({0, "Concreto C" + std::to_string(fck) + " (Ecs, granito)", concreteSecantModulus(fck), "GPa"});
+    return out;
+}
+}

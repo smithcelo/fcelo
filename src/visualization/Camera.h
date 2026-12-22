@@ -35,6 +35,25 @@ public:
         scale_ = std::clamp(viewport_.width() * 0.8 / span, kMinScale, kMaxScale);
     }
 
+    // Enquadra um retângulo do plano; uma viga horizontal cai no caso acima.
+    // No plano sobra uma margem fixa em pixels, para cargas, reações e diagramas.
+    void fit(double minX, double maxX, double minY, double maxY) {
+        fit(minX, maxX);
+        const double height = maxY - minY;
+        if (height <= 0) {
+            center_.setY(minY);
+            return;
+        }
+        const double mx = std::min(110.0, viewport_.width() * 0.2);
+        // Em cima sobra mais, para o título do diagrama.
+        const double above = std::min(150.0, viewport_.height() * 0.38);
+        const double below = std::min(100.0, viewport_.height() * 0.27);
+        const double wide = (viewport_.width() - 2 * mx) / std::max(maxX - minX, 1.0);
+        const double tall = (viewport_.height() - above - below) / height;
+        scale_ = std::clamp(std::min(wide, tall), kMinScale, kMaxScale);
+        center_.setY((minY + maxY) / 2 + (above - below) / 2 / scale_);
+    }
+
 private:
     QSizeF viewport_{800, 600};
     QPointF center_{5, 0};

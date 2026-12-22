@@ -8,6 +8,8 @@
 
 namespace viga::ui {
 namespace {
+using solver::Quantity;
+
 // Até duas casas, vírgula decimal, sem zeros sobrando.
 QString number(double v) {
     QString text = QString::number(v, 'f', 2);
@@ -16,79 +18,161 @@ QString number(double v) {
     if (text == "-0") text = "0";
     return text.replace('.', ',').replace('-', QChar(0x2212));
 }
+
+bool curved(const solver::Piece& p, Quantity quantity) {
+    const auto c = p.polynomial(quantity);
+    return c[2] != 0 || c[3] != 0 || c[4] != 0 || c[5] != 0;
+}
 }
 
-QColor diagramColor(Plot plot) { return plot == Plot::Shear ? QColor(20, 90, 170) : QColor(180, 50, 40); }
+QColor diagramColor(Plot plot) {
+    switch (plot) {
+    case Plot::Shear: return {20, 90, 170};
+    case Plot::Axial: return {120, 60, 150};
+    case Plot::Deformed: return {20, 130, 60};
+    case Plot::Rotation: return {150, 100, 20};
+    default: return {180, 50, 40};
+    }
+}
 
 DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Camera& camera, double scale,
                             const QFontMetricsF& font) {
     DiagramLayout out;
     if (plot == Plot::Structure || r.pieces.empty()) return out;
-    const bool moment = plot == Plot::Moment;
-    const auto& max = moment ? r.maxMoment : r.maxShear;
-    const auto& min = moment ? r.minMoment : r.minShear;
-    const double largest = std::max(std::abs(max.value), std::abs(min.value));
-    const double pixels = largest > 0 ? kDiagramHeight * scale / largest : 0;
-    // Cortante positivo para cima; momento positivo para baixo (tela: y cresce para baixo).
-    const double direction = moment ? 1 : -1;
-    const auto screen = [&](double x, double value) {
-        return camera.toScreen({x, 0}) + QPointF(0, direction * value * pixels);
+    const bool deformed = plot == Plot::Deformed;
+    const Quantity quantity = plot == Plot::Shear    ? Quantity::Shear
+                              : plot == Plot::Moment ? Quantity::Moment
+                              : plot == Plot::Axial  ? Quantity::Axial
+                              : deformed             ? Quantity::Deflection
+                                                     : Quantity::Rotation;
+    const auto& max = plot == Plot::Shear    ? r.maxShear
+                      : plot == Plot::Moment ? r.maxMoment
+                      : plot == Plot::Axial  ? r.maxAxial
+                      : deformed             ? r.maxDeflection
+                                             : r.maxRotation;
+    const auto& min = plot == Plot::Shear    ? r.minShear
+                      : plot == Plot::Moment ? r.minMoment
+                      : plot == Plot::Axial  ? r.minAxial
+                      : deformed             ? r.minDeflection
+                                             : r.minRotation;
+    const auto shown = [&](double v) {
+        return deformed || plot == Plot::Rotation ? units::toMilli(v) : units::toKilo(v);
     };
 
-    // Um contorno por trecho contínuo de viga: divisões entre elementos não viram linhas.
-    double drawnTo = 0;
-    bool open = false;
-    for (const auto& piece : r.pieces) {
-        const auto value = [&](double x) { return moment ? piece.moment(x) : piece.shear(x); };
-        const int steps = moment && piece.q != 0 ? 32 : 1;
-        if (open && piece.x0 - drawnTo > 1e-9) {  // há um vão sem viga
-            out.area.lineTo(camera.toScreen({drawnTo, 0}));
-            open = false;
-        }
-        if (!open) out.area.moveTo(camera.toScreen({piece.x0, 0}));
-        open = true;
-        drawnTo = piece.x1;
-        for (int i = 0; i <= steps; ++i) {
-            const double x = piece.x0 + (piece.x1 - piece.x0) * i / steps;
-            out.area.lineTo(screen(x, value(x)));
-        }
-    }
-    out.area.lineTo(camera.toScreen({drawnTo, 0}));
+    // Maior ordenada (ou maior deslocamento) define a escala.
+    double largest = std::max(std::abs(max.value), std::abs(min.value));
+    if (deformed)
+        for (const auto& p : r.pieces)
+            for (int i = 0; i <= 16; ++i) {
+                const double s = p.s0 + (p.s1 - p.s0) * i / 16;
+                largest = std::max(largest, std::hypot(p.axialDisplacement(s), p.deflection(s)));
+            }
+    const double pixels = largest > 0 ? kDiagramHeight * scale / largest : 0;
+    const double direction = plot == Plot::Moment ? -1 : 1;  // momento positivo do lado -y local
 
-    const QString unit = moment ? "kN·m" : "kN";
-    out.title << (moment ? QString("DMF — momento fletor (kN·m), desenhado no lado tracionado")
-                         : QString("DEC — esforço cortante (kN), positivo acima da viga"));
-    out.title << QString("Máximo: %1 %2 em X = %3 m     Mínimo: %4 %2 em X = %5 m")
-                     .arg(number(units::toKilo(max.value)), unit, number(max.x), number(units::toKilo(min.value)), number(min.x));
+    const auto baseAt = [&](const solver::Piece& p, double s) {
+        return camera.toScreen({p.ox + p.cx * s, p.oy + p.cy * s});
+    };
+    // Eixos da barra na tela (y cresce para baixo).
+    const auto tangent = [](const solver::Piece& p) { return QPointF(p.cx, -p.cy); };
+    const auto normal = [](const solver::Piece& p) { return QPointF(-p.cy, -p.cx); };
+    const auto pointAt = [&](const solver::Piece& p, double s) {
+        QPointF point = baseAt(p, s);
+        if (deformed)
+            point += (tangent(p) * p.axialDisplacement(s) + normal(p) * p.deflection(s)) * pixels;
+        else
+            point += normal(p) * (direction * p.value(quantity, s) * pixels);
+        return point;
+    };
+
+    // Um contorno por trecho contínuo: divisões entre elementos não viram linhas.
+    out.filled = !deformed;
+    const solver::Piece* previous = nullptr;
+    const auto close = [&] {
+        if (previous && !deformed) out.area.lineTo(baseAt(*previous, previous->s1));
+    };
+    for (const auto& piece : r.pieces) {
+        bool joined = false;
+        if (previous) {
+            const QPointF gap = baseAt(piece, piece.s0) - baseAt(*previous, previous->s1);
+            joined = std::hypot(gap.x(), gap.y()) < 0.5 && std::abs(piece.cx - previous->cx) < 1e-9 &&
+                     std::abs(piece.cy - previous->cy) < 1e-9;
+            if (joined && deformed) {  // uma ligação liberada faz um degrau
+                const QPointF step = pointAt(piece, piece.s0) - pointAt(*previous, previous->s1);
+                joined = std::hypot(step.x(), step.y()) < 0.5;
+            }
+        }
+        if (!joined) {
+            close();
+            out.area.moveTo(deformed ? pointAt(piece, piece.s0) : baseAt(piece, piece.s0));
+        }
+        const bool curve = deformed || curved(piece, quantity);
+        const int steps = curve ? 32 : 1;
+        for (int i = 0; i <= steps; ++i)
+            out.area.lineTo(pointAt(piece, piece.s0 + (piece.s1 - piece.s0) * i / steps));
+        previous = &piece;
+    }
+    close();
+
+    const QString unit = plot == Plot::Moment     ? "kN·m"
+                         : deformed               ? "mm"
+                         : plot == Plot::Rotation ? "mrad"
+                                                  : "kN";
+    const auto where = [&](const solver::Extreme& e) {
+        return r.horizontal ? QString("em X = %1 m").arg(number(e.x))
+                            : QString("em E%1, a %2 m do início").arg(e.element).arg(number(e.s));
+    };
+    if (plot == Plot::Shear)
+        out.title << (r.horizontal ? QString("DEC — esforço cortante (kN), positivo acima da viga")
+                                   : QString("DEC — esforço cortante (kN), positivo no lado +y de cada barra"));
+    else if (plot == Plot::Moment)
+        out.title << QString("DMF — momento fletor (kN·m), desenhado no lado tracionado");
+    else if (plot == Plot::Axial)
+        out.title << QString("DEN — esforço normal (kN), tração positiva");
+    else if (deformed)
+        out.title << QString("Linha elástica — flecha (mm, perpendicular à barra); desenho ampliado");
+    else
+        out.title << QString("Rotações (mrad), anti-horário positivo");
+    const double peak = std::max(std::abs(max.value), std::abs(min.value));
+    if (deformed) {
+        const auto& worst = std::abs(max.value) > std::abs(min.value) ? max : min;
+        out.title << QString("Maior flecha: %1 mm %2").arg(number(shown(std::abs(worst.value))), where(worst));
+    } else {
+        out.title << QString("Máximo: %1 %2 %3     Mínimo: %4 %2 %5")
+                         .arg(number(shown(max.value)), unit, where(max), number(shown(min.value)), where(min));
+    }
 
     bool markedMax = false, markedMin = false;
-    for (const auto& k : solver::keyPoints(r, moment)) {
+    for (const auto& k : solver::keyPoints(r, quantity)) {
+        const solver::Piece& p = r.pieces[k.piece];
         DiagramLabel label;
-        label.text = number(units::toKilo(k.value));
+        label.text = number(shown(k.value));
+        // Na linha elástica, deslocamentos desprezíveis só atrapalham a leitura.
+        if (label.text == "0" || (deformed && std::abs(k.value) < 0.05 * peak)) continue;
         label.value = k.value;
         label.x = k.x;
-        label.point = screen(k.x, k.value);
-        const double tolerance = 1e-6 * std::max(1.0, largest);
-        if (!markedMax && std::abs(k.value - max.value) <= tolerance && std::abs(k.x - max.x) <= 1e-9)
+        label.base = baseAt(p, k.s);
+        label.point = pointAt(p, k.s);
+        const double tolerance = 1e-6 * peak;
+        if (!markedMax && std::abs(k.value - max.value) <= tolerance && std::abs(k.x - max.x) <= 1e-6)
             label.extreme = markedMax = true;
-        else if (!markedMin && std::abs(k.value - min.value) <= tolerance && std::abs(k.x - min.x) <= 1e-9)
+        else if (!markedMin && std::abs(k.value - min.value) <= tolerance && std::abs(k.x - min.x) <= 1e-6)
             label.extreme = markedMin = true;
 
         // Valor do lado de fora do diagrama; nos saltos, um de cada lado.
         const double width = font.horizontalAdvance(label.text) * (label.extreme ? 1.12 : 1.0) + 4;
         const double height = font.height();
-        const double outward = direction * k.value > 0 ? 1 : -1;
-        double left = label.point.x() - width / 2;
-        if (k.side < 0) left = label.point.x() - width - 2;
-        if (k.side > 0) left = label.point.x() + 2;
-        double top = outward > 0 ? label.point.y() + 2 : label.point.y() - height - 2;
-        label.box = QRectF(left, top, width, height);
+        const QPointF outward = normal(p) * (direction * k.value > 0 ? 1 : -1);
+        const QPointF center = label.point +
+                               QPointF(outward.x() * (width / 2 + 2), outward.y() * (height / 2 + 2)) +
+                               tangent(p) * (k.side * (width / 2 + 2));
+        label.box = QRectF(center.x() - width / 2, center.y() - height / 2, width, height);
         for (int tries = 0; tries < 6; ++tries) {
             const bool overlaps = std::any_of(out.labels.begin(), out.labels.end(), [&](const DiagramLabel& o) {
                 return o.box.intersects(label.box);
             });
             if (!overlaps) break;
-            label.box.translate(0, outward * (height + 1));
+            label.box.translate(outward * (height + 1));
         }
         out.labels << label;
     }

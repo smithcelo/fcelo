@@ -77,14 +77,14 @@ bool Document::refuse(const std::string& reason) {
     return false;
 }
 
-bool Document::addNode(double x) {
+bool Document::addNode(double x, double y) {
     auto next = project_.model;
     bool split = false;
-    if (const auto host = next.elementContaining(x)) {
+    if (const auto host = next.elementContaining(x, y)) {
         split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
         if (!split) return false;
     }
-    if (const auto error = next.addNode(x, split)) return refuse(*error);
+    if (const auto error = next.addNodeAt(x, y, split)) return refuse(*error);
     return commit(next, tr("Inserir nó"));
 }
 
@@ -97,6 +97,12 @@ bool Document::addElement(int a, int b) {
 bool Document::moveNode(int id, double x) {
     auto next = project_.model;
     if (const auto error = next.moveNode(id, x)) return refuse(*error);
+    return commit(next, tr("Mover nó"));
+}
+
+bool Document::moveNode(int id, double x, double y) {
+    auto next = project_.model;
+    if (const auto error = next.moveNodeTo(id, x, y)) return refuse(*error);
     return commit(next, tr("Mover nó"));
 }
 
@@ -148,27 +154,54 @@ bool Document::setHinge(const QSet<int>& nodes, bool hinge) {
 }
 
 bool Document::addLoad(model::LoadType type, double x1, double x2, double value) {
+    return addLoad(model::Load{0, type, value}, {x1, 0}, {x2, 0});
+}
+
+bool Document::addLoad(const model::Load& spec, model::Point a, model::Point b) {
     auto next = project_.model;
-    if (const auto error = next.addLoad(type, x1, x2, value)) return refuse(*error);
+    if (const auto error = next.addLoad(spec, a, b)) return refuse(*error);
     return commit(next, tr("Criar carga"));
 }
 
-bool Document::moveLoad(int id, double x1, double x2) {
+bool Document::moveLoad(int id, double x1, double x2) { return moveLoad(id, {x1, 0}, {x2, 0}); }
+
+bool Document::moveLoad(int id, model::Point a, model::Point b) {
     auto next = project_.model;
-    if (const auto error = next.moveLoad(id, x1, x2)) return refuse(*error);
+    if (const auto error = next.moveLoad(id, a, b)) return refuse(*error);
     return commit(next, tr("Mover carga"));
+}
+
+bool Document::editSelectedLoads(const std::function<void(model::Load&)>& change) {
+    auto next = project_.model;
+    for (int id : loads_) {
+        model::Load load = next.loads().at(id);
+        change(load);
+        if (const auto error = next.changeLoad(load)) return refuse(*error);
+    }
+    return commit(next, tr("Carga"));
 }
 
 bool Document::setSelectedLoads(std::optional<double> magnitude, std::optional<bool> positive) {
     if (magnitude && !(*magnitude > 0)) return refuse("Informe um valor maior que zero; o sentido é escolhido à parte.");
+    return editSelectedLoads([&](model::Load& load) {
+        const bool wasUp = load.value != 0 ? load.value > 0 : load.endValue() > 0;
+        const bool up = positive ? *positive : wasUp;
+        const auto turn = [up](double v) { return up ? std::abs(v) : -std::abs(v); };
+        load.value = turn(magnitude ? *magnitude : load.value);
+        if (load.valueEnd) load.valueEnd = turn(*load.valueEnd);
+    });
+}
+
+bool Document::setRelease(const QSet<int>& elements, bool atStart, unsigned bit, bool released) {
     auto next = project_.model;
-    for (int id : loads_) {
-        const double old = next.loads().at(id).value;
-        const double size = magnitude ? *magnitude : std::abs(old);
-        const bool up = positive ? *positive : old > 0;
-        if (const auto error = next.setLoadValue(id, up ? size : -size)) return refuse(*error);
+    for (int id : elements) {
+        const auto& e = next.elements().at(id);
+        unsigned start = e.releaseStart, end = e.releaseEnd;
+        unsigned& side = atStart ? start : end;
+        side = released ? side | bit : side & ~bit;
+        if (const auto error = next.setReleases(id, start, end)) return refuse(*error);
     }
-    return commit(next, tr("Carga"));
+    return commit(next, tr("Liberação"));
 }
 
 bool Document::putMaterial(const model::Material& m) {

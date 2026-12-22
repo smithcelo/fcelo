@@ -6,7 +6,12 @@
 
 Antecipado para a primeira versão, a pedido do usuário: seções paramétricas.
 
-## Etapas futuras (não implementar agora)
+## Etapas futuras
+
+Entregas em pares, cada uma testada pelo usuário: A+B (versão 0.10.0, feita),
+C+D, E+F.
+
+
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,
   subdivisão automática, mais liberações internas.

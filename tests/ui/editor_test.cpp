@@ -54,7 +54,7 @@ struct Editor {
 TEST(EditorUi, ClickInsertsSnappedNode) {
     Editor e;
     e.action("toolNode");
-    e.click(2.3, {}, 40);  // fora do eixo e da grade
+    e.click(2.3, {}, 20);  // um pouco fora do eixo e da grade
     ASSERT_EQ(e.model().nodes().size(), 1u);
     EXPECT_DOUBLE_EQ(e.model().nodes().at(1).x, 2);
     EXPECT_DOUBLE_EQ(e.model().nodes().at(1).y, 0);

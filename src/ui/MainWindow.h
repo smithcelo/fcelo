@@ -47,12 +47,14 @@ private:
     PropertiesPanel* panel_ = nullptr;
     QComboBox* senseBox_ = nullptr;
     QLineEdit* loadEdit_ = nullptr;
-    QList<QAction*> loadOptions_;
+    QList<QAction*> loadOptions_, endOptions_, axisOptions_;
+    QComboBox* axisBox_ = nullptr;
+    QLineEdit* endEdit_ = nullptr;
     QAction* unitLabel_ = nullptr;
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
-    QAction* plotActions_[3] = {};
+    QAction* plotActions_[6] = {};
     QList<QAction*> scaleOptions_;
 };
 }

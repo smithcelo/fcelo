@@ -60,6 +60,10 @@ jobs:
           Remove-Item Env:QT_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:Qt6_DIR -ErrorAction SilentlyContinue
           $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_cargas.viga', '--smoke-test', "`"$png`"" -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); $code = -1 } else { $code = $p.ExitCode }
+          # Segundo exemplo: um pórtico, com todas as vistas.
+          $portico = "$pwd/audit/evidence/windows-portico.png"
+          $q = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_portico.viga', '--smoke-test', "`"$portico`"" -PassThru
+          if (-not $q.WaitForExit(60000)) { $q.Kill(); $code = -1 } elseif ($q.ExitCode -ne 0) { $code = $q.ExitCode }
           $env:PATH = $original
           # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.
           $faltam = 'Qt6Widgets.dll','platforms/qwindows.dll','msvcp140.dll','vcruntime140.dll' |

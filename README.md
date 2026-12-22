@@ -1,6 +1,8 @@
 # fcelo — Análise de Vigas
 
-Programa de análise de vigas horizontais para Windows, em C++20 e Qt 6: nós e elementos,
-materiais e seções, apoios, rótulas e cargas, reações, DEC e DMF.
+Programa de análise de vigas e pórticos planos para Windows, em C++20 e Qt 6: nós e
+elementos no plano X-Y, materiais e seções, apoios, rótulas e liberações, cargas
+(uniformes, triangulares, trapezoidais, pontuais, momentos), reações, DEC, DMF, DEN,
+linha elástica e rotações. Análise linear de primeira ordem.
 
 Manual em `docs/uso.md`, compilação em `docs/build.md`, auditoria em `audit/`.
