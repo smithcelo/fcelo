@@ -45,6 +45,9 @@ void writeJson(const std::filesystem::path& file, const Json& value);
 // Problemas de cadastro: funcionalidade sem teste, teste órfão, IDs repetidos.
 std::vector<std::string> checkRegistry(const Json& features, const Json& catalog);
 
+// Cadastro do teste no catálogo, ou nullptr se não existir.
+const Json* findTest(const Json& catalog, const std::string& testId);
+
 // Recalcula os campos de estado de feature_status.json.
 void updateFeatureStatus(const std::filesystem::path& auditDir);
 }

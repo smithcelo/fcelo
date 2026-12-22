@@ -93,3 +93,12 @@ TEST(Audit, RegistryRequiresTests) {
     EXPECT_NE(problems[0].find("T2"), std::string::npos);
     EXPECT_NE(problems[1].find("F-2"), std::string::npos);
 }
+
+TEST(Audit, FindsCataloguedTest) {
+    // Regressão: no Windows o audit_tool não encontrava um teste cadastrado.
+    const Json catalog = Json::parse(R"({"tests":[{"id":"T1"},{"id":"T-DIST-001"}]})");
+    const std::string wanted = "T-DIST-001";
+    ASSERT_NE(findTest(catalog, wanted), nullptr);
+    EXPECT_EQ(findTest(catalog, wanted)->at("id").get<std::string>(), wanted);
+    EXPECT_EQ(findTest(catalog, "T-X"), nullptr);
+}

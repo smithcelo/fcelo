@@ -32,12 +32,12 @@ int main(int argc, char** argv) {
         }
         if (cmd == "record" && argc >= 7) {
             const std::string testId = argv[3];
-            for (const auto& t : readJson(dir / "test_catalog.json").at("tests")) {
-                if (t.at("id") != testId) continue;
+            const Json catalog = readJson(dir / "test_catalog.json");
+            if (const Json* t = findTest(catalog, testId)) {
                 // O commit informado vale para testes manuais de um pacote já gerado.
                 const bool given = argc > 8;
                 appendRun(dir / "test_runs.jsonl",
-                          {utcNow(), testId, t.at("featureId"), argv[4], argc > 7 ? argv[7] : "",
+                          {utcNow(), testId, t->at("featureId"), argv[4], argc > 7 ? argv[7] : "",
                            viga::build::kVersion, given ? argv[8] : viga::build::kCommit,
                            given ? false : viga::build::kDirty, argv[5], argv[6]});
                 return 0;

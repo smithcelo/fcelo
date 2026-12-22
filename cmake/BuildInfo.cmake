@@ -11,6 +11,7 @@ else()
     set(DIRTY false)
   else()
     set(DIRTY true)
+    message(STATUS "Código alterado em relação ao commit:\n${CHANGES}")
   endif()
 endif()
 file(CONFIGURE OUTPUT ${OUTPUT} CONTENT

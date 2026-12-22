@@ -120,6 +120,16 @@
       "gtest": null,
       "criterion": "Manual: extrair o ZIP, abrir com duplo clique em um PC sem Qt e ver a interface.",
       "reference": null
+    },
+    {
+      "id": "T-AUD-009",
+      "name": "Busca no catálogo",
+      "objective": "Encontrar um teste cadastrado pelo ID",
+      "type": "regressao",
+      "featureId": "AUD-001",
+      "gtest": "Audit.FindsCataloguedTest",
+      "criterion": "ID existente é encontrado; inexistente devolve vazio.",
+      "reference": "Falha na execução 51001146551"
     }
   ]
 }

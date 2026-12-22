@@ -155,6 +155,12 @@ std::vector<std::string> checkRegistry(const Json& features, const Json& catalog
     return problems;
 }
 
+const Json* findTest(const Json& catalog, const std::string& testId) {
+    for (const auto& t : catalog.at("tests"))
+        if (t.at("id").get<std::string>() == testId) return &t;
+    return nullptr;
+}
+
 void updateFeatureStatus(const fs::path& dir) {
     Json features = readJson(dir / "feature_status.json");
     const Json catalog = readJson(dir / "test_catalog.json");
