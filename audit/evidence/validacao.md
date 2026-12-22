@@ -2,6 +2,23 @@
 
 Gerado pelos testes automatizados. Cada valor obtido é o calculado pelo programa nesta execução.
 
+## Grandes deslocamentos: balanço com força na ponta, P·L²/EI = 1 (L = 10 m)
+
+Modelo: `cantilever_large_displacement.viga`
+
+- Geometria: nós em x = 0; 10 m
+- Material: Aço (exemplo) (E = 200 GPa)
+- Seção: Retangular 20x40 cm (exemplo) (I = 106666,6667 cm⁴)
+- Apoios (travas): N1 (X, Y, rotação)
+- Cargas: -2133,333333 kN em 10 m; (positivo: para cima ou anti-horário)
+- Fórmulas: Elástica exata (Mattiasson, 1981): flecha = 0,30172·L; encurtamento = 0,05643·L
+- Tolerância relativa: 0.003
+
+| Grandeza | Esperado | Obtido | Unidade | Situação |
+|---|---|---|---|---|
+| Deslocamento vertical em N2 | -3017,2 | -3017,771499 | mm | confere |
+| Deslocamento horizontal em N2 | -564,3 | -563,6368567 | mm | confere |
+
 ## Balanço com força na ponta (P = 20 kN, L = 3 m)
 
 Modelo: `cantilever_point_load.viga`
@@ -40,6 +57,40 @@ Modelo: `cantilever_uniform_load.viga`
 | Momento mínimo | -40 | -40 | kN·m | confere |
 | Momento (x = 2 m) | -10 | -10 | kN·m | confere |
 | Deslocamento vertical em N2 | -0,75 | -0,75 | mm | confere |
+
+## Flambagem de pilar em balanço (L = 4 m, P = 1000 kN)
+
+Modelo: `column_buckling.viga`
+
+- Geometria: nós em (x | y) = 0 | 0; 0 | 4 m
+- Material: Aço (exemplo) (E = 200 GPa)
+- Seção: Retangular 20x40 cm (exemplo) (I = 106666,6667 cm⁴)
+- Apoios (travas): N1 (X, Y, rotação)
+- Cargas: -1000 kN em (0 | 4) m; (positivo: para cima, para a direita ou anti-horário)
+- Fórmulas: λ = π²·EI / (4·L²·P)
+- Tolerância relativa: 0.0001
+
+| Grandeza | Esperado | Obtido | Unidade | Situação |
+|---|---|---|---|---|
+| Fator crítico λ | 32,898681 | 32,89868558 | — | confere |
+
+## Segunda ordem em pilar em balanço (L = 6 m, P = 7000 kN, H = 50 kN)
+
+Modelo: `column_p_delta.viga`
+
+- Geometria: nós em (x | y) = 0 | 0; 0 | 6 m
+- Material: Aço (exemplo) (E = 200 GPa)
+- Seção: Retangular 20x40 cm (exemplo) (I = 106666,6667 cm⁴)
+- Apoios (travas): N1 (X, Y, rotação)
+- Cargas: -7000 kN em (0 | 6) m; 50 kN em (0 | 6) m, horizontal; (positivo: para cima, para a direita ou anti-horário)
+- Fórmulas: δ = H/(P·k)·(tan kL − kL); M = H·tan(kL)/k; k = √(P/EI)
+- Tolerância relativa: 0.001
+
+| Grandeza | Esperado | Obtido | Unidade | Situação |
+|---|---|---|---|---|
+| Deslocamento horizontal em N2 | 32,16159 | 32,16158595 | mm | confere |
+| Reação (momento) em N1 | 525,1311 | 525,1311016 | kN·m | confere |
+| Reação (força) em N1 | 7000 | 7000 | kN | confere |
 
 ## Engaste, rótula a 2 m e apoio móvel a 6 m (q = 10 kN/m)
 
