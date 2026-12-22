@@ -96,12 +96,12 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T09:13:49Z",
+      "lastRun": "2026-12-22T09:28:58Z",
       "testedCommit": "8066acd9669db8afa0c7c9ca555ca17a3ae5b81b",
       "notes": ""
     },
