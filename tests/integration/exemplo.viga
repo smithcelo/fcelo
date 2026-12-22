@@ -1,0 +1,14 @@
+{
+  "format": "analise-de-vigas",
+  "formatVersion": "1.0",
+  "settings": { "snapEnabled": true, "gridSpacing": 1.0 },
+  "nodes": [
+    { "id": 1, "x": 0.0, "y": 0.0, "z": 0.0 },
+    { "id": 2, "x": 4.0, "y": 0.0, "z": 0.0 },
+    { "id": 3, "x": 10.0, "y": 0.0, "z": 0.0 }
+  ],
+  "elements": [
+    { "id": 1, "type": "beam_eb", "nodes": [1, 2] },
+    { "id": 2, "type": "beam_eb", "nodes": [2, 3] }
+  ]
+}

@@ -1,8 +1,27 @@
-Análise de Vigas 0.1.0 (Marco 1)
+Análise de Vigas 0.2.0 (Marco 2)
 
-1. Extraia o arquivo ZIP inteiro para uma pasta.
-2. Dê duplo clique em AnaliseDeVigas.exe. Não separe o .exe das DLLs.
-3. Se o Windows mostrar o aviso do SmartScreen: "Mais informações" > "Executar assim mesmo".
+Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
+Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
+"Executar assim mesmo".
 
-Esta versão contém apenas a janela principal e a consulta da auditoria
-(menu Ajuda). Ainda não desenha nem calcula vigas.
+DESENHAR
+  N             ferramenta Nó: clique para inserir
+  E             ferramenta Elemento: clique em dois nós
+  S             ferramenta Selecionar (Shift+clique adiciona ou remove)
+  Esc           limpa a seleção
+  Delete        exclui o que está selecionado
+  Ctrl+Z / Ctrl+Y   desfazer / refazer
+
+VISTA
+  Roda do mouse         zoom
+  Botão direito ou do meio, arrastando: mover a vista
+  F                     enquadrar a estrutura
+
+COORDENADAS
+  Painel Propriedades: digite X para criar um nó ou mover o nó selecionado.
+  Vírgula ou ponto decimal. O snap e o espaçamento ficam na barra superior.
+
+ARQUIVOS
+  Menu Arquivo: salvar e abrir projetos (.viga).
+
+Esta versão ainda não tem materiais, apoios, cargas nem cálculo.

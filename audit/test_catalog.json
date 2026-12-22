@@ -130,6 +130,226 @@
       "gtest": "Audit.FindsCataloguedTest",
       "criterion": "ID existente é encontrado; inexistente devolve vazio.",
       "reference": "Falha na execução 51001146551"
+    },
+    {
+      "id": "T-GEO-001-01",
+      "name": "Nós únicos",
+      "objective": "Nós únicos",
+      "type": "unitario",
+      "featureId": "GEO-001",
+      "gtest": "Model.NodesAreUniqueAndOnAxis",
+      "criterion": "Recusa nó coincidente ou fora dos limites.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-001-02",
+      "name": "Elementos válidos",
+      "objective": "Elementos válidos",
+      "type": "unitario",
+      "featureId": "GEO-001",
+      "gtest": "Model.ElementsAreOrientedAndNeverOverlap",
+      "criterion": "Recusa sobreposição e orienta da esquerda para a direita.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-001-03",
+      "name": "Divisão de elemento",
+      "objective": "Divisão de elemento",
+      "type": "unitario",
+      "featureId": "GEO-001",
+      "gtest": "Model.NodeOnElementSplitsOnlyWhenAsked",
+      "criterion": "Comprimentos 4 e 6 ao dividir um elemento de 10 em x=4.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-001-04",
+      "name": "Mover nó",
+      "objective": "Mover nó",
+      "type": "unitario",
+      "featureId": "GEO-001",
+      "gtest": "Model.MovingKeepsTopology",
+      "criterion": "Movimento inválido não altera o modelo.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-002-01",
+      "name": "Clique insere nó",
+      "objective": "Clique insere nó",
+      "type": "interface",
+      "featureId": "GEO-002",
+      "gtest": "EditorUi.ClickInsertsSnappedNode",
+      "criterion": "Clique em x=2,3 cria nó em (2,0).",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-003-01",
+      "name": "Dois cliques",
+      "objective": "Dois cliques",
+      "type": "interface",
+      "featureId": "GEO-003",
+      "gtest": "EditorUi.TwoClicksCreateElement",
+      "criterion": "Um elemento orientado é criado.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-004-01",
+      "name": "Cascata",
+      "objective": "Cascata",
+      "type": "unitario",
+      "featureId": "GEO-004",
+      "gtest": "Model.RemovingNodeRemovesItsElements",
+      "criterion": "Elementos do nó excluído somem.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-004-02",
+      "name": "Confirmação",
+      "objective": "Confirmação",
+      "type": "interface",
+      "featureId": "GEO-004",
+      "gtest": "EditorUi.DeleteAsksBeforeRemovingElements",
+      "criterion": "Lista E1 e E2; recusar mantém o modelo.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-005-01",
+      "name": "Coordenada digitada",
+      "objective": "Coordenada digitada",
+      "type": "interface",
+      "featureId": "GEO-005",
+      "gtest": "EditorUi.PanelEditsCoordinates",
+      "criterion": "2,5 e 3,75 aplicados; texto inválido ignorado.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-005-02",
+      "name": "Leitura de números",
+      "objective": "Leitura de números",
+      "type": "unitario",
+      "featureId": "GEO-005",
+      "gtest": "Number.AcceptsCommaOrPoint",
+      "criterion": "Aceita vírgula ou ponto; recusa milhar e texto.",
+      "reference": null
+    },
+    {
+      "id": "T-GEO-006-01",
+      "name": "Rótulos",
+      "objective": "Rótulos",
+      "type": "interface",
+      "featureId": "GEO-006",
+      "gtest": "EditorUi.LabelsIdentifyNodesAndElements",
+      "criterion": "Um rótulo por nó e por elemento.",
+      "reference": null
+    },
+    {
+      "id": "T-VIS-001-01",
+      "name": "Conversões",
+      "objective": "Conversões",
+      "type": "unitario",
+      "featureId": "VIS-001",
+      "gtest": "Camera.ScreenAndWorldAreInverse",
+      "criterion": "Conversões inversas; zoom mantém o ponto sob o cursor.",
+      "reference": null
+    },
+    {
+      "id": "T-VIS-001-02",
+      "name": "Comandos de vista",
+      "objective": "Comandos de vista",
+      "type": "interface",
+      "featureId": "VIS-001",
+      "gtest": "EditorUi.ZoomPanAndFit",
+      "criterion": "Zoom amplia, arraste move, enquadrar restaura.",
+      "reference": null
+    },
+    {
+      "id": "T-SNAP-001-01",
+      "name": "Arredondamento",
+      "objective": "Arredondamento",
+      "type": "unitario",
+      "featureId": "SNAP-001",
+      "gtest": "Snap.RoundsToGridWhenEnabled",
+      "criterion": "Grades 1 e 0,25; desligado não altera.",
+      "reference": null
+    },
+    {
+      "id": "T-SNAP-001-02",
+      "name": "Controles",
+      "objective": "Controles",
+      "type": "interface",
+      "featureId": "SNAP-001",
+      "gtest": "EditorUi.SnapControlsChangeInsertion",
+      "criterion": "Grade 0,5 e snap desligado afetam a inserção.",
+      "reference": null
+    },
+    {
+      "id": "T-SEL-001-01",
+      "name": "Seleção múltipla",
+      "objective": "Seleção múltipla",
+      "type": "interface",
+      "featureId": "SEL-001",
+      "gtest": "EditorUi.ClickAndShiftClickSelect",
+      "criterion": "Shift adiciona e remove; área vazia limpa.",
+      "reference": null
+    },
+    {
+      "id": "T-SEL-002-01",
+      "name": "Valores comuns",
+      "objective": "Valores comuns",
+      "type": "interface",
+      "featureId": "SEL-002",
+      "gtest": "EditorUi.PanelShowsCommonOrVariedValues",
+      "criterion": "Comprimentos diferentes mostram \"Valores variados\".",
+      "reference": null
+    },
+    {
+      "id": "T-EDIT-001-01",
+      "name": "Atalhos",
+      "objective": "Atalhos",
+      "type": "interface",
+      "featureId": "EDIT-001",
+      "gtest": "EditorUi.CtrlZAndCtrlY",
+      "criterion": "O modelo volta e avança exatamente.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-001-01",
+      "name": "Ida e volta",
+      "objective": "Ida e volta",
+      "type": "integracao",
+      "featureId": "PER-001",
+      "gtest": "Project.SaveAndLoadRoundTrip",
+      "criterion": "Modelo e configurações idênticos.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-001-02",
+      "name": "Fluxo na interface",
+      "objective": "Fluxo na interface",
+      "type": "interface",
+      "featureId": "PER-001",
+      "gtest": "EditorUi.SaveOpenAndUnsavedMark",
+      "criterion": "Salva, abre e pergunta antes de descartar.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-002-01",
+      "name": "Arquivos inválidos",
+      "objective": "Arquivos inválidos",
+      "type": "integracao",
+      "featureId": "PER-002",
+      "gtest": "Project.RejectsBadFilesWithClearMessage",
+      "criterion": "Cada erro tem mensagem própria.",
+      "reference": null
+    },
+    {
+      "id": "T-PER-002-02",
+      "name": "Campos desconhecidos",
+      "objective": "Campos desconhecidos",
+      "type": "integracao",
+      "featureId": "PER-002",
+      "gtest": "Project.KeepsUnknownFields",
+      "criterion": "Permanecem após regravar.",
+      "reference": null
     }
   ]
 }

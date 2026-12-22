@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.1.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
 if(MSVC)
   add_compile_options(/W4 /utf-8)
 else()
@@ -36,9 +37,17 @@ add_library(viga_audit STATIC src/audit/Sha256.cpp src/audit/Audit.cpp)
 target_include_directories(viga_audit PUBLIC src)
 target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 
-add_library(viga_ui STATIC src/ui/MainWindow.cpp src/ui/AuditDialog.cpp)
+add_library(viga_core STATIC
+  src/core/model/StructuralModel.cpp src/core/units/Number.cpp
+  src/persistence/ProjectSerializer.cpp)
+target_include_directories(viga_core PUBLIC src)
+target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json)
+
+add_library(viga_ui STATIC
+  src/ui/MainWindow.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
+  src/ui/Document.cpp src/ui/PropertiesPanel.cpp)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
-target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit)
+target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit viga_core)
 add_dependencies(viga_ui viga_build_info)
 
 add_executable(AnaliseDeVigas src/app/main.cpp)
@@ -61,7 +70,9 @@ if(VIGA_BUILD_TESTS)
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
-    tests/main.cpp tests/unit/audit_test.cpp tests/ui/main_window_test.cpp)
+    tests/main.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
+    tests/ui/main_window_test.cpp tests/ui/editor_test.cpp)
+  target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
   add_test(NAME viga_tests COMMAND viga_tests)
 endif()

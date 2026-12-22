@@ -11,14 +11,19 @@ int main(int argc, char** argv) {
     viga::ui::MainWindow window(QCoreApplication::applicationDirPath() + "/audit");
     window.show();
 
-    // Uso em testes do pacote: --smoke-test arquivo.png
-    const QStringList args = app.arguments();
+    // AnaliseDeVigas [projeto.viga] [--smoke-test captura.png]
+    QStringList args = app.arguments().mid(1);
+    QString screenshot;
     const int i = args.indexOf("--smoke-test");
     if (i >= 0 && i + 1 < args.size()) {
-        const QString file = args[i + 1];
-        QTimer::singleShot(1500, &app, [&window, file] {
-            QDir().mkpath(QFileInfo(file).absolutePath());
-            const bool ok = window.isVisible() && window.grab().save(file);
+        screenshot = args.takeAt(i + 1);
+        args.removeAt(i);
+    }
+    const bool opened = args.isEmpty() || window.openProject(args.first());
+    if (!screenshot.isEmpty()) {
+        QTimer::singleShot(1500, &app, [&window, screenshot, opened] {
+            QDir().mkpath(QFileInfo(screenshot).absolutePath());
+            const bool ok = opened && window.isVisible() && window.grab().save(screenshot);
             QCoreApplication::exit(ok ? 0 : 1);
         });
     }

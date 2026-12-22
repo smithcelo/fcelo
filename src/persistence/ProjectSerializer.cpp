@@ -1,0 +1,107 @@
+#include "persistence/ProjectSerializer.h"
+
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+
+namespace viga::persistence {
+namespace {
+using Json = nlohmann::ordered_json;
+
+// Objeto original com o mesmo id, para não perder campos desconhecidos.
+Json previous(const Json& source, const char* key, int id) {
+    if (source.contains(key) && source.at(key).is_array())
+        for (const auto& item : source.at(key))
+            if (item.is_object() && item.value("id", 0) == id) return item;
+    return Json::object();
+}
+}
+
+Project fromJson(const std::string& text) {
+    Json j;
+    try {
+        j = Json::parse(text);
+    } catch (const std::exception&) {
+        throw std::runtime_error("O arquivo não é um JSON válido (pode estar corrompido).");
+    }
+    if (!j.is_object() || !j.contains("format") || j.at("format") != Json("analise-de-vigas"))
+        throw std::runtime_error("Este não é um projeto do Análise de Vigas.");
+    Project p;
+    try {
+        const std::string version = j.at("formatVersion");
+        if (std::stoi(version) != kFormatMajor)
+            throw std::runtime_error("Versão de formato " + version +
+                                     " incompatível. Atualize o programa para abrir este projeto.");
+        const auto& settings = j.at("settings");
+        p.snap.enabled = settings.at("snapEnabled");
+        p.snap.spacing = settings.at("gridSpacing");
+        if (!(p.snap.spacing > 0)) throw std::runtime_error("Espaçamento de grade inválido.");
+        for (const auto& n : j.at("nodes"))
+            if (!p.model.insertNode({n.at("id"), n.at("x"), n.at("y"), n.at("z")}))
+                throw std::runtime_error("Identificador de nó repetido ou inválido.");
+        for (const auto& e : j.at("elements")) {
+            if (e.at("type") != Json("beam_eb"))
+                throw std::runtime_error("Tipo de elemento desconhecido.");
+            if (!p.model.insertElement({e.at("id"), e.at("nodes").at(0), e.at("nodes").at(1)}))
+                throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
+        }
+    } catch (const nlohmann::json::exception& e) {
+        throw std::runtime_error(std::string("Projeto incompleto ou com campo inválido: ") + e.what());
+    } catch (const std::invalid_argument&) {
+        throw std::runtime_error("Versão de formato ilegível.");
+    }
+    const auto problems = p.model.validate();
+    if (!problems.empty()) throw std::runtime_error("Geometria inválida no arquivo: " + problems.front());
+    p.source = std::move(j);
+    return p;
+}
+
+std::string toJson(const Project& p) {
+    Json j = p.source;
+    j["format"] = "analise-de-vigas";
+    if (!j.contains("formatVersion"))
+        j["formatVersion"] = std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor);
+    j["settings"]["snapEnabled"] = p.snap.enabled;
+    j["settings"]["gridSpacing"] = p.snap.spacing;
+    Json nodes = Json::array(), elements = Json::array();
+    for (const auto& [id, n] : p.model.nodes()) {
+        Json item = previous(p.source, "nodes", id);
+        item["id"] = id;
+        item["x"] = n.x;
+        item["y"] = n.y;
+        item["z"] = n.z;
+        nodes.push_back(item);
+    }
+    for (const auto& [id, e] : p.model.elements()) {
+        Json item = previous(p.source, "elements", id);
+        item["id"] = id;
+        item["type"] = "beam_eb";
+        item["nodes"] = {e.start, e.end};
+        elements.push_back(item);
+    }
+    j["nodes"] = nodes;
+    j["elements"] = elements;
+    return j.dump(2) + "\n";
+}
+
+Project load(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) throw std::runtime_error("Não foi possível abrir o arquivo.");
+    return fromJson({std::istreambuf_iterator<char>(in), {}});
+}
+
+void save(const std::filesystem::path& file, const Project& p) {
+    // Grava ao lado e renomeia, para não destruir o arquivo se algo falhar.
+    auto temp = file;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << toJson(p);
+        out.flush();
+        if (!out) throw std::runtime_error("Não foi possível gravar o arquivo.");
+    }
+    std::error_code error;
+    std::filesystem::rename(temp, file, error);
+    if (error) throw std::runtime_error("Não foi possível substituir o arquivo: " + error.message());
+}
+}

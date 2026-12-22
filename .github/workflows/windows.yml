@@ -58,7 +58,7 @@ jobs:
           $original = $env:PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:QT_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:Qt6_DIR -ErrorAction SilentlyContinue
-          $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList '--smoke-test', "`"$png`"" -PassThru
+          $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo.viga', '--smoke-test', "`"$png`"" -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); $code = -1 } else { $code = $p.ExitCode }
           $env:PATH = $original
           # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.

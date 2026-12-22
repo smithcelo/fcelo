@@ -1,0 +1,112 @@
+#include "core/model/StructuralModel.h"
+#include "core/units/Number.h"
+#include "visualization/Camera.h"
+#include "visualization/SnapGrid.h"
+
+#include <gtest/gtest.h>
+
+using namespace viga;
+using model::StructuralModel;
+
+namespace {
+StructuralModel beam(std::initializer_list<double> xs) {
+    StructuralModel m;
+    for (double x : xs) EXPECT_FALSE(m.addNode(x, false));
+    return m;
+}
+}
+
+TEST(Model, NodesAreUniqueAndOnAxis) {
+    auto m = beam({0, 5});
+    EXPECT_TRUE(m.addNode(5.0000001, false));  // dentro da tolerância
+    EXPECT_TRUE(m.addNode(1e9, false));
+    EXPECT_EQ(m.nodes().size(), 2u);
+    EXPECT_EQ(m.nodes().at(2).y, 0.0);
+    EXPECT_TRUE(m.validate().empty());
+}
+
+TEST(Model, ElementsAreOrientedAndNeverOverlap) {
+    auto m = beam({6, 0, 3});  // N1=6, N2=0, N3=3
+    EXPECT_TRUE(m.addElement(1, 1));
+    EXPECT_TRUE(m.addElement(2, 1));   // passaria por cima de N3
+    ASSERT_FALSE(m.addElement(3, 2));  // informado da direita para a esquerda
+    EXPECT_EQ(m.elements().at(1).start, 2);
+    EXPECT_EQ(m.elements().at(1).end, 3);
+    EXPECT_TRUE(m.addElement(2, 3));   // duplicado
+    ASSERT_FALSE(m.addElement(3, 1));
+    EXPECT_DOUBLE_EQ(m.length(1), 3);
+    EXPECT_DOUBLE_EQ(m.length(2), 3);
+}
+
+TEST(Model, NodeOnElementSplitsOnlyWhenAsked) {
+    auto m = beam({0, 10});
+    ASSERT_FALSE(m.addElement(1, 2));
+    EXPECT_TRUE(m.addNode(4, false));
+    EXPECT_EQ(m.nodes().size(), 2u);
+    ASSERT_FALSE(m.addNode(4, true));
+    ASSERT_EQ(m.elements().size(), 2u);
+    EXPECT_DOUBLE_EQ(m.length(1), 4);
+    EXPECT_DOUBLE_EQ(m.length(2), 6);
+    EXPECT_TRUE(m.validate().empty());
+}
+
+TEST(Model, MovingKeepsTopology) {
+    auto m = beam({0, 3, 6});
+    ASSERT_FALSE(m.addElement(1, 2));
+    ASSERT_FALSE(m.addElement(2, 3));
+    const auto before = m;
+    EXPECT_TRUE(m.moveNode(2, 6));   // coincidiria com N3
+    EXPECT_TRUE(m.moveNode(2, 8));   // inverteria um elemento sobre o outro
+    EXPECT_EQ(m, before);
+    ASSERT_FALSE(m.moveNode(2, 4.5));
+    EXPECT_DOUBLE_EQ(m.length(1), 4.5);
+}
+
+TEST(Model, RemovingNodeRemovesItsElements) {
+    auto m = beam({0, 3, 6});
+    ASSERT_FALSE(m.addElement(1, 2));
+    ASSERT_FALSE(m.addElement(2, 3));
+    m.remove({}, {1});
+    EXPECT_EQ(m.nodes().size(), 3u);
+    EXPECT_EQ(m.elements().size(), 1u);
+    m.remove({2}, {});
+    EXPECT_EQ(m.nodes().size(), 2u);
+    EXPECT_TRUE(m.elements().empty());
+}
+
+TEST(Snap, RoundsToGridWhenEnabled) {
+    view::SnapGrid s;
+    EXPECT_DOUBLE_EQ(s.apply(2.4), 2);
+    EXPECT_DOUBLE_EQ(s.apply(2.6), 3);
+    EXPECT_DOUBLE_EQ(s.apply(-0.2), 0);
+    s.spacing = 0.25;
+    EXPECT_DOUBLE_EQ(s.apply(2.6), 2.5);
+    s.enabled = false;
+    EXPECT_DOUBLE_EQ(s.apply(2.613), 2.613);
+}
+
+TEST(Number, AcceptsCommaOrPoint) {
+    EXPECT_DOUBLE_EQ(*units::parseDecimal("0,5"), 0.5);
+    EXPECT_DOUBLE_EQ(*units::parseDecimal(" -2.25 "), -2.25);
+    for (const char* bad : {"", "abc", "1.234,5", "2m", "1,2,3", "inf"})
+        EXPECT_FALSE(units::parseDecimal(bad)) << bad;
+    EXPECT_EQ(units::formatDecimal(2.5), "2,5");
+    EXPECT_EQ(units::formatDecimal(-0.0), "0");
+}
+
+TEST(Camera, ScreenAndWorldAreInverse) {
+    view::Camera c;
+    c.setViewport({800, 600});
+    c.fit(0, 10);
+    EXPECT_DOUBLE_EQ(c.scale(), 64);
+    EXPECT_NEAR(c.toScreen({0, 0}).x(), 80, 1e-9);
+    EXPECT_NEAR(c.toScreen({10, 0}).x(), 720, 1e-9);
+    const QPointF cursor(123, 45), before = c.toWorld(cursor);
+    c.zoomAt(cursor, 2.5);
+    EXPECT_NEAR(c.toWorld(cursor).x(), before.x(), 1e-9);
+    EXPECT_NEAR(c.toWorld(cursor).y(), before.y(), 1e-9);
+    const QPointF onScreen = c.toScreen({3, 1});
+    c.pan({10, -7});
+    EXPECT_NEAR(c.toScreen({3, 1}).x(), onScreen.x() + 10, 1e-9);
+    EXPECT_NEAR(c.toScreen({3, 1}).y(), onScreen.y() - 7, 1e-9);
+}

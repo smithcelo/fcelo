@@ -1,12 +1,20 @@
 #include "ui/MainWindow.h"
 
 #include "BuildInfo.h"
+#include "core/units/Number.h"
 #include "ui/AuditDialog.h"
+#include "ui/PropertiesPanel.h"
 
 #include <QAction>
-#include <QCoreApplication>
+#include <QActionGroup>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
 #include <QDockWidget>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -15,22 +23,14 @@
 
 namespace viga::ui {
 MainWindow::MainWindow(QString auditDir, QWidget* parent)
-    : QMainWindow(parent), auditDir_(std::move(auditDir)) {
-    setWindowTitle(tr("Análise de Vigas %1").arg(build::kVersion));
+    : QMainWindow(parent), auditDir_(std::move(auditDir)),
+      document_(new Document(this)), canvas_(new Canvas(document_)) {
     resize(1100, 700);
-
-    auto* canvas = new QLabel(tr("Área de desenho\n(nós e elementos chegam no Marco 2)"));
-    canvas->setObjectName("drawingArea");
-    canvas->setAlignment(Qt::AlignCenter);
-    canvas->setStyleSheet("background: white; color: #555;");
-    setCentralWidget(canvas);
+    setCentralWidget(canvas_);
 
     auto* properties = new QDockWidget(tr("Propriedades"), this);
     properties->setObjectName("propertiesDock");
-    auto* empty = new QLabel(tr("Nada selecionado"));
-    empty->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
-    empty->setMinimumWidth(220);
-    properties->setWidget(empty);
+    properties->setWidget(new PropertiesPanel(document_));
     addDockWidget(Qt::RightDockWidgetArea, properties);
 
     auto* messages = new QDockWidget(tr("Mensagens e resultados"), this);
@@ -40,43 +40,168 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     log->setReadOnly(true);
     log->setPlainText(tr("Versão %1, commit %2")
                           .arg(build::kVersion, QString::fromLatin1(build::kCommit).left(10)));
-    log->setMaximumHeight(140);
+    log->setMaximumHeight(120);
     messages->setWidget(log);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
 
-    auto* quit = new QAction(tr("Sair"), this);
-    quit->setObjectName("actionQuit");
-    quit->setShortcut(QKeySequence::Quit);
-    connect(quit, &QAction::triggered, this, &QWidget::close);
+    document_->confirm = [this](const QString& question) {
+        return QMessageBox::question(this, tr("Confirmar"), question) == QMessageBox::Yes;
+    };
+    confirmDiscard = [this] {
+        return QMessageBox::question(this, tr("Alterações não salvas"),
+                                     tr("Descartar as alterações que não foram salvas?"),
+                                     QMessageBox::Discard | QMessageBox::Cancel,
+                                     QMessageBox::Cancel) == QMessageBox::Discard;
+    };
+    connect(document_, &Document::message, log, &QPlainTextEdit::appendPlainText);
+    connect(document_, &Document::changed, this, &MainWindow::updateState);
 
-    auto* audit = new QAction(tr("Estado da auditoria"), this);
-    audit->setObjectName("actionAudit");
-    connect(audit, &QAction::triggered, this, [this] {
+    buildActions();
+
+    auto* position = new QLabel;
+    position->setObjectName("cursorPosition");
+    statusBar()->addPermanentWidget(position);
+    connect(canvas_, &Canvas::cursorMoved, position, [position](double x) {
+        position->setText(QString("X = %1 m").arg(x, 0, 'f', 2).replace('.', ','));
+    });
+    statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
+    updateState();
+}
+
+void MainWindow::buildActions() {
+    const auto action = [this](const QString& text, const char* name, const QList<QKeySequence>& keys,
+                               std::function<void()> run) {
+        auto* a = new QAction(text, this);
+        a->setObjectName(name);
+        a->setShortcuts(keys);
+        connect(a, &QAction::triggered, this, [run] { run(); });
+        return a;
+    };
+    const auto discardOk = [this] { return !document_->isModified() || confirmDiscard(); };
+
+    auto* file = menuBar()->addMenu(tr("&Arquivo"));
+    file->addAction(action(tr("&Novo"), "actionNew", {QKeySequence(Qt::CTRL | Qt::Key_N)}, [this, discardOk] {
+        if (discardOk()) document_->reset();
+    }));
+    file->addAction(action(tr("&Abrir..."), "actionOpen", {QKeySequence(Qt::CTRL | Qt::Key_O)}, [this, discardOk] {
+        if (!discardOk()) return;
+        const QString path = QFileDialog::getOpenFileName(this, tr("Abrir projeto"), {}, tr("Projeto (*.viga)"));
+        if (!path.isEmpty() && openProject(path)) return;
+    }));
+    file->addAction(action(tr("&Salvar"), "actionSave", {QKeySequence(Qt::CTRL | Qt::Key_S)},
+                           [this] { saveProject(false); }));
+    file->addAction(action(tr("Salvar &como..."), "actionSaveAs", {}, [this] { saveProject(true); }));
+    file->addSeparator();
+    file->addAction(action(tr("Sai&r"), "actionQuit", {QKeySequence(Qt::CTRL | Qt::Key_Q)}, [this] { close(); }));
+
+    auto* edit = menuBar()->addMenu(tr("&Editar"));
+    auto* undo = document_->undoStack()->createUndoAction(this, tr("Desfazer"));
+    undo->setObjectName("actionUndo");
+    undo->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Z));
+    auto* redo = document_->undoStack()->createRedoAction(this, tr("Refazer"));
+    redo->setObjectName("actionRedo");
+    redo->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)});
+    auto* remove = action(tr("Excluir"), "actionDelete", {QKeySequence(Qt::Key_Delete)},
+                          [this] { document_->deleteSelection(); });
+    edit->addActions({undo, redo, remove});
+
+    auto* view = menuBar()->addMenu(tr("E&xibir"));
+    auto* zoomIn = action(tr("Ampliar"), "actionZoomIn", {QKeySequence(Qt::CTRL | Qt::Key_Plus),
+                          QKeySequence(Qt::CTRL | Qt::Key_Equal)}, [this] { canvas_->zoom(1.25); });
+    auto* zoomOut = action(tr("Reduzir"), "actionZoomOut", {QKeySequence(Qt::CTRL | Qt::Key_Minus)},
+                           [this] { canvas_->zoom(0.8); });
+    auto* fit = action(tr("Enquadrar"), "actionFit", {QKeySequence(Qt::Key_F)}, [this] { canvas_->fitToModel(); });
+    view->addActions({zoomIn, zoomOut, fit});
+
+    auto* help = menuBar()->addMenu(tr("A&juda"));
+    auto* audit = action(tr("Estado da auditoria"), "actionAudit", {}, [this] {
         auto* dialog = new AuditDialog(auditDir_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     });
-
-    auto* about = new QAction(tr("Sobre"), this);
-    about->setObjectName("actionAbout");
-    connect(about, &QAction::triggered, this, [this] {
+    help->addAction(audit);
+    help->addAction(action(tr("Sobre"), "actionAbout", {}, [this] {
         auto* box = new QMessageBox(QMessageBox::Information, tr("Sobre"),
             tr("Análise de Vigas %1\n\nUsa a biblioteca Qt %2 sob a licença LGPL v3.\n"
                "Textos das licenças na pasta \"licencas\".").arg(build::kVersion, qVersion()),
             QMessageBox::Ok, this);
         box->setAttribute(Qt::WA_DeleteOnClose);
         box->open();
-    });
-
-    menuBar()->addMenu(tr("&Arquivo"))->addAction(quit);
-    auto* help = menuBar()->addMenu(tr("A&juda"));
-    help->addAction(audit);
-    help->addAction(about);
+    }));
 
     auto* toolbar = addToolBar(tr("Principal"));
     toolbar->setObjectName("mainToolBar");
-    toolbar->addAction(audit);
+    auto* tools = new QActionGroup(this);
+    const auto tool = [&](const QString& text, const char* name, Qt::Key key, Canvas::Tool t) {
+        auto* a = action(text, name, {QKeySequence(key)}, [this, t] { canvas_->setTool(t); });
+        a->setCheckable(true);
+        tools->addAction(a);
+        toolbar->addAction(a);
+        return a;
+    };
+    tool(tr("Selecionar (S)"), "toolSelect", Qt::Key_S, Canvas::Tool::Select)->setChecked(true);
+    tool(tr("Nó (N)"), "toolNode", Qt::Key_N, Canvas::Tool::AddNode);
+    tool(tr("Elemento (E)"), "toolElement", Qt::Key_E, Canvas::Tool::AddElement);
+    toolbar->addSeparator();
+    toolbar->addActions({undo, redo, remove});
+    toolbar->addSeparator();
+    toolbar->addAction(fit);
+    toolbar->addSeparator();
 
-    statusBar()->showMessage(tr("Pronto"));
+    snapBox_ = new QCheckBox(tr("Snap"));
+    snapBox_->setObjectName("snapEnabled");
+    spacingBox_ = new QComboBox;
+    spacingBox_->setObjectName("gridSpacing");
+    spacingBox_->setEditable(true);
+    spacingBox_->setInsertPolicy(QComboBox::NoInsert);
+    spacingBox_->addItems({"1", "0,5", "0,25", "0,1"});
+    toolbar->addWidget(snapBox_);
+    toolbar->addWidget(new QLabel(tr("  Grade (m): ")));
+    toolbar->addWidget(spacingBox_);
+
+    connect(snapBox_, &QCheckBox::toggled, this,
+            [this](bool on) { document_->setSnap(on, document_->snap().spacing); });
+    const auto applySpacing = [this] {
+        const auto v = units::parseDecimal(spacingBox_->currentText().toStdString());
+        if (v && *v > 0) document_->setSnap(document_->snap().enabled, *v);
+        else {
+            emit document_->message(tr("Espaçamento de grade inválido."));
+            updateState();
+        }
+    };
+    connect(spacingBox_, &QComboBox::textActivated, this, applySpacing);
+    connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
+}
+
+bool MainWindow::openProject(const QString& path) {
+    if (!document_->open(path)) return false;
+    canvas_->fitToModel();
+    return true;
+}
+
+bool MainWindow::saveProject(bool askPath) {
+    QString path = document_->filePath();
+    if (askPath || path.isEmpty()) {
+        path = QFileDialog::getSaveFileName(this, tr("Salvar projeto"), {}, tr("Projeto (*.viga)"));
+        if (path.isEmpty()) return false;
+        if (!path.endsWith(".viga", Qt::CaseInsensitive)) path += ".viga";
+    }
+    return document_->save(path);
+}
+
+void MainWindow::updateState() {
+    const QString name = document_->filePath().isEmpty() ? tr("sem nome")
+                                                         : QFileInfo(document_->filePath()).fileName();
+    setWindowTitle(tr("Análise de Vigas %1 — %2%3")
+                       .arg(build::kVersion, name, document_->isModified() ? "*" : ""));
+    if (!snapBox_) return;
+    const QSignalBlocker a(snapBox_), b(spacingBox_), c(spacingBox_->lineEdit());
+    snapBox_->setChecked(document_->snap().enabled);
+    spacingBox_->setEditText(QString::fromStdString(units::formatDecimal(document_->snap().spacing)));
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (!document_->isModified() || confirmDiscard()) event->accept();
+    else event->ignore();
 }
 }
