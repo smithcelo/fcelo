@@ -47,7 +47,7 @@ void Document::discardResults() {
 }
 
 bool Document::analyze() {
-    auto analysis = solver::analyze(project_.model);
+    auto analysis = solver::analyze(project_.model, project_.analysis);
     results_ = std::move(analysis.results);
     emit resultsChanged();
     for (const auto& error : analysis.errors)
@@ -301,6 +301,22 @@ void Document::setSnap(bool enabled, double spacing) {
     emit changed();
 }
 
+void Document::setAnalysisOptions(const solver::Options& options) {
+    if (options == project_.analysis) return;
+    discardResults();
+    project_.analysis = options;
+    settingsModified_ = true;
+    emit analysisChanged();
+    emit changed();
+}
+
+bool Document::setSpring(const QSet<int>& elements, bool atStart, double stiffness) {
+    auto next = project_.model;
+    for (int id : elements)
+        if (const auto error = next.setSpring(id, atStart, stiffness)) return refuse(*error);
+    return commit(next, tr("Ligação semirrígida"));
+}
+
 void Document::reset() {
     discardResults();
     project_ = {};
@@ -312,6 +328,7 @@ void Document::reset() {
     elements_.clear();
     loads_.clear();
     supports_.clear();
+    emit analysisChanged();
     emit changed();
     emit selectionChanged();
 }
@@ -322,6 +339,7 @@ bool Document::open(const QString& path) {
         reset();
         project_ = std::move(loaded);
         path_ = path;
+        emit analysisChanged();
         emit changed();
         emit selectionChanged();
         return true;

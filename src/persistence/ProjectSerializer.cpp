@@ -9,6 +9,7 @@ namespace {
 using Json = nlohmann::ordered_json;
 constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
 constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y"};
+constexpr const char* kAnalysisNames[] = {"linear", "p_delta", "large_displacement", "buckling"};
 
 // Objeto original com o mesmo id, para não perder campos desconhecidos.
 Json previous(const Json& source, const char* key, int id) {
@@ -38,6 +39,20 @@ Project fromJson(const std::string& text) {
         p.snap.enabled = settings.at("snapEnabled");
         p.snap.spacing = settings.at("gridSpacing");
         if (!(p.snap.spacing > 0)) throw std::runtime_error("Espaçamento de grade inválido.");
+        if (settings.contains("analysis")) {
+            const auto& a = settings.at("analysis");
+            const std::string type = a.value("type", "linear");
+            int index = -1;
+            for (int i = 0; i < 4; ++i)
+                if (type == kAnalysisNames[i]) index = i;
+            p.analysis.type = static_cast<solver::AnalysisType>(index);
+            p.analysis.plumb = a.value("plumb", 0.0);
+            p.analysis.bow = a.value("bow", 0.0);
+            p.analysis.steps = a.value("steps", 20);
+            if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
+                p.analysis.steps > 1000)
+                throw std::runtime_error("Configuração de análise inválida.");
+        }
         if (!j.contains("materials") && !j.contains("sections")) {
             // Formato 1.0: ganha a biblioteca de exemplo, sem atribuir nada aos elementos.
             p.model.addExampleLibrary();
@@ -60,7 +75,8 @@ Project fromJson(const std::string& text) {
             if (!p.model.insertElement({e.at("id"), e.at("nodes").at(0), e.at("nodes").at(1),
                                         model::ElementType::BeamEulerBernoulli,
                                         e.value("material", 0), e.value("section", 0),
-                                        e.value("releaseStart", 0u), e.value("releaseEnd", 0u)}))
+                                        e.value("releaseStart", 0u), e.value("releaseEnd", 0u),
+                                        e.value("springStart", 0.0), e.value("springEnd", 0.0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
         }
         for (const auto& s : j.value("supports", Json::array()))
@@ -112,6 +128,11 @@ std::string toJson(const Project& p) {
     j["formatVersion"] = newer ? read : current;
     j["settings"]["snapEnabled"] = p.snap.enabled;
     j["settings"]["gridSpacing"] = p.snap.spacing;
+    auto& analysis = j["settings"]["analysis"];
+    analysis["type"] = kAnalysisNames[static_cast<int>(p.analysis.type)];
+    analysis["plumb"] = p.analysis.plumb;
+    analysis["bow"] = p.analysis.bow;
+    analysis["steps"] = p.analysis.steps;
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);
@@ -130,6 +151,8 @@ std::string toJson(const Project& p) {
         item["section"] = e.section;
         item["releaseStart"] = e.releaseStart;
         item["releaseEnd"] = e.releaseEnd;
+        item["springStart"] = e.springStart;
+        item["springEnd"] = e.springEnd;
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();

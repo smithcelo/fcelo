@@ -1,5 +1,6 @@
 #pragma once
 #include "core/model/StructuralModel.h"
+#include "core/solver/Options.h"
 #include "visualization/SnapGrid.h"
 
 #include <filesystem>
@@ -8,11 +9,12 @@
 // Formato .viga, documentado em docs/formato_projeto.md.
 namespace viga::persistence {
 
-inline constexpr int kFormatMajor = 2, kFormatMinor = 0;
+inline constexpr int kFormatMajor = 3, kFormatMinor = 0;
 
 struct Project {
     model::StructuralModel model;
     view::SnapGrid snap;
+    solver::Options analysis;
     // JSON lido do arquivo: preserva campos que esta versão não conhece.
     nlohmann::ordered_json source = nlohmann::ordered_json::object();
 };

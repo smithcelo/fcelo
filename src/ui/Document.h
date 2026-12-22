@@ -60,6 +60,12 @@ public:
     int importLibrary();  // itens copiados para o projeto
     void setSnap(bool enabled, double spacing);
 
+    // Tipo de análise e imperfeições: ficam no projeto e descartam os resultados.
+    const solver::Options& analysisOptions() const { return project_.analysis; }
+    void setAnalysisOptions(const solver::Options& options);
+    // Rigidez de ligação semirrígida (N·m/rad; 0 = rígida).
+    bool setSpring(const QSet<int>& elements, bool atStart, double stiffness);
+
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
     const std::optional<solver::Results>& results() const { return results_; }
@@ -77,6 +83,7 @@ signals:
     void changed();
     void selectionChanged();
     void resultsChanged();
+    void analysisChanged();
     void message(const QString& text);
 
 private:
