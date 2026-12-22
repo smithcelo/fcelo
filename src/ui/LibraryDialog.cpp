@@ -1,6 +1,8 @@
 #include "ui/LibraryDialog.h"
 
+#include "core/sections/Shapes.h"
 #include "core/units/Number.h"
+#include "ui/SectionPreview.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -28,7 +30,7 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
     : QDialog(parent), document_(document), kind_(kind) {
     const bool materials = kind == Kind::Materials;
     setWindowTitle(materials ? tr("Materiais do projeto") : tr("Seções do projeto"));
-    resize(640, 360);
+    resize(materials ? 640 : 880, materials ? 360 : 500);
 
     list_ = new QListWidget;
     list_->setObjectName("libraryList");
@@ -55,8 +57,30 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
     } else {
         firstUnit_ = unitBox(units::kAreaUnits, "firstUnit");
         secondUnit_ = unitBox(units::kInertiaUnits, "secondUnit");
+        shape_ = new QComboBox;
+        shape_->setObjectName("sectionShape");
+        for (const auto& s : sections::shapes()) shape_->addItem(QString::fromUtf8(s.label), QString(s.id));
+        form->addRow(tr("Tipo"), shape_);
+        dimensionUnit_ = unitBox(units::kLengthUnits, "dimensionUnit");
+        form->addRow(tr("Unidade das medidas"), dimensionUnit_);
+        firstRow_ = form->rowCount();
+        for (int i = 0; i < 4; ++i) {
+            dimension_[i] = new QLineEdit;
+            dimension_[i]->setObjectName(QString("dimension%1").arg(i));
+            form->addRow(new QLabel, dimension_[i]);  // o rótulo muda com o tipo
+            connect(dimension_[i], &QLineEdit::textChanged, this, [this] { recompute(); });
+        }
         row(tr("Área A"), first_, firstUnit_);
         row(tr("Inércia I"), second_, secondUnit_);
+        result_ = new QLabel;
+        result_->setObjectName("sectionNote");
+        result_->setWordWrap(true);
+        form->addRow(result_);
+        preview_ = new SectionPreview;
+        form_ = form;
+        connect(shape_, &QComboBox::currentIndexChanged, this, [this] { shapeChanged(); });
+        for (auto* box : {dimensionUnit_, firstUnit_, secondUnit_})
+            connect(box, &QComboBox::currentIndexChanged, this, [this] { recompute(); });
     }
 
     const auto button = [this](const QString& text, const char* name, std::function<void()> run) {
@@ -108,9 +132,62 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
     auto* main = new QHBoxLayout(this);
     main->addWidget(list_);
     main->addLayout(right, 1);
+    if (preview_) main->addWidget(preview_);
 
     connect(list_, &QListWidget::currentRowChanged, this, [this] { display(currentId()); });
+    if (shape_) shapeChanged();
     reload(0);
+}
+
+std::string LibraryDialog::shapeId() const { return shape_->currentData().toString().toStdString(); }
+
+std::vector<double> LibraryDialog::typedDimensions() const {
+    const auto* shape = sections::findShape(shapeId());
+    const double factor = units::unitFactor(dimensionUnit_->currentData().toString().toStdString());
+    std::vector<double> out;
+    for (std::size_t i = 0; i < shape->dimensions.size(); ++i)
+        out.push_back(units::parseDecimal(dimension_[i]->text().toStdString()).value_or(0) * factor);
+    return out;
+}
+
+void LibraryDialog::shapeChanged() {
+    const auto* shape = sections::findShape(shapeId());
+    const bool custom = shapeId() == "custom";
+    for (int i = 0; i < 4; ++i) {
+        const bool used = i < static_cast<int>(shape->dimensions.size());
+        if (used)
+            qobject_cast<QLabel*>(form_->labelForField(dimension_[i]))->setText(QString::fromUtf8(shape->dimensions[i]));
+        form_->setRowVisible(firstRow_ + i, used);
+    }
+    form_->setRowVisible(firstRow_ - 1, !custom);
+    first_->setReadOnly(!custom);
+    second_->setReadOnly(!custom);
+    recompute();
+}
+
+void LibraryDialog::recompute() {
+    if (shapeId() == "custom") {
+        preview_->setShape("custom", {});
+        result_->setText(tr("Digite A e I."));
+        return;
+    }
+    const auto dimensions = typedDimensions();
+    preview_->setShape(shapeId(), dimensions);
+    std::string error;
+    const auto p = sections::compute(shapeId(), dimensions, &error);
+    const auto text = [](double si, const QComboBox* box) {
+        return number(si / units::unitFactor(box->currentData().toString().toStdString()));
+    };
+    first_->setText(p ? text(p->area, firstUnit_) : QString());
+    second_->setText(p ? text(p->inertia, secondUnit_) : QString());
+    QString note = p ? tr("A e I calculados das medidas, para flexão no plano vertical.")
+                     : QString::fromStdString(error);
+    if (shapeId() == "l")
+        note += tr("\nAtenção: a cantoneira não é simétrica. O cálculo supõe que ela está travada "
+                   "para fletir só no plano vertical.");
+    else if (shapeId() == "i" || shapeId() == "h" || shapeId() == "u")
+        note += tr("\nSem os raios de concordância: perfis laminados de catálogo diferem um pouco.");
+    result_->setText(note);
 }
 
 int LibraryDialog::currentId() const {
@@ -146,6 +223,11 @@ void LibraryDialog::display(int id) {
     } else {
         const auto& s = document_->model().sections().at(id);
         name_->setText(QString::fromStdString(s.name));
+        shape_->setCurrentIndex(shape_->findData(QString::fromStdString(s.shape)));
+        dimensionUnit_->setCurrentIndex(dimensionUnit_->findData(QString::fromStdString(s.dimensionUnit)));
+        const double factor = units::unitFactor(s.dimensionUnit);
+        for (std::size_t i = 0; i < 4; ++i)
+            dimension_[i]->setText(i < s.dimensions.size() ? number(s.dimensions[i] / factor) : QString());
         set(first_, firstUnit_, s.area, s.areaUnit);
         set(second_, secondUnit_, s.inertia, s.inertiaUnit);
     }
@@ -174,6 +256,17 @@ bool LibraryDialog::apply(int id) {
                          read(second_, secondUnit_, old.inertia, old.inertiaUnit),
                          firstUnit_->currentData().toString().toStdString(),
                          secondUnit_->currentData().toString().toStdString()};
+        s.shape = shapeId();
+        s.dimensionUnit = dimensionUnit_->currentData().toString().toStdString();
+        if (s.shape != "custom") {
+            s.dimensions = typedDimensions();
+            // Medida não alterada mantém o valor exato guardado.
+            const double factor = units::unitFactor(s.dimensionUnit);
+            if (s.shape == old.shape && s.dimensionUnit == old.dimensionUnit)
+                for (std::size_t i = 0; i < s.dimensions.size() && i < old.dimensions.size(); ++i)
+                    if (dimension_[i]->text() == number(old.dimensions[i] / factor))
+                        s.dimensions[i] = old.dimensions[i];
+        }
         ok = document_->putSection(s);
         if (ok && !id) saved = document_->model().sections().rbegin()->first;
     }

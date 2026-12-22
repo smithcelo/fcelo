@@ -1,4 +1,4 @@
-Análise de Vigas 0.3.0 (Marco 3)
+Análise de Vigas 0.4.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -27,7 +27,9 @@ ARQUIVOS
 MATERIAIS E SEÇÕES
   Menu Propriedades: criar, alterar e excluir materiais (E) e seções (A, I).
   Selecione um ou vários elementos e escolha material e seção no painel.
-  Elementos novos recebem o primeiro material e a primeira seção da lista.
+  Elementos novos começam com material e seção "Não definido".
+  Em Seções, escolha o tipo e digite as medidas: A e I são calculados.
+  "Personalizada" permite digitar A e I de um catálogo.
   "Copiar para a biblioteca global" guarda o item para outros projetos; os
   projetos sempre trabalham com cópias.
   Os itens marcados "(exemplo)" são ilustrativos: confira os valores.

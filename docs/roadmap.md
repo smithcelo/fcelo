@@ -4,9 +4,11 @@
 1. Estrutura do aplicativo  2. Geometria  3. Propriedades  4. Apoios e cargas
 5. Solver  6. Resultados  7. Validação e distribuição
 
+Antecipado para a primeira versão, a pedido do usuário: seções paramétricas.
+
 ## Etapas futuras (não implementar agora)
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
-  variáveis e trapezoidais, seções paramétricas, materiais predefinidos,
+  variáveis e trapezoidais, materiais predefinidos,
   subdivisão automática, mais liberações internas.
 - **B, axial:** graus de liberdade axiais, tração e compressão, pórtico plano,
   flexocompressão, excentricidades.

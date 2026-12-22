@@ -11,6 +11,7 @@ struct Unit { const char* id; const char* label; double factor; };
 inline constexpr Unit kModulusUnits[] = {{"GPa", "GPa", 1e9}, {"MPa", "MPa", 1e6}, {"kPa", "kPa", 1e3}};
 inline constexpr Unit kAreaUnits[] = {{"cm2", "cm²", 1e-4}, {"mm2", "mm²", 1e-6}, {"m2", "m²", 1.0}};
 inline constexpr Unit kInertiaUnits[] = {{"cm4", "cm⁴", 1e-8}, {"mm4", "mm⁴", 1e-12}, {"m4", "m⁴", 1.0}};
+inline constexpr Unit kLengthUnits[] = {{"mm", "mm", 1e-3}, {"cm", "cm", 1e-2}, {"m", "m", 1.0}};
 double unitFactor(const std::string& id);
 // Até 10 algarismos significativos, com vírgula decimal.
 std::string formatDecimal(double value);

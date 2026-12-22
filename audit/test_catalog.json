@@ -460,6 +460,66 @@
       "gtest": "EditorUi.ToolbarShowsShortcuts",
       "criterion": "Desfazer, Refazer, Excluir e Enquadrar mostram o atalho.",
       "reference": null
+    },
+    {
+      "id": "T-SEC-002-01",
+      "name": "Maciças",
+      "objective": "Maciças",
+      "type": "unitario",
+      "featureId": "SEC-002",
+      "gtest": "Shapes.SolidSections",
+      "criterion": "bh, bh³/12 e círculo.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SEC-002-02",
+      "name": "Tubos",
+      "objective": "Tubos",
+      "type": "unitario",
+      "featureId": "SEC-002",
+      "gtest": "Shapes.Tubes",
+      "criterion": "Externo menos interno.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SEC-002-03",
+      "name": "Perfis abertos",
+      "objective": "Perfis abertos",
+      "type": "unitario",
+      "featureId": "SEC-002",
+      "gtest": "Shapes.OpenProfiles",
+      "criterion": "I, H, U e L contra valores calculados à mão.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SEC-002-04",
+      "name": "Medidas impossíveis",
+      "objective": "Medidas impossíveis",
+      "type": "unitario",
+      "featureId": "SEC-002",
+      "gtest": "Shapes.RejectImpossibleDimensions",
+      "criterion": "Recusadas.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SEC-002-05",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "SEC-002",
+      "gtest": "Shapes.SavedInProjectFile",
+      "criterion": "Medidas preservadas; A incoerente é recusado.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SEC-002-06",
+      "name": "Janela",
+      "objective": "Janela",
+      "type": "interface",
+      "featureId": "SEC-002",
+      "gtest": "LibraryUi.ShapeComputesAreaAndInertia",
+      "criterion": "Perfil I 300x150x8x12: A = 58,08 cm²; I = 8870,9184 cm⁴.",
+      "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
     }
   ]
 }

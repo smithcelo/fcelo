@@ -45,7 +45,9 @@ Project fromJson(const std::string& text) {
                 throw std::runtime_error("Identificador de material repetido ou inválido.");
         for (const auto& s : j.value("sections", Json::array()))
             if (!p.model.insertSection({s.at("id"), s.at("name"), s.at("area"), s.at("inertia"),
-                                        s.at("areaUnit"), s.at("inertiaUnit")}))
+                                        s.at("areaUnit"), s.at("inertiaUnit"), s.value("shape", "custom"),
+                                        s.value("dimensions", std::vector<double>{}),
+                                        s.value("dimensionUnit", "mm")}))
                 throw std::runtime_error("Identificador de seção repetido ou inválido.");
         for (const auto& n : j.at("nodes"))
             if (!p.model.insertNode({n.at("id"), n.at("x"), n.at("y"), n.at("z")}))
@@ -113,6 +115,9 @@ std::string toJson(const Project& p) {
         item["inertia"] = s.inertia;
         item["areaUnit"] = s.areaUnit;
         item["inertiaUnit"] = s.inertiaUnit;
+        item["shape"] = s.shape;
+        item["dimensions"] = s.dimensions;
+        item["dimensionUnit"] = s.dimensionUnit;
         sections.push_back(item);
     }
     j["materials"] = materials;

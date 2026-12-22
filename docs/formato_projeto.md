@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versão 1.1
+# Formato de projeto (.viga), versão 1.2
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -8,7 +8,7 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição) |
-| `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit` |
+| `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y`, `z` (y = z = 0) |
 | `elements[]` | `id`, `type` (`beam_eb`), `nodes` [inicial, final], `material`, `section` (0 = não definido) |
 

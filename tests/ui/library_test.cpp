@@ -30,6 +30,8 @@ void buildBeam(Document& doc) {
 TEST(LibraryUi, CreateAndEditMaterial) {
     Document doc;
     buildBeam(doc);
+    doc.select({}, {1, 2});
+    ASSERT_TRUE(doc.assignToSelection(1, 1));
     LibraryDialog d(&doc, LibraryDialog::Kind::Materials);
     fill(d, "itemName", "Alumínio");
     fill(d, "firstValue", "70000");
@@ -55,6 +57,7 @@ TEST(LibraryUi, CreateSectionWithUnits) {
     press(d, "updateItem");
     EXPECT_EQ(doc.model().sections().at(1), original);
     fill(d, "itemName", "Perfil");
+    unit(d, "sectionShape", "custom");
     fill(d, "firstValue", "53,8");
     fill(d, "secondValue", "8356");
     press(d, "createItem");
@@ -67,7 +70,14 @@ TEST(LibraryUi, BatchAssignmentInPanel) {
     Document doc;
     PropertiesPanel panel(&doc);
     buildBeam(doc);
+    for (const auto& [id, e] : doc.model().elements()) {
+        EXPECT_EQ(e.material, 0);
+        EXPECT_EQ(e.section, 0);
+    }
+    doc.select({}, {1, 2});
+    ASSERT_TRUE(doc.assignToSelection(1, 1));
     doc.select({}, {2});
+    EXPECT_EQ(panel.findChild<QComboBox*>("elementEI"), nullptr);
     auto* box = panel.findChild<QComboBox*>("elementMaterial");
     ASSERT_NE(box, nullptr);
     box->setCurrentIndex(box->findData(3));
@@ -100,4 +110,28 @@ TEST(LibraryUi, GlobalLibraryCopies) {
     EXPECT_EQ(doc.importLibrary(), 1);
     EXPECT_DOUBLE_EQ(doc.model().materials().at(4).e, 205e9);
     EXPECT_EQ(doc.importLibrary(), 0);  // nome já existe: não sobrescreve
+}
+
+TEST(LibraryUi, ShapeComputesAreaAndInertia) {
+    Document doc;
+    LibraryDialog d(&doc, LibraryDialog::Kind::Sections);
+    fill(d, "itemName", "Viga I");
+    unit(d, "sectionShape", "i");
+    unit(d, "dimensionUnit", "mm");
+    for (auto [name, v] : {std::pair{"dimension0", "300"}, {"dimension1", "150"},
+                           {"dimension2", "8"}, {"dimension3", "12"}})
+        fill(d, name, v);
+    EXPECT_TRUE(d.findChild<QLineEdit*>("firstValue")->isReadOnly());
+    EXPECT_EQ(d.findChild<QLineEdit*>("firstValue")->text(), "58,08");       // cm²
+    EXPECT_EQ(d.findChild<QLineEdit*>("secondValue")->text(), "8870,9184");  // cm⁴
+    press(d, "createItem");
+    ASSERT_EQ(doc.model().sections().size(), 2u);
+    EXPECT_EQ(doc.model().sections().at(2).shape, "i");
+    EXPECT_NEAR(doc.model().sections().at(2).inertia, 88709184e-12, 1e-15);
+    // Medidas impossíveis não criam seção.
+    fill(d, "itemName", "Errada");
+    fill(d, "dimension3", "200");
+    EXPECT_EQ(d.findChild<QLineEdit*>("firstValue")->text(), "");
+    press(d, "createItem");
+    EXPECT_EQ(doc.model().sections().size(), 2u);
 }

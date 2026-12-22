@@ -1,5 +1,7 @@
 #include "core/model/StructuralModel.h"
 
+#include "core/sections/Shapes.h"
+
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -54,9 +56,6 @@ std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, Eleme
     StructuralModel copy = *this;
     const ElementId id = nextId(elements_);
     copy.elements_[id] = {id, a, b};
-    // O elemento novo recebe o primeiro material e a primeira seção do projeto.
-    if (!materials_.empty()) copy.elements_[id].material = materials_.begin()->first;
-    if (!sections_.empty()) copy.elements_[id].section = sections_.begin()->first;
     copy.orient();
     if (!copy.validate().empty()) return "O elemento se sobrepõe a outro ou passa por cima de um nó.";
     *this = std::move(copy);
@@ -115,6 +114,15 @@ std::optional<std::string> StructuralModel::putMaterial(Material m, int* created
 }
 
 std::optional<std::string> StructuralModel::putSection(Section s, int* created) {
+    if (s.shape != "custom") {
+        std::string error;
+        const auto p = sections::compute(s.shape, s.dimensions, &error);
+        if (!p) return error;
+        s.area = p->area;
+        s.inertia = p->inertia;
+    } else {
+        s.dimensions.clear();
+    }
     if (!positive(s.area)) return "A área deve ser maior que zero.";
     if (!positive(s.inertia)) return "O momento de inércia deve ser maior que zero.";
     return put(sections_, std::move(s), created);
@@ -162,8 +170,7 @@ void StructuralModel::addExampleLibrary() {
     putMaterial({0, "Aço (exemplo)", 200e9, "GPa"});
     putMaterial({0, "Concreto (exemplo)", 25e9, "GPa"});
     putMaterial({0, "Madeira (exemplo)", 12e9, "GPa"});
-    // Retângulo de 20 x 40 cm: A = b·h, I = b·h³/12.
-    putSection({0, "20x40 cm (exemplo)", 0.2 * 0.4, 0.2 * 0.4 * 0.4 * 0.4 / 12});
+    putSection({0, "Retangular 20x40 cm (exemplo)", 0, 0, "cm2", "cm4", "rectangle", {0.2, 0.4}, "cm"});
 }
 
 bool StructuralModel::insertMaterial(const Material& m) { return m.id > 0 && materials_.emplace(m.id, m).second; }
@@ -185,6 +192,14 @@ std::vector<std::string> StructuralModel::validate() const {
     for (const auto& [id, s] : sections_)
         if (!positive(s.area) || !positive(s.inertia))
             problems.push_back("seção \"" + s.name + "\" com A ou I inválido.");
+    // A e I gravados precisam concordar com as medidas.
+    for (const auto& [id, s] : sections_) {
+        if (s.shape == "custom") continue;
+        const auto p = sections::compute(s.shape, s.dimensions);
+        if (!p || std::abs(p->area - s.area) > 1e-9 * p->area ||
+            std::abs(p->inertia - s.inertia) > 1e-9 * p->inertia)
+            problems.push_back("seção \"" + s.name + "\" não confere com suas medidas.");
+    }
     for (const auto& [id, e] : elements_)
         if ((e.material && !materials_.count(e.material)) || (e.section && !sections_.count(e.section)))
             problems.push_back("elemento E" + std::to_string(id) + " aponta material ou seção inexistente.");

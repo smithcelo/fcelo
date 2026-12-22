@@ -21,7 +21,7 @@ std::optional<double> parseDecimal(const std::string& text) {
 }
 
 double unitFactor(const std::string& id) {
-    for (const auto* table : {kModulusUnits, kAreaUnits, kInertiaUnits})
+    for (const auto* table : {kModulusUnits, kAreaUnits, kInertiaUnits, kLengthUnits})
         for (int i = 0; i < 3; ++i)
             if (id == table[i].id) return table[i].factor;
     return 0;

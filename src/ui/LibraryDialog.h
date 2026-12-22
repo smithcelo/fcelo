@@ -4,10 +4,13 @@
 #include <QDialog>
 
 class QComboBox;
+class QFormLayout;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 
 namespace viga::ui {
+class SectionPreview;
 // Materiais ou seções do projeto: criar, alterar, excluir e copiar para a biblioteca global.
 class LibraryDialog : public QDialog {
     Q_OBJECT
@@ -20,6 +23,10 @@ private:
     void display(int id);  // preenche o formulário
     bool apply(int id);
     int currentId() const;
+    std::string shapeId() const;
+    std::vector<double> typedDimensions() const;  // metros
+    void shapeChanged();
+    void recompute();
 
     Document* document_;
     Kind kind_;
@@ -29,5 +36,13 @@ private:
     QLineEdit* second_;  // I
     QComboBox* firstUnit_;
     QComboBox* secondUnit_ = nullptr;
+    // Somente para seções.
+    QFormLayout* form_ = nullptr;
+    QComboBox* shape_ = nullptr;
+    QComboBox* dimensionUnit_ = nullptr;
+    QLineEdit* dimension_[4] = {};
+    QLabel* result_ = nullptr;
+    SectionPreview* preview_ = nullptr;
+    int firstRow_ = 0;  // linha da primeira medida no formulário
 };
 }

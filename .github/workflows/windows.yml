@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, 'marco-*']
+    branches: [main, 'marco-*', 'secoes-*']
     paths-ignore: ['audit/**']
   workflow_dispatch:
 

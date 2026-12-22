@@ -1,0 +1,26 @@
+#pragma once
+#include <optional>
+#include <string>
+#include <vector>
+
+// Seções paramétricas: área e inércia calculadas a partir das medidas (metros).
+namespace viga::sections {
+
+struct Shape {
+    const char* id;
+    const char* label;
+    std::vector<const char*> dimensions;  // nomes, na ordem usada no arquivo
+};
+
+struct Properties {
+    double area = 0;     // m²
+    double inertia = 0;  // m⁴, eixo horizontal pelo centro de gravidade
+};
+
+// "custom" (A e I digitados) é o primeiro item.
+const std::vector<Shape>& shapes();
+const Shape* findShape(const std::string& id);
+// Vazio se as medidas forem impossíveis; o motivo vai em error.
+std::optional<Properties> compute(const std::string& id, const std::vector<double>& d,
+                                  std::string* error = nullptr);
+}

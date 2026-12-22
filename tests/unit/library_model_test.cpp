@@ -14,6 +14,7 @@ StructuralModel beam() {
     for (double x : {0.0, 4.0, 10.0}) m.addNode(x, false);
     m.addElement(1, 2);
     m.addElement(2, 3);
+    m.assign({1, 2}, 1, 1);
     return m;
 }
 }
@@ -79,5 +80,5 @@ TEST(Library, OpensVersionOneZero) {
         EXPECT_EQ(e.material, 0);
         EXPECT_EQ(e.section, 0);
     }
-    EXPECT_NE(persistence::toJson(p).find("\"formatVersion\": \"1.1\""), std::string::npos);
+    EXPECT_NE(persistence::toJson(p).find("\"formatVersion\": \"1.2\""), std::string::npos);
 }

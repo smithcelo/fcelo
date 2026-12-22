@@ -1,0 +1,88 @@
+#include "ui/SectionPreview.h"
+
+#include "core/sections/Shapes.h"
+
+#include <QPainter>
+#include <QPainterPath>
+#include <algorithm>
+
+namespace viga::ui {
+SectionPreview::SectionPreview(QWidget* parent) : QWidget(parent) { setMinimumSize(180, 170); }
+
+void SectionPreview::setShape(const std::string& shape, std::vector<double> d) {
+    shape_ = shape;
+    if (!sections::compute(shape, d)) {
+        if (shape == "rectangle") d = {2, 4};
+        else if (shape == "square" || shape == "circle") d = {3};
+        else if (shape == "circular_tube") d = {10, 1.5};
+        else if (shape == "rectangular_tube") d = {6, 10, 1};
+        else if (shape == "l") d = {10, 8, 1.5};
+        else d = {10, 6, 1, 1.5};
+    }
+    d_ = std::move(d);
+    update();
+}
+
+void SectionPreview::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.fillRect(rect(), Qt::white);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QColor(35, 40, 50));
+    if (shape_ == "custom" || d_.empty()) {
+        p.drawText(rect(), Qt::AlignCenter, "Sem desenho");
+        return;
+    }
+    const bool round = shape_ == "circle" || shape_ == "circular_tube";
+    const bool iLike = shape_ == "i" || shape_ == "h" || shape_ == "u";
+    double w = d_[0], h = d_[0];
+    if (shape_ == "rectangle" || shape_ == "rectangular_tube") { w = d_[0]; h = d_[1]; }
+    else if (iLike) { h = d_[0]; w = d_[1]; }
+    else if (shape_ == "l") { h = d_[0]; w = d_[1]; }
+    const double s = std::min((width() - 70) / w, (height() - 50) / h);
+    const QRectF box((width() - w * s) / 2, (height() - h * s) / 2 - 6, w * s, h * s);
+
+    QPainterPath path;
+    path.setFillRule(Qt::OddEvenFill);
+    if (round) {
+        path.addEllipse(box);
+        if (shape_ == "circular_tube") path.addEllipse(box.adjusted(d_[1] * s, d_[1] * s, -d_[1] * s, -d_[1] * s));
+    } else if (iLike) {
+        const double tw = d_[2] * s, tf = d_[3] * s;
+        const double left = shape_ == "u" ? box.left() : box.center().x() - tw / 2;
+        path.moveTo(box.topLeft());
+        path.lineTo(box.topRight());
+        path.lineTo(box.right(), box.top() + tf);
+        path.lineTo(left + tw, box.top() + tf);
+        path.lineTo(left + tw, box.bottom() - tf);
+        path.lineTo(box.right(), box.bottom() - tf);
+        path.lineTo(box.bottomRight());
+        path.lineTo(box.bottomLeft());
+        path.lineTo(box.left(), box.bottom() - tf);
+        path.lineTo(left, box.bottom() - tf);
+        path.lineTo(left, box.top() + tf);
+        path.lineTo(box.left(), box.top() + tf);
+        path.closeSubpath();
+    } else if (shape_ == "l") {
+        const double t = d_[2] * s;
+        path.moveTo(box.topLeft());
+        path.lineTo(box.left() + t, box.top());
+        path.lineTo(box.left() + t, box.bottom() - t);
+        path.lineTo(box.right(), box.bottom() - t);
+        path.lineTo(box.bottomRight());
+        path.lineTo(box.bottomLeft());
+        path.closeSubpath();
+    } else {
+        path.addRect(box);
+        if (shape_ == "rectangular_tube") path.addRect(box.adjusted(d_[2] * s, d_[2] * s, -d_[2] * s, -d_[2] * s));
+    }
+    p.setBrush(QColor(190, 200, 215));
+    p.drawPath(path);
+
+    const QString horizontal = round ? "D" : shape_ == "square" ? "a" : iLike ? "bf" : "b";
+    const QString vertical = round ? "" : shape_ == "square" ? "a" : "h";
+    p.drawText(QRectF(box.left() - 20, box.bottom() + 4, box.width() + 40, 18), Qt::AlignCenter, horizontal);
+    p.drawText(QRectF(box.left() - 28, box.center().y() - 9, 22, 18), Qt::AlignRight, vertical);
+    if (iLike) p.drawText(QPointF(box.right() + 6, box.center().y()), "tw, tf");
+    else if (shape_ == "l" || shape_.ends_with("tube")) p.drawText(QPointF(box.right() + 6, box.top() + 12), "t");
+}
+}
