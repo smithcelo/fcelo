@@ -1,0 +1,278 @@
+#include "ui/DetailDialog.h"
+
+#include "core/units/Number.h"
+#include "ui/DetailViews.h"
+
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QScreen>
+#include <QSplitter>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTextEdit>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+
+namespace viga::ui {
+namespace {
+QString decimal(double value, int places) { return QString::number(value, 'f', places).replace('.', ','); }
+QString plain(double value) { return QString::fromStdString(units::formatDecimal(value)); }
+QString phi(double diameter) {
+    const double mm = units::toMilli(diameter);
+    return QString::fromUtf8("φ") + decimal(mm, std::abs(mm - std::round(mm)) < 1e-6 ? 0 : 1);
+}
+}
+
+DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidget* parent)
+    : QDialog(parent), document_(document) {
+    const auto& model = document->model();
+    concrete::checkBeam(model, elements);
+    draft_.elements = elements;
+    // Reabre o detalhamento gravado destas barras, se houver.
+    for (const auto& [id, detail] : model.details()) {
+        auto sorted = detail.elements;
+        concrete::checkBeam(model, sorted);
+        if (sorted == elements) {
+            draft_ = detail;
+            draft_.elements = elements;
+            stored_ = true;
+        }
+    }
+    if (!stored_) {
+        const auto& material = model.materials().at(model.elements().at(elements.front()).material);
+        const double fck = material.strengthCompression;
+        if (fck >= 20e6 && fck <= 50e6) draft_.params.fck = fck;
+    }
+
+    QStringList names;
+    for (int id : elements) names << QString("E%1").arg(id);
+    setWindowTitle(tr("Detalhamento — viga %1").arg(names.join(", ")));
+    // Cabe também em telas pequenas; a janela pode ser ampliada.
+    QSize size(1240, 760);
+    if (const auto* display = screen()) size = size.boundedTo(display->availableGeometry().size() - QSize(40, 60));
+    resize(size);
+    setWindowFlag(Qt::WindowMaximizeButtonHint);
+
+    const auto& p = draft_.params;
+    auto* form = new QFormLayout;
+    const auto field = [&](QLineEdit*& edit, const char* name, const QString& label, double value) {
+        edit = new QLineEdit(plain(value));
+        edit->setObjectName(name);
+        edit->setMaximumWidth(80);
+        form->addRow(label, edit);
+        connect(edit, &QLineEdit::editingFinished, this, [this] { readParams(); });
+    };
+    field(fck_, "detailFck", tr("fck do concreto (MPa)"), units::toMega(p.fck));
+    field(fyk_, "detailFyk", tr("fyk das barras (MPa)"), units::toMega(p.fyk));
+    field(cover_, "detailCover", tr("Cobrimento (cm)"), p.cover * 100);
+    field(gammaF_, "detailGammaF", tr("γf (cargas)"), p.gammaF);
+    field(gammaC_, "detailGammaC", tr("γc (concreto)"), p.gammaC);
+    field(gammaS_, "detailGammaS", tr("γs (aço)"), p.gammaS);
+    field(aggregate_, "detailAggregate", tr("Agregado máximo (mm)"), units::toMilli(p.aggregate));
+
+    auto* tabs = new QTabWidget;
+    const auto table = [&](QTableWidget*& out, const char* name, const QString& title, const QStringList& head,
+                           double concrete::Params::* target) {
+        out = new QTableWidget(0, head.size());
+        out->setObjectName(name);
+        out->setHorizontalHeaderLabels(head);
+        out->verticalHeader()->hide();
+        out->setSelectionBehavior(QAbstractItemView::SelectRows);
+        out->setSelectionMode(QAbstractItemView::SingleSelection);
+        out->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        out->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        tabs->addTab(out, title);
+        connect(out, &QTableWidget::cellClicked, this, [this, out, target](int row, int) {
+            draft_.params.*target = out->item(row, 0)->data(Qt::UserRole).toDouble();
+            recompute();
+        });
+    };
+    table(bottom_, "optionsBottom", tr("Baixo"), {tr("Bitola"), tr("Barras"), tr("Camadas"), tr("Aço (kg)")},
+          &concrete::Params::phiBottom);
+    table(top_, "optionsTop", tr("Cima"), {tr("Bitola"), tr("Barras"), tr("Camadas"), tr("Aço (kg)")},
+          &concrete::Params::phiTop);
+    table(stirrups_, "optionsStirrup", tr("Estribos"), {tr("Bitola"), tr("Menor esp. (cm)"), tr("Aço (kg)")},
+          &concrete::Params::phiStirrup);
+
+    auto* left = new QWidget;
+    auto* leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->addLayout(form);
+    leftLayout->addWidget(new QLabel(tr("Opções de bitola (clique para escolher):")));
+    leftLayout->addWidget(tabs, 1);
+    left->setMaximumWidth(330);
+
+    elevation_ = new BeamElevation;
+    section_ = new SectionDrawing;
+    report_ = new QTextEdit;
+    report_->setObjectName("detailReport");
+    report_->setReadOnly(true);
+    connect(elevation_, &BeamElevation::picked, this, [this](double x) { section_->setDesign(design_, x); });
+
+    auto* drawings = new QSplitter(Qt::Horizontal);
+    drawings->addWidget(elevation_);
+    drawings->addWidget(section_);
+    drawings->setStretchFactor(0, 1);
+    auto* right = new QSplitter(Qt::Vertical);
+    right->addWidget(drawings);
+    right->addWidget(report_);
+    right->setStretchFactor(0, 4);
+    right->setStretchFactor(1, 1);
+
+    auto* top = new QHBoxLayout;
+    top->addWidget(left);
+    top->addWidget(right, 1);
+
+    status_ = new QLabel;
+    status_->setObjectName("detailStatus");
+    status_->setWordWrap(true);
+    auto* saveButton = new QPushButton(tr("Salvar detalhamento"));
+    saveButton->setObjectName("detailSave");
+    remove_ = new QPushButton(tr("Remover detalhamento"));
+    remove_->setObjectName("detailRemove");
+    auto* close = new QPushButton(tr("Fechar"));
+    for (auto* button : {saveButton, remove_, close}) button->setAutoDefault(false);
+    connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
+    connect(remove_, &QPushButton::clicked, this, [this] { remove(); });
+    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(status_, 1);
+    buttons->addWidget(saveButton);
+    buttons->addWidget(remove_);
+    buttons->addWidget(close);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addLayout(top, 1);
+    layout->addLayout(buttons);
+    recompute();
+    if (!design_.stations.empty()) {
+        // Começa no ponto de maior momento.
+        const auto worst = std::max_element(design_.stations.begin(), design_.stations.end(),
+                                            [](const auto& a, const auto& b) { return std::abs(a.md) < std::abs(b.md); });
+        elevation_->setCursorX(worst->x);
+        section_->setDesign(design_, elevation_->cursorX());
+    }
+}
+
+void DetailDialog::readParams() {
+    auto next = draft_.params;
+    const std::tuple<QLineEdit*, double concrete::Params::*, double> fields[] = {
+        {fck_, &concrete::Params::fck, 1e6},       {fyk_, &concrete::Params::fyk, 1e6},
+        {cover_, &concrete::Params::cover, 1e-2},  {gammaF_, &concrete::Params::gammaF, 1},
+        {gammaC_, &concrete::Params::gammaC, 1},   {gammaS_, &concrete::Params::gammaS, 1},
+        {aggregate_, &concrete::Params::aggregate, 1e-3}};
+    for (const auto& [edit, member, factor] : fields) {
+        // Texto não alterado mantém o valor exato; texto inválido vira zero e é recusado.
+        if (edit->text() == plain(next.*member / factor)) continue;
+        next.*member = units::parseDecimal(edit->text().toStdString()).value_or(0) * factor;
+    }
+    if (next == draft_.params) return;
+    draft_.params = next;
+    recompute();
+}
+
+void DetailDialog::recompute() {
+    if (!document_->results()) return;
+    design_ = concrete::design(document_->model(), *document_->results(), draft_);
+    fillOptions(bottom_, design_.bottomOptions, draft_.params.phiBottom, design_.phiBottom, false);
+    fillOptions(top_, design_.topOptions, draft_.params.phiTop, design_.phiTop, false);
+    fillOptions(stirrups_, design_.stirrupOptions, draft_.params.phiStirrup, design_.phiStirrup, true);
+    elevation_->setDesign(design_);
+    section_->setDesign(design_, elevation_->cursorX());
+    remove_->setEnabled(stored_);
+    showReport();
+}
+
+void DetailDialog::fillOptions(QTableWidget* table, const std::vector<concrete::Option>& options, double chosen,
+                               double used, bool stirrups) {
+    table->setRowCount(0);
+    const auto row = [&](double value, const QStringList& cells, bool feasible, const QString& tip) {
+        const int r = table->rowCount();
+        table->insertRow(r);
+        for (int c = 0; c < table->columnCount(); ++c) {
+            auto* item = new QTableWidgetItem(c < cells.size() ? cells[c] : QString());
+            item->setData(Qt::UserRole, value);
+            item->setToolTip(tip);
+            if (!feasible) item->setForeground(QColor(150, 150, 150));
+            table->setItem(r, c, item);
+        }
+        if (value == chosen) table->selectRow(r);
+    };
+    row(0, {chosen == 0 && used > 0 ? tr("Auto (%1)").arg(phi(used)) : tr("Auto")}, true,
+        tr("O programa escolhe a opção com menos aço, evitando muitas barras."));
+    for (const auto& o : options) {
+        const QString name = phi(o.diameter);
+        const QString why = QString::fromStdString(o.reason);
+        if (!o.feasible) row(o.diameter, {name, tr("não serve")}, false, why);
+        else if (stirrups) row(o.diameter, {name, decimal(o.spacing * 100, 1), decimal(o.mass, 1)}, true, QString());
+        else
+            row(o.diameter, {name, QString::number(o.bars), QString::number(o.layers), decimal(o.mass, 1)}, true,
+                tr("%1 cm² no ponto mais armado").arg(decimal(o.area * 1e4, 2)));
+    }
+}
+
+void DetailDialog::showReport() {
+    QStringList problems;
+    for (const auto& text : design_.errors) problems << QString::fromStdString(text);
+    for (const auto& text : design_.failures) problems << QString::fromStdString(text);
+    if (problems.isEmpty())
+        status_->setText(tr("<b style='color:#288c46'>Atende</b>: momento até %1% e cortante até %2% do permitido.")
+                             .arg(decimal(100 * design_.momentRatio, 0), decimal(100 * design_.shearRatio, 0)));
+    else
+        status_->setText("<b style='color:#c81e1e'>" + tr("Não atende: ") + "</b>" + problems.join(" ").toHtmlEscaped());
+
+    QString html = "<b>" + tr("Relação de aço") + "</b><table cellspacing='0' cellpadding='3'><tr>";
+    for (const auto& head : {tr("Posição"), tr("Face"), tr("Quant."), tr("Bitola"), tr("Comprimento (cm)"), tr("kg")})
+        html += "<th align='left'>" + head + "</th>";
+    html += "</tr>";
+    for (const auto& pos : design_.positions) {
+        const QString face = pos.face == concrete::Face::Bottom ? tr("baixo")
+                             : pos.face == concrete::Face::Top  ? tr("cima")
+                                                                : tr("pele");
+        html += QString("<tr><td>N%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
+                    .arg(pos.number)
+                    .arg(face)
+                    .arg(pos.quantity)
+                    .arg(phi(pos.diameter), decimal(pos.length * 100, 0), decimal(pos.mass, 1));
+    }
+    html += "</table>";
+    html += "<p>" + tr("Longitudinal: %1 kg. Estribos: %2 × %3, %4 kg. Total: %5 kg (sem perdas).")
+                        .arg(decimal(design_.steelMass, 1))
+                        .arg(design_.stirrupCount * std::max(1, design_.legs / 2))
+                        .arg(phi(design_.phiStirrup), decimal(design_.stirrupMass, 1),
+                             decimal(design_.steelMass + design_.stirrupMass, 1)) + "</p>";
+    html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
+                        .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),
+                             decimal(design_.shift * 100, 1)) + "</p>";
+    for (const auto& note : design_.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
+    html += "<p><i>" +
+            tr("Baseado na NBR 6118:2023 (flexão simples e cortante, modelo I). A Emenda 1:2026 não foi "
+               "incorporada. Não verifica torção, força normal, fissuração, flecha com fissuração, "
+               "suspensão nem emendas. Confira antes de executar.") +
+            "</i></p>";
+    report_->setHtml(html);
+}
+
+void DetailDialog::save() {
+    readParams();
+    if (!design_.errors.empty()) return;
+    if (!document_->setDetail(draft_)) return;
+    const int id = document_->model().detailOf(draft_.elements.front());
+    draft_.id = id;
+    stored_ = true;
+    recompute();
+    status_->setText(status_->text() + " " + tr("Gravado como V%1.").arg(id));
+}
+
+void DetailDialog::remove() {
+    if (!stored_ || !document_->removeDetail(draft_.id)) return;
+    stored_ = false;
+    draft_.id = 0;
+    accept();
+}
+}

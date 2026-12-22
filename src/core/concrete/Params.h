@@ -1,0 +1,26 @@
+#pragma once
+#include <vector>
+
+// Dados do detalhamento de uma viga de concreto armado. Valores em SI.
+namespace viga::concrete {
+
+struct Params {
+    double fck = 25e6;
+    double fyk = 500e6;    // armadura longitudinal
+    double fywk = 500e6;   // estribos
+    double cover = 0.03;   // cobrimento nominal (m)
+    double gammaF = 1.4, gammaC = 1.4, gammaS = 1.15;
+    double aggregate = 0.019;  // diâmetro máximo do agregado (m)
+    // Bitolas escolhidas (m); 0 = o programa escolhe.
+    double phiBottom = 0, phiTop = 0, phiStirrup = 0;
+    bool operator==(const Params&) const = default;
+};
+
+// Uma viga detalhada: elementos alinhados e contíguos.
+struct BeamDetail {
+    int id = 0;
+    std::vector<int> elements;
+    Params params;
+    bool operator==(const BeamDetail&) const = default;
+};
+}

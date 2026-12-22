@@ -14,6 +14,7 @@ public:
     model::Support newSupport() const { return newSupport_; }
 
 signals:
+    void detailRequested();
     void newSupportChanged(const viga::model::Support& support);
 
 private:

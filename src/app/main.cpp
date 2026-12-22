@@ -1,3 +1,4 @@
+#include "ui/DetailDialog.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
@@ -42,6 +43,18 @@ int main(int argc, char** argv) {
                     ok = window.showPlot(viga::ui::Plot::Buckling);
                     QCoreApplication::processEvents();
                     ok = ok && window.grab().save(base + "-flambagem.png");
+                }
+                // Projeto com viga detalhada: a visão geral e a janela da primeira viga.
+                if (ok && !window.document()->model().details().empty()) {
+                    ok = window.showPlot(viga::ui::Plot::Detailing);
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + "-situacao.png");
+                    viga::ui::DetailDialog dialog(window.document(),
+                                                  window.document()->model().details().begin()->second.elements,
+                                                  &window);
+                    dialog.show();
+                    QCoreApplication::processEvents();
+                    ok = ok && dialog.design().ok() && dialog.grab().save(base + "-detalhe.png");
                 }
             }
             QCoreApplication::exit(ok ? 0 : 1);

@@ -1,9 +1,12 @@
 #include "ui/Canvas.h"
+#include "ui/DetailViews.h"
 
 #include "core/units/Number.h"
 #include "visualization/Symbols.h"
 #include "visualization/HitTester.h"
 
+#include <QSet>
+#include <QPainterPath>
 #include <algorithm>
 #include <set>
 #include <map>
@@ -181,18 +184,25 @@ void Canvas::paintEvent(QPaintEvent*) {
         QColor fill = diagramColor(plot_);
         fill.setAlpha(45);
         if (diagramLayout.filled) p.fillPath(diagramLayout.area, fill);
-        p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
+        drawCapacity(p, diagramLayout.pixels);
+        if (plot_ != Plot::Detailing)
+            p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
     const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
         const auto alerts = alertsOf(id);
-        const QColor color = selected ? kSelected : !alerts.empty() ? alertColor(alerts.front()) : faded ? kAxis : kInk;
-        const int width = !alerts.empty() ? 8 : selected ? 6 : 4;
+        const bool status = plot_ == Plot::Detailing;
+        const QColor color = selected                ? kSelected
+                             : status                ? detailColor(id)
+                             : !alerts.empty()       ? alertColor(alerts.front())
+                             : faded                 ? kAxis
+                                                     : kInk;
+        const int width = status ? 8 : !alerts.empty() ? 8 : selected ? 6 : 4;
         p.setPen(QPen(color, width, Qt::SolidLine, Qt::FlatCap));
         p.drawLine(nodeOnScreen(e.start), nodeOnScreen(e.end));
         // Mais de um problema na mesma barra: tracejado com a cor dos outros.
-        for (std::size_t i = 1; i < alerts.size(); ++i) {
+        for (std::size_t i = 1; i < alerts.size() && !status; ++i) {
             QPen dashes(alertColor(alerts[i]), width, Qt::CustomDashLine, Qt::FlatCap);
             const double count = static_cast<double>(alerts.size());
             dashes.setDashPattern({2, 2 * (count - 1)});
@@ -285,6 +295,8 @@ void Canvas::paintEvent(QPaintEvent*) {
             y += box.height() + 2;
             p.setFont(normal);
         }
+        drawCapacityText(p);
+        drawDetailStatus(p);
         drawAlerts(p);
         return;
     }
@@ -307,6 +319,220 @@ void Canvas::paintEvent(QPaintEvent*) {
         p.drawEllipse(camera_.toScreen({at.x, at.y}), 6, 6);
     }
     drawAlerts(p);
+}
+
+namespace {
+QString whole(double value) { return QString::number(value, 'f', std::abs(value) < 10 ? 1 : 0).replace('.', ','); }
+}
+
+// Situação do detalhamento de uma barra: verde atende, vermelho não, amarelo
+// ainda sem cálculo, cinza sem detalhamento.
+QColor Canvas::detailColor(int element) const {
+    const int detail = document_->model().detailOf(element);
+    if (!detail) return {165, 165, 165};
+    const auto found = document_->designs().find(detail);
+    if (found == document_->designs().end()) return {225, 165, 0};
+    return found->second.ok() ? QColor(40, 140, 70) : QColor(200, 30, 30);
+}
+
+QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
+    const auto& m = document_->model();
+    QList<std::pair<QString, QPointF>> out;
+    if (plot_ != Plot::Detailing) return out;
+    const auto& results = document_->results();
+    for (const auto& [id, detail] : m.details()) {
+        double left = 0, right = 0, y = 0;
+        bool first = true;
+        for (int element : detail.elements) {
+            for (int node : {m.elements().at(element).start, m.elements().at(element).end}) {
+                const auto at = m.position(node);
+                left = first ? at.x : std::min(left, at.x);
+                right = first ? at.x : std::max(right, at.x);
+                y = at.y;
+                first = false;
+            }
+        }
+        QString text = QString("V%1").arg(id);
+        const auto design = document_->designs().find(id);
+        if (design == document_->designs().end()) {
+            text += tr(": detalhada (calcule para verificar)");
+        } else if (!design->second.ok()) {
+            text += tr(": NÃO ATENDE");
+        } else {
+            text += tr(": momento %1%, cortante %2%")
+                        .arg(whole(100 * design->second.momentRatio), whole(100 * design->second.shearRatio));
+            // Flecha do pior vão desta viga, calculada com a seção bruta.
+            double sag = 0;
+            if (results)
+                for (const auto& span : results->spans)
+                    if (span.limit > 0 && m.detailOf(span.elements.front()) == id)
+                        sag = std::max(sag, span.deflection / span.limit);
+            if (sag > 0) text += tr(", flecha %1% (seção bruta)").arg(whole(100 * sag));
+        }
+        out.append({text, camera_.toScreen({(left + right) / 2, y}) + QPointF(0, -26)});
+    }
+    for (const auto& [id, e] : m.elements()) {
+        if (m.detailOf(id) || std::abs(m.direction(id).y) > 1e-6) continue;
+        out.append({tr("E%1: sem detalhamento").arg(id),
+                    (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2 + QPointF(0, 30)});
+    }
+    return out;
+}
+
+void Canvas::drawDetailStatus(QPainter& p) const {
+    if (plot_ != Plot::Detailing) return;
+    p.setFont(font());
+    const auto box = [&](const QString& text, QPointF center, const QColor& color) {
+        const double w = p.fontMetrics().horizontalAdvance(text) + 10, h = p.fontMetrics().height() + 4;
+        const QRectF area(center.x() - w / 2, center.y() - h / 2, w, h);
+        p.fillRect(area, QColor(255, 255, 255, 235));
+        p.setPen(color);
+        p.drawText(area, Qt::AlignCenter, text);
+    };
+    int detailed = 0, pending = 0;
+    for (const auto& [id, e] : document_->model().elements()) {
+        if (std::abs(document_->model().direction(id).y) > 1e-6) continue;
+        document_->model().detailOf(id) ? ++detailed : ++pending;
+    }
+    for (const auto& [text, at] : detailLabels()) box(text, at, kInk);
+    const QString title = tr("Detalhamento — vigas: %1 barra(s) detalhada(s), %2 sem detalhamento. "
+                             "Verde atende, vermelho não atende, cinza falta detalhar (pilares não entram).")
+                              .arg(detailed)
+                              .arg(pending);
+    box(title, {(p.fontMetrics().horizontalAdvance(title) + 10) / 2.0 + 8, p.fontMetrics().height() / 2.0 + 8}, kInk);
+}
+
+// Vigas detalhadas nos diagramas: área colorida pelo aproveitamento e o limite
+// permitido tracejado (dividido por γf, para comparar com o diagrama mostrado).
+void Canvas::drawCapacity(QPainter& p, double pixels) const {
+    if ((plot_ != Plot::Moment && plot_ != Plot::Shear) || !(pixels > 0)) return;
+    const auto& m = document_->model();
+    const bool moment = plot_ == Plot::Moment;
+    for (const auto& [id, design] : document_->designs()) {
+        if (design.stations.empty() || design.zones.empty()) continue;
+        const double gamma = m.details().at(id).params.gammaF;
+        const auto origin = m.position(m.elements().at(design.elements.front()).start);
+        const auto at = [&](double x, double value) {  // momento positivo para baixo
+            return camera_.toScreen({origin.x + x, origin.y}) + QPointF(0, (moment ? 1 : -1) * value * pixels);
+        };
+        p.setPen(Qt::NoPen);
+        for (std::size_t i = 1; i < design.stations.size(); ++i) {
+            const auto& a = design.stations[i - 1];
+            const auto& b = design.stations[i];
+            if (b.x - a.x < 1e-9) continue;
+            QColor color = utilizationColor(moment ? std::max(a.momentRatio(), b.momentRatio())
+                                                   : std::max(a.shearRatio(), b.shearRatio()));
+            color.setAlpha(170);
+            p.setBrush(color);
+            const double va = (moment ? a.md : a.vd) / gamma, vb = (moment ? b.md : b.vd) / gamma;
+            p.drawPolygon(QPolygonF{at(a.x, 0), at(a.x, va), at(b.x, vb), at(b.x, 0)});
+        }
+        p.setBrush(Qt::NoBrush);
+        for (const double sign : {1.0, -1.0}) {
+            QPainterPath path;
+            for (std::size_t i = 0; i < design.stations.size(); ++i) {
+                const auto& s = design.stations[i];
+                const double limit = moment ? (sign > 0 ? s.mrdPositive : s.mrdNegative) : s.vrd;
+                const QPointF point = at(s.x, sign * limit / gamma);
+                if (i) path.lineTo(point);
+                else path.moveTo(point);
+            }
+            p.setPen(QPen(kInk, 1.3, Qt::DashLine));
+            p.drawPath(path);
+        }
+    }
+}
+
+QList<Canvas::Capacity> Canvas::capacityLabels() const {
+    QList<Capacity> out;
+    if (plot_ != Plot::Moment && plot_ != Plot::Shear) return out;
+    const double pixels = diagram().pixels;
+    if (!(pixels > 0)) return out;
+    const auto& m = document_->model();
+    const bool moment = plot_ == Plot::Moment;
+    for (const auto& [id, design] : document_->designs()) {
+        if (design.stations.empty() || design.zones.empty()) continue;
+        const double gamma = m.details().at(id).params.gammaF;
+        const auto origin = m.position(m.elements().at(design.elements.front()).start);
+        // Um rótulo no ponto crítico de cada vão: momento positivo, negativo ou cortante.
+        std::vector<double> limits{0};
+        for (double x : design.supports) limits.push_back(x);
+        limits.push_back(design.length);
+        double peak = 0;
+        for (const auto& s : design.stations) peak = std::max(peak, std::abs(moment ? s.md : s.vd));
+        std::vector<std::pair<double, int>> marked;
+        for (std::size_t span = 1; span < limits.size(); ++span) {
+            if (limits[span] - limits[span - 1] < 1e-6) continue;
+            // Sobre um apoio há duas amostras (antes e depois): cada vão usa a sua.
+            std::size_t begin = 0, end = 0;
+            for (std::size_t i = 0; i < design.stations.size(); ++i) {
+                if (design.stations[i].x <= limits[span - 1] + 1e-9) begin = i;
+                if (design.stations[i].x < limits[span] - 1e-9) end = i + 1;
+            }
+            end = std::min(end, design.stations.size() - 1);
+            for (const int sign : moment ? std::vector<int>{1, -1} : std::vector<int>{0}) {
+                const concrete::Station* worst = nullptr;
+                for (std::size_t i = begin; i <= end; ++i) {
+                    const auto& s = design.stations[i];
+                    const double value = moment ? sign * s.md : std::abs(s.vd);
+                    if (!worst || value > (moment ? sign * worst->md : std::abs(worst->vd))) worst = &s;
+                }
+                if (!worst) continue;
+                const double value = moment ? sign * worst->md : std::abs(worst->vd);
+                if (value <= 0.03 * peak) continue;
+                // O momento sobre o apoio é o mesmo dos dois lados: um rótulo só.
+                if (moment && std::any_of(marked.begin(), marked.end(), [&](const auto& o) {
+                        return o.second == sign && std::abs(o.first - worst->x) < 0.1;
+                    }))
+                    continue;
+                marked.emplace_back(worst->x, sign);
+                const double limit = !moment ? worst->vrd : sign > 0 ? worst->mrdPositive : worst->mrdNegative;
+                const double ratio = limit > 0 ? value / limit : 0;
+                const QString text = (moment ? tr("Msd %1 / MRd %2 kN·m (%3%)") : tr("Vsd %1 / VRd %2 kN (%3%)"))
+                                         .arg(whole(units::toKilo(value)), whole(units::toKilo(limit)),
+                                              whole(100 * ratio));
+                // Fora do diagrama e do limite, do lado em que o valor está.
+                const double side = moment ? sign : (worst->vd >= 0 ? -1 : 1);
+                const QPointF base = camera_.toScreen({origin.x + worst->x, origin.y});
+                const double reach = std::min(std::max(value, limit) / gamma * pixels, 2.0 * kDiagramHeight);
+                // No apoio, o cortante de cada lado fica voltado para o seu vão.
+                const double aside = moment ? 0
+                                     : worst->x >= limits[span] - 1e-6     ? -110
+                                     : worst->x <= limits[span - 1] + 1e-6 ? 110
+                                                                           : 0;
+                out.append({text, base + QPointF(aside, side * (reach + 30)), ratio});
+            }
+        }
+    }
+    return out;
+}
+
+void Canvas::drawCapacityText(QPainter& p) const {
+    const auto labels = capacityLabels();
+    if (labels.isEmpty()) return;
+    QFont bold = font();
+    bold.setBold(true);
+    p.setFont(bold);
+    for (const auto& label : labels) {
+        const double w = p.fontMetrics().horizontalAdvance(label.text) + 10, h = p.fontMetrics().height() + 4;
+        const QRectF box(std::clamp(label.at.x() - w / 2, 2.0, std::max(2.0, width() - w - 2.0)),
+                         label.at.y() - h / 2, w, h);
+        const QColor color = utilizationColor(label.ratio);
+        p.fillRect(box, QColor(255, 255, 255, 240));
+        p.setPen(QPen(color, 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(box);
+        p.setPen(kInk);
+        p.drawText(box, Qt::AlignCenter, label.text);
+    }
+    const QString legend = tr("Vigas detalhadas, pelo aproveitamento: verde < 60% · verde-amarelado 60–80% · "
+                              "amarelo 80–100% · vermelho > 100%. Tracejado: permitido (÷ γf).");
+    p.setFont(font());
+    const QRectF box(8, height() - p.fontMetrics().height() - 8, p.fontMetrics().horizontalAdvance(legend) + 10,
+                     p.fontMetrics().height() + 4);
+    p.fillRect(box, QColor(255, 255, 255, 235));
+    p.setPen(kInk);
+    p.drawText(box, Qt::AlignCenter, legend);
 }
 
 QColor Canvas::alertColor(Alert type) {
@@ -479,6 +705,20 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         panFrom_ = pos;
+        return;
+    }
+    if (event->button() == Qt::LeftButton && plot_ == Plot::Detailing) {
+        // Um clique escolhe a viga detalhada inteira; Shift junta barras.
+        const auto element = view::elementAt(document_->model(), camera_, pos, 2 * view::kElementRadiusPx);
+        QSet<int> chosen = event->modifiers() & Qt::ShiftModifier ? document_->selectedElements() : QSet<int>{};
+        if (element) {
+            const int detail = document_->model().detailOf(*element);
+            if (detail)
+                for (int id : document_->model().details().at(detail).elements) chosen.insert(id);
+            else
+                chosen.insert(*element);
+        }
+        document_->select({}, chosen);
         return;
     }
     if (event->button() != Qt::LeftButton || plot_ != Plot::Structure) return;

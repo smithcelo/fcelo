@@ -11,6 +11,7 @@ struct Material {
     std::string unit = "GPa";
     // Resistência usada nos avisos de tensão (Pa); 0 = não informada.
     double strengthTension = 0, strengthCompression = 0;
+    double unitWeight = 0;  // peso específico (N/m³); 0 = não informado
     bool operator==(const Material&) const = default;
 };
 }

@@ -2,6 +2,7 @@
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
+#include "ui/DetailDialog.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
 #include "ui/LibraryDialog.h"
@@ -67,6 +68,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     auto* properties = new QDockWidget(tr("Propriedades"), this);
     properties->setObjectName("propertiesDock");
     panel_ = new PropertiesPanel(document_);
+    connect(panel_, &PropertiesPanel::detailRequested, this, [this] { openDetail(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
             [this](const model::Support& support) { canvas_->supportType = support; });
     auto* scroll = new QScrollArea;  // o painel pode ser mais alto que a janela
@@ -222,6 +224,10 @@ void MainWindow::buildActions() {
     calculate->setIconText(tr("Calcular (F5)"));
     auto* analyzeMenu = menuBar()->addMenu(tr("A&nalisar"));
     analyzeMenu->addAction(calculate);
+    auto* detail = action(tr("Detalhar viga..."), "actionDetail", {QKeySequence(Qt::Key_D)},
+                          [this] { openDetail(); });
+    detail->setIconText(tr("Detalhar viga (D)"));
+    analyzeMenu->addAction(detail);
     analyzeMenu->addSeparator();
     const std::tuple<QString, const char*, solver::AnalysisType> types[] = {
         {tr("Linear"), "analysisLinear", solver::AnalysisType::Linear},
@@ -266,6 +272,7 @@ void MainWindow::buildActions() {
     plot(tr("Elástica (5)"), "plotDeformed", Qt::Key_5, Plot::Deformed);
     plot(tr("Rotações (6)"), "plotRotation", Qt::Key_6, Plot::Rotation);
     plot(tr("Flambagem (7)"), "plotBuckling", Qt::Key_7, Plot::Buckling);
+    plot(tr("Detalhamento (8)"), "plotDetailing", Qt::Key_8, Plot::Detailing);
     view->addSeparator();
     view->addActions(plots->actions());
 
@@ -308,6 +315,7 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(calculate);
     toolbar->addWidget(analysisBox_);
+    toolbar->addAction(detail);
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -335,6 +343,12 @@ void MainWindow::buildActions() {
                                    "Vazio: não verificar."));
     toolbar->addWidget(new QLabel(tr(" Flecha máx.: L/")));
     toolbar->addWidget(deflectionEdit_);
+    weightBox_ = new QCheckBox(tr("Peso próprio"));
+    weightBox_->setObjectName("selfWeight");
+    weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
+    toolbar->addSeparator();
+    toolbar->addWidget(weightBox_);
+    connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
     connect(deflectionEdit_, &QLineEdit::editingFinished, this, [this] { applyDeflectionLimit(); });
     syncAnalysis();
 
@@ -427,6 +441,39 @@ void MainWindow::applyDeflectionLimit() {
     if (had && document_->analyze()) showPlot(plot);
 }
 
+void MainWindow::setSelfWeight(bool on) {
+    auto options = document_->analysisOptions();
+    if (options.selfWeight == on) return;
+    const bool had = document_->results().has_value() || document_->overload().has_value();
+    const Plot plot = canvas_->plot();
+    options.selfWeight = on;
+    document_->setAnalysisOptions(options);
+    if (had && document_->analyze()) showPlot(plot);
+}
+
+void MainWindow::openDetail() {
+    const auto& m = document_->model();
+    std::vector<int> elements(document_->selectedElements().begin(), document_->selectedElements().end());
+    // Uma barra só, já detalhada, abre a viga inteira.
+    if (elements.size() == 1 && m.detailOf(elements.front()))
+        elements = m.details().at(m.detailOf(elements.front())).elements;
+    const auto refuse = [this](const QString& why) {
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Detalhamento"), why, QMessageBox::Ok, this);
+        box->setObjectName("detailRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    };
+    if (const std::string error = concrete::checkBeam(m, elements); !error.empty())
+        return refuse(QString::fromStdString(error));
+    if (!document_->results() && !document_->analyze())
+        return refuse(tr("A estrutura precisa calcular antes de detalhar. Veja a aba Mensagens."));
+    auto* dialog = new DetailDialog(document_, elements, this);
+    dialog->setObjectName("detailDialog");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
 void MainWindow::chooseAnalysis(solver::AnalysisType type) {
     const Plot plot = canvas_->plot();
     const bool had = document_->results().has_value();
@@ -443,6 +490,10 @@ void MainWindow::syncAnalysis() {
     const int type = static_cast<int>(document_->analysisOptions().type);
     if (analysisBox_) analysisBox_->setCurrentIndex(analysisBox_->findData(type));
     if (type < analysisActions_.size()) analysisActions_[type]->setChecked(true);
+    if (weightBox_) {
+        const QSignalBlocker block(weightBox_);
+        weightBox_->setChecked(document_->analysisOptions().selfWeight);
+    }
     if (deflectionEdit_) {
         const double ratio = document_->analysisOptions().deflectionRatio;
         deflectionEdit_->setText(ratio > 0 ? QString::number(ratio, 'g', 6).replace('.', ',') : QString());
@@ -473,7 +524,8 @@ bool MainWindow::showPlot(Plot plot) {
             return false;
         }
     }
-    const bool available = plot == Plot::Structure || document_->results() || document_->analyze();
+    const bool drawing = plot == Plot::Structure || plot == Plot::Detailing;  // não exigem cálculo
+    const bool available = drawing || document_->results() || document_->analyze();
     if (!available) plot = Plot::Structure;
     if (plot != Plot::Structure) {
         canvas_->setTool(Canvas::Tool::Select);
@@ -482,7 +534,7 @@ bool MainWindow::showPlot(Plot plot) {
     }
     canvas_->setPlot(plot);
     plotActions_[static_cast<int>(plot)]->setChecked(true);
-    for (auto* a : scaleOptions_) a->setVisible(plot != Plot::Structure);
+    for (auto* a : scaleOptions_) a->setVisible(plot != Plot::Structure && plot != Plot::Detailing);
     for (auto* a : modeOptions_) a->setVisible(plot == Plot::Buckling);
     return available;
 }
@@ -490,7 +542,8 @@ bool MainWindow::showPlot(Plot plot) {
 void MainWindow::showResults() {
     updateModes();
     // Sem resultados não há diagrama.
-    if (!document_->results() && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
+    if (!document_->results() && canvas_->plot() != Plot::Structure && canvas_->plot() != Plot::Detailing)
+        showPlot(Plot::Structure);
     const auto& overload = document_->overload();
     for (int i = 0; i < 3; ++i) {
         const QString text = canvas_->alertBanner(static_cast<Canvas::Alert>(i));
@@ -499,7 +552,7 @@ void MainWindow::showResults() {
     }
     const QString warning = overload ? overloadHtml(*overload) : QString();
     if (const auto& results = document_->results()) {
-        results_->setHtml(warning + resultsHtml(*results));
+        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(*results));
         bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.

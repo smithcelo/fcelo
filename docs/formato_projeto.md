@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versão 3.0
+# Formato de projeto (.viga), versão 3.1
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -7,8 +7,8 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble` |
-| `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso) |
+| `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada), `unitWeight` (N/m³; 0 = não informado) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y`, `z` (y = z = 0) |
 | `elements[]` | `id`, `type` (`beam_eb`), `nodes` [inicial, final], `material`, `section` (0 = não definido) |
@@ -33,6 +33,14 @@ de dados do usuário do Windows (`AppData`), em `biblioteca.viga`.
 Os campos de resistência e de flecha são da versão 0.13.0 do programa. Sem eles,
 valem 0 (não verificar), 250 e `false`. Versões anteriores abrem o arquivo, mas
 ao regravar podem perder esses campos.
+
+## Detalhamento (3.1)
+
+`details`: lista de `{id, elements, fck, fyk, fywk, cover, gammaF, gammaC,
+gammaS, aggregate, phiBottom, phiTop, phiStirrup}`, em SI (Pa, m). Bitola 0 =
+escolha automática. Só os dados e as escolhas são gravados; as barras são
+recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas
+ignoram o detalhamento e o peso próprio.
 
 ## Apoios, rótulas e cargas (1.3)
 

@@ -1,0 +1,301 @@
+#include "ui/DetailViews.h"
+
+#include "core/concrete/Formulas.h"
+#include "core/units/Number.h"
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace viga::ui {
+namespace {
+using concrete::Face;
+const QColor kBottomBar(20, 90, 170), kTopBar(170, 60, 30), kSkinBar(100, 100, 100), kStirrup(70, 70, 70),
+    kConcrete(228, 228, 222), kCursor(230, 120, 0);
+constexpr double kMargin = 36, kLine = 19;
+
+QString decimal(double value, int places) { return QString::number(value, 'f', places).replace('.', ','); }
+QString phi(double diameter) {
+    const double mm = units::toMilli(diameter);
+    return QString::fromUtf8("φ") + decimal(mm, std::abs(mm - std::round(mm)) < 1e-6 ? 0 : 1);
+}
+QString centimetres(double metres, int places = 0) { return decimal(metres * 100, places); }
+QColor faceColor(Face face) { return face == Face::Bottom ? kBottomBar : face == Face::Top ? kTopBar : kSkinBar; }
+}
+
+QColor utilizationColor(double ratio) {
+    if (ratio > 1 + 1e-6) return {200, 30, 30};  // passou do limite
+    if (ratio >= 0.8) return {225, 165, 0};      // uso ótimo
+    if (ratio >= 0.6) return {135, 175, 30};
+    return {40, 140, 70};                        // sobra material
+}
+
+QString barDescription(const concrete::Design& d, double x, Face face) {
+    std::map<double, int> count;
+    for (const auto* bar : d.barsAt(x))
+        if (bar->face == face) ++count[bar->diameter];
+    QStringList parts;
+    for (auto it = count.rbegin(); it != count.rend(); ++it)
+        parts << QString("%1 %2").arg(it->second).arg(phi(it->first));
+    return parts.isEmpty() ? QString("—") : parts.join(" + ");
+}
+
+BeamElevation::BeamElevation(QWidget* parent) : QWidget(parent) {
+    setObjectName("beamElevation");
+    setMinimumSize(560, 420);
+    setCursor(Qt::PointingHandCursor);
+}
+
+void BeamElevation::setDesign(const concrete::Design& design) {
+    design_ = design;
+    x_ = std::clamp(x_, 0.0, design_.length);
+    update();
+}
+
+void BeamElevation::setCursorX(double x) {
+    x_ = std::clamp(x, 0.0, design_.length);
+    update();
+}
+
+double BeamElevation::screenX(double x) const {
+    return kMargin + x / std::max(design_.length, 1e-9) * (width() - 2 * kMargin);
+}
+
+QPointF BeamElevation::pointFor(double x) const { return {screenX(x), beamTop_ + 20}; }
+
+void BeamElevation::mousePressEvent(QMouseEvent* event) {
+    if (design_.length <= 0) return;
+    const double x = (event->position().x() - kMargin) / (width() - 2 * kMargin) * design_.length;
+    setCursorX(std::round(x * 100) / 100);
+    emit picked(x_);
+}
+
+void BeamElevation::mouseMoveEvent(QMouseEvent* event) {
+    if (event->buttons() & Qt::LeftButton) mousePressEvent(event);
+}
+
+void BeamElevation::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.fillRect(rect(), Qt::white);
+    p.setRenderHint(QPainter::Antialiasing);
+    if (design_.length <= 0 || design_.stations.empty()) {
+        p.drawText(rect(), Qt::AlignCenter, tr("Sem detalhamento para mostrar."));
+        return;
+    }
+    QFont small = font();
+    small.setPointSizeF(std::max(7.0, small.pointSizeF() - 1));
+    p.setFont(small);
+
+    // Uma linha por posição de barra.
+    std::vector<const concrete::Position*> top, bottom;
+    for (const auto& position : design_.positions)
+        (position.face == Face::Bottom ? bottom : top).push_back(&position);
+    double y = 6;
+    const auto title = [&](const QString& text) {
+        p.setPen(Qt::black);
+        p.drawText(QPointF(6, y + 11), text);
+        y += kLine;
+    };
+    const auto barLines = [&](const std::vector<const concrete::Position*>& positions) {
+        for (const auto* position : positions) {
+            const QColor color = faceColor(position->face);
+            // Posições iguais em trechos diferentes aparecem cada uma no seu lugar.
+            const double a = screenX(position->x0), b = screenX(position->x1), at = y + 15;
+            p.setPen(QPen(color, 2.6));
+            p.drawLine(QPointF(a, at), QPointF(b, at));
+            const bool up = position->face == Face::Bottom;  // o gancho vira para dentro da viga
+            for (const auto& bar : design_.bars) {
+                if (bar.position != position->number) continue;
+                if (bar.hook0) p.drawLine(QPointF(a, at), QPointF(a, at + (up ? -6 : 6)));
+                if (bar.hook1) p.drawLine(QPointF(b, at), QPointF(b, at + (up ? -6 : 6)));
+                break;
+            }
+            const QString text = QString("N%1: %2 %3  c=%4 cm")
+                                     .arg(position->number)
+                                     .arg(position->quantity)
+                                     .arg(phi(position->diameter), centimetres(position->length));
+            const double w = p.fontMetrics().horizontalAdvance(text);
+            p.drawText(QPointF(std::clamp((a + b - w) / 2, 2.0, std::max(2.0, width() - w - 2.0)), at - 5), text);
+            y += kLine;
+        }
+    };
+    title(tr("Armadura de cima%1").arg(design_.height > 0.6 ? tr(" e de pele") : QString()));
+    barLines(top);
+    y += 4;
+
+    // A viga, os estribos e os apoios.
+    beamTop_ = y;
+    const double depth = 46;
+    const QRectF body(screenX(0), y, screenX(design_.length) - screenX(0), depth);
+    p.fillRect(body, kConcrete);
+    p.setPen(QPen(Qt::black, 1.2));
+    p.drawRect(body);
+    for (const auto& zone : design_.zones) {
+        const double scale = (width() - 2 * kMargin) / design_.length;
+        // Com a viga pequena na tela, os estribos ficam espaçados demais para ler.
+        const double step = std::max(zone.spacing, 4 / scale);
+        p.setPen(QPen(kStirrup, 0.8));
+        for (double s = zone.x0 + step / 2; s < zone.x1; s += step)
+            p.drawLine(QPointF(screenX(s), y + 3), QPointF(screenX(s), y + depth - 3));
+        p.setPen(QPen(kStirrup, 1, Qt::DashLine));
+        p.drawLine(QPointF(screenX(zone.x1), y), QPointF(screenX(zone.x1), y + depth + 14));
+        const QString text = QString("%1 c/%2").arg(phi(design_.phiStirrup),
+                                                    centimetres(zone.spacing, zone.spacing * 100 != std::floor(zone.spacing * 100) ? 1 : 0));
+        const double w = p.fontMetrics().horizontalAdvance(text);
+        if (screenX(zone.x1) - screenX(zone.x0) >= w) {
+            const QRectF box((screenX(zone.x0) + screenX(zone.x1) - w) / 2 - 2, y + depth / 2 - 8, w + 4, 16);
+            p.fillRect(box, QColor(255, 255, 255, 235));
+            p.setPen(Qt::black);
+            p.drawText(box, Qt::AlignCenter, text);
+        }
+    }
+    p.setPen(QPen(Qt::black, 1.5));
+    p.setBrush(Qt::white);
+    for (double support : design_.supports) {
+        const QPointF at(screenX(support), y + depth);
+        p.drawPolygon(QPolygonF{at, at + QPointF(-7, 11), at + QPointF(7, 11)});
+    }
+    p.setBrush(Qt::NoBrush);
+    y += depth + 14;
+    p.setPen(Qt::black);
+    for (double mark : {0.0, design_.length}) {
+        const QString text = decimal(mark, 2) + " m";
+        const double w = p.fontMetrics().horizontalAdvance(text);
+        p.drawText(QPointF(std::clamp(screenX(mark) - w / 2, 2.0, width() - w - 2.0), y + 11), text);
+    }
+    y += 16;
+
+    title(tr("Armadura de baixo"));
+    barLines(bottom);
+    y += 8;
+
+    // Cobertura do diagrama: o momento atuante de cálculo e o resistente.
+    title(tr("Momento de cálculo (colorido) e resistente (tracejado), kN·m"));
+    double largest = 1;
+    for (const auto& s : design_.stations)
+        largest = std::max({largest, std::abs(s.md), s.mrdPositive, s.mrdNegative});
+    const double room = std::max(90.0, height() - y - 8);
+    const double zero = y + room / 2, scale = (room / 2 - 2) / largest;
+    for (std::size_t i = 1; i < design_.stations.size(); ++i) {
+        const auto& a = design_.stations[i - 1];
+        const auto& b = design_.stations[i];
+        QColor color = utilizationColor(std::max(a.momentRatio(), b.momentRatio()));
+        color.setAlpha(150);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);  // positivo para baixo, do lado tracionado
+        p.drawPolygon(QPolygonF{QPointF(screenX(a.x), zero), QPointF(screenX(a.x), zero + a.md * scale),
+                                QPointF(screenX(b.x), zero + b.md * scale), QPointF(screenX(b.x), zero)});
+    }
+    p.setBrush(Qt::NoBrush);
+    for (const double sign : {1.0, -1.0}) {
+        QPainterPath path;
+        for (std::size_t i = 0; i < design_.stations.size(); ++i) {
+            const auto& s = design_.stations[i];
+            const QPointF at(screenX(s.x), zero + sign * (sign > 0 ? s.mrdPositive : s.mrdNegative) * scale);
+            if (i) path.lineTo(at);
+            else path.moveTo(at);
+        }
+        p.setPen(QPen(Qt::black, 1.2, Qt::DashLine));
+        p.drawPath(path);
+    }
+    p.setPen(QPen(Qt::black, 1));
+    p.drawLine(QPointF(screenX(0), zero), QPointF(screenX(design_.length), zero));
+
+    // O ponto escolhido.
+    p.setPen(QPen(kCursor, 1.8));
+    p.drawLine(QPointF(screenX(x_), 4), QPointF(screenX(x_), height() - 4));
+}
+
+SectionDrawing::SectionDrawing(QWidget* parent) : QWidget(parent) {
+    setObjectName("sectionDrawing");
+    setMinimumSize(250, 420);
+}
+
+void SectionDrawing::setDesign(const concrete::Design& design, double x) {
+    design_ = design;
+    x_ = x;
+    update();
+}
+
+int SectionDrawing::barsShown() const { return static_cast<int>(design_.barsAt(x_).size()); }
+
+QStringList SectionDrawing::lines() const {
+    if (design_.stations.empty()) return {};
+    const auto& s = design_.at(x_);
+    QStringList out;
+    out << tr("Seção em x = %1 m (%2 × %3 cm)")
+               .arg(decimal(x_, 2), centimetres(design_.width), centimetres(design_.height));
+    out << tr("Baixo: %1  (%2 cm²)")
+               .arg(barDescription(design_, x_, Face::Bottom), decimal(s.steelBottom * 1e4, 2));
+    out << tr("Cima: %1  (%2 cm²)").arg(barDescription(design_, x_, Face::Top), decimal(s.steelTop * 1e4, 2));
+    if (design_.height > 0.6) out << tr("Pele: %1").arg(barDescription(design_, x_, Face::Skin));
+    if (s.spacing > 0)
+        out << tr("Estribos: %1 c/ %2 cm, %3 ramos")
+                   .arg(phi(design_.phiStirrup), centimetres(s.spacing, 1))
+                   .arg(design_.legs);
+    const double resisting = s.md >= 0 ? s.mrdPositive : s.mrdNegative;
+    out << tr("M atuante %1 / permitido %2 kN·m (%3%)")
+               .arg(decimal(units::toKilo(s.md), 1), decimal(units::toKilo(resisting), 1),
+                    decimal(100 * s.momentRatio(), 0));
+    out << tr("V atuante %1 / permitido %2 kN (%3%)")
+               .arg(decimal(units::toKilo(std::abs(s.vd)), 1), decimal(units::toKilo(s.vrd), 1),
+                    decimal(100 * s.shearRatio(), 0));
+    return out;
+}
+
+void SectionDrawing::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.fillRect(rect(), Qt::white);
+    p.setRenderHint(QPainter::Antialiasing);
+    if (design_.stations.empty() || design_.width <= 0) return;
+    const double textHeight = 8 * (p.fontMetrics().height() + 2) + 8;
+    const double scale = std::min((width() - 60) / design_.width, (height() - textHeight - 30) / design_.height);
+    const double w = design_.width * scale, h = design_.height * scale;
+    const QRectF body((width() - w) / 2 + 10, 8, w, h);
+    p.fillRect(body, kConcrete);
+    p.setPen(QPen(Qt::black, 1.4));
+    p.drawRect(body);
+
+    // Estribo (e um segundo, interno, quando são quatro ramos).
+    const auto& s = design_.at(x_);
+    double cover = 0;
+    for (const auto* bar : design_.barsAt(x_))
+        if (bar->face == Face::Bottom) cover = std::max(cover, bar->across);
+    const double inner = design_.phiStirrup;
+    double edge = design_.width;
+    for (const auto& bar : design_.bars) edge = std::min(edge, bar.across - bar.diameter / 2);
+    const double offset = std::max(edge - inner / 2, 0.0) * scale;
+    if (s.spacing > 0) {
+        p.setPen(QPen(kStirrup, std::max(1.5, inner * scale)));
+        const QRectF stirrup = body.adjusted(offset, offset, -offset, -offset);
+        p.drawRoundedRect(stirrup, 2 * inner * scale, 2 * inner * scale);
+        if (design_.legs >= 4) p.drawRect(stirrup.adjusted(stirrup.width() / 3, 0, -stirrup.width() / 3, 0));
+    }
+    for (const auto* bar : design_.barsAt(x_)) {
+        const QPointF at(body.left() + bar->across * scale, body.bottom() - bar->height * scale);
+        const double radius = std::max(2.5, bar->diameter * scale / 2);
+        const bool anchored = x_ >= bar->effective0 - 1e-9 && x_ <= bar->effective1 + 1e-9;
+        p.setPen(QPen(faceColor(bar->face), 1.2));
+        // Vazada: barra em trecho de ancoragem, que ainda não conta na resistência.
+        p.setBrush(anchored ? QBrush(faceColor(bar->face)) : QBrush(Qt::white));
+        p.drawEllipse(at, radius, radius);
+    }
+    p.setBrush(Qt::NoBrush);
+    p.setPen(Qt::black);
+    p.drawText(QRectF(body.left(), body.bottom() + 2, body.width(), 16), Qt::AlignCenter,
+               centimetres(design_.width) + " cm");
+    p.save();
+    p.translate(body.left() - 6, body.center().y());
+    p.rotate(-90);
+    p.drawText(QRectF(-h / 2, -16, h, 16), Qt::AlignCenter, centimetres(design_.height) + " cm");
+    p.restore();
+    double y = body.bottom() + 24;
+    for (const auto& line : lines()) {
+        p.drawText(QRectF(4, y, width() - 8, p.fontMetrics().height()), Qt::AlignLeft, line);
+        y += p.fontMetrics().height() + 2;
+    }
+}
+}

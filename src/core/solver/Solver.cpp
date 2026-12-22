@@ -743,8 +743,46 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
 }
 }
 
-Analysis analyze(const StructuralModel& m, const Options& options) {
+namespace {
+// Cópia do modelo com o peso de cada barra como carga distribuída vertical.
+struct Weighted {
+    StructuralModel model;
+    double total = 0;
+    std::vector<int> unknown;  // barras cujo material não tem peso específico
+};
+
+Weighted withSelfWeight(const StructuralModel& m) {
+    Weighted out{m};
+    int next = m.loads().empty() ? 1 : m.loads().rbegin()->first + 1;
+    for (const auto& [id, e] : m.elements()) {
+        const auto material = m.materials().find(e.material);
+        const auto section = m.sections().find(e.section);
+        if (material == m.materials().end() || section == m.sections().end()) continue;
+        const double perMetre = material->second.unitWeight * section->second.area;
+        if (!(perMetre > 0)) {
+            out.unknown.push_back(id);
+            continue;
+        }
+        model::Load load{next++, model::LoadType::Distributed, -perMetre};
+        load.segments = {{id, 0, m.length(id)}};
+        out.model.insertLoad(load);
+        out.total += perMetre * m.length(id);
+    }
+    return out;
+}
+}
+
+Analysis analyze(const StructuralModel& original, const Options& options) {
+    std::optional<Weighted> weighted;
+    if (options.selfWeight) weighted = withSelfWeight(original);
+    const StructuralModel& m = weighted ? weighted->model : original;
     Analysis out = run(m, options, true);
+    if (out.results && weighted) {
+        out.results->selfWeight = weighted->total;
+        if (!weighted->unknown.empty())
+            out.results->notes.push_back("Peso próprio não incluído em " + list(weighted->unknown, "E") +
+                                         ": o material não tem peso específico.");
+    }
     if (out.results) checkLimits(m, options, *out.results);
     return out;
 }

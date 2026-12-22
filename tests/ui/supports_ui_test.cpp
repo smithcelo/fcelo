@@ -4,6 +4,7 @@
 #include "ui/MainWindow.h"
 #include "visualization/Symbols.h"
 
+#include <QCheckBox>
 #include <QAction>
 #include <QLabel>
 #include <QLineEdit>
@@ -153,6 +154,8 @@ TEST(Marco10Ui, HotkeysSelectBeamsAndColumns) {
 
 TEST(Marco10Ui, RedWarningAboveCriticalLoad) {
     Screen s;
+    // Valores conferidos à mão, sem o peso das barras.
+    s.w.findChild<QCheckBox*>("selfWeight")->setChecked(false);
     s.column(1.25 * kPcr);
     const QColor red(200, 30, 30);
     EXPECT_EQ(s.pixels(red), 0);
@@ -181,6 +184,7 @@ TEST(Marco10Ui, RedWarningAboveCriticalLoad) {
 
 TEST(Marco11Ui, StressAndDeflectionHaveTheirOwnWarnings) {
     Screen s;
+    s.w.findChild<QCheckBox*>("selfWeight")->setChecked(false);
     // Balanço de 2 m, seção 20x40 cm, aço 250 MPa: σ = 300 MPa na engaste.
     s.doc().addNode(0, 0);
     s.doc().addNode(2, 0);

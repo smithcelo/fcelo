@@ -1,4 +1,4 @@
-Análise de Vigas 0.13.0
+Análise de Vigas 0.14.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -11,6 +11,7 @@ PASSO A PASSO
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
   5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
+  6. Viga de concreto: selecione as barras e tecle D para detalhar.
 
 DESENHAR E EDITAR
   S                 selecionar (Shift+clique adiciona ou remove)
@@ -129,6 +130,56 @@ TIPOS DE ANÁLISE
   Nas análises não lineares os resultados não se somam: calcule com todas as
   cargas de uma combinação ao mesmo tempo, já multiplicadas pelos coeficientes.
 
+PESO PRÓPRIO
+  Caixa "Peso próprio" na segunda barra. Ligada, soma a cada barra o peso
+  específico do material vezes a área da seção, como carga vertical.
+  Projetos novos vêm com a caixa ligada; projetos antigos abrem com ela
+  desligada, para não mudar resultados já conferidos.
+  O peso específico fica em Propriedades > Materiais (kN/m³). Materiais de
+  projetos antigos não têm o valor: preencha, senão a barra fica sem peso (o
+  programa avisa).
+
+DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
+  Selecione as barras de uma viga (horizontal, contínua, mesma seção
+  retangular ou quadrada) e tecle D, ou use o botão no painel da direita.
+  Com uma barra só de uma viga já detalhada, abre a viga inteira.
+  Na janela:
+  - à esquerda, fck, fyk, cobrimento, γf, γc, γs e agregado, e as opções de
+    bitola de baixo, de cima e dos estribos (clique numa linha para usar; a
+    linha "Auto" devolve a escolha ao programa);
+  - no meio, a viga em elevação, com as barras escalonadas por posição (N1,
+    N2...), os trechos de estribos e o momento atuante e resistente;
+  - à direita, a seção no ponto clicado na elevação: barras, área de aço,
+    estribos e momento e cortante atuantes e permitidos. Barra vazada no
+    desenho: ainda em ancoragem, não conta na resistência;
+  - embaixo, a relação de aço, o peso e as observações.
+  "Salvar detalhamento" grava no projeto (Ctrl+Z desfaz). Fechar sem salvar
+  não muda nada. Se a viga mudar, o detalhamento é refeito no próximo cálculo.
+  As cargas informadas são as características: o programa multiplica por γf.
+  Informe todas as cargas que atuam juntas (não há combinações).
+
+  Detalhamento (8): mostra todas as vigas. Verde atende, vermelho não atende,
+  amarelo ainda sem cálculo, cinza sem detalhamento. Cada viga mostra momento,
+  cortante e flecha em porcentagem do permitido. Clicar em uma barra detalhada
+  seleciona a viga inteira.
+
+  DEC e DMF de vigas detalhadas: a área é colorida pelo aproveitamento (verde
+  até 60%, verde-amarelado de 60 a 80%, amarelo de 80 a 100%, vermelho acima
+  de 100%), a linha tracejada é o permitido (dividido por γf, para comparar
+  com o diagrama) e as caixas mostram "atuante / permitido" já com γf.
+
+O QUE O DETALHAMENTO FAZ E NÃO FAZ
+  Base: NBR 6118:2023, flexão simples e cortante (modelo I), armadura mínima,
+  decalagem do diagrama, ancoragem e armadura de pele. A Emenda 1:2026 da norma
+  NÃO foi incorporada (ela altera o cortante do modelo I e a armadura junto
+  aos apoios, entre outros pontos).
+  Não faz: torção, força normal, armadura dupla, seção T, fck acima de 50 MPa,
+  fissuração, flecha com seção fissurada e fluência, armadura de suspensão,
+  emendas e comprimento de apoio. A flecha mostrada usa a seção bruta: não
+  serve para aprovar a flecha de uma viga de concreto.
+  É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
+  qualquer execução.
+
 DIAGRAMAS
   DEC (2): cortante, positivo acima da viga (lado +y de cada barra).
   DMF (3): momento, desenhado no lado tracionado.
@@ -145,9 +196,10 @@ DIAGRAMAS
 LIMITES DESTA VERSÃO
   Estruturas no plano X-Y (vigas e pórticos planos), análise estática,
   material elástico (Euler-Bernoulli). Não entram: deformação por cortante,
-  peso próprio, plasticidade, flambagem fora do plano ou lateral com torção,
+  plasticidade, torção, flambagem fora do plano ou lateral com torção,
   dinâmica e terceira dimensão. Molas são só de rotação, lineares.
-  Não há dimensionamento nem verificação normativa. Confira os resultados antes
-  de usá-los em um projeto real.
+  A única verificação normativa é o detalhamento de vigas de concreto, com os
+  limites descritos acima. Confira os resultados antes de usá-los em um projeto
+  real.
 
   Ao comparar com o Ftool, desative lá a deformação por cortante.

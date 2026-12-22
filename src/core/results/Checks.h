@@ -9,4 +9,7 @@ namespace viga::solver {
 
 void checkLimits(const model::StructuralModel& m, const Options& options, Results& r);
 
+// O nó segura a viga formada por este elemento: apoio transversal ou pilar abaixo.
+bool holds(const model::StructuralModel& m, model::NodeId node, model::ElementId beam);
+
 }

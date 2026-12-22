@@ -41,6 +41,8 @@ private:
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
     void applyDeflectionLimit();
+    void setSelfWeight(bool on);
+    void openDetail();
     void chooseAnalysis(solver::AnalysisType type);
     void syncAnalysis();
     void updateModes();
@@ -51,6 +53,7 @@ private:
     QLabel* banners_[3] = {};  // flambagem, tensão, flecha
     QLineEdit* deflectionEdit_ = nullptr;
     QCheckBox* snapBox_ = nullptr;
+    QCheckBox* weightBox_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.
     PropertiesPanel* panel_ = nullptr;
@@ -63,7 +66,7 @@ private:
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
-    QAction* plotActions_[7] = {};
+    QAction* plotActions_[8] = {};
     QComboBox* analysisBox_ = nullptr;
     QList<QAction*> analysisActions_;
     QComboBox* modeBox_ = nullptr;

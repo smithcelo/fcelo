@@ -1,0 +1,100 @@
+#pragma once
+#include "core/concrete/Params.h"
+#include "core/model/StructuralModel.h"
+#include "core/results/Results.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+// Detalhamento de vigas retangulares de concreto armado: armadura longitudinal
+// escalonada, estribos, momento e cortante resistentes em cada ponto. Cada barra
+// tem posição na seção (largura e altura), para a torção e o 3D entrarem depois.
+// x é a distância (m) desde a extremidade esquerda da viga. Unidades SI.
+namespace viga::concrete {
+
+enum class Face { Bottom = 0, Top = 1, Skin = 2 };
+
+struct Bar {
+    Face face = Face::Bottom;
+    double diameter = 0;
+    double x0 = 0, x1 = 0;              // extremidades da barra
+    double effective0 = 0, effective1 = 0;  // trecho em que está ancorada
+    double across = 0;                  // centro, medido da face esquerda da seção
+    double height = 0;                  // centro, medido do fundo
+    int layer = 1;
+    bool hook0 = false, hook1 = false;
+    int position = 0;                   // N1, N2... na relação de barras
+    double length() const;              // comprimento de corte, com os ganchos
+};
+
+// Linha da relação de aço.
+struct Position {
+    int number = 0;
+    Face face = Face::Bottom;
+    double diameter = 0;
+    int quantity = 0;
+    double x0 = 0, x1 = 0, length = 0;  // comprimento de cada barra, com ganchos
+    double mass = 0;                    // kg, todas as barras
+};
+
+struct StirrupZone {
+    double x0 = 0, x1 = 0, spacing = 0;
+};
+
+// Esforços e resistências em um ponto. md e vd são os de cálculo (γf aplicado).
+struct Station {
+    double x = 0;
+    double md = 0, vd = 0, nd = 0;  // com o sinal do diagrama
+    double requiredBottom = 0, requiredTop = 0;  // m², já com a decalagem
+    double steelBottom = 0, steelTop = 0;        // m² ancorados
+    double mrdPositive = 0, mrdNegative = 0;     // N·m
+    double vrd = 0;
+    double spacing = 0;                          // estribos
+    double momentRatio() const;
+    double shearRatio() const { return vrd > 0 ? (vd < 0 ? -vd : vd) / vrd : 0; }
+};
+
+// Uma bitola possível para uma das armaduras.
+struct Option {
+    double diameter = 0;
+    int bars = 0, layers = 0;   // no ponto mais armado
+    double area = 0;            // m² no ponto mais armado
+    double mass = 0;            // kg de aço com o escalonamento
+    double spacing = 0;         // estribos: menor espaçamento (m)
+    bool feasible = false;
+    std::string reason;         // por que não serve
+};
+
+struct Design {
+    std::vector<std::string> errors;    // impedem o detalhamento
+    std::vector<std::string> failures;  // detalhado, mas não passa
+    std::vector<std::string> notes;
+    double length = 0, width = 0, height = 0;
+    double d = 0, dTop = 0, shift = 0;  // alturas úteis e decalagem al
+    double phiBottom = 0, phiTop = 0, phiStirrup = 0, phiHanger = 0;
+    int legs = 2;
+    std::vector<double> supports;       // x de cada apoio
+    std::vector<double> joints;         // x das divisões entre elementos
+    std::vector<model::ElementId> elements;  // da esquerda para a direita
+    std::vector<Bar> bars;
+    std::vector<Position> positions;
+    std::vector<StirrupZone> zones;
+    std::vector<Station> stations;      // a cada 2 cm, no máximo
+    std::vector<Option> bottomOptions, topOptions, stirrupOptions;
+    double steelMass = 0, stirrupMass = 0;  // kg
+    int stirrupCount = 0;
+    double momentRatio = 0, shearRatio = 0;
+
+    bool ok() const { return errors.empty() && failures.empty(); }
+    const Station& at(double x) const;  // a estação mais próxima
+    // Barras que atravessam a seção em x (inclusive em trecho de ancoragem).
+    std::vector<const Bar*> barsAt(double x) const;
+};
+
+// Ordena os elementos da esquerda para a direita; recusa o que não forma uma
+// viga reta, horizontal, contínua e de seção retangular única.
+std::string checkBeam(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
+
+Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
+}

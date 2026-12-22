@@ -1700,6 +1700,256 @@
       "gtest": null,
       "criterion": "O usuário confirma cores, textos e o campo L/250.",
       "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SW-001-01",
+      "name": "Peso somado só quando pedido",
+      "objective": "Peso somado só quando pedido",
+      "type": "unitario",
+      "featureId": "SW-001",
+      "gtest": "SelfWeight.IsAddedOnlyWhenAsked",
+      "criterion": "Reações com e sem peso conferem com a conta à mão.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SW-001-02",
+      "name": "Peso segue o comprimento e avisa material sem peso",
+      "objective": "Peso segue o comprimento e avisa material sem peso",
+      "type": "unitario",
+      "featureId": "SW-001",
+      "gtest": "SelfWeight.FollowsTheBarLengthAndReportsMissingWeight",
+      "criterion": "Peso pelo comprimento da barra; nota quando falta o peso específico.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SW-001-03",
+      "name": "Peso e detalhamento gravados no projeto",
+      "objective": "Peso e detalhamento gravados no projeto",
+      "type": "unitario",
+      "featureId": "SW-001",
+      "gtest": "SelfWeight.AndDetailsAreSavedInTheProject",
+      "criterion": "Salvar e reabrir mantém os dados.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-SW-001-04",
+      "name": "Caixa Peso próprio na tela",
+      "objective": "Caixa Peso próprio na tela",
+      "type": "interface",
+      "featureId": "SW-001",
+      "gtest": "DetailUi.SelfWeightBoxAddsTheWeightAndKeepsTheView",
+      "criterion": "Projeto novo vem ligado; desligar recalcula e mantém a vista.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-001-01",
+      "name": "Flexão confere com cálculo à mão",
+      "objective": "Flexão confere com cálculo à mão",
+      "type": "unitario",
+      "featureId": "DET-001",
+      "gtest": "Concrete.FlexureMatchesHandCalculation",
+      "criterion": "As = 5,61 cm² para b 20, d 45, Md 100 kN·m, C25.",
+      "reference": "NBR 6118:2023 (cálculo à mão)"
+    },
+    {
+      "id": "T-DET-001-02",
+      "name": "Cortante e ancoragem conferem com cálculo à mão",
+      "objective": "Cortante e ancoragem conferem com cálculo à mão",
+      "type": "unitario",
+      "featureId": "DET-001",
+      "gtest": "Concrete.ShearAndAnchorageMatchHandCalculation",
+      "criterion": "Vc = 69,25 kN, VRd2 = 390,6 kN, lb φ16 = 0,602 m.",
+      "reference": "NBR 6118:2023 (cálculo à mão)"
+    },
+    {
+      "id": "T-DET-001-03",
+      "name": "Vigas altas e muito carregadas",
+      "objective": "Vigas altas e muito carregadas",
+      "type": "unitario",
+      "featureId": "DET-001",
+      "gtest": "Detailing.DeepAndHeavilyLoadedBeams",
+      "criterion": "Armadura de pele e camadas; resistência cobre o esforço.",
+      "reference": "NBR 6118:2023 (cálculo à mão)"
+    },
+    {
+      "id": "T-DET-001-04",
+      "name": "Viga que não pode ser detalhada diz o motivo",
+      "objective": "Viga que não pode ser detalhada diz o motivo",
+      "type": "unitario",
+      "featureId": "DET-001",
+      "gtest": "Detailing.ImpossibleBeamsSayWhy",
+      "criterion": "Mensagem clara para seção, geometria ou dados inválidos.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-001-05",
+      "name": "Recusa pilar e seleção inválida na tela",
+      "objective": "Recusa pilar e seleção inválida na tela",
+      "type": "interface",
+      "featureId": "DET-001",
+      "gtest": "DetailUi.RefusesColumnsAndEmptySelection",
+      "criterion": "Aparece a mensagem com o motivo.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-01",
+      "name": "Viga biapoiada coberta e escalonada",
+      "objective": "Viga biapoiada coberta e escalonada",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.SimpleBeamIsCoveredAndStaggered",
+      "criterion": "Aço ancorado cobre o necessário em toda a viga e há barras curtas.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-02",
+      "name": "Viga contínua com aço em cima no apoio",
+      "objective": "Viga contínua com aço em cima no apoio",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.ContinuousBeamHasTopSteelOverTheSupport",
+      "criterion": "Armadura negativa sobre o apoio interno.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-03",
+      "name": "Balanço e peso próprio",
+      "objective": "Balanço e peso próprio",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.CantileverAndSelfWeightAreCovered",
+      "criterion": "Cobertura em toda a viga.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-04",
+      "name": "Viga sobre pilares",
+      "objective": "Viga sobre pilares",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.BeamOnColumnsUsesThemAsSupports",
+      "criterion": "Os pilares contam como apoios.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-05",
+      "name": "Detalhamento acompanha a edição das barras",
+      "objective": "Detalhamento acompanha a edição das barras",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.FollowsEditsOfTheBars",
+      "criterion": "Dividir ou excluir barras mantém o registro coerente.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-06",
+      "name": "Exemplo que acompanha o programa",
+      "objective": "Exemplo que acompanha o programa",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.ExampleProjectIsDetailed",
+      "criterion": "O exemplo abre e o detalhamento atende.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-003-01",
+      "name": "Oferece opções e escolhe uma viável",
+      "objective": "Oferece opções e escolhe uma viável",
+      "type": "unitario",
+      "featureId": "DET-003",
+      "gtest": "Detailing.OffersOptionsAndPicksAFeasibleOne",
+      "criterion": "Lista com barras, camadas e peso; automática é viável.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-003-02",
+      "name": "Escolher opção e mudar dados recalcula",
+      "objective": "Escolher opção e mudar dados recalcula",
+      "type": "interface",
+      "featureId": "DET-003",
+      "gtest": "DetailUi.ChoosingAnOptionAndChangingDataRecalculates",
+      "criterion": "Clique na tabela e edição dos campos refazem o detalhamento.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-004-01",
+      "name": "Seção lista as barras do ponto",
+      "objective": "Seção lista as barras do ponto",
+      "type": "unitario",
+      "featureId": "DET-004",
+      "gtest": "Detailing.SectionAtAPointListsTheBarsThere",
+      "criterion": "Barras e área do ponto escolhido.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-004-02",
+      "name": "Janela mostra, grava e desfaz",
+      "objective": "Janela mostra, grava e desfaz",
+      "type": "interface",
+      "featureId": "DET-004",
+      "gtest": "DetailUi.DialogShowsDetailsSavesAndCanBeUndone",
+      "criterion": "Abrir não grava; salvar grava; Ctrl+Z desfaz.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-004-03",
+      "name": "Clique muda a seção",
+      "objective": "Clique muda a seção",
+      "type": "interface",
+      "featureId": "DET-004",
+      "gtest": "DetailUi.ClickingThePointChangesTheSection",
+      "criterion": "A seção representa o ponto clicado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-004-04",
+      "name": "Botão no painel abre o detalhamento",
+      "objective": "Botão no painel abre o detalhamento",
+      "type": "interface",
+      "featureId": "DET-004",
+      "gtest": "DetailUi.PanelButtonOpensTheDetail",
+      "criterion": "Selecionar barras e clicar no botão abre a janela.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-005-01",
+      "name": "Situação das vigas na tela",
+      "objective": "Situação das vigas na tela",
+      "type": "interface",
+      "featureId": "DET-005",
+      "gtest": "DetailUi.StatusViewShowsWhatIsDetailedAndSelectsTheWholeBeam",
+      "criterion": "Rótulos por viga; clique seleciona a viga inteira.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-006-01",
+      "name": "Atuante, permitido e cores",
+      "objective": "Atuante, permitido e cores",
+      "type": "interface",
+      "featureId": "DET-006",
+      "gtest": "DetailUi.MomentAndShearShowActingAndAllowedInColors",
+      "criterion": "Rótulos Msd/MRd e Vsd/VRd e faixas de cor.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-007-01",
+      "name": "Conferir o detalhamento da 0.14.0 no seu PC",
+      "objective": "Conferir o detalhamento da 0.14.0 no seu PC",
+      "type": "manual",
+      "featureId": "VAL-007",
+      "gtest": null,
+      "criterion": "O usuário detalha uma viga, clica em pontos, troca bitolas e vê a situação.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-007-02",
+      "name": "Comparar a armadura com livro ou outro programa",
+      "objective": "Comparar a armadura com livro ou outro programa",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-007",
+      "gtest": null,
+      "criterion": "As áreas de aço e estribos conferem com uma referência independente.",
+      "reference": "Referência a escolher pelo usuário"
     }
   ]
 }

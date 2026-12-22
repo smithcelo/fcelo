@@ -21,7 +21,12 @@ std::string list(const std::vector<std::string>& names) {
 
 void checkStress(const StructuralModel& m, Results& r) {
     std::set<std::string> missing;
+    bool detailed = false;
     for (const auto& [id, stress] : r.stresses) {
+        if (m.detailOf(id)) {  // concreto armado: vale a verificação do detalhamento
+            detailed = true;
+            continue;
+        }
         const auto& material = m.materials().at(m.elements().at(id).material);
         const std::pair<bool, double> sides[] = {{true, material.strengthTension}, {false, material.strengthCompression}};
         bool checked = false;
@@ -34,6 +39,8 @@ void checkStress(const StructuralModel& m, Results& r) {
         if (checked) ++r.stressChecked;
         if (material.strengthTension <= 0 || material.strengthCompression <= 0) missing.insert(material.name);
     }
+    if (detailed)
+        r.notes.push_back("Nas barras detalhadas a tensão da seção bruta não é comparada: vale o detalhamento.");
     if (!missing.empty())
         r.notes.push_back("Tensão sem verificação completa: informe a resistência à tração e à compressão de " +
                           list({missing.begin(), missing.end()}) + " em Propriedades > Materiais.");
@@ -142,15 +149,18 @@ void checkDeflection(const StructuralModel& m, const Options& options, Results& 
         ++r.spansChecked;
         const double reference = cantilever && options.cantileverDouble ? 2 * length : length;
         const double limit = reference / options.deflectionRatio;
-        if (largest > limit * kMargin)
-            r.deflectionWarnings.push_back({span.elements, largest, limit, length, cantilever});
+        r.spans.push_back({span.elements, largest, limit, length, cantilever});
+        if (largest > limit * kMargin) r.deflectionWarnings.push_back(r.spans.back());
     }
 }
 }
 
+bool holds(const StructuralModel& m, NodeId node, ElementId beam) { return held(m, node, beam); }
+
 void checkLimits(const StructuralModel& m, const Options& options, Results& r) {
     r.stressWarnings.clear();
     r.deflectionWarnings.clear();
+    r.spans.clear();
     r.stressChecked = r.spansChecked = 0;
     checkStress(m, r);
     checkDeflection(m, options, r);

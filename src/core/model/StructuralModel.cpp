@@ -52,6 +52,9 @@ std::optional<std::string> StructuralModel::addNodeAt(double x, double y, bool s
         piece.springStart = 0;
         elements_[right] = piece;
         splitLoads(*host, right, id, at);
+        // A barra nova continua fazendo parte da viga detalhada.
+        for (auto& [detailId, detail] : details_)
+            if (std::count(detail.elements.begin(), detail.elements.end(), *host)) detail.elements.push_back(right);
     }
     if (created) *created = id;
     return std::nullopt;
@@ -156,6 +159,7 @@ std::optional<std::string> StructuralModel::putMaterial(Material m, int* created
     if (!positive(m.e)) return "O módulo de elasticidade deve ser maior que zero.";
     for (double strength : {m.strengthTension, m.strengthCompression})
         if (!(strength >= 0) || !std::isfinite(strength)) return "A resistência não pode ser negativa.";
+    if (!(m.unitWeight >= 0) || !std::isfinite(m.unitWeight)) return "O peso específico não pode ser negativo.";
     return put(materials_, std::move(m), created);
 }
 
@@ -213,10 +217,39 @@ std::optional<std::string> StructuralModel::assign(const std::vector<ElementId>&
 
 void StructuralModel::addExampleLibrary() {
     // Valores ilustrativos; o usuário deve conferir os do seu projeto.
-    putMaterial({0, "Aço (exemplo)", 200e9, "GPa", 250e6, 250e6});
-    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa", 2.6e6, 25e6});
-    putMaterial({0, "Madeira (exemplo)", 12e9, "GPa"});
+    putMaterial({0, "Aço (exemplo)", 200e9, "GPa", 250e6, 250e6, 78.5e3});
+    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa", 2.6e6, 25e6, 25e3});
+    putMaterial({0, "Madeira (exemplo)", 12e9, "GPa", 0, 0, 8e3});
     putSection({0, "Retangular 20x40 cm (exemplo)", 0, 0, "cm2", "cm4", "rectangle", {0.2, 0.4}, "cm"});
+}
+
+std::optional<std::string> StructuralModel::setDetail(concrete::BeamDetail detail, int* created) {
+    if (detail.elements.empty()) return "Selecione as barras da viga.";
+    for (int id : detail.elements)
+        if (!elements_.count(id)) return "Barra inexistente.";
+    std::erase_if(details_, [&](const auto& item) {
+        return item.first != detail.id &&
+               std::any_of(item.second.elements.begin(), item.second.elements.end(), [&](int id) {
+                   return std::count(detail.elements.begin(), detail.elements.end(), id) > 0;
+               });
+    });
+    if (!detail.id) detail.id = details_.empty() ? 1 : details_.rbegin()->first + 1;
+    if (created) *created = detail.id;
+    details_[detail.id] = std::move(detail);
+    return std::nullopt;
+}
+
+int StructuralModel::detailOf(ElementId element) const {
+    for (const auto& [id, detail] : details_)
+        if (std::count(detail.elements.begin(), detail.elements.end(), element)) return id;
+    return 0;
+}
+
+bool StructuralModel::insertDetail(const concrete::BeamDetail& d) {
+    if (d.id <= 0 || d.elements.empty()) return false;
+    for (int id : d.elements)
+        if (!elements_.count(id) || detailOf(id)) return false;
+    return details_.emplace(d.id, d).second;
 }
 
 bool StructuralModel::insertMaterial(const Material& m) { return m.id > 0 && materials_.emplace(m.id, m).second; }

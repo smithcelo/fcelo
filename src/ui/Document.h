@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Design.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Solver.h"
 #include "persistence/ProjectSerializer.h"
@@ -74,6 +75,11 @@ public:
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
     const std::optional<solver::Results>& results() const { return results_; }
+    // Detalhamento de cada viga gravada, refeito a cada cálculo (por id).
+    const std::map<int, concrete::Design>& designs() const { return designs_; }
+    // Grava o detalhamento e, se havia resultados, recalcula.
+    bool setDetail(const concrete::BeamDetail& detail);
+    bool removeDetail(int id);
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
     const std::optional<solver::Stability>& overload() const { return overload_; }
 
@@ -101,6 +107,7 @@ private:
     persistence::Project project_;
     std::optional<solver::Results> results_;
     std::optional<solver::Stability> overload_;
+    std::map<int, concrete::Design> designs_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

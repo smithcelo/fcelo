@@ -26,6 +26,7 @@ std::filesystem::path toPath(const QString& s) { return std::filesystem::path(s.
 
 Document::Document(QObject* parent) : QObject(parent) {
     project_.model.addExampleLibrary();
+    project_.analysis.selfWeight = true;
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -45,6 +46,7 @@ void Document::discardResults() {
     if (!results_ && !overload_) return;
     results_.reset();
     overload_.reset();
+    designs_.clear();
     emit resultsChanged();
 }
 
@@ -52,6 +54,10 @@ bool Document::analyze() {
     auto analysis = solver::analyze(project_.model, project_.analysis);
     results_ = std::move(analysis.results);
     overload_ = std::move(analysis.overload);
+    designs_.clear();
+    if (results_)
+        for (const auto& [id, detail] : project_.model.details())
+            designs_[id] = concrete::design(project_.model, *results_, detail);
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -227,6 +233,24 @@ bool Document::setRelease(const QSet<int>& elements, bool atStart, unsigned bit,
     return commit(next, tr("Liberação"));
 }
 
+bool Document::setDetail(const concrete::BeamDetail& detail) {
+    auto next = project_.model;
+    if (const auto error = next.setDetail(detail)) return refuse(*error);
+    const bool had = results_.has_value();
+    if (!commit(next, tr("Detalhamento"))) return false;
+    if (had && !results_) analyze();
+    return true;
+}
+
+bool Document::removeDetail(int id) {
+    auto next = project_.model;
+    next.removeDetail(id);
+    const bool had = results_.has_value();
+    if (!commit(next, tr("Remover detalhamento"))) return false;
+    if (had && !results_) analyze();
+    return true;
+}
+
 bool Document::putMaterial(const model::Material& m) {
     auto next = project_.model;
     if (const auto error = next.putMaterial(m)) return refuse(*error);
@@ -353,6 +377,7 @@ void Document::reset() {
     discardResults();
     project_ = {};
     project_.model.addExampleLibrary();
+    project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     path_.clear();
     settingsModified_ = false;
     undo_.clear();

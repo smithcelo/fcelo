@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Design.h"
 #include "core/solver/Solver.h"
 
 #include <QString>
@@ -7,6 +8,8 @@
 namespace viga::ui {
 // Relatório em HTML, nas unidades de exibição (kN, kN·m, mm, mrad).
 QString resultsHtml(const solver::Results& results);
+// Resumo das vigas detalhadas (vazio se não houver nenhuma).
+QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
 // Aviso em vermelho para cargas acima da crítica de flambagem.
 QString overloadHtml(const solver::Stability& overload);
 }

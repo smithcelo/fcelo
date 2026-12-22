@@ -39,6 +39,15 @@ public:
         QString bar;        // "E3", ou "E3–E4" num vão de vários elementos
     };
     QList<AlertBox> alertBoxes() const;
+    // Textos "atuante / permitido" das vigas detalhadas, nos diagramas DEC e DMF.
+    struct Capacity {
+        QString text;
+        QPointF at;       // centro do texto
+        double ratio = 0;
+    };
+    QList<Capacity> capacityLabels() const;
+    // Situação de cada barra na vista de detalhamento ("V1 · 87%", "sem detalhamento").
+    QList<std::pair<QString, QPointF>> detailLabels() const;
     DiagramLayout diagram() const;
     void zoom(double factor);
     // Opções das ferramentas, definidas pela barra.
@@ -69,6 +78,10 @@ private:
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QPointF nodeOnScreen(int node) const;
     void drawAlerts(QPainter& p) const;
+    void drawCapacity(QPainter& p, double pixels) const;
+    void drawCapacityText(QPainter& p) const;
+    void drawDetailStatus(QPainter& p) const;
+    QColor detailColor(int element) const;
     std::vector<Alert> alertsOf(int element) const;
 
     Document* document_;

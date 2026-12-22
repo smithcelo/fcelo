@@ -67,6 +67,10 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         compression_->setObjectName("strengthCompression");
         form->addRow(tr("Resistência à tração (MPa)"), tension_);
         form->addRow(tr("Resistência à compressão (MPa)"), compression_);
+        weight_ = new QLineEdit;
+        weight_->setObjectName("unitWeight");
+        weight_->setPlaceholderText(tr("vazio: sem peso"));
+        form->addRow(tr("Peso específico (kN/m³)"), weight_);
         auto* presets = new QComboBox;
         presets->setObjectName("presetMaterial");
         for (const auto& m : model::presetMaterials())
@@ -252,6 +256,7 @@ void LibraryDialog::display(int id) {
         set(first_, firstUnit_, m.e, m.unit);
         tension_->setText(strengthText(m.strengthTension));
         compression_->setText(strengthText(m.strengthCompression));
+        weight_->setText(m.unitWeight > 0 ? number(units::toKilo(m.unitWeight)) : QString());
     } else {
         const auto& s = document_->model().sections().at(id);
         name_->setText(QString::fromStdString(s.name));
@@ -290,6 +295,13 @@ bool LibraryDialog::apply(int id) {
         };
         m.strengthTension = strength(tension_, old.strengthTension);
         m.strengthCompression = strength(compression_, old.strengthCompression);
+        const QString weight = weight_->text().trimmed();
+        if (weight.isEmpty()) m.unitWeight = 0;
+        else if (old.unitWeight > 0 && weight == number(units::toKilo(old.unitWeight))) m.unitWeight = old.unitWeight;
+        else {
+            const auto value = units::parseDecimal(weight.toStdString());
+            m.unitWeight = value && *value >= 0 ? units::fromKilo(*value) : -1.0;
+        }
         ok = document_->putMaterial(m);
         if (ok && !id) saved = document_->model().materials().rbegin()->first;
     } else {

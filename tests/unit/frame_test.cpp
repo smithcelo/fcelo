@@ -349,6 +349,6 @@ TEST(StageB, FileFormatKeepsNewData) {
     load(p.model, LoadType::PointForce, {0, 2}, {0, 2}, 500, LoadDirection::X, {}, 0.2);
     load(p.model, LoadType::PointForce, {4, 3}, {4, 3}, 700, LoadDirection::Local);
     const auto text = viga::persistence::toJson(p);
-    EXPECT_NE(text.find("\"formatVersion\": \"3.0\""), std::string::npos);
+    EXPECT_NE(text.find("\"formatVersion\": \"3.1\""), std::string::npos);
     EXPECT_EQ(viga::persistence::fromJson(text).model, p.model);
 }

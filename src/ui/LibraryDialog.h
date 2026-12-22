@@ -36,6 +36,7 @@ private:
     QLineEdit* second_;  // I
     QLineEdit* tension_ = nullptr;      // resistências do material (MPa)
     QLineEdit* compression_ = nullptr;
+    QLineEdit* weight_ = nullptr;
     QComboBox* firstUnit_;
     QComboBox* secondUnit_ = nullptr;
     // Somente para seções.

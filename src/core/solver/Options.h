@@ -19,6 +19,7 @@ struct Options {
     // Aviso de flecha: limite = vão / deflectionRatio (0 = não verificar).
     double deflectionRatio = 250;
     bool cantileverDouble = false;  // balanço: vão = 2 × comprimento
+    bool selfWeight = false;        // soma o peso próprio das barras às cargas
     bool operator==(const Options&) const = default;
 };
 }

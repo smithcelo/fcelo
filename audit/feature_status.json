@@ -1132,6 +1132,135 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "SW-001",
+      "name": "Peso próprio",
+      "description": "Carga do peso das barras (peso específico x área), ligável.",
+      "category": "Cargas",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SW-001-01",
+        "T-SW-001-02",
+        "T-SW-001-03",
+        "T-SW-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-001",
+      "name": "Cálculo de vigas de concreto (NBR 6118)",
+      "description": "Flexão simples, cortante modelo I e ancoragem. Sem a Emenda 1:2026.",
+      "category": "Concreto",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-001-01",
+        "T-DET-001-02",
+        "T-DET-001-03",
+        "T-DET-001-04",
+        "T-DET-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-002",
+      "name": "Barras escalonadas e estribos",
+      "description": "Barras cortadas conforme o diagrama, estribos por trechos, relação de aço.",
+      "category": "Concreto",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-002-01",
+        "T-DET-002-02",
+        "T-DET-002-03",
+        "T-DET-002-04",
+        "T-DET-002-05",
+        "T-DET-002-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-003",
+      "name": "Opções de bitola",
+      "description": "Alternativas de bitola e quantidade, automática ou escolhida.",
+      "category": "Concreto",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-003-01",
+        "T-DET-003-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-004",
+      "name": "Janela de detalhamento e seção no ponto",
+      "description": "Elevação, seção no ponto clicado, salvar e desfazer.",
+      "category": "Concreto",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-004-01",
+        "T-DET-004-02",
+        "T-DET-004-03",
+        "T-DET-004-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-005",
+      "name": "Visão das vigas detalhadas",
+      "description": "Vista que mostra quais barras estão detalhadas e a situação.",
+      "category": "Concreto",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-005-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-006",
+      "name": "DEC e DMF com atuante e permitido em cores",
+      "description": "Diagramas de vigas detalhadas coloridos pelo aproveitamento.",
+      "category": "Diagramas",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-006-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-007",
+      "name": "Conferência do detalhamento pelo usuário",
+      "description": "Uso no PC do usuário e comparação com livro ou outro programa.",
+      "category": "Validação",
+      "introducedIn": "0.14.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-007-01",
+        "T-VAL-007-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

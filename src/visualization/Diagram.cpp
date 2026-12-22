@@ -42,7 +42,7 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
                             const QFontMetricsF& font, int mode) {
     DiagramLayout out;
     const bool buckling = plot == Plot::Buckling;
-    if (plot == Plot::Structure || r.pieces.empty() || (buckling && r.modes.empty())) return out;
+    if (plot == Plot::Structure || plot == Plot::Detailing || r.pieces.empty() || (buckling && r.modes.empty())) return out;
     const int count = static_cast<int>(r.modes.size());
     mode = std::clamp(mode, 0, std::max(count - 1, 0));
     const auto& pieces = buckling ? r.modes[mode].pieces : r.pieces;
@@ -88,6 +88,7 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
         height = std::clamp(0.6 * sorted[sorted.size() / 2], 28.0, kDiagramHeight);
     }
     const double pixels = real ? camera.scale() * scale : largest > 0 ? height * scale / largest : 0;
+    out.pixels = pixels;
     const double direction = plot == Plot::Moment ? -1 : 1;  // momento positivo do lado -y local
 
     const auto baseAt = [&](const solver::Piece& p, double s) {

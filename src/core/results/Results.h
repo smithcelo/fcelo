@@ -122,6 +122,8 @@ struct Results {
     // Verificações de limites (core/results/Checks).
     std::vector<StressWarning> stressWarnings;
     std::vector<DeflectionWarning> deflectionWarnings;
+    std::vector<DeflectionWarning> spans;  // todos os vãos verificados, acima ou não do limite
+    double selfWeight = 0;                 // peso próprio incluído nas cargas (N)
     int stressChecked = 0;      // elementos com tensão comparada à resistência
     int spansChecked = 0;       // vãos com flecha comparada ao limite
     bool horizontal = true;                   // viga reta horizontal

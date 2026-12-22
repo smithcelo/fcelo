@@ -188,8 +188,31 @@ QString resultsHtml(const solver::Results& r) {
         : r.type == solver::AnalysisType::Buckling
             ? "Os esforços e deslocamentos são os da análise linear; a flambagem é elástica."
             : "O cálculo é linear.";
-    html += QString("</table><p>%1 Não inclui peso próprio nem deformação por cortante.</p>").arg(scope);
+    const QString weight = r.selfWeight > 0 ? "Inclui o peso próprio das barras (" + number(units::toKilo(r.selfWeight)) +
+                                                  " kN no total)."
+                                            : QString("Não inclui peso próprio.");
+    html += QString("</table><p>%1 %2 Não inclui deformação por cortante.</p>").arg(scope, weight);
     for (const auto& note : r.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     return html;
+}
+
+QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
+    if (designs.empty()) return {};
+    QString out = "<h3>Detalhamento das vigas</h3><table cellspacing='0'>";
+    out += row({"Viga", "Barras", "Situação", "Momento", "Cortante", "Aço (kg)"}, "th");
+    for (const auto& [id, design] : designs) {
+        QStringList bars;
+        const auto detail = model.details().find(id);
+        if (detail != model.details().end())
+            for (int element : detail->second.elements) bars << QString("E%1").arg(element);
+        const auto percent = [&](double ratio) { return design.stations.empty() ? QString("—") : number(std::round(100 * ratio)) + "%"; };
+        out += row({QString("V%1").arg(id), bars.join(", "),
+                    design.ok() ? "<span style='color:#288c46'>atende</span>"
+                                : "<b style='color:#c81e1e'>não atende</b>",
+                    percent(design.momentRatio), percent(design.shearRatio),
+                    number(std::round(10 * (design.steelMass + design.stirrupMass)) / 10)});
+    }
+    return out + "</table><p><i>Momento e cortante: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "
+                 "incorporada). Abra a viga com D para ver as barras.</i></p>";
 }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Params.h"
 #include "core/loads/Load.h"
 #include "core/materials/Material.h"
 #include "core/model/Ids.h"
@@ -95,6 +96,13 @@ public:
     // acompanha o desenho (X vira Y e vice-versa).
     std::optional<std::string> rotateSupport(NodeId node);
     const std::map<int, Load>& loads() const { return loads_; }
+
+    // Vigas detalhadas. id 0 cria; um detalhamento substitui os que dividem barras com ele.
+    const std::map<int, concrete::BeamDetail>& details() const { return details_; }
+    std::optional<std::string> setDetail(concrete::BeamDetail detail, int* created = nullptr);
+    void removeDetail(int id) { details_.erase(id); }
+    int detailOf(ElementId element) const;  // 0 = sem detalhamento
+    bool insertDetail(const concrete::BeamDetail& detail);  // ao abrir arquivos
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
     std::optional<std::string> setHinge(NodeId node, bool hinge);
@@ -149,5 +157,6 @@ private:
     std::map<NodeId, Facing> facings_;
     std::set<NodeId> hinges_;
     std::map<int, Load> loads_;
+    std::map<int, concrete::BeamDetail> details_;
 };
 }

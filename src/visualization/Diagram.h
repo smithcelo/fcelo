@@ -12,7 +12,7 @@
 // positivos ficam no lado +y local (acima de uma viga); o momento é desenhado
 // no lado tracionado (positivo abaixo).
 namespace viga::ui {
-enum class Plot { Structure, Shear, Moment, Axial, Deformed, Rotation, Buckling };
+enum class Plot { Structure, Shear, Moment, Axial, Deformed, Rotation, Buckling, Detailing };
 
 struct DiagramLabel {
     QString text;
@@ -26,6 +26,7 @@ struct DiagramLabel {
 struct DiagramLayout {
     QPainterPath area;
     bool filled = true;  // a linha elástica é só uma linha
+    double pixels = 0;   // pixels por unidade SI da grandeza desenhada
     QList<DiagramLabel> labels;
     QStringList title;
 };

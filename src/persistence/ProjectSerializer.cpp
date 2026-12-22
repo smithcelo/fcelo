@@ -53,6 +53,7 @@ Project fromJson(const std::string& text) {
             p.analysis.steps = a.value("steps", 20);
             p.analysis.deflectionRatio = a.value("deflectionRatio", 250.0);
             p.analysis.cantileverDouble = a.value("cantileverDouble", false);
+            p.analysis.selfWeight = a.value("selfWeight", false);
             if (!(p.analysis.deflectionRatio >= 0)) throw std::runtime_error("Limite de flecha inválido.");
             if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
                 p.analysis.steps > 1000)
@@ -65,7 +66,10 @@ Project fromJson(const std::string& text) {
         for (const auto& m : j.value("materials", Json::array())) {
             const double tension = m.value("strengthTension", 0.0), compression = m.value("strengthCompression", 0.0);
             if (!(tension >= 0) || !(compression >= 0)) throw std::runtime_error("Resistência de material inválida.");
-            if (!p.model.insertMaterial({m.at("id"), m.at("name"), m.at("e"), m.at("unit"), tension, compression}))
+            const double weight = m.value("unitWeight", 0.0);
+            if (!(weight >= 0)) throw std::runtime_error("Peso específico de material inválido.");
+            if (!p.model.insertMaterial(
+                    {m.at("id"), m.at("name"), m.at("e"), m.at("unit"), tension, compression, weight}))
                 throw std::runtime_error("Identificador de material repetido ou inválido.");
         }
         for (const auto& s : j.value("sections", Json::array()))
@@ -122,6 +126,20 @@ Project fromJson(const std::string& text) {
             load.offset = l.value("offset", 0.0);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
+        for (const auto& d : j.value("details", Json::array())) {
+            concrete::BeamDetail detail{d.at("id"), d.at("elements").get<std::vector<int>>(), {}};
+            concrete::Params& params = detail.params;
+            for (const auto& [name, field] :
+                 {std::pair{"fck", &params.fck}, std::pair{"fyk", &params.fyk}, std::pair{"fywk", &params.fywk},
+                  std::pair{"cover", &params.cover}, std::pair{"gammaF", &params.gammaF},
+                  std::pair{"gammaC", &params.gammaC}, std::pair{"gammaS", &params.gammaS},
+                  std::pair{"aggregate", &params.aggregate}, std::pair{"phiBottom", &params.phiBottom},
+                  std::pair{"phiTop", &params.phiTop}, std::pair{"phiStirrup", &params.phiStirrup}}) {
+                *field = d.value(name, *field);
+                if (!(*field >= 0)) throw std::runtime_error("Detalhamento com valor inválido.");
+            }
+            if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
+        }
     } catch (const nlohmann::json::exception& e) {
         throw std::runtime_error(std::string("Projeto incompleto ou com campo inválido: ") + e.what());
     } catch (const std::invalid_argument&) {
@@ -150,6 +168,7 @@ std::string toJson(const Project& p) {
     analysis["steps"] = p.analysis.steps;
     analysis["deflectionRatio"] = p.analysis.deflectionRatio;
     analysis["cantileverDouble"] = p.analysis.cantileverDouble;
+    analysis["selfWeight"] = p.analysis.selfWeight;
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);
@@ -181,6 +200,7 @@ std::string toJson(const Project& p) {
         item["unit"] = m.unit;
         item["strengthTension"] = m.strengthTension;
         item["strengthCompression"] = m.strengthCompression;
+        item["unitWeight"] = m.unitWeight;
         materials.push_back(item);
     }
     for (const auto& [id, s] : p.model.sections()) {
@@ -226,6 +246,14 @@ std::string toJson(const Project& p) {
     j["sections"] = sections;
     j["nodes"] = nodes;
     j["elements"] = elements;
+    Json details = Json::array();
+    for (const auto& [id, d] : p.model.details())
+        details.push_back({{"id", id}, {"elements", d.elements}, {"fck", d.params.fck}, {"fyk", d.params.fyk},
+                           {"fywk", d.params.fywk}, {"cover", d.params.cover}, {"gammaF", d.params.gammaF},
+                           {"gammaC", d.params.gammaC}, {"gammaS", d.params.gammaS},
+                           {"aggregate", d.params.aggregate}, {"phiBottom", d.params.phiBottom},
+                           {"phiTop", d.params.phiTop}, {"phiStirrup", d.params.phiStirrup}});
+    j["details"] = details;
     return j.dump(2) + "\n";
 }
 
