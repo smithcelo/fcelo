@@ -1,4 +1,9 @@
 #pragma once
+#include "core/loads/Load.h"
+#include "core/materials/Material.h"
+#include "core/model/Ids.h"
+#include "core/sections/Section.h"
+#include "core/supports/Support.h"
 #include <map>
 #include <optional>
 #include <set>
@@ -7,9 +12,6 @@
 
 // Geometria e conectividade. Não depende da interface gráfica.
 namespace viga::model {
-
-using NodeId = int;
-using ElementId = int;
 
 // Pontos mais próximos que isto são o mesmo ponto (metros).
 inline constexpr double kCoincidence = 1e-6;
@@ -24,62 +26,12 @@ struct Node {
 
 enum class ElementType { BeamEulerBernoulli };
 
-// Valores sempre em SI; "unit" é só a unidade escolhida para exibição.
-struct Material {
-    int id = 0;
-    std::string name;
-    double e = 0;  // Pa
-    std::string unit = "GPa";
-    bool operator==(const Material&) const = default;
-};
-
-struct Section {
-    int id = 0;
-    std::string name;
-    double area = 0;     // m²
-    double inertia = 0;  // m⁴
-    std::string areaUnit = "cm2", inertiaUnit = "cm4";
-    // Seção paramétrica: A e I são calculados das medidas (em metros).
-    std::string shape = "custom";
-    std::vector<double> dimensions = {};
-    std::string dimensionUnit = "mm";
-    bool operator==(const Section&) const = default;
-};
-
 struct Element {
     ElementId id = 0;
     NodeId start = 0, end = 0;  // start sempre à esquerda de end
     ElementType type = ElementType::BeamEulerBernoulli;
     int material = 0, section = 0;  // 0 = não definido
     bool operator==(const Element&) const = default;
-};
-
-// Restrições independentes no nó. Os tipos da interface são combinações delas.
-struct Support {
-    bool ux = false, uy = false, rz = false;
-    bool operator==(const Support&) const = default;
-};
-inline constexpr Support kRoller{false, true, false}, kPinned{true, true, false}, kFixed{true, true, true},
-    kGuided{false, true, true};
-
-enum class LoadType { PointForce, PointMoment, Distributed };
-
-// Trecho sobre um elemento: distâncias (m) desde o nó inicial. Carga pontual: a == b.
-struct Segment {
-    ElementId element = 0;
-    double a = 0, b = 0;
-    bool operator==(const Segment&) const = default;
-};
-
-// Sinais: força e taxa positivas para cima (+Y); momento positivo anti-horário.
-// Unidades: N, N·m, N/m.
-struct Load {
-    int id = 0;
-    LoadType type = LoadType::PointForce;
-    double value = 0;
-    NodeId node = 0;                 // carga pontual aplicada em um nó
-    std::vector<Segment> segments;   // caso contrário, um trecho por elemento
-    bool operator==(const Load&) const = default;
 };
 
 // Cada operação é atômica: se for recusada, devolve o motivo e nada muda.

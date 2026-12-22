@@ -1,0 +1,40 @@
+{
+  "descricao": "Viga biapoiada com força no meio (P = 12 kN, L = 6 m)",
+  "formulas": "R = P/2; M = PL/4; f = PL³/48EI",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 6,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 3,
+      "valor": 6,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "momento_maximo",
+      "valor": 18,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "cortante_maximo",
+      "valor": 6,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "cortante_minimo",
+      "valor": -6,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "deslocamento",
+      "no": 2,
+      "valor": -0.253125,
+      "unidade": "mm"
+    }
+  ]
+}

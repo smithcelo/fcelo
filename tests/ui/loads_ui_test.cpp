@@ -1,5 +1,5 @@
 #include "ui/MainWindow.h"
-#include "ui/Symbols.h"
+#include "visualization/Symbols.h"
 
 #include <QAction>
 #include <QCheckBox>

@@ -1,5 +1,7 @@
 #include "ui/ResultsText.h"
 
+#include "core/units/Number.h"
+
 #include <cmath>
 
 namespace viga::ui {
@@ -28,13 +30,13 @@ QString resultsHtml(const solver::Results& r) {
                    row({"Nó", "Força vertical (kN)", "", "Momento (kN·m)", ""}, "th");
     for (const auto& x : r.reactions)
         html += row({QString("N%1").arg(x.node),
-                     x.hasForce ? number(std::abs(x.force) / 1000) : "—",
+                     x.hasForce ? number(units::toKilo(std::abs(x.force))) : "—",
                      x.hasForce ? forceSense(x.force) : "",
-                     x.hasMoment ? number(std::abs(x.moment) / 1000) : "—",
+                     x.hasMoment ? number(units::toKilo(std::abs(x.moment))) : "—",
                      x.hasMoment ? momentSense(x.moment) : ""});
     html += "</table><br><b>Esforços extremos</b><table>" + row({"", "Valor", "em X (m)"}, "th");
     const auto extreme = [&](const QString& name, const solver::Extreme& e, const QString& unit) {
-        return row({name, number(e.value / 1000) + " " + unit, number(e.x)});
+        return row({name, number(units::toKilo(e.value)) + " " + unit, number(e.x)});
     };
     html += extreme("Cortante máximo", r.maxShear, "kN") + extreme("Cortante mínimo", r.minShear, "kN") +
             extreme("Momento máximo", r.maxMoment, "kN·m") + extreme("Momento mínimo", r.minMoment, "kN·m");
@@ -42,10 +44,10 @@ QString resultsHtml(const solver::Results& r) {
             "<b>Deslocamentos nos nós</b><table>" +
             row({"Nó", "Vertical (mm, + para cima)", "Rotação (mrad, + anti-horário)"}, "th");
     for (const auto& d : r.displacements) {
-        QString rotation = number(d.rotationLeft * 1000);
+        QString rotation = number(units::toMilli(d.rotationLeft));
         if (d.rotationLeft != d.rotationRight)  // rótula
-            rotation += " à esquerda; " + number(d.rotationRight * 1000) + " à direita";
-        html += row({QString("N%1").arg(d.node), number(d.v * 1000), rotation});
+            rotation += " à esquerda; " + number(units::toMilli(d.rotationRight)) + " à direita";
+        html += row({QString("N%1").arg(d.node), number(units::toMilli(d.v)), rotation});
     }
     html += "</table><p>A maior flecha pode estar entre dois nós. O cálculo não inclui peso próprio "
             "nem deformação por cortante.</p>";

@@ -33,7 +33,7 @@ Results solve(const StructuralModel& m) {
 }
 
 Results reference(const char* name) {
-    const auto file = std::filesystem::path(VIGA_TESTS_DIR) / "beams" / (std::string(name) + ".viga");
+    const auto file = std::filesystem::path(VIGA_TESTS_DIR) / "beams" / name / (std::string(name) + ".viga");
     return solve(viga::persistence::load(file).model);
 }
 

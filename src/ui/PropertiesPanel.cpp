@@ -1,7 +1,7 @@
 #include "ui/PropertiesPanel.h"
 
 #include "core/units/Number.h"
-#include "ui/Symbols.h"
+#include "visualization/Symbols.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -208,8 +208,8 @@ void PropertiesPanel::refresh() {
         if (!sameType) return;
         const QString unit = type == model::LoadType::PointForce ? "kN"
                              : type == model::LoadType::PointMoment ? "kN·m" : "kN/m";
-        auto* size = coordinate("loadMagnitude", sameSize ? number(std::abs(first) / 1000) : QString(),
-                                [this](double v) { document_->setSelectedLoads(v * 1000, std::nullopt); });
+        auto* size = coordinate("loadMagnitude", sameSize ? number(units::toKilo(std::abs(first))) : QString(),
+                                [this](double v) { document_->setSelectedLoads(units::fromKilo(v), std::nullopt); });
         size->setPlaceholderText(tr("Valores variados"));
         form->addRow(tr("Valor (%1)").arg(unit), size);
         auto* sense = new QComboBox;
@@ -279,7 +279,7 @@ void PropertiesPanel::refresh() {
         propertyRows();
         if (e.material && e.section) {
             const double ei = m.materials().at(e.material).e * m.sections().at(e.section).inertia;
-            form->addRow(tr("EI (kN·m²)"), value(number(ei / 1000), "elementEI"));
+            form->addRow(tr("EI (kN·m²)"), value(number(units::toKilo(ei)), "elementEI"));
         }
     } else {
         form->addRow(value(tr("%1 nó(s), %2 elemento(s)").arg(nodes.size()).arg(elements.size()), "selectionTitle"));

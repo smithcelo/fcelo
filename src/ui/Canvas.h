@@ -1,5 +1,5 @@
 #pragma once
-#include "ui/Diagram.h"
+#include "visualization/Diagram.h"
 #include "ui/Document.h"
 #include "visualization/Camera.h"
 

@@ -323,7 +323,7 @@ void MainWindow::updateToolOptions() {
         ->setText(moment ? " kN·m " : tool == Canvas::Tool::AddDistributed ? " kN/m " : " kN ");
 
     const auto v = units::parseDecimal(loadEdit_->text().toStdString());
-    if (v && *v > 0) canvas_->loadValue = (senseBox_->currentData().toBool() ? 1 : -1) * *v * 1000;
+    if (v && *v > 0) canvas_->loadValue = (senseBox_->currentData().toBool() ? 1 : -1) * units::fromKilo(*v);
     else canvas_->loadValue.reset();
 }
 

@@ -1,4 +1,6 @@
-#include "ui/Diagram.h"
+#include "visualization/Diagram.h"
+
+#include "core/units/Number.h"
 
 #include <QColor>
 #include <algorithm>
@@ -57,12 +59,12 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
     out.title << (moment ? QString("DMF — momento fletor (kN·m), desenhado no lado tracionado")
                          : QString("DEC — esforço cortante (kN), positivo acima da viga"));
     out.title << QString("Máximo: %1 %2 em X = %3 m     Mínimo: %4 %2 em X = %5 m")
-                     .arg(number(max.value / 1000), unit, number(max.x), number(min.value / 1000), number(min.x));
+                     .arg(number(units::toKilo(max.value)), unit, number(max.x), number(units::toKilo(min.value)), number(min.x));
 
     bool markedMax = false, markedMin = false;
     for (const auto& k : solver::keyPoints(r, moment)) {
         DiagramLabel label;
-        label.text = number(k.value / 1000);
+        label.text = number(units::toKilo(k.value));
         label.value = k.value;
         label.x = k.x;
         label.point = screen(k.x, k.value);

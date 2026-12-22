@@ -1,0 +1,35 @@
+{
+  "descricao": "Dois vãos iguais com carga uniforme (q = 12 kN/m, L = 5 m)",
+  "formulas": "3qL/8, 5qL/4, 3qL/8; −qL²/8; 9qL²/128",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 22.5,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 2,
+      "valor": 75,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 3,
+      "valor": 22.5,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "momento_minimo",
+      "valor": -37.5,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_maximo",
+      "valor": 21.09375,
+      "unidade": "kN·m"
+    }
+  ]
+}

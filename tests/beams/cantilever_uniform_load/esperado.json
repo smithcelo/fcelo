@@ -1,0 +1,36 @@
+{
+  "descricao": "Balanço com carga uniforme (q = 5 kN/m, L = 4 m)",
+  "formulas": "R = qL; M = qL²/2; f = qL⁴/8EI",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 20,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_momento",
+      "no": 1,
+      "valor": 40,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_minimo",
+      "valor": -40,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_em",
+      "x": 2,
+      "valor": -10,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "deslocamento",
+      "no": 2,
+      "valor": -0.75,
+      "unidade": "mm"
+    }
+  ]
+}

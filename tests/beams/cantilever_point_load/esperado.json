@@ -1,0 +1,31 @@
+{
+  "descricao": "Balanço com força na ponta (P = 20 kN, L = 3 m)",
+  "formulas": "R = P; M = PL; f = PL³/3EI",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 20,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_momento",
+      "no": 1,
+      "valor": 60,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_em",
+      "x": 0,
+      "valor": -60,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "deslocamento",
+      "no": 2,
+      "valor": -0.84375,
+      "unidade": "mm"
+    }
+  ]
+}

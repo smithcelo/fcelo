@@ -1,0 +1,36 @@
+{
+  "descricao": "Viga biapoiada com carga uniforme (q = 10 kN/m, L = 8 m)",
+  "formulas": "R = qL/2; M = qL²/8; f = 5qL⁴/384EI",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 40,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 3,
+      "valor": 40,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "momento_maximo",
+      "valor": 80,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_em",
+      "x": 2,
+      "valor": 60,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "deslocamento",
+      "no": 2,
+      "valor": -2.5,
+      "unidade": "mm"
+    }
+  ]
+}

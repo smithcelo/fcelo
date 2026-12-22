@@ -12,7 +12,7 @@ using viga::ui::MainWindow;
 
 namespace {
 QString beamFile(const char* name) {
-    return QString::fromStdString(std::string(VIGA_TESTS_DIR) + "/beams/" + name + ".viga");
+    return QString::fromStdString(std::string(VIGA_TESTS_DIR) + "/beams/" + name + "/" + name + ".viga");
 }
 }
 

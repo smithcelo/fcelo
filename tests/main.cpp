@@ -22,7 +22,7 @@ public:
     void OnTestEnd(const testing::TestInfo& info) override {
         const std::string name = std::string(info.test_suite_name()) + "." + info.name();
         for (const auto& t : catalog_.at("tests")) {
-            if (!t.at("gtest").is_string() || t.at("gtest").get<std::string>() != name) continue;
+            if (!t.contains("gtest") || !t.at("gtest").is_string() || t.at("gtest").get<std::string>() != name) continue;
             const auto& r = *info.result();
             viga::audit::Run run;
             run.timestamp = viga::audit::utcNow();
@@ -66,6 +66,8 @@ int main(int argc, char** argv) {
     if (!auditDir.empty()) {
         listener = new AuditListener(auditDir, evidence);
         testing::UnitTest::GetInstance()->listeners().Append(listener);
+        // O relatório de validação é gravado junto das evidências.
+        qputenv("VIGA_REPORT_DIR", QByteArray::fromStdString(auditDir + "/evidence"));
     }
     int rc = RUN_ALL_TESTS();
     if (listener && listener->uncatalogued()) rc = 1;

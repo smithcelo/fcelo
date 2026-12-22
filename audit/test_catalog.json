@@ -958,7 +958,8 @@
       "type": "validacao_estrutural",
       "featureId": "VAL-001",
       "criterion": "Reações iguais às do livro.",
-      "reference": "Soriano, exemplos escolhidos pelo usuário (não especificados)"
+      "reference": "Soriano, exemplos escolhidos pelo usuário (não especificados)",
+      "gtest": null
     },
     {
       "id": "T-VAL-001-02",
@@ -967,7 +968,48 @@
       "type": "validacao_estrutural",
       "featureId": "VAL-001",
       "criterion": "Reações e diagramas iguais aos do Ftool, sem deformação por cortante.",
-      "reference": "Ftool"
+      "reference": "Ftool",
+      "gtest": null
+    },
+    {
+      "id": "T-VAL-002-01",
+      "name": "Casos de referência",
+      "objective": "Casos de referência",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-002",
+      "gtest": "Validation.ReferenceCasesMatchExpectedValues",
+      "criterion": "Todos os valores dentro da tolerância.",
+      "reference": "Especificação, seções 3 e 16"
+    },
+    {
+      "id": "T-VAL-002-02",
+      "name": "Compatibilidade",
+      "objective": "Compatibilidade",
+      "type": "validacao_estrutural",
+      "featureId": "VAL-002",
+      "gtest": "Validation.DisplacementsAreCompatibleWithMomentDiagram",
+      "criterion": "Integrar M/EI reproduz os deslocamentos nodais.",
+      "reference": "Especificação, seções 3 e 16"
+    },
+    {
+      "id": "T-DOC-001-01",
+      "name": "Versão do manual",
+      "objective": "Versão do manual",
+      "type": "integracao",
+      "featureId": "DOC-001",
+      "gtest": "Docs.ManualMatchesProgramVersion",
+      "criterion": "Cita a versão atual e os recursos principais.",
+      "reference": "Especificação, seções 3 e 16"
+    },
+    {
+      "id": "T-AUD-010",
+      "name": "Cadastro dos testes",
+      "objective": "Cada entrada declara um gtest (ou null) sem repetição.",
+      "type": "regressao",
+      "featureId": "AUD-003",
+      "gtest": "Regression.CatalogEntriesDeclareUniqueGtest",
+      "criterion": "Nenhuma entrada sem gtest e nenhum nome repetido.",
+      "reference": "Falhas vistas nos Marcos 4 e 7"
     }
   ]
 }

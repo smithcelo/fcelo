@@ -1,7 +1,11 @@
 # Compilação (desenvolvedores)
 
 Requisitos: CMake 3.22+, compilador C++20, Qt 6.4+ (Widgets e Test).
-GoogleTest e nlohmann/json são baixados pelo CMake se não estiverem instalados.
+Eigen 3.4, GoogleTest e nlohmann/json são baixados pelo CMake se não estiverem instalados.
+
+Organização: `src/core` (model, materials, sections, supports, loads, solver, results, units),
+`src/persistence`, `src/visualization`, `src/ui`, `src/audit`; testes em `tests/` e os casos
+de referência em `tests/beams/<caso>/`.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --config Release
@@ -13,4 +17,7 @@ Para registrar as execuções na auditoria, com o código já commitado:
     build/audit_tool update audit
     build/audit_tool check audit
 
-O pacote para Windows é gerado por `.github/workflows/windows.yml`.
+Com `--audit-dir`, os testes também gravam `audit/evidence/validacao.md`.
+
+O pacote para Windows é gerado por `.github/workflows/windows.yml`, que só o publica se a
+varredura do Microsoft Defender não encontrar ameaças.

@@ -16,7 +16,7 @@ struct Screen {
         w.resize(1100, 700);
         w.show();
         EXPECT_TRUE(QTest::qWaitForWindowExposed(&w));
-        EXPECT_TRUE(w.openProject(QString::fromStdString(std::string(VIGA_TESTS_DIR) + "/beams/" + name + ".viga")));
+        EXPECT_TRUE(w.openProject(QString::fromStdString(std::string(VIGA_TESTS_DIR) + "/beams/" + name + "/" + name + ".viga")));
     }
     void action(const char* name) { w.findChild<QAction*>(name)->trigger(); }
     double axis() { return w.canvas()->camera().toScreen({0, 0}).y(); }

@@ -1,0 +1,42 @@
+{
+  "descricao": "Engaste, rótula a 2 m e apoio móvel a 6 m (q = 10 kN/m)",
+  "formulas": "Trecho após a rótula biapoiado; o restante em balanço",
+  "tolerancia_relativa": 1e-06,
+  "esperado": [
+    {
+      "grandeza": "reacao_forca",
+      "no": 1,
+      "valor": 40,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "reacao_momento",
+      "no": 1,
+      "valor": 60,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "reacao_forca",
+      "no": 3,
+      "valor": 20,
+      "unidade": "kN"
+    },
+    {
+      "grandeza": "momento_em",
+      "x": 0,
+      "valor": -60,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_em",
+      "x": 2,
+      "valor": 0,
+      "unidade": "kN·m"
+    },
+    {
+      "grandeza": "momento_maximo",
+      "valor": 20,
+      "unidade": "kN·m"
+    }
+  ]
+}

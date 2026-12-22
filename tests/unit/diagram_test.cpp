@@ -9,7 +9,7 @@ using viga::solver::keyPoints;
 
 namespace {
 viga::persistence::Project reference(const char* name) {
-    return viga::persistence::load(std::filesystem::path(VIGA_TESTS_DIR) / "beams" / (std::string(name) + ".viga"));
+    return viga::persistence::load(std::filesystem::path(VIGA_TESTS_DIR) / "beams" / name / (std::string(name) + ".viga"));
 }
 void expectPoints(const std::vector<viga::solver::KeyPoint>& got,
                   const std::vector<std::pair<double, double>>& kN) {

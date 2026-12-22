@@ -1,4 +1,4 @@
-#include "ui/Symbols.h"
+#include "visualization/Symbols.h"
 
 #include "core/units/Number.h"
 
@@ -113,7 +113,7 @@ void drawReaction(QPainter& p, QPointF n, const solver::Reaction& r) {
         textY += 15;
     };
     const auto amount = [](double si) {
-        QString text = QString::number(std::abs(si) / 1000, 'f', 2);
+        QString text = QString::number(units::toKilo(std::abs(si)), 'f', 2);
         return text.replace('.', ',');
     };
     if (r.hasForce && r.force != 0) {
@@ -148,7 +148,7 @@ QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera&
         const int id = load.id;
         const auto [x1, x2] = m.loadSpan(id);
         const QPointF a = c.toScreen({x1, 0}), b = c.toScreen({x2, 0});
-        const QString amount = QString::fromStdString(units::formatDecimal(std::abs(load.value) / 1000));
+        const QString amount = QString::fromStdString(units::formatDecimal(units::toKilo(std::abs(load.value))));
         LoadShape shape{id, {}, amount};
         const bool fromAbove = load.value < 0;
         if (load.type == model::LoadType::PointForce) {

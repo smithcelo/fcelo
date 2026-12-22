@@ -66,9 +66,10 @@
       "description": "Toda funcionalidade tem ao menos um teste e todo teste tem funcionalidade.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
-        "T-AUD-005"
+        "T-AUD-005",
+        "T-AUD-010"
       ],
       "lastRun": "2026-12-22T10:10:53Z",
       "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
@@ -669,6 +670,35 @@
       "lastRun": "2026-12-22T10:20:23Z",
       "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
       "notes": "Manual, feito pelo usuário. Ftool ainda não comparado."
+    },
+    {
+      "id": "VAL-002",
+      "name": "Casos de referência e compatibilidade",
+      "description": "Cada caso com esperado, tolerância e obtido em relatório; deslocamentos compatíveis com o momento.",
+      "category": "Validação",
+      "introducedIn": "0.9.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-002-01",
+        "T-VAL-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": "Relatório em evidence/validacao.md."
+    },
+    {
+      "id": "DOC-001",
+      "name": "Manual de uso",
+      "description": "LEIA-ME do pacote coerente com a versão.",
+      "category": "Documentação",
+      "introducedIn": "0.9.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DOC-001-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

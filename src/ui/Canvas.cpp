@@ -1,6 +1,6 @@
 #include "ui/Canvas.h"
 
-#include "ui/Symbols.h"
+#include "visualization/Symbols.h"
 #include "visualization/HitTester.h"
 
 #include <QKeyEvent>
