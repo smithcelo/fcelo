@@ -61,8 +61,11 @@ jobs:
           $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList '--smoke-test', "`"$png`"" -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); $code = -1 } else { $code = $p.ExitCode }
           $env:PATH = $original
-          $result = if ($code -eq 0 -and (Test-Path $png)) { 'PASS' } else { 'FAIL' }
-          build/Release/audit_tool.exe record audit T-DIST-001 $result "GitHub Actions windows-2022" "$env:RUN_URL" "codigo de saida $code"
+          # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.
+          $faltam = 'Qt6Widgets.dll','platforms/qwindows.dll','msvcp140.dll','vcruntime140.dll' |
+            Where-Object { -not (Test-Path "dist/AnaliseDeVigas/$_") }
+          $result = if ($code -eq 0 -and (Test-Path $png) -and -not $faltam) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-DIST-001 $result "GitHub Actions windows-2022" "$env:RUN_URL" "codigo de saida $code; arquivos ausentes: $($faltam -join ', ')"
           if ($result -ne 'PASS') { exit 1 }
 
       - name: Atualizar e conferir a auditoria

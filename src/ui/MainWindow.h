@@ -1,4 +1,5 @@
 #pragma once
+#include <QCoreApplication>
 #include <QMainWindow>
 
 namespace viga::ui {
