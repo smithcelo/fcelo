@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.22)
+project(AnaliseDeVigas VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+  add_compile_options(/W4 /utf-8)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+option(VIGA_BUILD_TESTS "Compilar os testes" ON)
+
+include(FetchContent)
+find_package(nlohmann_json 3.11 QUIET)
+if(NOT nlohmann_json_FOUND)
+  FetchContent_Declare(nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+  FetchContent_MakeAvailable(nlohmann_json)
+endif()
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
+
+# Commit e estado do repositório, regravados a cada compilação.
+set(VIGA_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
+add_custom_target(viga_build_info
+  COMMAND ${CMAKE_COMMAND}
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DOUTPUT=${VIGA_GEN_DIR}/BuildInfo.h
+    -DVERSION=${PROJECT_VERSION}
+    -P ${CMAKE_SOURCE_DIR}/cmake/BuildInfo.cmake
+  BYPRODUCTS ${VIGA_GEN_DIR}/BuildInfo.h
+  VERBATIM)
+
+add_library(viga_audit STATIC src/audit/Sha256.cpp src/audit/Audit.cpp)
+target_include_directories(viga_audit PUBLIC src)
+target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
+
+add_library(viga_ui STATIC src/ui/MainWindow.cpp src/ui/AuditDialog.cpp)
+target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
+target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit)
+add_dependencies(viga_ui viga_build_info)
+
+add_executable(AnaliseDeVigas src/app/main.cpp)
+set_target_properties(AnaliseDeVigas PROPERTIES WIN32_EXECUTABLE TRUE)
+target_link_libraries(AnaliseDeVigas PRIVATE viga_ui)
+
+add_executable(audit_tool tools/audit/audit_tool.cpp)
+target_include_directories(audit_tool PRIVATE ${VIGA_GEN_DIR})
+target_link_libraries(audit_tool PRIVATE viga_audit)
+add_dependencies(audit_tool viga_build_info)
+
+if(VIGA_BUILD_TESTS)
+  enable_testing()
+  find_package(GTest QUIET)
+  if(NOT GTest_FOUND)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(googletest
+      URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz)
+    FetchContent_MakeAvailable(googletest)
+  endif()
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  add_executable(viga_tests
+    tests/main.cpp tests/unit/audit_test.cpp tests/ui/main_window_test.cpp)
+  target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
+  add_test(NAME viga_tests COMMAND viga_tests)
+endif()
+
+# Pacote portátil: tudo na raiz da pasta.
+install(TARGETS AnaliseDeVigas RUNTIME DESTINATION .)
+install(FILES docs/uso.md DESTINATION . RENAME LEIA-ME.txt)
+install(DIRECTORY packaging/licencas DESTINATION .)
+if(MSVC)
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
+  include(InstallRequiredSystemLibraries)
+endif()

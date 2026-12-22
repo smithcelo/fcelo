@@ -1,0 +1,5 @@
+Este programa usa a biblioteca Qt (https://www.qt.io), ligada dinamicamente e
+distribuída sob a GNU LGPL versão 3 (textos nesta pasta). As DLLs do Qt podem
+ser substituídas por outra compilação compatível. Código-fonte do Qt:
+https://download.qt.io/official_releases/qt/
+O código deste programa está em https://github.com/smithcelo/fcelo

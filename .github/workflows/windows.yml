@@ -1,0 +1,95 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, 'marco-*']
+    paths-ignore: ['audit/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # para gravar o histórico de auditoria no repositório
+
+concurrency:
+  group: windows-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.*'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Compilar
+        run: |
+          cmake -S . -B build
+          cmake --build build --config Release --parallel
+
+      - name: Guardar o histórico anterior
+        run: Copy-Item audit/test_runs.jsonl "$env:RUNNER_TEMP/anterior.jsonl"
+
+      - name: Testes
+        id: testes
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          build/Release/viga_tests.exe --audit-dir audit --evidence "$env:RUN_URL"
+          exit $LASTEXITCODE
+
+      - name: Montar o pacote
+        run: |
+          cmake --install build --config Release --prefix dist/AnaliseDeVigas
+          windeployqt --release --no-compiler-runtime --no-translations dist/AnaliseDeVigas/AnaliseDeVigas.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Abrir o pacote sem o Qt no PATH
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          $png = "$pwd/audit/evidence/windows-janela.png"
+          $original = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:Qt6_DIR -ErrorAction SilentlyContinue
+          $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList '--smoke-test', "`"$png`"" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); $code = -1 } else { $code = $p.ExitCode }
+          $env:PATH = $original
+          $result = if ($code -eq 0 -and (Test-Path $png)) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-DIST-001 $result "GitHub Actions windows-2022" "$env:RUN_URL" "codigo de saida $code"
+          if ($result -ne 'PASS') { exit 1 }
+
+      - name: Atualizar e conferir a auditoria
+        if: always()
+        run: |
+          build/Release/audit_tool.exe update audit
+          build/Release/audit_tool.exe check audit "$env:RUNNER_TEMP/anterior.jsonl"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path dist/AnaliseDeVigas) { Copy-Item -Recurse audit dist/AnaliseDeVigas/audit }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AnaliseDeVigas-windows
+          path: dist/
+
+      - name: Gravar a auditoria no repositório
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add audit
+          git diff --cached --quiet && exit 0
+          git commit -m "auditoria: execução ${GITHUB_RUN_ID} [skip ci]"
+          git pull --rebase && git push
+
+      - name: Reprovar se algum teste falhou
+        if: steps.testes.outcome == 'failure'
+        run: exit 1

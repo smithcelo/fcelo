@@ -1,0 +1,19 @@
+# Roadmap
+
+## Primeira versão
+1. Estrutura do aplicativo  2. Geometria  3. Propriedades  4. Apoios e cargas
+5. Solver  6. Resultados  7. Validação e distribuição
+
+## Etapas futuras (não implementar agora)
+- **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
+  variáveis e trapezoidais, seções paramétricas, materiais predefinidos,
+  subdivisão automática, mais liberações internas.
+- **B, axial:** graus de liberdade axiais, tração e compressão, pórtico plano,
+  flexocompressão, excentricidades.
+- **C, estabilidade:** flambagem, autovalores, segunda ordem, P-Delta,
+  imperfeições, não linearidade geométrica.
+- **D, pórticos planos:** vigas e pilares, elementos inclinados, ligações,
+  múltiplos pavimentos, diagramas N, V e M.
+- **E, espacial:** X, Y e Z, orientação arbitrária, inércias em dois eixos,
+  seis graus de liberdade, torção.
+- **F, avançado:** dinâmica, modal, não linear, normas, relatórios, exportação.

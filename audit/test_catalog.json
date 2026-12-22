@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "tests": [
+    {
+      "id": "T-APP-001",
+      "name": "Layout da janela",
+      "objective": "Layout da janela",
+      "type": "interface",
+      "featureId": "APP-001",
+      "gtest": "MainWindowUi.OpensWithExpectedLayout",
+      "criterion": "Janela exposta; área central, dois painéis, barra e dois menus presentes.",
+      "reference": null
+    },
+    {
+      "id": "T-APP-002",
+      "name": "Ação Sair",
+      "objective": "Ação Sair",
+      "type": "interface",
+      "featureId": "APP-002",
+      "gtest": "MainWindowUi.QuitActionClosesWindow",
+      "criterion": "A janela deixa de estar visível.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-001",
+      "name": "Vetores SHA-256",
+      "objective": "Vetores SHA-256",
+      "type": "unitario",
+      "featureId": "AUD-001",
+      "gtest": "Audit.Sha256KnownVectors",
+      "criterion": "Resumos iguais aos do padrão.",
+      "reference": "FIPS 180-4"
+    },
+    {
+      "id": "T-AUD-002",
+      "name": "Acréscimo sem reescrita",
+      "objective": "Acréscimo sem reescrita",
+      "type": "unitario",
+      "featureId": "AUD-001",
+      "gtest": "Audit.AppendKeepsEarlierRuns",
+      "criterion": "Bytes anteriores inalterados após nova execução.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-003",
+      "name": "Detecção de alteração",
+      "objective": "Detecção de alteração",
+      "type": "unitario",
+      "featureId": "AUD-001",
+      "gtest": "Audit.DetectsTampering",
+      "criterion": "Edição ou remoção de linha é apontada.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-004",
+      "name": "Regras de estado",
+      "objective": "Regras de estado",
+      "type": "unitario",
+      "featureId": "AUD-002",
+      "gtest": "Audit.StatusRules",
+      "criterion": "Cada combinação de resultados produz o estado previsto.",
+      "reference": "Regras em docs/auditoria.md"
+    },
+    {
+      "id": "T-AUD-005",
+      "name": "Cadastro sem lacunas",
+      "objective": "Cadastro sem lacunas",
+      "type": "unitario",
+      "featureId": "AUD-003",
+      "gtest": "Audit.RegistryRequiresTests",
+      "criterion": "Funcionalidade sem teste e teste órfão são apontados.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-006",
+      "name": "Ação abre a janela",
+      "objective": "Ação abre a janela",
+      "type": "interface",
+      "featureId": "AUD-004",
+      "gtest": "MainWindowUi.AuditActionOpensDialog",
+      "criterion": "O diálogo fica visível.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-007",
+      "name": "Lista do arquivo",
+      "objective": "Lista do arquivo",
+      "type": "integracao",
+      "featureId": "AUD-004",
+      "gtest": "AuditDialogUi.ListsFeaturesFromFile",
+      "criterion": "Linhas e estados iguais aos do arquivo.",
+      "reference": null
+    },
+    {
+      "id": "T-AUD-008",
+      "name": "Arquivo ausente",
+      "objective": "Arquivo ausente",
+      "type": "interface",
+      "featureId": "AUD-004",
+      "gtest": "AuditDialogUi.ReportsMissingFiles",
+      "criterion": "Mensagem de erro e tabela vazia.",
+      "reference": null
+    },
+    {
+      "id": "T-DIST-001",
+      "name": "Abertura do pacote no CI",
+      "objective": "Abertura do pacote no CI",
+      "type": "integracao",
+      "featureId": "DIST-001",
+      "gtest": null,
+      "criterion": "No Windows, sem o Qt no PATH, o pacote abre a janela, salva a captura e encerra com código 0.",
+      "reference": null
+    },
+    {
+      "id": "T-DIST-002",
+      "name": "Duplo clique no PC do usuário",
+      "objective": "Duplo clique no PC do usuário",
+      "type": "interface",
+      "featureId": "DIST-001",
+      "gtest": null,
+      "criterion": "Manual: extrair o ZIP, abrir com duplo clique em um PC sem Qt e ver a interface.",
+      "reference": null
+    }
+  ]
+}
