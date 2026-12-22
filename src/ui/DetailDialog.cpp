@@ -85,18 +85,20 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
         out->setSelectionBehavior(QAbstractItemView::SelectRows);
         out->setSelectionMode(QAbstractItemView::SingleSelection);
         out->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        out->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        out->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        out->horizontalHeader()->setMinimumSectionSize(40);
+        out->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
         tabs->addTab(out, title);
         connect(out, &QTableWidget::cellClicked, this, [this, out, target](int row, int) {
             draft_.params.*target = out->item(row, 0)->data(Qt::UserRole).toDouble();
             recompute();
         });
     };
-    table(bottom_, "optionsBottom", tr("Baixo"), {tr("Bitola"), tr("Barras"), tr("Camadas"), tr("Aço (kg)")},
+    table(bottom_, "optionsBottom", tr("Baixo"), {tr("Bitola"), tr("Barras"), tr("Cam."), tr("kg")},
           &concrete::Params::phiBottom);
-    table(top_, "optionsTop", tr("Cima"), {tr("Bitola"), tr("Barras"), tr("Camadas"), tr("Aço (kg)")},
+    table(top_, "optionsTop", tr("Cima"), {tr("Bitola"), tr("Barras"), tr("Cam."), tr("kg")},
           &concrete::Params::phiTop);
-    table(stirrups_, "optionsStirrup", tr("Estribos"), {tr("Bitola"), tr("Menor esp. (cm)"), tr("Aço (kg)")},
+    table(stirrups_, "optionsStirrup", tr("Estribos"), {tr("Bitola"), tr("Esp. (cm)"), tr("Aço (kg)")},
           &concrete::Params::phiStirrup);
 
     auto* left = new QWidget;
@@ -208,7 +210,7 @@ void DetailDialog::fillOptions(QTableWidget* table, const std::vector<concrete::
     for (const auto& o : options) {
         const QString name = phi(o.diameter);
         const QString why = QString::fromStdString(o.reason);
-        if (!o.feasible) row(o.diameter, {name, tr("não serve")}, false, why);
+        if (!o.feasible) row(o.diameter, {name, tr("não")}, false, why);
         else if (stirrups) row(o.diameter, {name, decimal(o.spacing * 100, 1), decimal(o.mass, 1)}, true, QString());
         else
             row(o.diameter, {name, QString::number(o.bars), QString::number(o.layers), decimal(o.mass, 1)}, true,

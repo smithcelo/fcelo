@@ -237,12 +237,13 @@ QStringList SectionDrawing::lines() const {
                    .arg(phi(design_.phiStirrup), centimetres(s.spacing, 1))
                    .arg(design_.legs);
     const double resisting = s.md >= 0 ? s.mrdPositive : s.mrdNegative;
-    out << tr("M atuante %1 / permitido %2 kN·m (%3%)")
-               .arg(decimal(units::toKilo(s.md), 1), decimal(units::toKilo(resisting), 1),
-                    decimal(100 * s.momentRatio(), 0));
-    out << tr("V atuante %1 / permitido %2 kN (%3%)")
-               .arg(decimal(units::toKilo(std::abs(s.vd)), 1), decimal(units::toKilo(s.vrd), 1),
-                    decimal(100 * s.shearRatio(), 0));
+    out << tr("M atuante %1 kN·m (traciona %2)")
+               .arg(decimal(units::toKilo(std::abs(s.md)), 1), s.md >= 0 ? tr("embaixo") : tr("em cima"));
+    out << tr("M permitido %1 kN·m (%2% usado)")
+               .arg(decimal(units::toKilo(resisting), 1), decimal(100 * s.momentRatio(), 0));
+    out << tr("V atuante %1 kN").arg(decimal(units::toKilo(std::abs(s.vd)), 1));
+    out << tr("V permitido %1 kN (%2% usado)")
+               .arg(decimal(units::toKilo(s.vrd), 1), decimal(100 * s.shearRatio(), 0));
     return out;
 }
 
@@ -251,7 +252,13 @@ void SectionDrawing::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), Qt::white);
     p.setRenderHint(QPainter::Antialiasing);
     if (design_.stations.empty() || design_.width <= 0) return;
-    const double textHeight = 8 * (p.fontMetrics().height() + 2) + 8;
+    // Altura do texto, quebrando as linhas que não couberem na largura.
+    const QStringList text = lines();
+    const auto wrapped = [&](const QString& line) {
+        return p.fontMetrics().boundingRect(QRect(0, 0, width() - 8, 1000), Qt::TextWordWrap, line).height() + 2;
+    };
+    double textHeight = 8;
+    for (const auto& line : text) textHeight += wrapped(line);
     const double scale = std::min((width() - 60) / design_.width, (height() - textHeight - 30) / design_.height);
     const double w = design_.width * scale, h = design_.height * scale;
     const QRectF body((width() - w) / 2 + 10, 8, w, h);
@@ -293,9 +300,9 @@ void SectionDrawing::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(-h / 2, -16, h, 16), Qt::AlignCenter, centimetres(design_.height) + " cm");
     p.restore();
     double y = body.bottom() + 24;
-    for (const auto& line : lines()) {
-        p.drawText(QRectF(4, y, width() - 8, p.fontMetrics().height()), Qt::AlignLeft, line);
-        y += p.fontMetrics().height() + 2;
+    for (const auto& line : text) {
+        p.drawText(QRectF(4, y, width() - 8, wrapped(line)), Qt::AlignLeft | Qt::TextWordWrap, line);
+        y += wrapped(line);
     }
 }
 }

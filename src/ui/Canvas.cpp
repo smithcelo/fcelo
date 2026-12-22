@@ -322,6 +322,16 @@ void Canvas::paintEvent(QPaintEvent*) {
 }
 
 namespace {
+// Texto em uma faixa branca, quebrando a linha quando a área é estreita.
+void drawNote(QPainter& p, const QString& text, double width, double height, bool bottom) {
+    const QRect room(0, 0, std::max(100, static_cast<int>(width) - 26), 1000);
+    const QRect needed = p.fontMetrics().boundingRect(room, Qt::TextWordWrap, text);
+    const double w = needed.width() + 10, h = needed.height() + 4;
+    const QRectF box(8, bottom ? height - h - 8 : 8, w, h);
+    p.fillRect(box, QColor(255, 255, 255, 235));
+    p.setPen(kInk);
+    p.drawText(box.adjusted(5, 2, -5, -2), Qt::AlignLeft | Qt::TextWordWrap, text);
+}
 QString whole(double value) { return QString::number(value, 'f', std::abs(value) < 10 ? 1 : 0).replace('.', ','); }
 }
 
@@ -399,7 +409,7 @@ void Canvas::drawDetailStatus(QPainter& p) const {
                              "Verde atende, vermelho não atende, cinza falta detalhar (pilares não entram).")
                               .arg(detailed)
                               .arg(pending);
-    box(title, {(p.fontMetrics().horizontalAdvance(title) + 10) / 2.0 + 8, p.fontMetrics().height() / 2.0 + 8}, kInk);
+    drawNote(p, title, width(), height(), false);
 }
 
 // Vigas detalhadas nos diagramas: área colorida pelo aproveitamento e o limite
@@ -528,11 +538,7 @@ void Canvas::drawCapacityText(QPainter& p) const {
     const QString legend = tr("Vigas detalhadas, pelo aproveitamento: verde < 60% · verde-amarelado 60–80% · "
                               "amarelo 80–100% · vermelho > 100%. Tracejado: permitido (÷ γf).");
     p.setFont(font());
-    const QRectF box(8, height() - p.fontMetrics().height() - 8, p.fontMetrics().horizontalAdvance(legend) + 10,
-                     p.fontMetrics().height() + 4);
-    p.fillRect(box, QColor(255, 255, 255, 235));
-    p.setPen(kInk);
-    p.drawText(box, Qt::AlignCenter, legend);
+    drawNote(p, legend, width(), height(), true);
 }
 
 QColor Canvas::alertColor(Alert type) {

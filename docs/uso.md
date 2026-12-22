@@ -131,7 +131,7 @@ TIPOS DE ANÁLISE
   cargas de uma combinação ao mesmo tempo, já multiplicadas pelos coeficientes.
 
 PESO PRÓPRIO
-  Caixa "Peso próprio" na segunda barra. Ligada, soma a cada barra o peso
+  Caixa "Peso próprio" na terceira barra, ao lado das vistas. Ligada, soma a cada barra o peso
   específico do material vezes a área da seção, como carga vertical.
   Projetos novos vêm com a caixa ligada; projetos antigos abrem com ela
   desligada, para não mudar resultados já conferidos.
@@ -146,7 +146,8 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   Na janela:
   - à esquerda, fck, fyk, cobrimento, γf, γc, γs e agregado, e as opções de
     bitola de baixo, de cima e dos estribos (clique numa linha para usar; a
-    linha "Auto" devolve a escolha ao programa);
+    linha "Auto" devolve a escolha ao programa; "não" indica bitola que não
+    serve, e o motivo aparece ao parar o mouse em cima);
   - no meio, a viga em elevação, com as barras escalonadas por posição (N1,
     N2...), os trechos de estribos e o momento atuante e resistente;
   - à direita, a seção no ponto clicado na elevação: barras, área de aço,

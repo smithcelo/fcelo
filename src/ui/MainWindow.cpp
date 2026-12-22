@@ -315,7 +315,6 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(calculate);
     toolbar->addWidget(analysisBox_);
-    toolbar->addAction(detail);
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -343,12 +342,6 @@ void MainWindow::buildActions() {
                                    "Vazio: não verificar."));
     toolbar->addWidget(new QLabel(tr(" Flecha máx.: L/")));
     toolbar->addWidget(deflectionEdit_);
-    weightBox_ = new QCheckBox(tr("Peso próprio"));
-    weightBox_->setObjectName("selfWeight");
-    weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
-    toolbar->addSeparator();
-    toolbar->addWidget(weightBox_);
-    connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
     connect(deflectionEdit_, &QLineEdit::editingFinished, this, [this] { applyDeflectionLimit(); });
     syncAnalysis();
 
@@ -394,6 +387,16 @@ void MainWindow::buildActions() {
     unitLabel_ = toolbar->addWidget(unit);
     axisOptions_ = {toolbar->addWidget(axisBox_)};
     loadOptions_ << unitLabel_ << toolbar->addWidget(senseBox_);
+    weightBox_ = new QCheckBox(tr("Peso próprio"));
+    weightBox_->setObjectName("selfWeight");
+    weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
+    // Na barra das vistas, onde sobra espaço em telas estreitas.
+    toolbar->addSeparator();
+    toolbar->addAction(detail);
+    toolbar->addSeparator();
+    toolbar->addWidget(weightBox_);
+    connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
+    syncAnalysis();
     // Escolher uma ferramenta de desenho volta para a estrutura.
     connect(tools, &QActionGroup::triggered, this, [this] { showPlot(Plot::Structure); });
     for (auto* box : {senseBox_, axisBox_})

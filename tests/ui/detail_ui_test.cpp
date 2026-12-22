@@ -139,7 +139,7 @@ TEST(DetailUi, ChoosingAnOptionAndChangingDataRecalculates) {
     const double automatic = dialog->design().phiBottom;
     int row = 0;
     for (int r = 1; r < table->rowCount() && !row; ++r)
-        if (table->item(r, 1)->text() != "não serve" && table->item(r, 0)->data(Qt::UserRole).toDouble() != automatic)
+        if (table->item(r, 1)->text() != "não" && table->item(r, 0)->data(Qt::UserRole).toDouble() != automatic)
             row = r;
     ASSERT_GT(row, 0);
     const double chosen = table->item(row, 0)->data(Qt::UserRole).toDouble();
