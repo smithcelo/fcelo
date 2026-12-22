@@ -23,7 +23,7 @@ jobs:
 
       - uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.*'
+          version: '6.8.3'
           arch: win64_msvc2022_64
           cache: true
 
@@ -71,6 +71,7 @@ jobs:
       - name: Atualizar e conferir a auditoria
         if: always()
         run: |
+          if (-not (Test-Path build/Release/audit_tool.exe)) { Write-Output 'Sem compilacao: auditoria inalterada'; exit 0 }
           build/Release/audit_tool.exe update audit
           build/Release/audit_tool.exe check audit "$env:RUNNER_TEMP/anterior.jsonl"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
