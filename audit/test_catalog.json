@@ -520,6 +520,186 @@
       "gtest": "LibraryUi.ShapeComputesAreaAndInertia",
       "criterion": "Perfil I 300x150x8x12: A = 58,08 cm²; I = 8870,9184 cm⁴.",
       "reference": "Resistência dos materiais: momento de inércia de áreas compostas"
+    },
+    {
+      "id": "T-SUP-001-01",
+      "name": "Restrições",
+      "objective": "Restrições",
+      "type": "unitario",
+      "featureId": "SUP-001",
+      "gtest": "Supports.IndependentRestraintsAndRemoval",
+      "criterion": "Cada tipo restringe o que deve.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-SUP-001-02",
+      "name": "Criar e alterar na tela",
+      "objective": "Criar e alterar na tela",
+      "type": "interface",
+      "featureId": "SUP-001",
+      "gtest": "SupportUi.ToolPlacesAndPanelChangesSupport",
+      "criterion": "Ferramenta, painel e desfazer.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-SUP-001-03",
+      "name": "Excluir apoio",
+      "objective": "Excluir apoio",
+      "type": "interface",
+      "featureId": "SUP-001",
+      "gtest": "SupportUi.DeletingSelectedSupportKeepsTheNode",
+      "criterion": "O nó permanece.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-HIN-001-01",
+      "name": "Regras da rótula",
+      "objective": "Regras da rótula",
+      "type": "unitario",
+      "featureId": "HIN-001",
+      "gtest": "Hinges.OnlyBetweenTwoElementsAndWithoutConflicts",
+      "criterion": "Conflitos recusados.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-HIN-001-02",
+      "name": "Ferramenta de rótula",
+      "objective": "Ferramenta de rótula",
+      "type": "interface",
+      "featureId": "HIN-001",
+      "gtest": "SupportUi.HingeToolToggles",
+      "criterion": "Liga, desliga e recusa extremidade.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-001-01",
+      "name": "Posicionamento",
+      "objective": "Posicionamento",
+      "type": "unitario",
+      "featureId": "LOAD-001",
+      "gtest": "Loads.PlacementOnNodesAndElements",
+      "criterion": "Nó, elemento e trechos corretos; posições inválidas recusadas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-001-02",
+      "name": "Criação na tela",
+      "objective": "Criação na tela",
+      "type": "interface",
+      "featureId": "LOAD-001",
+      "gtest": "LoadUi.ToolsCreateLoadsWithSign",
+      "criterion": "Valor em N e sinal pela convenção.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-001-03",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "LOAD-001",
+      "gtest": "Loads.SavedAndReopened",
+      "criterion": "Ida e volta sem perdas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-002-01",
+      "name": "Posicionamento",
+      "objective": "Posicionamento",
+      "type": "unitario",
+      "featureId": "LOAD-002",
+      "gtest": "Loads.PlacementOnNodesAndElements",
+      "criterion": "Nó, elemento e trechos corretos; posições inválidas recusadas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-002-02",
+      "name": "Criação na tela",
+      "objective": "Criação na tela",
+      "type": "interface",
+      "featureId": "LOAD-002",
+      "gtest": "LoadUi.ToolsCreateLoadsWithSign",
+      "criterion": "Valor em N e sinal pela convenção.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-002-03",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "LOAD-002",
+      "gtest": "Loads.SavedAndReopened",
+      "criterion": "Ida e volta sem perdas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-003-01",
+      "name": "Posicionamento",
+      "objective": "Posicionamento",
+      "type": "unitario",
+      "featureId": "LOAD-003",
+      "gtest": "Loads.PlacementOnNodesAndElements",
+      "criterion": "Nó, elemento e trechos corretos; posições inválidas recusadas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-003-02",
+      "name": "Criação na tela",
+      "objective": "Criação na tela",
+      "type": "interface",
+      "featureId": "LOAD-003",
+      "gtest": "LoadUi.ToolsCreateLoadsWithSign",
+      "criterion": "Valor em N e sinal pela convenção.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-003-03",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "LOAD-003",
+      "gtest": "Loads.SavedAndReopened",
+      "criterion": "Ida e volta sem perdas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-004-01",
+      "name": "Editar na tela",
+      "objective": "Editar na tela",
+      "type": "interface",
+      "featureId": "LOAD-004",
+      "gtest": "LoadUi.SelectEditMoveAndDelete",
+      "criterion": "Lote preserva o sentido.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-004-02",
+      "name": "Divisão de elemento",
+      "objective": "Divisão de elemento",
+      "type": "regressao",
+      "featureId": "LOAD-004",
+      "gtest": "Loads.SplittingAnElementKeepsPositions",
+      "criterion": "Posições globais preservadas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-004-03",
+      "name": "Geometria alterada",
+      "objective": "Geometria alterada",
+      "type": "unitario",
+      "featureId": "LOAD-004",
+      "gtest": "Loads.GeometryEditsAreDiagnosed",
+      "criterion": "Carga fora e rótula solta são apontadas.",
+      "reference": "docs/convencoes.md"
+    },
+    {
+      "id": "T-LOAD-004-04",
+      "name": "Exclusão",
+      "objective": "Exclusão",
+      "type": "unitario",
+      "featureId": "LOAD-004",
+      "gtest": "Loads.DeletingRemovesDependents",
+      "criterion": "Dependentes removidos.",
+      "reference": "docs/convencoes.md"
     }
   ]
 }

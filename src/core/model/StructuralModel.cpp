@@ -40,11 +40,13 @@ std::optional<std::string> StructuralModel::addNode(double x, bool splitElement,
     if (host) {
         const ElementId right = nextId(elements_);
         Element& left = elements_.at(*host);
+        const double at = x - nodes_.at(left.start).x;
         Element piece = left;  // as propriedades são preservadas
         piece.id = right;
         piece.start = id;
         left.end = id;
         elements_[right] = piece;
+        splitLoads(*host, right, id, at);
     }
     if (created) *created = id;
     return std::nullopt;
@@ -73,14 +75,6 @@ std::optional<std::string> StructuralModel::moveNode(NodeId id, double x) {
     if (!problems.empty()) return "Movimento recusado: " + problems.front();
     *this = std::move(copy);
     return std::nullopt;
-}
-
-void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector<ElementId>& elements) {
-    for (ElementId id : elements) elements_.erase(id);
-    for (NodeId id : nodes) {
-        for (ElementId e : elementsOf(id)) elements_.erase(e);
-        nodes_.erase(id);
-    }
 }
 
 std::optional<ElementId> StructuralModel::elementContaining(double x) const {
@@ -203,6 +197,17 @@ std::vector<std::string> StructuralModel::validate() const {
     for (const auto& [id, e] : elements_)
         if ((e.material && !materials_.count(e.material)) || (e.section && !sections_.count(e.section)))
             problems.push_back("elemento E" + std::to_string(id) + " aponta material ou seção inexistente.");
+    for (const auto& [node, s] : supports_)
+        if (!nodes_.count(node)) problems.push_back("apoio em nó inexistente.");
+    for (NodeId node : hinges_)
+        if (!nodes_.count(node)) problems.push_back("rótula em nó inexistente.");
+    for (const auto& [id, load] : loads_) {
+        bool ok = std::isfinite(load.value) && load.value != 0 &&
+                  (load.node ? nodes_.count(load.node) && load.segments.empty() : !load.segments.empty());
+        for (const auto& seg : load.segments)
+            ok = ok && elements_.count(seg.element) && std::isfinite(seg.a) && std::isfinite(seg.b) && seg.b >= seg.a;
+        if (!ok) problems.push_back("carga C" + std::to_string(id) + " inválida.");
+    }
     std::set<std::pair<NodeId, NodeId>> pairs;
     for (const auto& [id, e] : elements_) {
         const std::string name = "E" + std::to_string(id);
@@ -218,6 +223,13 @@ std::vector<std::string> StructuralModel::validate() const {
 
 void StructuralModel::orient() {
     for (auto& [id, e] : elements_)
-        if (nodes_.at(e.start).x > nodes_.at(e.end).x) std::swap(e.start, e.end);
+        if (nodes_.at(e.start).x > nodes_.at(e.end).x) {
+            std::swap(e.start, e.end);
+            // As distâncias passam a ser medidas do outro nó; a carga não sai do lugar relativo.
+            const double length = this->length(id);
+            for (auto& [key, load] : loads_)
+                for (auto& s : load.segments)
+                    if (s.element == id) s = {id, length - s.b, length - s.a};
+        }
 }
 }

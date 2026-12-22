@@ -22,7 +22,9 @@ public:
 
     const QSet<int>& selectedNodes() const { return nodes_; }
     const QSet<int>& selectedElements() const { return elements_; }
-    void select(QSet<int> nodes, QSet<int> elements);
+    const QSet<int>& selectedLoads() const { return loads_; }
+    const QSet<int>& selectedSupports() const { return supports_; }  // ids dos nós
+    void select(QSet<int> nodes, QSet<int> elements, QSet<int> loads = {}, QSet<int> supports = {});
     void clearSelection() { select({}, {}); }
 
     // Devolvem false e emitem message() quando a operação é recusada.
@@ -30,6 +32,12 @@ public:
     bool addElement(int a, int b);
     bool moveNode(int id, double x);
     bool deleteSelection();
+    bool setSupport(const QSet<int>& nodes, model::Support support);
+    bool setHinge(const QSet<int>& nodes, bool hinge);
+    bool addLoad(model::LoadType type, double x1, double x2, double value);
+    bool moveLoad(int id, double x1, double x2);
+    // Altera o módulo ou o sentido das cargas selecionadas, sem tocar no resto.
+    bool setSelectedLoads(std::optional<double> magnitude, std::optional<bool> positive);
     bool putMaterial(const model::Material& m);
     bool putSection(const model::Section& s);
     bool removeMaterial(int id);
@@ -62,7 +70,7 @@ private:
 
     persistence::Project project_;
     QUndoStack undo_;
-    QSet<int> nodes_, elements_;
+    QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;
     bool settingsModified_ = false;
 };

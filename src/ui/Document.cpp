@@ -31,10 +31,12 @@ Document::Document(QObject* parent) : QObject(parent) {
 // Ao ser destruída, a pilha ainda emite cleanChanged; o painel já não existe.
 Document::~Document() { undo_.disconnect(this); }
 
-void Document::select(QSet<int> nodes, QSet<int> elements) {
-    if (nodes == nodes_ && elements == elements_) return;
+void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet<int> supports) {
+    if (nodes == nodes_ && elements == elements_ && loads == loads_ && supports == supports_) return;
     nodes_ = std::move(nodes);
     elements_ = std::move(elements);
+    loads_ = std::move(loads);
+    supports_ = std::move(supports);
     emit selectionChanged();
 }
 
@@ -42,6 +44,8 @@ void Document::restore(const model::StructuralModel& m) {
     project_.model = m;
     nodes_.removeIf([&](int id) { return !m.nodes().count(id); });
     elements_.removeIf([&](int id) { return !m.elements().count(id); });
+    loads_.removeIf([&](int id) { return !m.loads().count(id); });
+    supports_.removeIf([&](int id) { return !m.supports().count(id); });
     emit changed();
     emit selectionChanged();
 }
@@ -81,21 +85,64 @@ bool Document::moveNode(int id, double x) {
 }
 
 bool Document::deleteSelection() {
-    if (nodes_.isEmpty() && elements_.isEmpty()) return false;
-    QSet<int> dependents;
-    for (int n : nodes_)
-        for (int e : project_.model.elementsOf(n))
-            if (!elements_.contains(e)) dependents.insert(e);
-    if (!dependents.isEmpty()) {
-        QList<int> ids(dependents.begin(), dependents.end());
-        std::sort(ids.begin(), ids.end());
-        QStringList names;
-        for (int e : ids) names << QString("E%1").arg(e);
-        if (!confirm(tr("Excluir os nós também exclui: %1. Continuar?").arg(names.join(", ")))) return false;
-    }
+    if (nodes_.isEmpty() && elements_.isEmpty() && loads_.isEmpty() && supports_.isEmpty()) return false;
     auto next = project_.model;
-    next.remove({nodes_.begin(), nodes_.end()}, {elements_.begin(), elements_.end()});
+    for (int node : supports_) next.setSupport(node, {});
+    next.remove({nodes_.begin(), nodes_.end()}, {elements_.begin(), elements_.end()},
+                {loads_.begin(), loads_.end()});
+    // Avisa sobre o que some junto sem ter sido selecionado.
+    QStringList elements, loads, supports;
+    for (const auto& [id, e] : project_.model.elements())
+        if (!next.elements().count(id) && !elements_.contains(id)) elements << QString("E%1").arg(id);
+    for (const auto& [id, l] : project_.model.loads())
+        if (!next.loads().count(id) && !loads_.contains(id)) loads << QString("C%1").arg(id);
+    for (const auto& [node, support] : project_.model.supports())
+        if (!next.supports().count(node) && !supports_.contains(node)) supports << QString("N%1").arg(node);
+    QStringList also;
+    if (!elements.isEmpty()) also << tr("elemento(s) %1").arg(elements.join(", "));
+    if (!loads.isEmpty()) also << tr("carga(s) %1").arg(loads.join(", "));
+    if (!supports.isEmpty()) also << tr("apoio(s) em %1").arg(supports.join(", "));
+    if (!also.isEmpty() && !confirm(tr("Esta exclusão também remove: %1. Continuar?").arg(also.join("; "))))
+        return false;
     return commit(next, tr("Excluir"));
+}
+
+bool Document::setSupport(const QSet<int>& nodes, model::Support support) {
+    auto next = project_.model;
+    for (int node : nodes)
+        if (const auto error = next.setSupport(node, support)) return refuse(*error);
+    return commit(next, tr("Apoio"));
+}
+
+bool Document::setHinge(const QSet<int>& nodes, bool hinge) {
+    auto next = project_.model;
+    for (int node : nodes)
+        if (const auto error = next.setHinge(node, hinge)) return refuse(*error);
+    return commit(next, tr("Rótula"));
+}
+
+bool Document::addLoad(model::LoadType type, double x1, double x2, double value) {
+    auto next = project_.model;
+    if (const auto error = next.addLoad(type, x1, x2, value)) return refuse(*error);
+    return commit(next, tr("Criar carga"));
+}
+
+bool Document::moveLoad(int id, double x1, double x2) {
+    auto next = project_.model;
+    if (const auto error = next.moveLoad(id, x1, x2)) return refuse(*error);
+    return commit(next, tr("Mover carga"));
+}
+
+bool Document::setSelectedLoads(std::optional<double> magnitude, std::optional<bool> positive) {
+    if (magnitude && !(*magnitude > 0)) return refuse("Informe um valor maior que zero; o sentido é escolhido à parte.");
+    auto next = project_.model;
+    for (int id : loads_) {
+        const double old = next.loads().at(id).value;
+        const double size = magnitude ? *magnitude : std::abs(old);
+        const bool up = positive ? *positive : old > 0;
+        if (const auto error = next.setLoadValue(id, up ? size : -size)) return refuse(*error);
+    }
+    return commit(next, tr("Carga"));
 }
 
 bool Document::putMaterial(const model::Material& m) {
@@ -203,6 +250,8 @@ void Document::reset() {
     undo_.clear();
     nodes_.clear();
     elements_.clear();
+    loads_.clear();
+    supports_.clear();
     emit changed();
     emit selectionChanged();
 }

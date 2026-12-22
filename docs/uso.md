@@ -1,4 +1,4 @@
-Análise de Vigas 0.4.0
+Análise de Vigas 0.5.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -35,3 +35,12 @@ MATERIAIS E SEÇÕES
   Os itens marcados "(exemplo)" são ilustrativos: confira os valores.
 
 Esta versão ainda não tem apoios, cargas nem cálculo.
+
+## Apoios, rótulas e cargas
+
+- **Apoio (A):** escolha o tipo na barra e clique em um nó.
+- **Rótula (R):** clique em um nó entre dois elementos; clique de novo para retirar.
+- **Força (P)** e **Momento (M):** informe valor e sentido na barra e clique na viga.
+- **Distribuída (Q):** clique no início e no fim.
+- Selecione uma carga ou um apoio para editar no painel ou excluir com Del.
+- Carga desenhada em vermelho ficou fora da viga após uma mudança de geometria.

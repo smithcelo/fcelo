@@ -7,6 +7,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QLineEdit;
 
 namespace viga::ui {
 class MainWindow : public QMainWindow {
@@ -28,11 +29,20 @@ private:
     void buildActions();
     bool saveProject(bool askPath);
     void updateState();
+    void updateToolOptions();
+    void reportProblems();
 
     QString auditDir_;
     Document* document_;
     Canvas* canvas_;
     QCheckBox* snapBox_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
+    // Opções da ferramenta ativa.
+    QComboBox* supportBox_ = nullptr;
+    QComboBox* senseBox_ = nullptr;
+    QLineEdit* loadEdit_ = nullptr;
+    QList<QAction*> supportOptions_, loadOptions_;
+    QAction* unitLabel_ = nullptr;
+    QStringList problems_;
 };
 }

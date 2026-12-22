@@ -7,6 +7,7 @@
 namespace viga::persistence {
 namespace {
 using Json = nlohmann::ordered_json;
+constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
 
 // Objeto original com o mesmo id, para não perder campos desconhecidos.
 Json previous(const Json& source, const char* key, int id) {
@@ -59,6 +60,26 @@ Project fromJson(const std::string& text) {
                                         model::ElementType::BeamEulerBernoulli,
                                         e.value("material", 0), e.value("section", 0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
+        }
+        for (const auto& s : j.value("supports", Json::array()))
+            if (!p.model.insertSupport(s.at("node"), {s.at("ux"), s.at("uy"), s.at("rz")}))
+                throw std::runtime_error("Apoio repetido ou em nó inexistente.");
+        for (const auto& h : j.value("hinges", Json::array()))
+            if (!p.model.insertHinge(h)) throw std::runtime_error("Rótula repetida ou em nó inexistente.");
+        for (const auto& l : j.value("loads", Json::array())) {
+            model::Load load;
+            load.id = l.at("id");
+            const std::string type = l.at("type");
+            int index = -1;
+            for (int i = 0; i < 3; ++i)
+                if (type == kLoadNames[i]) index = i;
+            if (index < 0) throw std::runtime_error("Tipo de carga desconhecido.");
+            load.type = static_cast<model::LoadType>(index);
+            load.value = l.at("value");
+            load.node = l.value("node", 0);
+            for (const auto& s : l.value("segments", Json::array()))
+                load.segments.push_back({s.at("element"), s.at("a"), s.at("b")});
+            if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
     } catch (const nlohmann::json::exception& e) {
         throw std::runtime_error(std::string("Projeto incompleto ou com campo inválido: ") + e.what());
@@ -120,6 +141,24 @@ std::string toJson(const Project& p) {
         item["dimensionUnit"] = s.dimensionUnit;
         sections.push_back(item);
     }
+    Json supports = Json::array(), hinges = Json::array(), loads = Json::array();
+    for (const auto& [node, s] : p.model.supports())
+        supports.push_back({{"node", node}, {"ux", s.ux}, {"uy", s.uy}, {"rz", s.rz}});
+    for (int node : p.model.hinges()) hinges.push_back(node);
+    for (const auto& [id, l] : p.model.loads()) {
+        Json item = previous(p.source, "loads", id);
+        item["id"] = id;
+        item["type"] = kLoadNames[static_cast<int>(l.type)];
+        item["value"] = l.value;
+        item["node"] = l.node;
+        Json segments = Json::array();
+        for (const auto& s : l.segments) segments.push_back({{"element", s.element}, {"a", s.a}, {"b", s.b}});
+        item["segments"] = segments;
+        loads.push_back(item);
+    }
+    j["supports"] = supports;
+    j["hinges"] = hinges;
+    j["loads"] = loads;
     j["materials"] = materials;
     j["sections"] = sections;
     j["nodes"] = nodes;

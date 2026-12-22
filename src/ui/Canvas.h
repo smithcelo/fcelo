@@ -10,7 +10,7 @@ namespace viga::ui {
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Select, AddNode, AddElement };
+    enum class Tool { Select, AddNode, AddElement, AddSupport, AddHinge, AddForce, AddMoment, AddDistributed };
 
     explicit Canvas(Document* document, QWidget* parent = nullptr);
 
@@ -18,6 +18,11 @@ public:
     Tool tool() const { return tool_; }
     void setTool(Tool tool);
     void zoom(double factor);
+    // Opções das ferramentas, definidas pela barra.
+    model::Support supportType = model::kPinned;
+    std::optional<double> loadValue;  // SI, com sinal; vazio se o campo é inválido
+    // Área clicável da carga na tela (usada nos testes).
+    QRectF loadArea(int id) const;
     void fitToModel();
     // Rótulos desenhados (N1, E1...) e sua posição na tela.
     QList<std::pair<QString, QPointF>> labels() const;
@@ -35,7 +40,11 @@ signals:
     void cursorMoved(double x);
 
 private:
+    double placement(QPointF screen) const;  // nó próximo ou posição com snap
+    int supportSide(int node) const;
+
     Document* document_;
+    std::optional<double> firstX_;      // início da carga distribuída
     view::Camera camera_;
     Tool tool_ = Tool::Select;
     std::optional<int> firstNode_;      // criação de elemento

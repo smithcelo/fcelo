@@ -1,6 +1,7 @@
 #pragma once
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,34 @@ struct Element {
     bool operator==(const Element&) const = default;
 };
 
+// Restrições independentes no nó. Os tipos da interface são combinações delas.
+struct Support {
+    bool ux = false, uy = false, rz = false;
+    bool operator==(const Support&) const = default;
+};
+inline constexpr Support kRoller{false, true, false}, kPinned{true, true, false}, kFixed{true, true, true},
+    kGuided{false, true, true};
+
+enum class LoadType { PointForce, PointMoment, Distributed };
+
+// Trecho sobre um elemento: distâncias (m) desde o nó inicial. Carga pontual: a == b.
+struct Segment {
+    ElementId element = 0;
+    double a = 0, b = 0;
+    bool operator==(const Segment&) const = default;
+};
+
+// Sinais: força e taxa positivas para cima (+Y); momento positivo anti-horário.
+// Unidades: N, N·m, N/m.
+struct Load {
+    int id = 0;
+    LoadType type = LoadType::PointForce;
+    double value = 0;
+    NodeId node = 0;                 // carga pontual aplicada em um nó
+    std::vector<Segment> segments;   // caso contrário, um trecho por elemento
+    bool operator==(const Load&) const = default;
+};
+
 // Cada operação é atômica: se for recusada, devolve o motivo e nada muda.
 class StructuralModel {
 public:
@@ -82,8 +111,24 @@ public:
     std::optional<std::string> addNode(double x, bool splitElement, NodeId* created = nullptr);
     std::optional<std::string> addElement(NodeId a, NodeId b, ElementId* created = nullptr);
     std::optional<std::string> moveNode(NodeId id, double x);
-    // Exclui os itens pedidos e os elementos ligados aos nós excluídos.
-    void remove(const std::vector<NodeId>& nodes, const std::vector<ElementId>& elements);
+    // Exclui os itens pedidos e tudo que depende deles.
+    void remove(const std::vector<NodeId>& nodes, const std::vector<ElementId>& elements,
+                const std::vector<int>& loads = {});
+
+    const std::map<NodeId, Support>& supports() const { return supports_; }
+    const std::set<NodeId>& hinges() const { return hinges_; }
+    const std::map<int, Load>& loads() const { return loads_; }
+    // Support vazio remove o apoio.
+    std::optional<std::string> setSupport(NodeId node, Support support);
+    std::optional<std::string> setHinge(NodeId node, bool hinge);
+    // Cargas em coordenadas globais. x2 só vale para a distribuída.
+    std::optional<std::string> addLoad(LoadType type, double x1, double x2, double value, int* created = nullptr);
+    std::optional<std::string> moveLoad(int id, double x1, double x2);
+    std::optional<std::string> setLoadValue(int id, double value);
+    std::pair<double, double> loadSpan(int id) const;  // posição global atual
+    bool loadInside(int id) const;                     // cabe nos elementos
+    // Situações que impedem a análise, criadas por edições de geometria.
+    std::vector<std::string> diagnose() const;
 
     std::optional<ElementId> elementContaining(double x) const;  // estritamente no interior
     std::vector<ElementId> elementsOf(NodeId node) const;
@@ -92,14 +137,23 @@ public:
     // Carga direta usada ao abrir arquivos; valide com validate().
     bool insertNode(const Node& node);
     bool insertElement(const Element& element);
+    bool insertSupport(NodeId node, const Support& support);
+    bool insertHinge(NodeId node);
+    bool insertLoad(const Load& load);
     std::vector<std::string> validate() const;
 
 private:
     void orient();
+    bool momentAt(NodeId node) const;
+    std::optional<std::string> place(Load& load, double x1, double x2) const;
+    void splitLoads(ElementId left, ElementId right, NodeId node, double at);
 
     std::map<NodeId, Node> nodes_;
     std::map<ElementId, Element> elements_;
     std::map<int, Material> materials_;
     std::map<int, Section> sections_;
+    std::map<NodeId, Support> supports_;
+    std::set<NodeId> hinges_;
+    std::map<int, Load> loads_;
 };
 }

@@ -59,6 +59,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     };
     connect(document_, &Document::message, log, &QPlainTextEdit::appendPlainText);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
+    connect(document_, &Document::changed, this, &MainWindow::reportProblems);
 
     buildActions();
 
@@ -163,6 +164,15 @@ void MainWindow::buildActions() {
     tool(tr("Nó (N)"), "toolNode", Qt::Key_N, Canvas::Tool::AddNode);
     tool(tr("Elemento (E)"), "toolElement", Qt::Key_E, Canvas::Tool::AddElement);
     toolbar->addSeparator();
+    tool(tr("Apoio (A)"), "toolSupport", Qt::Key_A, Canvas::Tool::AddSupport);
+    tool(tr("Rótula (R)"), "toolHinge", Qt::Key_R, Canvas::Tool::AddHinge);
+    tool(tr("Força (P)"), "toolForce", Qt::Key_P, Canvas::Tool::AddForce);
+    tool(tr("Momento (M)"), "toolMoment", Qt::Key_M, Canvas::Tool::AddMoment);
+    tool(tr("Distribuída (Q)"), "toolDistributed", Qt::Key_Q, Canvas::Tool::AddDistributed);
+
+    addToolBarBreak();
+    toolbar = addToolBar(tr("Edição"));
+    toolbar->setObjectName("editToolBar");
     toolbar->addActions({undo, redo, remove});
     toolbar->addSeparator();
     toolbar->addAction(fit);
@@ -178,6 +188,28 @@ void MainWindow::buildActions() {
     toolbar->addWidget(snapBox_);
     toolbar->addWidget(new QLabel(tr("  Grade (m): ")));
     toolbar->addWidget(spacingBox_);
+    toolbar->addSeparator();
+
+    supportBox_ = new QComboBox;
+    supportBox_->setObjectName("supportType");
+    supportBox_->addItems({tr("Móvel"), tr("Articulado"), tr("Engaste"), tr("Guiado")});
+    supportBox_->setCurrentIndex(1);
+    supportOptions_ = {toolbar->addWidget(new QLabel(tr("  Tipo de apoio: "))), toolbar->addWidget(supportBox_)};
+    loadEdit_ = new QLineEdit("10");
+    loadEdit_->setObjectName("newLoadValue");
+    loadEdit_->setMaximumWidth(80);
+    senseBox_ = new QComboBox;
+    senseBox_->setObjectName("newLoadSense");
+    auto* unit = new QLabel;
+    unit->setObjectName("newLoadUnit");
+    loadOptions_ = {toolbar->addWidget(new QLabel(tr("  Valor: "))), toolbar->addWidget(loadEdit_),
+                    toolbar->addWidget(unit), toolbar->addWidget(senseBox_)};
+    unitLabel_ = loadOptions_[2];
+    connect(supportBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
+    connect(senseBox_, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
+    connect(loadEdit_, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
+    connect(tools, &QActionGroup::triggered, this, [this] { updateToolOptions(); });
+    updateToolOptions();
 
     connect(snapBox_, &QCheckBox::toggled, this,
             [this](bool on) { document_->setSnap(on, document_->snap().spacing); });
@@ -191,6 +223,46 @@ void MainWindow::buildActions() {
     };
     connect(spacingBox_, &QComboBox::textActivated, this, applySpacing);
     connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
+}
+
+void MainWindow::updateToolOptions() {
+    const auto tool = canvas_->tool();
+    const bool load = tool == Canvas::Tool::AddForce || tool == Canvas::Tool::AddMoment ||
+                      tool == Canvas::Tool::AddDistributed;
+    for (auto* a : supportOptions_) a->setVisible(tool == Canvas::Tool::AddSupport);
+    for (auto* a : loadOptions_) a->setVisible(load);
+
+    const model::Support types[] = {model::kRoller, model::kPinned, model::kFixed, model::kGuided};
+    canvas_->supportType = types[supportBox_->currentIndex()];
+
+    // As opções de sentido dependem do tipo de carga.
+    const bool moment = tool == Canvas::Tool::AddMoment;
+    if (senseBox_->count() == 0 || senseBox_->itemData(0).toBool() != moment) {
+        const QSignalBlocker block(senseBox_);
+        senseBox_->clear();
+        if (moment) {
+            senseBox_->addItem(tr("Anti-horário"), true);
+            senseBox_->addItem(tr("Horário"), false);
+        } else {
+            senseBox_->addItem(tr("Para baixo"), false);
+            senseBox_->addItem(tr("Para cima"), true);
+        }
+    }
+    qobject_cast<QLabel*>(static_cast<QToolBar*>(unitLabel_->parent())->widgetForAction(unitLabel_))
+        ->setText(moment ? " kN·m " : tool == Canvas::Tool::AddDistributed ? " kN/m " : " kN ");
+
+    const auto v = units::parseDecimal(loadEdit_->text().toStdString());
+    if (v && *v > 0) canvas_->loadValue = (senseBox_->currentData().toBool() ? 1 : -1) * *v * 1000;
+    else canvas_->loadValue.reset();
+}
+
+// Avisa uma vez cada situação que impedirá a análise.
+void MainWindow::reportProblems() {
+    QStringList now;
+    for (const auto& text : document_->model().diagnose()) now << QString::fromStdString(text);
+    for (const auto& text : now)
+        if (!problems_.contains(text)) emit document_->message(tr("Atenção: %1").arg(text));
+    problems_ = now;
 }
 
 bool MainWindow::openProject(const QString& path) {
