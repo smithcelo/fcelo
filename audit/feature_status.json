@@ -97,12 +97,12 @@
       "description": "Pasta com o executável e as DLLs, que abre com duplo clique sem instalar nada.",
       "category": "Distribuição",
       "introducedIn": "0.1.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-22T10:27:49Z",
+      "lastRun": "2026-12-22T10:40:14Z",
       "testedCommit": "ffe2aaf41456d5a6e465b398bd2042ad4adf94b2",
       "notes": ""
     },
@@ -667,8 +667,8 @@
         "T-VAL-001-01",
         "T-VAL-001-02"
       ],
-      "lastRun": "2026-12-22T10:20:23Z",
-      "testedCommit": "3e2261b122f546e136b534aa3012e4f208f28cee",
+      "lastRun": "2026-12-22T10:40:14Z",
+      "testedCommit": "ffe2aaf41456d5a6e465b398bd2042ad4adf94b2",
       "notes": "Manual, feito pelo usuário. Ftool ainda não comparado."
     },
     {
