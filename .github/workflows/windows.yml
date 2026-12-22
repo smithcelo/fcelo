@@ -77,8 +77,20 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (Test-Path dist/AnaliseDeVigas) { Copy-Item -Recurse audit dist/AnaliseDeVigas/audit }
 
+      - name: Verificar o pacote com o Microsoft Defender
+        id: defender
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          try { Update-MpSignature -ErrorAction Stop } catch { Write-Output "Assinaturas nao atualizadas: $_" }
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          Get-FileHash dist/AnaliseDeVigas/AnaliseDeVigas.exe -Algorithm SHA256 | Format-List Hash
+          & $mp -Scan -ScanType 3 -File "$pwd\dist" -DisableRemediation
+          $code = $LASTEXITCODE
+          Write-Output "DEFENDER_EXIT=$code"
+          if ($code -ne 0) { exit 1 }
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.defender.outcome != 'failure'   # pacote reprovado não é publicado
         with:
           name: AnaliseDeVigas-windows
           path: dist/
