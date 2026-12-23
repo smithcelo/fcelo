@@ -1,4 +1,2 @@
 * text=auto eol=lf
 *.png binary
-# Registro só cresce: duas execuções juntam as linhas em vez de entrar em conflito.
-audit/test_runs.jsonl merge=union

@@ -138,10 +138,13 @@ jobs:
           git add audit
           git diff --cached --quiet && exit 0
           git commit -m "auditoria: execução ${GITHUB_RUN_ID} [skip ci]"
-          # Outra execução pode ter gravado no meio. As linhas do registro se juntam
-          # (merge=union no .gitattributes: nada se apaga) e o status é recalculado.
+          # Outra execução pode ter gravado no meio. O histórico é encadeado por hash:
+          # fica o que já está no ramo e os registros desta execução vão ao final.
           if ! git pull --rebase; then
-            git diff --name-only --diff-filter=U | xargs -r git checkout --theirs --
+            git show REBASE_HEAD:audit/test_runs.jsonl > "$RUNNER_TEMP/meus.jsonl"
+            git diff --name-only --diff-filter=U | { grep -v test_runs.jsonl || true; } | xargs -r git checkout --theirs --
+            git show HEAD:audit/test_runs.jsonl > audit/test_runs.jsonl
+            build/Release/audit_tool.exe join audit "$RUNNER_TEMP/meus.jsonl"
             build/Release/audit_tool.exe update audit
             git add audit
             GIT_EDITOR=true git rebase --continue

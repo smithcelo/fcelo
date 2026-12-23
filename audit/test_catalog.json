@@ -3450,6 +3450,16 @@
       "gtest": null,
       "criterion": "PDF legível; CSV abre no Excel com números certos.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-AUD-001-05",
+      "name": "Junção do histórico de duas compilações",
+      "objective": "Junção do histórico de duas compilações",
+      "type": "unitario",
+      "featureId": "AUD-001",
+      "gtest": "Audit.JoinKeepsBothBuildsAndTheChain",
+      "criterion": "Mantém as linhas existentes, anexa as novas e a cadeia de hashes segue íntegra.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
     }
   ]
 }

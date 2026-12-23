@@ -36,6 +36,10 @@ bool preservesHistory(const std::filesystem::path& previous, const std::filesyst
 
 std::vector<Run> readRuns(const std::filesystem::path& jsonl);
 
+// Anexa a `base` as execuções de `other` que ela ainda não tem, encadeando de novo.
+// Serve para duas compilações que gravaram o histórico ao mesmo tempo: nada é apagado.
+void joinHistory(const std::filesystem::path& base, const std::filesystem::path& other);
+
 // Estado de uma funcionalidade a partir dos seus testes e do histórico.
 std::string computeStatus(const std::vector<std::string>& testIds, const std::vector<Run>& runs);
 

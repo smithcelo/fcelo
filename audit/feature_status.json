@@ -35,12 +35,13 @@
       "description": "Registro cumulativo em test_runs.jsonl com detecção de alteração.",
       "category": "Auditoria",
       "introducedIn": "0.1.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-AUD-001",
         "T-AUD-002",
         "T-AUD-003",
-        "T-AUD-009"
+        "T-AUD-009",
+        "T-AUD-001-05"
       ],
       "lastRun": "2026-12-23T08:26:20Z",
       "testedCommit": "639e745620355ff04ab5a2ca033f443b3aa4ca3d",

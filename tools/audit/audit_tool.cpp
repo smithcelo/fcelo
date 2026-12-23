@@ -1,6 +1,7 @@
 // Uso:
 //   audit_tool check  <pasta_audit> [historico_anterior.jsonl]
 //   audit_tool update <pasta_audit>
+//   audit_tool join   <pasta_audit> <historico_de_outra_execucao.jsonl>
 //   audit_tool record <pasta_audit> <testId> <PASS|FAIL|BLOCKED> <ambiente> <evidencia> [mensagem] [commit]
 #include "BuildInfo.h"
 #include "audit/Audit.h"
@@ -25,6 +26,10 @@ int main(int argc, char** argv) {
                 problems.push_back("linhas antigas do histórico foram alteradas ou removidas");
             for (const auto& p : problems) std::cerr << p << '\n';
             return problems.empty() ? 0 : 1;
+        }
+        if (cmd == "join" && argc > 3) {
+            joinHistory(dir / "test_runs.jsonl", argv[3]);
+            return 0;
         }
         if (cmd == "update") {
             updateFeatureStatus(dir);

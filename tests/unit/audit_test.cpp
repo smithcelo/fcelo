@@ -52,6 +52,25 @@ TEST(Audit, AppendKeepsEarlierRuns) {
     EXPECT_THROW(appendRun(file, makeRun("T1", "OK")), std::invalid_argument);
 }
 
+TEST(Audit, JoinKeepsBothBuildsAndTheChain) {
+    TempDir d;
+    const auto base = d.path / "runs.jsonl";
+    appendRun(base, makeRun("T1", "PASS"));
+    const auto mine = d.path / "mine.jsonl";
+    fs::copy_file(base, mine);
+    appendRun(base, makeRun("T2", "PASS"));   // a outra compilação
+    appendRun(mine, makeRun("T3", "FAIL"));   // esta
+    const std::string before = slurp(base);
+    joinHistory(base, mine);
+    EXPECT_EQ(slurp(base).substr(0, before.size()), before);
+    const auto runs = readRuns(base);
+    ASSERT_EQ(runs.size(), 3u);
+    EXPECT_EQ(runs[2].testId, "T3");
+    EXPECT_TRUE(verifyHistory(base).empty());
+    joinHistory(base, mine);                  // repetir não duplica
+    EXPECT_EQ(readRuns(base).size(), 3u);
+}
+
 TEST(Audit, DetectsTampering) {
     TempDir d;
     const auto file = d.path / "runs.jsonl";

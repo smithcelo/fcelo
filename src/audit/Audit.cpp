@@ -99,6 +99,20 @@ std::vector<Run> readRuns(const fs::path& jsonl) {
     return runs;
 }
 
+void joinHistory(const fs::path& base, const fs::path& other) {
+    const auto key = [](const Run& r) {
+        return dump(Json::array({r.timestamp, r.testId, r.featureId, r.result, r.message, r.version,
+                                 r.commit, r.dirty, r.environment, r.evidence}));
+    };
+    std::multiset<std::string> present;
+    for (const auto& r : readRuns(base)) present.insert(key(r));
+    for (const auto& r : readRuns(other)) {
+        const auto found = present.find(key(r));
+        if (found != present.end()) present.erase(found);
+        else appendRun(base, r);
+    }
+}
+
 std::string computeStatus(const std::vector<std::string>& testIds, const std::vector<Run>& runs) {
     if (testIds.empty() || runs.empty()) return "NOT_TESTED";
     std::map<std::string, const Run*> latest;  // última execução de cada teste
