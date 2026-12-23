@@ -634,7 +634,7 @@ TEST(View3dUi, PointingAtABarReadsEveryEffortThere) {
     };
     const auto middle = point({2, 0, 0});
     ASSERT_EQ(middle.size(), 6) << middle.join('|').toStdString();
-    EXPECT_EQ(middle[0], "E1, a 2,00 m de N1");
+    EXPECT_EQ(middle[0], "V1, a 2,00 m de N1");
     EXPECT_EQ(middle[2], "Vy 10,00 kN · Vz 0,00 kN");
     EXPECT_TRUE(middle[3] == "T -20,00 kN·m" || middle[3] == "T 20,00 kN·m") << middle[3].toStdString();
     EXPECT_EQ(middle[4], "Mz -20,00 kN·m · My 0,00 kN·m");

@@ -119,14 +119,14 @@ Stiffnesses buildMembers(const StructuralModel& m, double torsionStiffness) {
         member.own.fill(-1);
     }
     for (const auto& [section, bars] : incomplete)
-        out.errors.push_back("A seção \"" + m.sections().at(section).name + "\" (" + list(bars, "E") +
+        out.errors.push_back("A seção \"" + m.sections().at(section).name + "\" (" + m.elementNames(bars) +
                              ") é personalizada: informe a inércia lateral e a constante de torção em "
                              "Propriedades > Seções.");
     for (int id : noPoisson)
         out.notes.push_back("O material \"" + m.materials().at(id).name +
                             "\" não informa o coeficiente de Poisson: foi usado 0,2 para a torção.");
     if (!angle.empty())
-        out.notes.push_back("Cantoneira (" + list({angle.begin(), angle.end()}, "E") +
+        out.notes.push_back("Cantoneira (" + m.elementNames({angle.begin(), angle.end()}) +
                             "): o cálculo usa os eixos das abas e ignora o produto de inércia.");
     return out;
 }
@@ -320,9 +320,9 @@ std::string mechanism(const StructuralModel& m, const std::map<ElementId, Member
     }
     for (NodeId node : nodes)
         if (x.segment<3>(at[node]).norm() > 1e-6) floating.push_back(node);
-    if (!moving.empty()) return list(moving, "E") + " pode(m) se mover sem deformar";
+    if (!moving.empty()) return m.elementNames(moving) + " pode(m) se mover sem deformar";
     if (!spinning.empty())
-        return list(spinning, "E") + " pode(m) girar em torno do próprio eixo (trave um giro em um apoio)";
+        return m.elementNames(spinning) + " pode(m) girar em torno do próprio eixo (trave um giro em um apoio)";
     if (!floating.empty()) return list(floating, "N") + " pode(m) se mover sem deformar";
     return "";
 }

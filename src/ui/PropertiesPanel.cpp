@@ -146,7 +146,8 @@ void PropertiesPanel::refresh() {
         }
         if (!horizontal || m.spatial()) return;
         QString state = tr("Sem detalhamento");
-        if (details.size() == 1 && *details.begin()) state = QString("V%1").arg(*details.begin());
+        if (details.size() == 1 && *details.begin())
+            state = QString::fromStdString(m.elementNames(m.details().at(*details.begin()).elements));
         else if (details.size() > 1) state = tr("Valores variados");
         form->addRow(tr("Detalhamento"), value(state, "elementDetail"));
         auto* open = new QPushButton(tr("Detalhar viga (D)"));
@@ -635,7 +636,9 @@ void PropertiesPanel::refresh() {
     } else if (elements.size() == 1 && nodes.isEmpty()) {
         const int id = *elements.begin();
         const auto& e = m.elements().at(id);
-        form->addRow(value(tr("Elemento E%1").arg(id), "selectionTitle"));
+        const auto& shown = document_->model();
+        form->addRow(value(tr("%1 %2").arg(shown.vertical(id) ? tr("Pilar") : shown.level(id) ? tr("Viga") : tr("Elemento"),
+                                         QString::fromStdString(shown.elementName(id))), "selectionTitle"));
         form->addRow(tr("Tipo"), value(memberKind(id), "elementKind"));
         form->addRow(tr("Nós"), value(QString("N%1 – N%2").arg(e.start).arg(e.end), "elementNodes"));
         form->addRow(tr("Comprimento (m)"), value(number(m.length(id)), "elementLength"));

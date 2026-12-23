@@ -268,8 +268,8 @@ TEST(Solver, RejectsUnstableStructures) {
     cantilever.setHinge(2, true);
     const auto a = analyze(cantilever);
     ASSERT_FALSE(a.errors.empty());
-    EXPECT_NE(a.errors.front().find("E2"), std::string::npos);
-    EXPECT_EQ(a.errors.front().find("E1"), std::string::npos);
+    EXPECT_NE(a.errors.front().find("V2"), std::string::npos);
+    EXPECT_EQ(a.errors.front().find("V1"), std::string::npos);
 
     StructuralModel apart = beam({0, 2});
     apart.setSupport(1, kFixed);
@@ -298,7 +298,7 @@ TEST(Solver, RefusesIncompleteModels) {
     noSection.addElement(3, 4);
     const auto a = analyze(noSection);
     ASSERT_EQ(a.errors.size(), 2u);
-    EXPECT_NE(a.errors[0].find("material de: E3"), std::string::npos);
+    EXPECT_NE(a.errors[0].find("material de: V3"), std::string::npos);
     m.addLoad(LoadType::PointForce, 9, 9, -1);
     m.moveNode(3, 8);  // a carga fica fora
     EXPECT_FALSE(analyze(m).results);

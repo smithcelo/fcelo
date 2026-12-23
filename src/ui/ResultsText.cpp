@@ -36,8 +36,12 @@ QString analysisName(solver::AnalysisType type) {
     }
 }
 
+QString bar(const model::StructuralModel& m, int element) {
+    return QString::fromStdString(m.elementName(element));
+}
+
 // Cargas críticas e comprimentos de flambagem.
-QString bucklingTables(const solver::Results& r) {
+QString bucklingTables(const model::StructuralModel& m, const solver::Results& r) {
     QString html = "<b>Cargas críticas de flambagem</b><table>" +
                    row({"Modo", "Fator λ (carga crítica = λ × cargas atuais)"}, "th");
     for (std::size_t i = 0; i < r.modes.size(); ++i)
@@ -48,7 +52,7 @@ QString bucklingTables(const solver::Results& r) {
     html += "<br><b>Barras comprimidas, no 1º modo</b><table>" +
             row({"Barra", "N atual (kN)", "N crítico (kN)", "Comprimento de flambagem (m)", "K"}, "th");
     for (const auto& c : r.compressed)
-        html += row({QString("E%1").arg(c.element), number(units::toKilo(c.axial)),
+        html += row({bar(m, c.element), number(units::toKilo(c.axial)),
                      number(units::toKilo(c.critical)), number(c.effectiveLength), number(c.k)});
     return html + "</table><p>K é o comprimento de flambagem dividido pelo comprimento da barra. Em barras pouco "
                   "comprimidas, que não comandam a flambagem, K sai alto e não serve para dimensionar.</p>";
@@ -81,25 +85,25 @@ QString secondOrderTable(const solver::Results& r) {
 }
 }
 
-QString overloadHtml(const solver::Stability& overload) {
+QString overloadHtml(const model::StructuralModel& m, const solver::Stability& overload) {
     QString html = "<p style='color:#c81e1e'><b>CARGA ACIMA DA CRÍTICA DE FLAMBAGEM.</b> A estrutura flamba com " +
                    QString::number(overload.factor, 'f', 3).replace('.', ',') +
                    " × as cargas aplicadas; os demais resultados não representam o comportamento real.</p>"
                    "<table>" + row({"Barra", "Compressão aplicada (kN)", "Compressão crítica (kN)"}, "th");
-    for (const auto& bar : overload.bars)
-        html += row({QString("E%1").arg(bar.element), number(units::toKilo(bar.axial)),
-                     number(units::toKilo(bar.critical))});
+    for (const auto& item : overload.bars)
+        html += row({bar(m, item.element), number(units::toKilo(item.axial)),
+                     number(units::toKilo(item.critical))});
     return html + "</table><br>";
 }
 
 // O que foi verificado e o que passou do limite.
 template <class Result>
-QString checksHtml(const Result& r) {
+QString checksHtml(const model::StructuralModel& m, const Result& r) {
     QString html = "<b>Verificações de limite</b>";
     if (!r.stressWarnings.empty()) {
         html += "<table style='color:#8428a5'>" + row({"Barra", "Tensão atuante (MPa)", "Permitida (MPa)", ""}, "th");
         for (const auto& w : r.stressWarnings)
-            html += row({QString("E%1").arg(w.element), number(units::toMega(w.stress)), number(units::toMega(w.limit)),
+            html += row({bar(m, w.element), number(units::toMega(w.stress)), number(units::toMega(w.limit)),
                          w.tension ? "tração" : "compressão"});
         html += "</table>";
     } else if (r.stressChecked) {
@@ -111,7 +115,7 @@ QString checksHtml(const Result& r) {
         html += "<table style='color:#966400'>" + row({"Vão", "Flecha atuante (mm)", "Permitida (mm)", "Vão (m)"}, "th");
         for (const auto& w : r.deflectionWarnings) {
             QStringList bars;
-            for (int id : w.elements) bars << QString("E%1").arg(id);
+            for (int id : w.elements) bars << bar(m, id);
             html += row({bars.join("+") + (w.cantilever ? " (balanço)" : ""), number(units::toMilli(w.deflection)),
                          number(units::toMilli(w.limit)), number(w.length)});
         }
@@ -122,11 +126,11 @@ QString checksHtml(const Result& r) {
     return html + "<br>";
 }
 
-QString resultsHtml(const solver::Results& r) {
+QString resultsHtml(const model::StructuralModel& m, const solver::Results& r) {
     QString html = "<p>Análise: <b>" + analysisName(r.type) + "</b></p>";
     if (r.type == solver::AnalysisType::Buckling && !r.modes.empty())
-        html += bucklingTables(r) + "<br>";
-    html += checksHtml(r);
+        html += bucklingTables(m, r) + "<br>";
+    html += checksHtml(m, r);
     if (r.firstOrder) html += secondOrderTable(r);
     if (!r.storeys.empty()) html += storeyTable(r) + "<br>";
     html += "<b>Reações de apoio</b><table>" +
@@ -142,7 +146,7 @@ QString resultsHtml(const solver::Results& r) {
 
     const QString place = r.horizontal ? "em X (m)" : "barra, distância do início (m)";
     const auto where = [&](const solver::Extreme& e) {
-        return r.horizontal ? number(e.x) : QString("E%1, %2").arg(e.element).arg(number(e.s));
+        return r.horizontal ? number(e.x) : QString("%1, %2").arg(bar(m, e.element), number(e.s));
     };
     const auto line = [&](const QString& name, const solver::Extreme& e, double shown, const QString& unit) {
         return row({name, number(shown) + " " + unit, where(e)});
@@ -200,14 +204,14 @@ QString resultsHtml(const solver::Results& r) {
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
     if (designs.empty()) return {};
     QString out = "<h3>Detalhamento das vigas</h3><table cellspacing='0'>";
-    out += row({"Viga", "Barras", "Situação", "Momento", "Cortante", "Torção", "Aço (kg)"}, "th");
+    out += row({"Viga (barras)", "Situação", "Momento", "Cortante", "Torção", "Aço (kg)"}, "th");
     for (const auto& [id, design] : designs) {
         QStringList bars;
         const auto detail = model.details().find(id);
         if (detail != model.details().end())
-            for (int element : detail->second.elements) bars << QString("E%1").arg(element);
+            for (int element : detail->second.elements) bars << bar(model, element);
         const auto percent = [&](double ratio) { return design.stations.empty() ? QString("—") : number(std::round(100 * ratio)) + "%"; };
-        out += row({QString("V%1").arg(id), bars.join(", "),
+        out += row({bars.join(", "),
                     design.ok() ? "<span style='color:#288c46'>atende</span>"
                                 : "<b style='color:#c81e1e'>não atende</b>",
                     design.momentUnresisted ? QString("—") : percent(design.momentRatio),
@@ -269,7 +273,7 @@ QString spatialResultsHtml(const model::StructuralModel& model, const solver::Re
     QString html = "<b>Análise 3D linear</b>";
     for (const auto& note : r.notes) html += "<p>" + QString::fromStdString(note).toHtmlEscaped() + "</p>";
     if (r.selfWeight > 0) html += "<p>Peso próprio incluído: " + kilo(r.selfWeight) + " kN.</p>";
-    html += "<br>" + checksHtml(r);
+    html += "<br>" + checksHtml(model, r);
 
     html += "<br><b>Reações de apoio</b><table>" +
             row({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN·m)", "MY (kN·m)", "MZ (kN·m)"}, "th");
@@ -290,8 +294,7 @@ QString spatialResultsHtml(const model::StructuralModel& model, const solver::Re
             row({"Barra", "N (kN)", "Vy (kN)", "Vz (kN)", "T (kN·m)", "My (kN·m)", "Mz (kN·m)", "Desloc. (mm)"},
                 "th");
     for (const auto& member : r.members) {
-        QStringList cells{QString("E%1 %2").arg(member.element).arg(
-            model.level(member.element) ? "viga" : model.vertical(member.element) ? "pilar" : "inclinada")};
+        QStringList cells{bar(model, member.element)};
         for (const auto& span : member.effort) cells << kilo(span.max) + " / " + kilo(span.min);
         cells << number(units::toMilli(member.deflection));
         html += row(cells);

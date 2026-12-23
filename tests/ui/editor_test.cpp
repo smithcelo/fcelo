@@ -133,7 +133,7 @@ TEST(EditorUi, DeleteAsksBeforeRemovingElements) {
     e.doc().select({2}, {});
     e.action("actionDelete");
     EXPECT_EQ(e.model().nodes().size(), 3u);
-    EXPECT_TRUE(question.contains("E1, E2")) << question.toStdString();
+    EXPECT_TRUE(question.contains("V1, V2")) << question.toStdString();
     e.doc().confirm = [](const QString&) { return true; };
     e.action("actionDelete");
     EXPECT_EQ(e.model().nodes().size(), 2u);
@@ -186,7 +186,7 @@ TEST(EditorUi, LabelsIdentifyNodesAndElements) {
     e.buildBeam();
     QStringList names;
     for (const auto& label : e.w.canvas()->labels()) names << label.first;
-    EXPECT_EQ(names, QStringList({"N1", "N2", "N3", "E1", "E2"}));
+    EXPECT_EQ(names, QStringList({"N1", "N2", "N3", "V1", "V2"}));
 }
 
 TEST(EditorUi, SaveOpenAndUnsavedMark) {

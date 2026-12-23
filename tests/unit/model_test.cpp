@@ -110,3 +110,17 @@ TEST(Camera, ScreenAndWorldAreInverse) {
     EXPECT_NEAR(c.toScreen({3, 1}).x(), onScreen.x() + 10, 1e-9);
     EXPECT_NEAR(c.toScreen({3, 1}).y(), onScreen.y() - 7, 1e-9);
 }
+
+TEST(Model, BeamsAreNamedVAndColumnsP) {
+    viga::model::StructuralModel m;
+    for (const auto& at : {viga::model::Point3{0, 0, 0}, {0, 0, 3}, {4, 0, 3}, {4, 0, 0}, {4, 3, 3}, {8, 0, 6}})
+        ASSERT_FALSE(m.addNode3d(at, false));
+    ASSERT_FALSE(m.addElement(1, 2));  // pilar
+    ASSERT_FALSE(m.addElement(2, 3));  // viga
+    ASSERT_FALSE(m.addElement(4, 3));  // pilar
+    ASSERT_FALSE(m.addElement(3, 5));  // viga em profundidade
+    ASSERT_FALSE(m.addElement(3, 6));  // inclinada
+    EXPECT_EQ(m.elementNames({1, 2, 3, 4, 5}), "P1, V1, P2, V2, E1");
+    m.remove({}, {1});
+    EXPECT_EQ(m.elementName(3), "P1");
+}

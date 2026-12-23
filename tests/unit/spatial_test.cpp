@@ -195,7 +195,7 @@ TEST(Spatial, MechanismsAreNamed) {
     ASSERT_FALSE(m.setSupport(1, model::kFixed));
     auto analysis = solver::analyzeSpatial(m);
     ASSERT_FALSE(analysis.results);
-    EXPECT_NE(analysis.errors.front().find("E1"), std::string::npos) << analysis.errors.front();
+    EXPECT_NE(analysis.errors.front().find("V1"), std::string::npos) << analysis.errors.front();
     // Viga biapoiada sem travar o giro em torno dela.
     ASSERT_FALSE(m.setSupport(1, model::kPinned3d));
     ASSERT_FALSE(m.setSupport(2, {false, true, false, true, false, false}));

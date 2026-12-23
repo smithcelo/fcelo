@@ -212,7 +212,7 @@ std::string mechanism(const StructuralModel& m, const std::map<ElementId, Member
     }
     for (NodeId node : nodes)  // o giro solto de um nó articulado não é mecanismo
         if (modes.middleRows(at[node], 2).norm() > 1e-8) floating.push_back(node);
-    if (!moving.empty()) return list(moving, "E");
+    if (!moving.empty()) return m.elementNames(moving);
     return list(floating, "N");
 }
 
@@ -227,8 +227,8 @@ std::vector<std::string> preconditions(const StructuralModel& m) {
         if (!m.materials().count(e.material)) noMaterial.push_back(id);
         if (!m.sections().count(e.section)) noSection.push_back(id);
     }
-    if (!noMaterial.empty()) errors.push_back("Defina o material de: " + list(noMaterial, "E") + ".");
-    if (!noSection.empty()) errors.push_back("Defina a seção de: " + list(noSection, "E") + ".");
+    if (!noMaterial.empty()) errors.push_back("Defina o material de: " + m.elementNames(noMaterial) + ".");
+    if (!noSection.empty()) errors.push_back("Defina a seção de: " + m.elementNames(noSection) + ".");
     for (NodeId node : m.hinges())
         if (m.supports().count(node) && m.supports().at(node).rz)
             errors.push_back("O nó N" + std::to_string(node) + " tem rótula e um apoio que impede o giro.");

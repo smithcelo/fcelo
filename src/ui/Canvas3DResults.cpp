@@ -103,8 +103,8 @@ void Canvas3D::drawAlerts(QPainter& p) const {
         if (!visibleElement(w.element)) continue;
         p.setPen(Canvas::alertColor(Canvas::Alert::Stress));
         label(p, camera_.toScreen(m.pointOn3d(w.element, m.length(w.element) * 0.35)),
-              tr("E%1: tensão permitida %2 MPa\ntensão atuante %3 MPa (%4)")
-                  .arg(w.element)
+              tr("%1: tensão permitida %2 MPa\ntensão atuante %3 MPa (%4)")
+                  .arg(QString::fromStdString(m.elementName(w.element)))
                   .arg(decimal(units::toMega(w.limit), 1), decimal(units::toMega(w.stress), 1),
                        w.tension ? tr("tração") : tr("compressão")),
               document_->selectedElements().contains(w.element));
@@ -114,8 +114,8 @@ void Canvas3D::drawAlerts(QPainter& p) const {
         if (!visibleElement(element)) continue;
         p.setPen(Canvas::alertColor(Canvas::Alert::Deflection));
         label(p, camera_.toScreen(m.pointOn3d(element, m.length(element) * 0.5)),
-              tr("E%1: flecha máxima permitida %2 mm\nflecha atuante %3 mm")
-                  .arg(element)
+              tr("%1: flecha máxima permitida %2 mm\nflecha atuante %3 mm")
+                  .arg(QString::fromStdString(m.elementName(element)))
                   .arg(decimal(units::toMilli(w.limit), 1), decimal(units::toMilli(w.deflection), 1)),
               std::any_of(w.elements.begin(), w.elements.end(),
                           [this](int id) { return document_->selectedElements().contains(id); }));
@@ -433,9 +433,9 @@ std::vector<std::pair<QColor, QString>> Canvas3D::legend() const {
     if (!r) return lines;
     if (showDeformed_ && deformedScale() > 0)
         lines.push_back({QColor(130, 60, 170),
-                         tr("Deformada ampliada %1 vezes · maior deslocamento %2 mm (E%3)")
+                         tr("Deformada ampliada %1 vezes · maior deslocamento %2 mm (%3)")
                              .arg(decimal(deformedScale(), 0), decimal(units::toMilli(r->maxDisplacement), 3))
-                             .arg(r->maxDisplacementElement)});
+                             .arg(QString::fromStdString(document_->model().elementName(r->maxDisplacementElement)))});
     if (diagrams_ & AxialForce) lines.push_back({kLooks[0].color, tr("N (kN): positivo é tração")});
     if (diagrams_ & ShearForce) lines.push_back({kLooks[1].color, tr("V (kN): Vy cheio, Vz tracejado")});
     if (diagrams_ & TorsionMoment) lines.push_back({kLooks[3].color, tr("T (kN·m): torção")});
@@ -529,7 +529,7 @@ void Canvas3D::drawReadout(QPainter& p) const {
     };
     const auto moved = piece->moved(s);
     const double axial = piece->at(Effort::Axial, s);
-    readout_ << tr("E%1, a %2 m de N%3").arg(*element).arg(decimal(s)).arg(e.start)
+    readout_ << tr("%1, a %2 m de N%3").arg(QString::fromStdString(m.elementName(*element))).arg(decimal(s)).arg(e.start)
              << value(Effort::Axial) + (axial > kNothing ? tr(" (tração)")
                                         : axial < -kNothing ? tr(" (compressão)") : QString())
              << value(Effort::ShearY) + " · " + value(Effort::ShearZ)

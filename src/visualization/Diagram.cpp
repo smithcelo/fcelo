@@ -38,8 +38,8 @@ QColor diagramColor(Plot plot) {
     }
 }
 
-DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Camera& camera, double scale,
-                            const QFontMetricsF& font, int mode) {
+DiagramLayout layoutDiagram(const model::StructuralModel& m, const solver::Results& r, Plot plot,
+                            const view::Camera& camera, double scale, const QFontMetricsF& font, int mode) {
     DiagramLayout out;
     const bool buckling = plot == Plot::Buckling;
     if (plot == Plot::Structure || plot == Plot::Detailing || r.pieces.empty() || (buckling && r.modes.empty())) return out;
@@ -148,7 +148,7 @@ DiagramLayout layoutDiagram(const solver::Results& r, Plot plot, const view::Cam
                                                   : "kN";
     const auto where = [&](const solver::Extreme& e) {
         return r.horizontal ? QString("em X = %1 m").arg(number(e.x))
-                            : QString("em E%1, a %2 m do início").arg(e.element).arg(number(e.s));
+                            : QString("em %1, a %2 m do início").arg(QString::fromStdString(m.elementName(e.element)), number(e.s));
     };
     if (plot == Plot::Shear)
         out.title << (r.horizontal ? QString("DEC — esforço cortante (kN), positivo acima da viga")

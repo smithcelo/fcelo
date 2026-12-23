@@ -99,7 +99,7 @@ bool Document::addNode(double x, double y) {
     auto next = project_.model;
     bool split = false;
     if (const auto host = next.elementContaining(x, y)) {
-        split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
+        split = confirm(tr("O ponto está sobre o elemento %1. Dividir o elemento?").arg(QString::fromStdString(next.elementName(*host))));
         if (!split) return false;
     }
     if (const auto error = next.addNodeAt(x, y, split)) return refuse(*error);
@@ -116,7 +116,7 @@ bool Document::addNode3d(model::Point3 at) {
     auto next = project_.model;
     bool split = false;
     if (const auto host = next.element3d(at)) {
-        split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
+        split = confirm(tr("O ponto está sobre o elemento %1. Dividir o elemento?").arg(QString::fromStdString(next.elementName(*host))));
         if (!split) return false;
     }
     if (const auto error = next.addNode3d(at, split)) return refuse(*error);
@@ -134,7 +134,7 @@ bool Document::addBar(model::Point3 a, model::Point3 b) {
         }
         bool split = false;
         if (const auto host = next.element3d(points[i])) {
-            split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
+            split = confirm(tr("O ponto está sobre o elemento %1. Dividir o elemento?").arg(QString::fromStdString(next.elementName(*host))));
             if (!split) return false;
         }
         if (const auto error = next.addNode3d(points[i], split, &ends[i])) return refuse(*error);
@@ -170,7 +170,7 @@ bool Document::deleteSelection() {
     // Avisa sobre o que some junto sem ter sido selecionado.
     QStringList elements, loads, supports;
     for (const auto& [id, e] : project_.model.elements())
-        if (!next.elements().count(id) && !elements_.contains(id)) elements << QString("E%1").arg(id);
+        if (!next.elements().count(id) && !elements_.contains(id)) elements << QString::fromStdString(project_.model.elementName(id));
     for (const auto& [id, l] : project_.model.loads())
         if (!next.loads().count(id) && !loads_.contains(id)) loads << QString("C%1").arg(id);
     for (const auto& [node, support] : project_.model.supports())

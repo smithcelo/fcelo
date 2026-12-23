@@ -52,7 +52,7 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     }
 
     QStringList names;
-    for (int id : elements) names << QString("E%1").arg(id);
+    for (int id : elements) names << QString::fromStdString(model.elementName(id));
     setWindowTitle(tr("Detalhamento — viga %1").arg(names.join(", ")));
     // Cabe também em telas pequenas; a janela pode ser ampliada.
     QSize size(1240, 760);
@@ -336,7 +336,7 @@ void DetailDialog::save() {
     draft_.id = id;
     stored_ = true;
     recompute();
-    status_->setText(status_->text() + " " + tr("Gravado como V%1.").arg(id));
+    status_->setText(status_->text() + " " + tr("Gravado no projeto."));
 }
 
 void DetailDialog::remove() {

@@ -210,7 +210,7 @@ void extremes(Results& r, const StructuralModel& m, double forceScale) {
     if (!skipped.empty()) {
         std::sort(skipped.begin(), skipped.end());
         skipped.erase(std::unique(skipped.begin(), skipped.end()), skipped.end());
-        r.notes.push_back("Tensões normais não calculadas em " + list(skipped, "E") +
+        r.notes.push_back("Tensões normais não calculadas em " + m.elementNames(skipped) +
                           ": seção personalizada ou cantoneira.");
     }
 }
@@ -602,7 +602,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
             if ((e.release[0] | e.release[1]) & (model::kReleaseAxial | model::kReleaseShear)) sliding.push_back(id);
         if (!sliding.empty())
             return fail("A análise não linear geométrica não aceita liberação de cortante ou normal (" +
-                        list(sliding, "E") + ").");
+                        m.elementNames(sliding) + ").");
     }
 
     // A análise linear usa um trecho por elemento (resultados exatos); as demais dividem.
@@ -789,7 +789,7 @@ Analysis analyzeInSpace(const StructuralModel& original, const Options& options)
     if (out.spatial && weighted) {
         out.spatial->selfWeight = weighted->total;
         if (!weighted->unknown.empty())
-            out.spatial->notes.push_back("Peso próprio não incluído em " + list(weighted->unknown, "E") +
+            out.spatial->notes.push_back("Peso próprio não incluído em " + original.elementNames(weighted->unknown) +
                                          ": o material não tem peso específico.");
     }
     if (out.spatial) {
@@ -814,7 +814,7 @@ Analysis analyze(const StructuralModel& original, const Options& options) {
     if (out.results && weighted) {
         out.results->selfWeight = weighted->total;
         if (!weighted->unknown.empty())
-            out.results->notes.push_back("Peso próprio não incluído em " + list(weighted->unknown, "E") +
+            out.results->notes.push_back("Peso próprio não incluído em " + original.elementNames(weighted->unknown) +
                                          ": o material não tem peso específico.");
     }
     if (out.results) checkLimits(m, options, *out.results);

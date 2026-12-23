@@ -161,6 +161,28 @@ bool StructuralModel::vertical(ElementId id) const {
     return std::abs(a.x - b.x) <= kCoincidence && std::abs(a.depth - b.depth) <= kCoincidence;
 }
 
+std::string StructuralModel::elementName(ElementId id) const {
+    if (!elements_.count(id)) return "E" + std::to_string(id);
+    const auto kind = [this](ElementId e) {
+        const Element& x = elements_.at(e);
+        if (!nodes_.count(x.start) || !nodes_.count(x.end)) return 'E';
+        return vertical(e) ? 'P' : level(e) ? 'V' : 'E';
+    };
+    const char own = kind(id);
+    int number = 0;
+    for (const auto& [other, e] : elements_) {
+        if (other > id) break;
+        number += kind(other) == own;
+    }
+    return own + std::to_string(number);
+}
+
+std::string StructuralModel::elementNames(const std::vector<ElementId>& ids) const {
+    std::string out;
+    for (ElementId id : ids) out += (out.empty() ? "" : ", ") + elementName(id);
+    return out;
+}
+
 bool StructuralModel::level(ElementId id) const {
     const Element& e = elements_.at(id);
     return std::abs(nodes_.at(e.start).y - nodes_.at(e.end).y) <= kCoincidence;
@@ -356,7 +378,7 @@ std::vector<std::string> StructuralModel::validate() const {
     }
     for (const auto& [id, e] : elements_)
         if ((e.material && !materials_.count(e.material)) || (e.section && !sections_.count(e.section)))
-            problems.push_back("elemento E" + std::to_string(id) + " aponta material ou seção inexistente.");
+            problems.push_back("elemento " + elementName(id) + " aponta material ou seção inexistente.");
     for (const auto& [node, s] : supports_)
         if (!nodes_.count(node)) problems.push_back("apoio em nó inexistente.");
     for (NodeId node : hinges_)
@@ -371,7 +393,7 @@ std::vector<std::string> StructuralModel::validate() const {
     }
     std::set<std::pair<NodeId, NodeId>> pairs;
     for (const auto& [id, e] : elements_) {
-        const std::string name = "E" + std::to_string(id);
+        const std::string name = elementName(id);
         const double L = length(id);
         if (L <= kCoincidence) problems.push_back("elemento " + name + " sem comprimento.");
         if (!pairs.insert(std::minmax(e.start, e.end)).second) problems.push_back("elemento " + name + " duplicado.");

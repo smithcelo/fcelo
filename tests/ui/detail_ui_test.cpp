@@ -194,7 +194,7 @@ TEST(DetailUi, StatusViewShowsWhatIsDetailedAndSelectsTheWholeBeam) {
     s.action("plotDetailing");
     const auto labels = s.w.canvas()->detailLabels();
     ASSERT_EQ(labels.size(), 1);
-    EXPECT_TRUE(labels[0].first.startsWith("V1: momento "));
+    EXPECT_TRUE(labels[0].first.startsWith("V1, V2: momento "));
     EXPECT_TRUE(labels[0].first.contains("flecha"));
     const auto at = [&](double x) { return s.w.canvas()->camera().toScreen({x, 0}).toPoint(); };
     QTest::mouseClick(s.w.canvas(), Qt::LeftButton, {}, at(2));

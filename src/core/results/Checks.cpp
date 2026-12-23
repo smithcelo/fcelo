@@ -343,7 +343,7 @@ void checkStress3d(const StructuralModel& m, Results3d& r) {
                                ? std::nullopt
                                : sections::compute(section.shape, section.dimensions);
         if (!shape) {
-            skipped.push_back("E" + std::to_string(id));
+            skipped.push_back(m.elementName(id));
             continue;
         }
         const auto corners = sections::corners(section.shape, section.dimensions);

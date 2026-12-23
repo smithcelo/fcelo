@@ -164,7 +164,7 @@ TEST(Marco10Ui, RedWarningAboveCriticalLoad) {
     auto* banner = s.w.findChild<QLabel*>("overloadBanner");
     ASSERT_NE(banner, nullptr);
     EXPECT_TRUE(banner->isVisible());
-    EXPECT_TRUE(banner->text().contains("ACIMA DA CRÍTICA") && banner->text().contains("E1"));
+    EXPECT_TRUE(banner->text().contains("ACIMA DA CRÍTICA") && banner->text().contains("P1"));
     EXPECT_TRUE(banner->text().contains("0,800"));
     const auto boxes = s.w.canvas()->alertBoxes();
     ASSERT_EQ(boxes.size(), 1);
@@ -201,7 +201,7 @@ TEST(Marco11Ui, StressAndDeflectionHaveTheirOwnWarnings) {
     ASSERT_EQ(boxes.size(), 2);
     EXPECT_EQ(boxes[0].type, Canvas::Alert::Stress);
     EXPECT_EQ(boxes[0].lines[0], "σ máxima permitida: 250,0 MPa");
-    EXPECT_EQ(boxes[0].bar, "E1");  // cada caixa diz de que barra é
+    EXPECT_EQ(boxes[0].bar, "V1");  // cada caixa diz de que barra é
     EXPECT_TRUE(boxes[0].lines[1].startsWith("σ atuante: 300,0 MPa"));
     EXPECT_EQ(boxes[1].type, Canvas::Alert::Deflection);
     EXPECT_TRUE(boxes[1].lines[0].startsWith("Flecha máxima permitida: 8,0 mm"));

@@ -83,7 +83,7 @@ void Canvas::setBucklingMode(int mode) {
 
 DiagramLayout Canvas::diagram() const {
     if (!document_->results()) return {};
-    return layoutDiagram(*document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()), bucklingMode_);
+    return layoutDiagram(document_->model(), *document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()), bucklingMode_);
 }
 
 void Canvas::zoom(double factor) {
@@ -168,7 +168,7 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
     for (const auto& [id, e] : m.elements()) {
         const auto t = m.direction(id);
         const QPointF middle = (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2;
-        out.append({QString("E%1").arg(id), middle - QPointF(-t.y, -t.x) * 34 + QPointF(-8, 0)});
+        out.append({QString::fromStdString(m.elementName(id)), middle - QPointF(-t.y, -t.x) * 34 + QPointF(-8, 0)});
     }
     return out;
 }
@@ -390,7 +390,9 @@ QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
                 first = false;
             }
         }
-        QString text = QString("V%1").arg(id);
+        const auto& bars = m.details().at(id).elements;
+        QString text = bars.size() > 3 ? QString::fromStdString(m.elementName(bars.front()) + "…" + m.elementName(bars.back()))
+                                       : QString::fromStdString(m.elementNames(bars));
         const auto design = document_->designs().find(id);
         if (design == document_->designs().end()) {
             text += tr(": detalhada (calcule para verificar)");
@@ -411,7 +413,7 @@ QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
     }
     for (const auto& [id, e] : m.elements()) {
         if (m.detailOf(id) || std::abs(m.direction(id).y) > 1e-6) continue;
-        out.append({tr("E%1: sem detalhamento").arg(id),
+        out.append({tr("%1: sem detalhamento").arg(QString::fromStdString(m.elementName(id))),
                     (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2 + QPointF(0, 30)});
     }
     return out;
@@ -611,7 +613,7 @@ QList<Canvas::AlertBox> Canvas::alertBoxes() const {
     struct Entry { Alert type; QStringList lines; model::Point at, along; QString bar; };
     QList<Entry> entries;
     const auto middle = [&](int element) { return m.pointOn(element, m.length(element) / 2); };
-    const auto name = [](int element) { return QString("E%1").arg(element); };
+    const auto name = [&m](int element) { return QString::fromStdString(m.elementName(element)); };
     const auto decimal = [](double value, int places) {
         return QString::number(value, 'f', places).replace('.', ',');
     };
@@ -710,10 +712,8 @@ void Canvas::drawAlerts(QPainter& p) const {
 }
 
 QString Canvas::alertBanner(Alert type) const {
-    const auto names = [](std::set<int> ids) {
-        QStringList out;
-        for (int id : ids) out << QString("E%1").arg(id);
-        return out.join(", ");
+    const auto names = [this](const std::set<int>& ids) {
+        return QString::fromStdString(document_->model().elementNames({ids.begin(), ids.end()}));
     };
     std::set<int> ids;
     if (type == Alert::Buckling) {

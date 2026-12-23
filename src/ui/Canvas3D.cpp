@@ -861,7 +861,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
         auto mark = std::find_if(marks.begin(), marks.end(),
                                  [&](const Mark& other) { return (other.at - c).manhattanLength() < 2; });
         if (mark == marks.end()) mark = marks.insert(marks.end(), Mark{c, {}, false});
-        mark->names << QString("E%1").arg(id);
+        mark->names << QString::fromStdString(m.elementName(id));
         mark->selected = mark->selected || document_->selectedElements().contains(id);
     }
     for (const auto& mark : marks) {
@@ -914,7 +914,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
         p.drawLine(a, b);
         if (labels && std::hypot(b.x() - a.x(), b.y() - a.y()) > 24) {
             p.setPen(selected ? kSelected.darker(130) : QColor(90, 100, 115));
-            const QString name = QString("E%1").arg(id);
+            const QString name = QString::fromStdString(m.elementName(id));
             const QPointF at = (a + b) / 2 + QPointF(4, -4);
             written_ << QRectF(p.fontMetrics().boundingRect(name)).translated(at);
             p.drawText(at, name);
@@ -1007,10 +1007,10 @@ void Canvas3D::drawTarget(QPainter& p) const {
                 p.drawLine(camera_.toScreen(m.point3d(m.elements().at(id).start)),
                            camera_.toScreen(m.point3d(m.elements().at(id).end)));
             text = target.size() > 1 ? tr("nas %1 barras selecionadas").arg(target.size())
-                                     : tr("barra E%1 inteira").arg(bar->element);
+                                     : tr("barra %1 inteira").arg(QString::fromStdString(m.elementName(bar->element)));
         } else {
             p.drawPolygon(QPolygonF{c + QPointF(0, -9), c + QPointF(8, 6), c + QPointF(-8, 6)});
-            text = tr("E%1 a %2 m").arg(bar->element).arg(decimal(view::norm(bar->point - m.point3d(e.start))));
+            text = tr("%1 a %2 m").arg(QString::fromStdString(m.elementName(bar->element))).arg(decimal(view::norm(bar->point - m.point3d(e.start))));
         }
     }
     p.setPen(kInk);
@@ -1166,7 +1166,7 @@ void Canvas3D::drawCursor(QPainter& p) const {
     } else if (at->element) {  // triângulo sobre a barra
         p.setPen(QPen(kSnap, 2.5));
         p.drawPolygon(QPolygonF{c + QPointF(0, -10), c + QPointF(9, 7), c + QPointF(-9, 7)});
-        text = tr("sobre E%1\n").arg(at->element) + text;
+        text = tr("sobre %1\n").arg(QString::fromStdString(document_->model().elementName(at->element))) + text;
     } else {
         p.setPen(QPen(kAccent, 1.5));
         p.drawLine(c - QPointF(9, 0), c + QPointF(9, 0));

@@ -161,6 +161,10 @@ public:
     std::optional<NodeId> nodeAtPoint(Point3 at) const;
     std::optional<ElementId> element3d(Point3 at) const;  // estritamente no interior
     bool vertical(ElementId id) const;                    // pilar
+    // Nome mostrado: pilares P1, P2...; vigas (barras horizontais) V1, V2...;
+    // inclinadas E1, E2..., cada tipo na ordem em que as barras foram criadas.
+    std::string elementName(ElementId id) const;
+    std::string elementNames(const std::vector<ElementId>& ids) const;  // "V1, V2, P3"
     bool level(ElementId id) const;                       // as duas pontas na mesma cota
     bool planar() const;                                  // tudo no plano Y = 0
     // Precisa do cálculo 3D: geometria fora do plano ou cargas fora do plano.

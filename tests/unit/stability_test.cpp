@@ -250,7 +250,7 @@ TEST(Stability, LargeDisplacementRefusesSlidingReleases) {
     const auto a = run(m, AnalysisType::LargeDisplacement);
     EXPECT_FALSE(a.results);
     ASSERT_FALSE(a.errors.empty());
-    EXPECT_NE(a.errors.front().find("E1"), std::string::npos);
+    EXPECT_NE(a.errors.front().find("V1"), std::string::npos);
 }
 
 TEST(SemiRigid, SpringAtCantileverBaseAndBeamEnds) {

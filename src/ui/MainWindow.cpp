@@ -781,9 +781,9 @@ void MainWindow::showResults() {
         banners_[i]->setText(text);
         banners_[i]->setVisible(!text.isEmpty());
     }
-    const QString warning = overload ? overloadHtml(*overload) : QString();
+    const QString warning = overload ? overloadHtml(document_->model(), *overload) : QString();
     if (const auto& results = document_->results()) {
-        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(*results));
+        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {

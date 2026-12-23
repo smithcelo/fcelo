@@ -33,7 +33,8 @@ struct DiagramLayout {
 
 // scale 1 = maior valor com kDiagramHeight pixels.
 inline constexpr double kDiagramHeight = 90;
-DiagramLayout layoutDiagram(const solver::Results& results, Plot plot, const view::Camera& camera,
-                            double scale, const QFontMetricsF& font, int mode = 0);
+// name: como cada barra é chamada nos textos.
+DiagramLayout layoutDiagram(const model::StructuralModel& model, const solver::Results& results, Plot plot,
+                            const view::Camera& camera, double scale, const QFontMetricsF& font, int mode = 0);
 QColor diagramColor(Plot plot);
 }
