@@ -30,6 +30,9 @@ public:
     bool spatialView() const;
     bool setSpatialView(bool on);
     bool openProject(const QString& path);
+    // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
+    bool exportReport(QString path = {});
+    bool exportCsv(QString path = {});
     // Calcula se preciso; devolve false (e fica na estrutura) se não houver resultado.
     bool showPlot(Plot plot);
     // Pergunta se pode descartar alterações não salvas; os testes substituem.

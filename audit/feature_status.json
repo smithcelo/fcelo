@@ -737,12 +737,13 @@
       "description": "Liberar momento, cortante ou normal nas pontas de uma barra.",
       "category": "Modelo",
       "introducedIn": "0.10.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-REL-001-01",
         "T-REL-001-02",
         "T-REL-001-03",
-        "T-REL-001-04"
+        "T-REL-001-04",
+        "T-REL-001-05"
       ],
       "lastRun": "2026-12-23T08:10:02Z",
       "testedCommit": "4191f433fdeb9ba214a78be676361018952e7436",
@@ -2088,6 +2089,39 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-LAJ-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "REL-002",
+      "name": "Exportação de resultados (CSV)",
+      "description": "Reações, deslocamentos, esforços, armaduras e quantitativo em planilha com vírgula decimal.",
+      "category": "Relatórios",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-REL-002-01",
+        "T-REL-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-012",
+      "name": "Conferência da 0.21.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-012-01",
+        "T-VAL-012-02",
+        "T-VAL-012-03",
+        "T-VAL-012-04",
+        "T-VAL-012-05"
       ],
       "lastRun": null,
       "testedCommit": null,

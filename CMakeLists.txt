@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.20.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.21.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,7 +59,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eige
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AnalysisDialog.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
   src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/Canvas3DResults.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
-  src/ui/DetailViews.cpp src/ui/DetailDialog.cpp src/ui/ColumnViews.cpp src/ui/ColumnDialog.cpp src/ui/SlabDialog.cpp src/ui/PasteTool.cpp src/ui/PasteBar.cpp
+  src/ui/DetailViews.cpp src/ui/DetailDialog.cpp src/ui/ColumnViews.cpp src/ui/ColumnDialog.cpp src/ui/SlabDialog.cpp src/ui/Report.cpp src/ui/PasteTool.cpp src/ui/PasteBar.cpp
   resources/app.qrc)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
 target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit viga_core)
@@ -91,7 +91,7 @@ if(VIGA_BUILD_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
     tests/main.cpp tests/unit/spatial_test.cpp tests/unit/stability3d_test.cpp tests/unit/column_test.cpp tests/unit/slab_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
-    tests/ui/main_window_test.cpp tests/ui/stability3d_ui_test.cpp tests/ui/column_ui_test.cpp tests/ui/slab_ui_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
+    tests/ui/main_window_test.cpp tests/ui/stability3d_ui_test.cpp tests/ui/column_ui_test.cpp tests/ui/slab_ui_test.cpp tests/ui/report_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
     tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/helpers/Frame.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp tests/ui/stability_ui_test.cpp tests/unit/support_test.cpp tests/unit/overload_test.cpp tests/ui/supports_ui_test.cpp tests/unit/checks_test.cpp tests/unit/concrete_test.cpp tests/ui/detail_ui_test.cpp tests/unit/takeoff_test.cpp tests/unit/model3d_test.cpp tests/unit/coordinates_test.cpp tests/ui/view3d_test.cpp tests/ui/copy_paste_ui_test.cpp tests/ui/stress_colors_ui_test.cpp tests/ui/display_ui_test.cpp)

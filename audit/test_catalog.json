@@ -3370,6 +3370,86 @@
       "gtest": "Slab.DesignGivesSteelShearAndDeflection",
       "criterion": "Armaduras ≥ mínimo, espaçamentos válidos, flecha = elástica × fissuração × 2,32; laje fina reprova.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-REL-001-05",
+      "name": "Memorial completo e PDF gravado",
+      "objective": "Memorial completo e PDF gravado",
+      "type": "integracao",
+      "featureId": "REL-001",
+      "gtest": "Report.MemorialHasEveryPartAndThePdfIsWritten",
+      "criterion": "Todas as seções no texto; PDF válido; projeto não muda.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-REL-002-01",
+      "name": "Conteúdo do CSV",
+      "objective": "Conteúdo do CSV",
+      "type": "integracao",
+      "featureId": "REL-002",
+      "gtest": "Report.CsvCarriesReactionsEffortsAndSteel",
+      "criterion": "Seções presentes; soma das reações do arquivo igual à do cálculo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-REL-002-02",
+      "name": "Recusa sem resultados",
+      "objective": "Recusa sem resultados",
+      "type": "integracao",
+      "featureId": "REL-002",
+      "gtest": "Report.RefusesWithoutResults",
+      "criterion": "Sem cálculo possível não grava arquivo e avisa.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VAL-012-01",
+      "name": "Rapidez dos diagramas no pórtico 3x1x5",
+      "objective": "Rapidez dos diagramas no pórtico 3x1x5",
+      "type": "manual",
+      "featureId": "VAL-012",
+      "gtest": null,
+      "criterion": "Diagramas fluidos, com Valores e Avisos ligados ou desligados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VAL-012-02",
+      "name": "Nomes V e P",
+      "objective": "Nomes V e P",
+      "type": "manual",
+      "featureId": "VAL-012",
+      "gtest": null,
+      "criterion": "Vigas V, pilares P na tela e nos relatórios.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VAL-012-03",
+      "name": "Detalhar pilares",
+      "objective": "Detalhar pilares",
+      "type": "manual",
+      "featureId": "VAL-012",
+      "gtest": null,
+      "criterion": "Armaduras coerentes com a conta do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VAL-012-04",
+      "name": "Criar lajes e conferir cargas nas vigas",
+      "objective": "Criar lajes e conferir cargas nas vigas",
+      "type": "manual",
+      "featureId": "VAL-012",
+      "gtest": null,
+      "criterion": "Cargas e armaduras coerentes com a conta do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VAL-012-05",
+      "name": "Abrir o PDF e a planilha no Windows",
+      "objective": "Abrir o PDF e a planilha no Windows",
+      "type": "manual",
+      "featureId": "VAL-012",
+      "gtest": null,
+      "criterion": "PDF legível; CSV abre no Excel com números certos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
     }
   ]
 }

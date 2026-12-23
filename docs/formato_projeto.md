@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D) e 6.0 (lajes e pilares)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -7,7 +7,7 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1), `plumbAxis` (0 = X, 1 = Y), `physicalNonlinearity` (ausente = falso), `gammaF` (do γz; ausente = 1,4) |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada), `unitWeight` (N/m³; 0 = não informado) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y` (vertical: a cota, "Z" na tela), `z` (profundidade, "Y" na tela; 0 nos projetos planos) |
@@ -67,6 +67,18 @@ versões anteriores à 0.20.0 não as desenham.
 espaçamento único de estribos. Só os dados e as escolhas são gravados; as barras são
 recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas
 ignoram o detalhamento e o peso próprio.
+
+## Lajes e pilares (6.0)
+
+Um projeto com lajes ou com pilares detalhados é gravado como 6.0, para que
+versões anteriores o recusem em vez de perder as cargas ou os dados.
+
+- `slabs[]`: `{id, nodes: [4 ids dos cantos], material, thickness (m),
+  finishes (N/m²), live (N/m²), cover (m), psi2, phi (m; 0 = automática)}`.
+  Só os dados são gravados; cargas nas vigas, esforços e armaduras são
+  recalculados.
+- Em `details[]`, pilares têm `column: true`, `barsB` e `barsH` (barras por face;
+  0 = automático). `phiBottom` é a bitola longitudinal.
 
 ## Apoios, rótulas e cargas (1.3)
 

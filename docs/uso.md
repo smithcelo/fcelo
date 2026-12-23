@@ -1,4 +1,4 @@
-SIGMA 0.20.0
+SIGMA 0.21.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -12,7 +12,11 @@ PASSO A PASSO
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
   5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
-  6. Viga de concreto: selecione as barras e tecle D para detalhar.
+  6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
+  7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas.
+  8. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
+  As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
+  inclinadas E.
 
 DESENHAR E EDITAR
   S                 selecionar: clique em barra, nó, apoio ou carga
@@ -178,7 +182,26 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - Detalhamento: selecione a viga e tecle D. A viga detalhada passa a ser
     colorida pelo aproveitamento (como no DEC e DMF do 2D).
 
-  Ainda não existem em 3D: segunda ordem e flambagem.
+  Análises além da linear (3D)
+  - Segunda ordem (P-Delta) e Flambagem (7) funcionam como no 2D (abaixo, em
+    TIPOS DE ANÁLISE). Na flambagem 3D, cada modo pode sair em qualquer direção
+    (inclusive torção do andar). Grandes deslocamentos só existem no 2D.
+  - γz (NBR 6118, 15.5.3) nas direções X e Y aparece na aba Resultados quando há
+    carga horizontal; γz até 1,1 indica nós fixos. A norma só o admite com 4
+    andares ou mais (abaixo disso, é indicação). O coeficiente das cargas usado
+    nele fica em Analisar > Imperfeições e opções (1,4).
+  - "Não linearidade física" (mesma janela): reduz o EI do concreto (0,8 nos
+    pilares, 0,4 nas demais), aproximação da NBR 6118, 15.7.3, para os efeitos
+    globais de 2ª ordem. Não é cálculo com rótulas plásticas.
+  - Desaprumo: escolha a direção (X ou Y).
+
+  Frequências naturais (Analisar > Frequências naturais, F6)
+  - Frequências, períodos, forma de cada modo (animada) e quanto da massa cada
+    um mobiliza em X, Y e Z. O peso próprio das barras sempre conta como massa;
+    das cargas, só as verticais para baixo, na porcentagem escolhida. As lajes
+    contam com peso próprio, revestimento e sobrecarga.
+  - Não há verificação automática de conforto (frequência mínima da NBR 6118,
+    23.3): compare o resultado com a sua excitação.
 
 
   Barras (ferramenta Elemento)
@@ -199,6 +222,14 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
 
 ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).
+  - "Exportar memorial de cálculo (PDF)": critérios, materiais, geometria,
+    cargas, figuras com os diagramas, resultados, detalhamento de vigas,
+    pilares e lajes e o quantitativo. Se faltar cálculo, ele calcula antes.
+  - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
+    a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
+    decimal (abre direto no Excel em português).
+  Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
+  anteriores à 0.21.0 não os abrem.
   A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
   para experimentar a vista 3D.
 
@@ -262,6 +293,13 @@ ESCALA DE CORES ANTES DO DETALHAMENTO
   ponto. Serve para ver de cara onde está o maior esforço; não é verificação:
   vermelho quer dizer "a mais solicitada", não "reprovada". Se alguma seção não
   tiver as medidas, a comparação é pelo próprio esforço (a legenda diz).
+
+TELA MAIS LIMPA E RÁPIDA
+  Botões "Valores" e "Avisos" na segunda barra (ou no menu Exibir):
+  - Valores desligado: os diagramas ficam só com as formas e as cores, sem
+    números. É o que mais alivia em estruturas grandes.
+  - Avisos desligado: some o que não passou (faixas, barras destacadas e caixas);
+    uma linha discreta lembra que há avisos.
 
 AVISOS NA TELA
   Aparecem depois de calcular, na vista Estrutura. Cada aviso tem sua cor, uma
@@ -361,23 +399,66 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   15%). Confira esse item na NBR 6118 antes de usar, e nunca reduza quando o
   equilíbrio depende da torção (sacada, marquise).
 
-  A viga NÃO é aprovada quando há força normal relevante (acima de 10% de
-  Ac·fcd) ou momento lateral que o detalhamento não verifica.
+  Força normal e momento lateral: quando a força normal passa de 10% de Ac·fcd
+  (ou há momento lateral relevante), a viga é verificada em flexão composta, com
+  as barras reais da seção, e a armadura cresce o necessário; comprimida, leva
+  momento mínimo e 2ª ordem. Viga comprimida com λ > 90 não é aprovada.
 
   DEC e DMF de vigas detalhadas: a área é colorida pelo aproveitamento (verde
   até 60%, verde-amarelado de 60 a 80%, amarelo de 80 a 100%, vermelho acima
   de 100%), a linha tracejada é o permitido (dividido por γf, para comparar
   com o diagrama) e as caixas mostram "atuante / permitido" já com γf.
 
+DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
+  Selecione um pilar (uma barra basta: vem inteiro, da base ao topo) com seção
+  retangular ou quadrada, 14 cm ou mais, e tecle D.
+  - O pilar é dividido em lances entre os pavimentos; cada lance tem a sua
+    armadura, estribos, ganchos suplementares e traspasse.
+  - Esforços: flexo-compressão reta e oblíqua com momento mínimo e 2ª ordem
+    local (pilar-padrão com curvatura aproximada, NBR 6118, 15.8.3.3.2).
+    Comprimento de flambagem: a distância entre pavimentos (em balanço, o
+    dobro). Vale até λ = 90.
+  - As opções de bitola e de barras por face ficam à esquerda; a automática
+    escolhe a mais leve que passa em cada lance.
+  - A tabela mostra cada lance; embaixo, a seção, o diagrama de interação
+    N × M e os casos verificados.
+  Não faz: seção circular ou em L, fundações e arranques, fogo, fck acima de
+  50 MPa. Os efeitos globais de 2ª ordem vêm do cálculo da estrutura: com
+  γz > 1,1, use a análise P-Delta.
+
+LAJES MACIÇAS (tecla L)
+  A laje é um retângulo nivelado, com vigas nos quatro lados.
+  - "Criar em todos os vãos livres": uma laje em cada vão sem laje. Com barras ou
+    nós selecionados antes de abrir, cria só nos vãos deles.
+  - Dados: material (fck), espessura, revestimento, sobrecarga, ψ2, cobrimento e
+    bitola (automática ou fixa). "Aplicar às marcadas" altera as lajes
+    selecionadas na tabela; "Excluir marcadas" apaga. Ctrl+Z desfaz.
+  - Cargas: o peso próprio (se a caixa "Peso próprio" estiver ligada), o
+    revestimento e a sobrecarga vão para as vigas pelas charneiras plásticas
+    (NBR 6118, 14.7.6.1) quando a estrutura é calculada (F5). Não lance essas
+    cargas de novo nas vigas.
+  - Momentos: cálculo de placa por elementos finitos sobre apoios rígidos; vãos
+    vizinhos são contínuos (apoio comum com momento negativo).
+  - Armaduras: momentos de Wood-Armer, mínimos da norma, barras de cima sobre os
+    apoios contínuos com distribuição, malha nos cantos; cortante sem estribos e
+    flecha com fissuração (Branson) e fluência, limite l/250.
+  - Na janela: tabela, planta colorida (situação, flecha, Mx, My, Mxy) e o
+    cálculo completo da laje escolhida.
+  - Copiar um pavimento (Ctrl+C) leva as lajes junto.
+  Limites: só lajes retangulares, maciças, apoiadas nos quatro lados em vigas
+  consideradas indeformáveis; a flecha das vigas se soma à da laje; a carga é
+  aplicada em todos os vãos ao mesmo tempo (sem alternância); sem paredes sobre
+  a laje, balanços, aberturas ou punção.
+
 O QUE O DETALHAMENTO FAZ E NÃO FAZ
-  Base: NBR 6118:2023, flexão simples, cortante (modelo I), torção, armadura
-  mínima, decalagem do diagrama, ancoragem, armadura de pele e ligação
-  mesa-alma. A Emenda 1:2026 da norma
+  Vigas. Base: NBR 6118:2023, flexão simples e composta, cortante (modelo I),
+  torção, armadura mínima, decalagem do diagrama, ancoragem, armadura de pele e
+  ligação mesa-alma. A Emenda 1:2026 da norma
   NÃO foi incorporada (ela altera o cortante do modelo I e a armadura junto
   aos apoios, entre outros pontos).
-  Não faz: flexão composta, flexão lateral, armadura dupla, fck acima de 50 MPa,
-  fissuração, flecha com seção fissurada e fluência, armadura de suspensão,
-  emendas e comprimento de apoio. A flecha mostrada usa a seção bruta: não
+  Não faz: armadura dupla, fck acima de 50 MPa, fissuração, flecha com seção
+  fissurada e fluência (nas vigas), armadura de suspensão, emendas e
+  comprimento de apoio. A flecha mostrada usa a seção bruta: não
   serve para aprovar a flecha de uma viga de concreto.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
@@ -389,7 +470,8 @@ QUANTITATIVO DE MATERIAIS
     separar C20 de C50, use um material para cada um nas barras.
   - Aço das armaduras: comprimento total e massa por bitola e a massa total,
     com estribos, porta-estribos e ganchos.
-  O aço vem só das vigas detalhadas que atendem. Pilares e vigas sem
+  - Lajes: volume (área x espessura) e aço, somados aos totais.
+  O aço vem só das vigas, pilares e lajes calculados que atendem. Barras sem
   detalhamento entram no volume, mas não no aço; a aba avisa. Não inclui perdas.
 
 DIAGRAMAS
@@ -406,12 +488,14 @@ DIAGRAMAS
   "Escala do diagrama" muda só o desenho, não os valores.
 
 LIMITES DESTA VERSÃO
-  Vigas, pórticos planos e pórticos espaciais, análise estática, material
-  elástico (Euler-Bernoulli). Em 3D, só análise linear. Não entram: deformação
-  por cortante, plasticidade, empenamento na torção, flambagem lateral com
-  torção, lajes e dinâmica. Molas são só de rotação, lineares.
-  A única verificação normativa é o detalhamento de vigas de concreto, com os
-  limites descritos acima. Confira os resultados antes de usá-los em um projeto
-  real.
+  Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
+  retangulares, análise estática linear e de 2ª ordem, flambagem elástica e
+  frequências naturais. Não entram: deformação por cortante, rótulas plásticas,
+  empenamento na torção, flambagem lateral com torção, vento e sismo
+  automáticos, combinações de ações e fundações. Molas são só de rotação,
+  lineares.
+  Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,
+  com os limites descritos acima. Confira os resultados antes de usá-los em um
+  projeto real.
 
   Ao comparar com o Ftool, desative lá a deformação por cortante.

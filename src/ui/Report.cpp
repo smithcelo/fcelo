@@ -1,0 +1,569 @@
+#include "ui/Report.h"
+
+#include "BuildInfo.h"
+#include "core/concrete/Takeoff.h"
+#include "core/units/Number.h"
+#include "ui/Canvas.h"
+#include "ui/Canvas3D.h"
+#include "ui/ResultsText.h"
+
+#include <QDate>
+#include <QFileInfo>
+#include <QPageSize>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QSaveFile>
+#include <QTextDocument>
+#include <algorithm>
+#include <cmath>
+
+namespace viga::ui {
+namespace {
+QString num(double v, int places) {
+    QString text = QString::number(v, 'f', places);
+    if (text.startsWith('-') && text.mid(1).count(QChar('0')) + text.mid(1).count(QChar('.')) == text.size() - 1)
+        text.remove(0, 1);  // "-0,00"
+    return text.replace('.', ',');
+}
+QString trimmed(double v) { return QString::fromStdString(units::formatDecimal(v)); }
+QString kilo(double v, int places = 2) { return num(v / 1000, places); }
+
+QString row(const QStringList& cells, const char* tag = "td") {
+    QString out = "<tr>";
+    for (const auto& c : cells) out += QString("<%1 align='left'>%2</%1>").arg(tag, c);
+    return out + "</tr>";
+}
+QString table(const QStringList& head) {
+    return "<table border='1' cellspacing='0' cellpadding='3' style='border-color:#999999'>" + row(head, "th");
+}
+QString name(const model::StructuralModel& m, int element) {
+    return QString::fromStdString(m.elementName(element));
+}
+QString names(const model::StructuralModel& m, const std::vector<int>& elements) {
+    return QString::fromStdString(m.elementNames(elements)).toHtmlEscaped();
+}
+
+QString supportText(const model::Support& s, bool spatial) {
+    QStringList out;
+    if (s.ux) out << "X";
+    if (spatial && s.ud) out << "Y";
+    if (s.uy) out << "Z";
+    if (spatial && s.rx) out << "giro X";
+    if (s.rz) out << (spatial ? "giro Y" : "giro");
+    if (spatial && s.rv) out << "giro Z";
+    return out.join(", ");
+}
+
+QString loadText(const model::StructuralModel& m, const model::Load& l) {
+    QString kind = l.type == model::LoadType::PointForce    ? "Força"
+                   : l.type == model::LoadType::PointMoment ? "Momento"
+                                                            : "Distribuída";
+    const QString unit = l.type == model::LoadType::PointForce    ? "kN"
+                         : l.type == model::LoadType::PointMoment ? "kN·m"
+                                                                  : "kN/m";
+    QString value = kilo(l.value);
+    if (l.valueEnd && *l.valueEnd != l.value) value += " a " + kilo(*l.valueEnd);
+    QString direction;
+    if (l.type == model::LoadType::PointMoment)
+        direction = l.axis == model::MomentAxis::X   ? "em torno de X"
+                    : l.axis == model::MomentAxis::Z ? "em torno de Z"
+                                                     : (m.spatial() ? "em torno de Y" : "no plano");
+    else
+        switch (l.direction) {
+        case model::LoadDirection::Y: direction = "vertical (+ para cima)"; break;
+        case model::LoadDirection::X: direction = "X"; break;
+        case model::LoadDirection::Depth: direction = "Y"; break;
+        case model::LoadDirection::Local: direction = "perpendicular à barra"; break;
+        case model::LoadDirection::ProjectedY: direction = "vertical por projeção"; break;
+        }
+    QString where;
+    if (l.node)
+        where = QString("nó N%1").arg(l.node);
+    else {
+        QStringList parts;
+        for (const auto& s : l.segments)
+            parts << (s.a == s.b ? QString("%1 a %2 m").arg(name(m, s.element), trimmed(s.a))
+                                 : QString("%1 de %2 a %3 m").arg(name(m, s.element), num(s.a, 2), num(s.b, 2)));
+        where = parts.join("; ");
+    }
+    return row({QString::number(l.id), kind, value + " " + unit, direction, where});
+}
+
+// Pontos ao longo da barra em que os esforços são listados.
+std::vector<double> stations(double length, std::vector<double> breaks, int parts) {
+    for (int i = 0; i <= parts; ++i) breaks.push_back(length * i / parts);
+    std::sort(breaks.begin(), breaks.end());
+    std::vector<double> out;
+    for (double s : breaks)
+        if (out.empty() || s - out.back() > 1e-6) out.push_back(s);
+    return out;
+}
+
+// Na análise plana, o resumo dos resultados só traz os extremos da estrutura;
+// aqui vão os de cada barra (a espacial já traz essa tabela).
+QString barEfforts(const Document& doc) {
+    const auto& flat = doc.results();
+    if (!flat) return {};
+    std::map<int, std::array<double, 8>> extremes;
+    for (const auto& piece : flat->pieces) {
+        auto [it, fresh] = extremes.try_emplace(piece.element);
+        auto& e = it->second;
+        if (fresh)
+            for (int i = 0; i < 4; ++i) e[2 * i] = -1e300, e[2 * i + 1] = 1e300;
+        for (int i = 0; i <= 20; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 20;
+            const double v[4] = {piece.axial(s), piece.shear(s), piece.moment(s), piece.deflection(s)};
+            for (int k = 0; k < 4; ++k)
+                e[2 * k] = std::max(e[2 * k], v[k]), e[2 * k + 1] = std::min(e[2 * k + 1], v[k]);
+        }
+    }
+    QString out = "<h3>Esforços extremos por barra (máximo / mínimo)</h3>" +
+                  table({"Barra", "N (kN)", "V (kN)", "M (kN·m)", "Flecha (mm)"});
+    for (const auto& [id, e] : extremes)
+        out += row({name(doc.model(), id), kilo(e[0]) + " / " + kilo(e[1]), kilo(e[2]) + " / " + kilo(e[3]),
+                    kilo(e[4]) + " / " + kilo(e[5]), num(e[6] * 1000, 2) + " / " + num(e[7] * 1000, 2)});
+    return out + "</table>";
+}
+
+QString beamSections(const Document& doc) {
+    const auto& m = doc.model();
+    QString out;
+    for (const auto& [id, d] : doc.designs()) {
+        const auto found = m.details().find(id);
+        if (found == m.details().end()) continue;
+        const auto& p = found->second.params;
+        out += "<h3>Viga " + names(m, found->second.elements) + "</h3>";
+        out += "<p>" + num(d.width * 100, 0) + " × " + num(d.height * 100, 0) + " cm";
+        if (d.flangeWidth > d.width)
+            out += " (mesa " + num(d.flangeWidth * 100, 0) + " × " + num(d.flangeThickness * 100, 0) + " cm)";
+        out += ", comprimento " + num(d.length, 2) + " m, fck " + num(p.fck / 1e6, 0) + " MPa, fyk " +
+               num(p.fyk / 1e6, 0) + " MPa, cobrimento " + num(p.cover * 100, 1) + " cm, γf " + trimmed(p.gammaF) +
+               ", γc " + trimmed(p.gammaC) + ", γs " + trimmed(p.gammaS) + ".</p>";
+        for (const auto& text : d.errors) out += "<p><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
+        for (const auto& text : d.failures)
+            out += "<p style='color:#c81e1e'><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
+        if (!d.positions.empty()) {
+            out += table({"Posição", "Onde", "Quantidade", "φ (mm)", "De (m)", "Até (m)", "Comprimento (m)",
+                          "Massa (kg)"});
+            for (const auto& pos : d.positions) {
+                const QString face = pos.hanger                           ? "porta-estribo"
+                                     : pos.face == concrete::Face::Bottom ? "embaixo"
+                                     : pos.face == concrete::Face::Top    ? "em cima"
+                                     : pos.face == concrete::Face::Flange ? "mesa"
+                                     : d.torsionSteel > 0                 ? "lateral"
+                                                                          : "pele";
+                out += row({"N" + QString::number(pos.number), face, QString::number(pos.quantity),
+                            trimmed(pos.diameter * 1000), num(pos.x0, 2), num(pos.x1, 2), num(pos.length, 2),
+                            num(pos.mass, 1)});
+            }
+            out += "</table>";
+        }
+        if (!d.zones.empty()) {
+            QStringList zones;
+            for (const auto& z : d.zones)
+                zones << num(z.x0, 2) + "–" + num(z.x1, 2) + " m c/ " + num(z.spacing * 100, 1) + " cm";
+            out += "<p>Estribos φ" + trimmed(d.phiStirrup * 1000) + " mm, " + QString::number(d.legs) +
+                   " ramos: " + zones.join("; ") + ".</p>";
+        }
+        for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
+    }
+    return out;
+}
+
+QString columnSections(const Document& doc) {
+    const auto& m = doc.model();
+    QString out;
+    for (const auto& [id, d] : doc.columnDesigns()) {
+        const auto found = m.details().find(id);
+        if (found == m.details().end()) continue;
+        const auto& p = found->second.params;
+        out += "<h3>Pilar " + names(m, found->second.elements) + "</h3>";
+        out += "<p>fck " + num(p.fck / 1e6, 0) + " MPa, fyk " + num(p.fyk / 1e6, 0) + " MPa, cobrimento " +
+               num(d.cover * 100, 1) + " cm, γf " + trimmed(p.gammaF) + ".</p>";
+        for (const auto& text : d.errors) out += "<p><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
+        for (const auto& text : d.failures)
+            out += "<p style='color:#c81e1e'><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
+        out += table({"Lance", "Cotas (m)", "Seção (cm)", "le (m)", "λ h / b", "Nd máx (kN)", "Armadura",
+                      "Estribos", "Aproveitamento"});
+        int index = 0;
+        for (const auto& l : d.lances) {
+            ++index;
+            out += row({QString::number(index), num(l.z0, 2) + " a " + num(l.z1, 2),
+                        num(l.b * 100, 0) + " × " + num(l.h * 100, 0), num(l.le, 2),
+                        num(l.direction[0].lambda, 0) + " / " + num(l.direction[1].lambda, 0), kilo(l.nMax, 0),
+                        l.bars() ? QString("%1 φ%2").arg(l.bars()).arg(trimmed(l.phi * 1000)) : QString("—"),
+                        l.bars() ? QString("φ%1 c/ %2 cm").arg(trimmed(l.phiStirrup * 1000), num(l.spacing * 100, 1))
+                                 : QString("—"),
+                        l.bars() ? num(100 * l.worst, 0) + "%" : QString("—")});
+        }
+        out += "</table>";
+        out += "<p>Casos verificados (momentos de cálculo em kN·m):</p>" +
+               table({"Lance", "Caso", "Nd (kN)", "Md h", "Md b", "Aproveitamento"});
+        index = 0;
+        for (const auto& l : d.lances) {
+            ++index;
+            QString previous;
+            for (const auto& c : l.cases) {
+                const QString line = row({QString::number(index), QString::fromStdString(c.name), kilo(c.n, 1),
+                                          kilo(c.mh), kilo(c.mb),
+                                          l.bars() ? num(100 * c.ratio, 0) + "%" : QString("—")});
+                if (line != previous) out += line;  // direções com momento acima do mínimo repetem o caso
+                previous = line;
+            }
+        }
+        out += "</table>";
+        for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
+    }
+    return out;
+}
+
+QImage grabCanvas(QWidget& canvas) {
+    QImage image(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::white);
+    canvas.render(&image);
+    return image;
+}
+}
+
+std::vector<ReportFigure> reportFigures(Document& document) {
+    std::vector<ReportFigure> out;
+    const auto& m = document.model();
+    if (m.nodes().empty()) return out;
+    // A seleção não aparece nas figuras.
+    const auto nodes = document.selectedNodes(), elements = document.selectedElements(),
+               loads = document.selectedLoads(), supports = document.selectedSupports();
+    document.clearSelection();
+    const QSize size(1100, 720);
+    if (m.spatial()) {
+        Canvas3D canvas(&document);
+        canvas.resize(size);
+        canvas.setShowAlerts(false);
+        canvas.setShowDeformed(false);
+        canvas.setShowReactions(false);
+        canvas.fit();
+        out.push_back({"Estrutura e cargas (kN, kN/m, kN·m)", grabCanvas(canvas)});
+        if (document.spatialResults()) {
+            canvas.setShowLoads(false);
+            canvas.setShowReactions(true);
+            const std::pair<unsigned, const char*> plots[] = {
+                {Canvas3D::BendingMoment, "Diagrama de momento fletor (kN·m) e reações"},
+                {Canvas3D::ShearForce, "Diagrama de força cortante (kN)"},
+                {Canvas3D::AxialForce, "Diagrama de força normal (kN)"},
+                {Canvas3D::TorsionMoment, "Diagrama de momento de torção (kN·m)"}};
+            for (const auto& [mask, title] : plots) {
+                if (mask == Canvas3D::TorsionMoment) {
+                    bool twisted = false;
+                    for (const auto& member : document.spatialResults()->members) {
+                        const auto& t = member.effort[static_cast<std::size_t>(solver::Effort::Torsion)];
+                        twisted = twisted || std::max(std::abs(t.max), std::abs(t.min)) > 10;
+                    }
+                    if (!twisted) continue;
+                }
+                canvas.setDiagrams(mask);
+                canvas.fit();
+                out.push_back({title, grabCanvas(canvas)});
+            }
+        }
+    } else {
+        Canvas canvas(&document);
+        canvas.resize(size);
+        canvas.setShowAlerts(false);
+        canvas.fitToModel();
+        out.push_back({"Estrutura e cargas", grabCanvas(canvas)});
+        if (document.results()) {
+            const std::pair<Plot, const char*> plots[] = {{Plot::Moment, "Diagrama de momento fletor (kN·m)"},
+                                                          {Plot::Shear, "Diagrama de força cortante (kN)"},
+                                                          {Plot::Axial, "Diagrama de força normal (kN)"},
+                                                          {Plot::Deformed, "Linha elástica"}};
+            for (const auto& [plot, title] : plots) {
+                canvas.setPlot(plot);
+                canvas.fitToModel();
+                out.push_back({title, grabCanvas(canvas)});
+            }
+        }
+    }
+    document.select(nodes, elements, loads, supports);
+    return out;
+}
+
+QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures, int width) {
+    const auto& m = doc.model();
+    const auto& options = doc.analysisOptions();
+    const bool spatial = m.spatial();
+    const QString project = doc.filePath().isEmpty() ? QString("Projeto sem nome")
+                                                     : QFileInfo(doc.filePath()).completeBaseName();
+    QString out = "<h1>Memorial de cálculo</h1><p><b>" + project.toHtmlEscaped() + "</b><br>SIGMA " +
+                  QString::fromUtf8(build::kVersion) + " · " + QDate::currentDate().toString("dd/MM/yyyy") +
+                  "<br>Concreto armado: ABNT NBR 6118:2023 (a Emenda 1:2026 não está incorporada).</p>";
+
+    // 1. Critérios.
+    QStringList criteria;
+    const char* types[] = {"linear (1ª ordem)", "segunda ordem (P-Delta)", "grandes deslocamentos",
+                           "flambagem elástica"};
+    criteria << QString("Modelo: %1, barras de Euler-Bernoulli (método da rigidez).")
+                    .arg(spatial ? "pórtico espacial" : "estrutura plana");
+    criteria << QString("Análise: %1.").arg(types[static_cast<int>(options.type)]);
+    criteria << (options.selfWeight ? "Peso próprio das barras e lajes incluído." : "Peso próprio NÃO incluído.");
+    if (spatial && options.torsionStiffness < 1)
+        criteria << QString("Rigidez à torção reduzida a %1%.").arg(num(100 * options.torsionStiffness, 0));
+    if (options.physicalNonlinearity)
+        criteria << "Não linearidade física aproximada (NBR 6118, 15.7.3): EI reduzido (0,8 pilares, 0,4 demais).";
+    if (options.plumb > 0) criteria << "Desaprumo de 1/" + trimmed(std::round(1 / options.plumb)) + ".";
+    if (options.deflectionRatio > 0)
+        criteria << "Aviso de flecha: vão / " + trimmed(options.deflectionRatio) + ".";
+    out += "<h2>1. Critérios</h2><p>" + criteria.join("<br>") + "</p>";
+
+    // 2. Materiais e seções em uso.
+    out += "<h2>2. Materiais e seções</h2>" +
+           table({"Material", "E (GPa)", "Resist. compressão (MPa)", "Peso específico (kN/m³)", "ν"});
+    for (const auto& [id, material] : m.materials())
+        if (m.materialUse(id))
+            out += row({QString::fromStdString(material.name).toHtmlEscaped(), num(material.e / 1e9, 1),
+                        material.strengthCompression > 0 ? num(material.strengthCompression / 1e6, 0) : QString("—"),
+                        material.unitWeight > 0 ? num(material.unitWeight / 1000, 1) : QString("—"),
+                        material.poisson > 0 ? trimmed(material.poisson) : QString("—")});
+    out += "</table><br>" + table({"Seção", "Área (cm²)", "Inércia (cm⁴)"});
+    for (const auto& [id, section] : m.sections())
+        if (m.sectionUse(id))
+            out += row({QString::fromStdString(section.name).toHtmlEscaped(), num(section.area * 1e4, 1),
+                        num(section.inertia * 1e8, 0)});
+    out += "</table>";
+
+    // 3. Geometria.
+    out += "<h2>3. Geometria</h2>" + table({"Nó", "X (m)", "Y (m)", "Z (m)", "Apoio (travado)"});
+    for (const auto& [id, n] : m.nodes()) {
+        const auto at = m.point3d(id);
+        const auto support = m.supports().find(id);
+        out += row({QString("N%1").arg(id), num(at.x, 2), num(at.y, 2), num(at.z, 2),
+                    support == m.supports().end() ? QString() : supportText(support->second, spatial)});
+    }
+    out += "</table><br>" + table({"Barra", "Nós", "Comprimento (m)", "Seção", "Material"});
+    for (const auto& [id, e] : m.elements()) {
+        const auto section = m.sections().find(e.section);
+        const auto material = m.materials().find(e.material);
+        out += row({name(m, id), QString("N%1–N%2").arg(e.start).arg(e.end), num(m.length(id), 2),
+                    section == m.sections().end() ? QString("—")
+                                                  : QString::fromStdString(section->second.name).toHtmlEscaped(),
+                    material == m.materials().end() ? QString("—")
+                                                    : QString::fromStdString(material->second.name).toHtmlEscaped()});
+    }
+    out += "</table>";
+
+    // 4. Cargas.
+    out += "<h2>4. Cargas</h2>";
+    if (m.loads().empty()) out += "<p>Nenhuma carga aplicada nas barras ou nós.</p>";
+    else {
+        out += table({"Nº", "Tipo", "Valor", "Direção", "Onde"});
+        for (const auto& [id, load] : m.loads()) out += loadText(m, load);
+        out += "</table>";
+    }
+    if (!m.slabs().empty()) {
+        out += "<p>Cargas de área das lajes (levadas às vigas pelas charneiras plásticas, NBR 6118, "
+               "14.7.6.1):</p>" +
+               table({"Laje", "h (cm)", "Revestimento (kN/m²)", "Sobrecarga (kN/m²)", "ψ2"});
+        for (const auto& [id, slab] : m.slabs())
+            out += row({QString("L%1").arg(id), num(slab.thickness * 100, 0), kilo(slab.finishes),
+                        kilo(slab.live), trimmed(slab.psi2)});
+        out += "</table>";
+    }
+
+    // Figuras.
+    out += "<h2 style='page-break-before:always'>5. Figuras</h2>";
+    for (std::size_t i = 0; i < figures.size(); ++i)
+        out += "<p><b>" + figures[i].title + "</b><br><img src='figura" + QString::number(i) + "' width='" +
+               QString::number(width) + "'></p>";
+
+    // 6. Resultados.
+    out += "<h2 style='page-break-before:always'>6. Resultados da análise</h2>";
+    if (const auto& r = doc.spatialResults()) out += spatialResultsHtml(m, *r);
+    else if (const auto& flat = doc.results()) out += resultsHtml(m, *flat);
+    else out += "<p>Estrutura não calculada.</p>";
+    out += barEfforts(doc);
+
+    // 7. Vigas e pilares.
+    out += "<h2 style='page-break-before:always'>7. Vigas e pilares de concreto armado</h2>";
+    if (doc.designs().empty() && doc.columnDesigns().empty()) out += "<p>Nenhum detalhamento gravado.</p>";
+    out += detailsHtml(m, doc.designs()) + columnsHtml(m, doc.columnDesigns()) + beamSections(doc) +
+           columnSections(doc);
+
+    // 8. Lajes.
+    if (!m.slabs().empty()) {
+        out += "<h2 style='page-break-before:always'>8. Lajes</h2>";
+        const auto& floors = doc.slabDesigns();
+        out += slabsHtml(floors);
+        for (const auto& floor : floors) out += slabReportHtml(m, floor);
+    }
+
+    out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(m.slabs().empty() ? 8 : 9);
+    out += takeoffHtml(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns());
+
+    out += QString("<h2>%1. Limitações</h2>").arg(m.slabs().empty() ? 9 : 10);
+    out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
+           "verificação de fundações, ligações, escadas, vento automático, sismo, fogo nem fissuração das vigas e "
+           "pilares. As lajes consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. "
+           "Não há combinações automáticas de ações: vale o carregamento lançado, com os coeficientes informados.</p>";
+    return out;
+}
+
+QString writeReport(Document& document, const QString& path) {
+    if (!document.solved()) return "Calcule a estrutura (F5) antes de gerar o memorial.";
+    const auto figures = reportFigures(document);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return "Não foi possível gravar o arquivo: " + file.errorString();
+    {
+        QPdfWriter pdf(&file);
+        pdf.setPageSize(QPageSize(QPageSize::A4));
+        pdf.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
+        pdf.setResolution(96);
+        pdf.setTitle("Memorial de cálculo");
+        pdf.setCreator(QString("SIGMA ") + QString::fromUtf8(build::kVersion));
+        const QSizeF page = pdf.pageLayout().paintRectPixels(pdf.resolution()).size();
+        QTextDocument text;
+        QFont font = text.defaultFont();
+        font.setPointSizeF(9);
+        text.setDefaultFont(font);
+        for (std::size_t i = 0; i < figures.size(); ++i)
+            text.addResource(QTextDocument::ImageResource, QUrl("figura" + QString::number(i)), figures[i].image);
+        text.setHtml(reportHtml(document, figures, static_cast<int>(page.width()) - 4));
+        text.setPageSize(page);
+        text.print(&pdf);
+    }
+    if (!file.commit()) return "Não foi possível gravar o arquivo: " + file.errorString();
+    return {};
+}
+
+QString resultsCsv(const Document& doc) {
+    const auto& m = doc.model();
+    QString out;
+    const auto line = [&out](const QStringList& cells) {
+        QStringList safe;
+        for (QString cell : cells) {
+            // Aspas quando o texto tem o separador; nunca começa como fórmula.
+            if (cell.startsWith('=') || cell.startsWith('+') || cell.startsWith('@')) cell.prepend('\'');
+            if (cell.contains(';') || cell.contains('"') || cell.contains('\n'))
+                cell = '"' + cell.replace('"', "\"\"") + '"';
+            safe << cell;
+        }
+        out += safe.join(';') + "\r\n";
+    };
+    const auto title = [&](const QString& text) {
+        out += "\r\n";
+        line({text});
+    };
+    line({QString("SIGMA ") + QString::fromUtf8(build::kVersion), "Resultados",
+          QDate::currentDate().toString("dd/MM/yyyy")});
+
+    if (const auto& r = doc.spatialResults()) {
+        title("REAÇÕES DE APOIO");
+        line({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN.m)", "MY (kN.m)", "MZ (kN.m)"});
+        for (const auto& x : r->reactions) {
+            QStringList cells{QString("N%1").arg(x.node)};
+            for (int i = 0; i < 6; ++i) cells << (x.restrained[i] ? kilo(x.value[i], 3) : QString());
+            line(cells);
+        }
+        title("DESLOCAMENTOS DOS NÓS");
+        line({"Nó", "X (mm)", "Y (mm)", "Z (mm)", "Giro X (mrad)", "Giro Y (mrad)", "Giro Z (mrad)"});
+        for (const auto& d : r->displacements) {
+            QStringList cells{QString("N%1").arg(d.node)};
+            for (int i = 0; i < 6; ++i) cells << num(d.value[i] * 1000, 4);
+            line(cells);
+        }
+        title("ESFORÇOS NAS BARRAS");
+        line({"Barra", "Posição (m)", "N (kN)", "Vy (kN)", "Vz (kN)", "T (kN.m)", "My (kN.m)", "Mz (kN.m)"});
+        for (const auto& [id, e] : m.elements()) {
+            std::vector<const solver::Piece3d*> pieces;
+            for (const auto& piece : r->pieces)
+                if (piece.element == id) pieces.push_back(&piece);
+            for (const auto* piece : pieces)
+                for (double s : stations(piece->s1 - piece->s0, {}, std::max(1, static_cast<int>(std::ceil(
+                                                                          (piece->s1 - piece->s0) / 0.5))))) {
+                    QStringList cells{name(m, id), num(piece->s0 + s, 3)};
+                    for (int k = 0; k < solver::kEfforts; ++k)
+                        cells << kilo(piece->at(static_cast<solver::Effort>(k), piece->s0 + s), 3);
+                    line(cells);
+                }
+        }
+    } else if (const auto& r = doc.results()) {
+        title("REAÇÕES DE APOIO");
+        line({"Nó", "Força horizontal (kN, + direita)", "Força vertical (kN, + cima)", "Momento (kN.m, + anti-horário)"});
+        for (const auto& x : r->reactions)
+            line({QString("N%1").arg(x.node), x.hasForceX ? kilo(x.forceX, 3) : QString(),
+                  x.hasForce ? kilo(x.force, 3) : QString(), x.hasMoment ? kilo(x.moment, 3) : QString()});
+        title("DESLOCAMENTOS DOS NÓS");
+        line({"Nó", "Horizontal (mm)", "Vertical (mm)", "Rotação (mrad)"});
+        for (const auto& d : r->displacements)
+            line({QString("N%1").arg(d.node), num(d.u * 1000, 4), num(d.v * 1000, 4), num(d.rotationLeft * 1000, 4)});
+        title("ESFORÇOS NAS BARRAS");
+        line({"Barra", "Posição (m)", "N (kN)", "V (kN)", "M (kN.m)", "Flecha (mm)"});
+        for (const auto& piece : r->pieces)
+            for (double s : stations(piece.s1 - piece.s0, {}, std::max(1, static_cast<int>(std::ceil(
+                                                                    (piece.s1 - piece.s0) / 0.5))))) {
+                const double at = piece.s0 + s;
+                line({name(m, piece.element), num(at, 3), kilo(piece.axial(at), 3), kilo(piece.shear(at), 3),
+                      kilo(piece.moment(at), 3), num(piece.deflection(at) * 1000, 4)});
+            }
+    }
+
+    if (!doc.designs().empty()) {
+        title("ARMADURAS DAS VIGAS");
+        line({"Viga", "Posição", "Quantidade", "Bitola (mm)", "De (m)", "Até (m)", "Comprimento (m)", "Massa (kg)"});
+        for (const auto& [id, d] : doc.designs()) {
+            const auto found = m.details().find(id);
+            if (found == m.details().end()) continue;
+            const QString beam = QString::fromStdString(m.elementNames(found->second.elements));
+            for (const auto& pos : d.positions)
+                line({beam, "N" + QString::number(pos.number), QString::number(pos.quantity),
+                      trimmed(pos.diameter * 1000), num(pos.x0, 2), num(pos.x1, 2), num(pos.length, 2),
+                      num(pos.mass, 2)});
+            for (const auto& z : d.zones)
+                line({beam, "estribos c/ " + num(z.spacing * 100, 1) + " cm", "", trimmed(d.phiStirrup * 1000),
+                      num(z.x0, 2), num(z.x1, 2), "", ""});
+        }
+    }
+    if (!doc.columnDesigns().empty()) {
+        title("ARMADURAS DOS PILARES");
+        line({"Pilar", "Lance", "De (m)", "Até (m)", "Barras", "Bitola (mm)", "Estribo (mm)", "Espaçamento (cm)",
+              "Aproveitamento (%)"});
+        for (const auto& [id, d] : doc.columnDesigns()) {
+            const auto found = m.details().find(id);
+            if (found == m.details().end()) continue;
+            int index = 0;
+            for (const auto& l : d.lances)
+                line({QString::fromStdString(m.elementNames(found->second.elements)), QString::number(++index),
+                      num(l.z0, 2), num(l.z1, 2), QString::number(l.bars()), trimmed(l.phi * 1000),
+                      trimmed(l.phiStirrup * 1000), num(l.spacing * 100, 1), num(100 * l.worst, 0)});
+        }
+    }
+    if (!m.slabs().empty()) {
+        title("ARMADURAS DAS LAJES");
+        line({"Laje", "Posição", "As (cm2/m)", "Bitola (mm)", "Espaçamento (cm)", "Barras", "Comprimento (m)",
+              "Massa (kg)"});
+        for (const auto& d : doc.slabDesigns())
+            for (const auto& s : d.steel)
+                line({QString("L%1").arg(d.id), slabSteelPlace(s), num(s.required * 1e4, 2),
+                      trimmed(s.diameter * 1000), num(s.spacing * 100, 1), QString::number(s.bars),
+                      num(s.length, 2), num(s.mass, 2)});
+    }
+
+    const auto t = concrete::takeoff(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns());
+    title("CONCRETO E OUTROS MATERIAIS");
+    line({"Material", "Volume (m3)", "Massa (t)"});
+    for (const auto& item : t.materials)
+        line({QString::fromStdString(item.name), num(item.volume, 3), num(item.mass / 1000, 3)});
+    title("AÇO POR BITOLA");
+    line({"Bitola (mm)", "Comprimento (m)", "Massa (kg)"});
+    for (const auto& item : t.steel)
+        line({trimmed(item.diameter * 1000), num(item.length, 1), num(item.mass, 1)});
+    return out;
+}
+
+QString writeCsv(const Document& document, const QString& path) {
+    if (!document.solved()) return "Calcule a estrutura (F5) antes de exportar os resultados.";
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return "Não foi possível gravar o arquivo: " + file.errorString();
+    file.write("\xEF\xBB\xBF");  // o Excel reconhece os acentos
+    file.write(resultsCsv(document).toUtf8());
+    if (!file.commit()) return "Não foi possível gravar o arquivo: " + file.errorString();
+    return {};
+}
+}

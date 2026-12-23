@@ -11,12 +11,11 @@ Antecipado para a primeira versão, a pedido do usuário: seções paramétricas
 Entregas em pares, cada uma testada pelo usuário: A+B (versão 0.10.0, feita),
 C+D (versão 0.11.0, ajustes do usuário na 0.12.0), avisos de tensão e flecha
 pedidos pelo usuário (0.13.0), peso próprio e detalhamento de vigas de concreto
-pedidos pelo usuário (0.14.0), E+F.
+pedidos pelo usuário (0.14.0), E (0.17.0 a 0.21.0) e F (0.21.0, com o
+detalhamento de pilares e as lajes).
 
-Pendências para E (espacial) surgidas no detalhamento: a seção só tem uma
-inércia (faltam a segunda e a constante de torção J), o solver é plano e o
-detalhamento não dimensiona à torção.
-
+Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
+combinações automáticas de ações, vento e sismo, fundações e punção.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

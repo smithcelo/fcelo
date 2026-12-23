@@ -317,10 +317,14 @@ void ColumnDialog::showReport() {
         for (const auto& head : {tr("Caso"), tr("Nd (kN)"), tr("Md h"), tr("Md b"), tr("Aproveitamento")})
             html += "<th align='left'>" + head + "</th>";
         html += "</tr>";
-        for (const auto& c : l.cases)
-            html += QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>")
-                        .arg(QString::fromStdString(c.name), kilo(c.n), kilo(c.mh), kilo(c.mb),
-                             l.bars() ? share(c.ratio) : QString("—"));
+        QString previous;
+        for (const auto& c : l.cases) {
+            const QString line = QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>")
+                                     .arg(QString::fromStdString(c.name), kilo(c.n), kilo(c.mh), kilo(c.mb),
+                                          l.bars() ? share(c.ratio) : QString("—"));
+            if (line != previous) html += line;
+            previous = line;
+        }
         html += "</table><p><i>" + tr("Momentos de cálculo em kN·m.") + "</i></p>";
         html += "<p>" +
                 tr("Pilar todo: barras %1 kg, estribos %2 kg, total %3 kg (sem perdas).")

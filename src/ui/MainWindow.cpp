@@ -9,6 +9,7 @@
 #include "ui/AuditDialog.h"
 #include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
+#include "ui/Report.h"
 #include "ui/ResultsText.h"
 #include "ui/SlabDialog.h"
 
@@ -27,6 +28,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QFileInfo>
 #include <QLabel>
 #include <QInputDialog>
@@ -240,6 +242,11 @@ void MainWindow::buildActions() {
     file->addAction(action(tr("&Salvar"), "actionSave", {QKeySequence(Qt::CTRL | Qt::Key_S)},
                            [this] { saveProject(false); }));
     file->addAction(action(tr("Salvar &como..."), "actionSaveAs", {}, [this] { saveProject(true); }));
+    file->addSeparator();
+    file->addAction(action(tr("Exportar &memorial de cálculo (PDF)..."), "actionReport", {},
+                           [this] { exportReport(); }));
+    file->addAction(action(tr("Exportar resultados para &planilha (CSV)..."), "actionCsv", {},
+                           [this] { exportCsv(); }));
     file->addSeparator();
     file->addAction(action(tr("Sai&r"), "actionQuit", {QKeySequence(Qt::CTRL | Qt::Key_Q)}, [this] { close(); }));
 
@@ -1120,6 +1127,61 @@ bool MainWindow::openProject(const QString& path) {
     adaptToModel(true);
     canvas_->fitToModel();
     view3d_->canvas()->fit();
+    return true;
+}
+
+namespace {
+// Nome sugerido: o do projeto, com a nova extensão.
+QString beside(const QString& project, const QString& suffix) {
+    if (project.isEmpty()) return "estrutura" + suffix;
+    const QFileInfo info(project);
+    return info.dir().filePath(info.completeBaseName() + suffix);
+}
+}
+
+bool MainWindow::exportReport(QString path) {
+    const auto refuse = [this](const QString& why) {
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Exportar"), why, QMessageBox::Ok, this);
+        box->setObjectName("exportRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return false;
+    };
+    if (!document_->solved() && !document_->analyze())
+        return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
+    if (path.isEmpty())
+        path = QFileDialog::getSaveFileName(this, tr("Memorial de cálculo"),
+                                            beside(document_->filePath(), " - memorial.pdf"), tr("PDF (*.pdf)"));
+    if (path.isEmpty()) return false;
+    if (!path.endsWith(".pdf", Qt::CaseInsensitive)) path += ".pdf";
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const QString error = writeReport(*document_, path);
+    QGuiApplication::restoreOverrideCursor();
+    if (!error.isEmpty()) return refuse(error);
+    emit document_->message(tr("Memorial gravado em %1.").arg(QDir::toNativeSeparators(path)));
+    return true;
+}
+
+bool MainWindow::exportCsv(QString path) {
+    const auto refuse = [this](const QString& why) {
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Exportar"), why, QMessageBox::Ok, this);
+        box->setObjectName("exportRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return false;
+    };
+    if (!document_->solved() && !document_->analyze())
+        return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
+    if (path.isEmpty())
+        path = QFileDialog::getSaveFileName(this, tr("Resultados em planilha"),
+                                            beside(document_->filePath(), " - resultados.csv"), tr("CSV (*.csv)"));
+    if (path.isEmpty()) return false;
+    if (!path.endsWith(".csv", Qt::CaseInsensitive)) path += ".csv";
+    const QString error = writeCsv(*document_, path);
+    if (!error.isEmpty()) return refuse(error);
+    emit document_->message(tr("Resultados gravados em %1.").arg(QDir::toNativeSeparators(path)));
     return true;
 }
 
