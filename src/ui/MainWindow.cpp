@@ -80,6 +80,12 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         stack->addWidget(label);
         banners_[static_cast<int>(type)] = label;
     }
+    hiddenBanner_ = new QLabel(tr("Avisos ocultos: há barras que não passam (a aba Resultados lista quais)."));
+    hiddenBanner_->setObjectName("hiddenAlertsBanner");
+    hiddenBanner_->setAlignment(Qt::AlignCenter);
+    hiddenBanner_->setStyleSheet("color:#6b4a80; padding:1px;");
+    hiddenBanner_->hide();
+    stack->addWidget(hiddenBanner_);
     spatialBanner_ = new QLabel(tr("Estrutura 3D: cálculo linear. Depois de calcular, marque N, V, T ou M para ver "
                                    "os diagramas e passe o mouse numa barra para ler os esforços no ponto."));
     spatialBanner_->setObjectName("spatialBanner");
@@ -312,6 +318,26 @@ void MainWindow::buildActions() {
     view->addActions({zoomIn, zoomOut, fit});
     view->addSeparator();
     view->addAction(reactions);
+    auto* values = action(tr("Mostrar valores nos diagramas"), "actionValues", {}, [] {});
+    values->setIconText(tr("Valores"));
+    values->setToolTip(tr("Desligado: os diagramas aparecem só com as formas e as cores, sem números."));
+    values->setCheckable(true);
+    values->setChecked(true);
+    connect(values, &QAction::toggled, this, [this](bool on) {
+        canvas_->setShowValues(on);
+        view3d_->canvas()->setShowValues(on);
+    });
+    auto* warnings = action(tr("Mostrar avisos do que não passou"), "actionAlerts", {}, [] {});
+    warnings->setIconText(tr("Avisos"));
+    warnings->setToolTip(tr("Desligado: sem faixas, barras destacadas e caixas de tensão, flecha ou flambagem."));
+    warnings->setCheckable(true);
+    warnings->setChecked(true);
+    connect(warnings, &QAction::toggled, this, [this](bool on) {
+        canvas_->setShowAlerts(on);
+        view3d_->canvas()->setShowAlerts(on);
+        showBanners();
+    });
+    view->addActions({values, warnings});
 
     auto* props = menuBar()->addMenu(tr("&Propriedades"));
     const auto library = [this](LibraryDialog::Kind kind) {
@@ -432,7 +458,7 @@ void MainWindow::buildActions() {
     toolbar->setObjectName("editToolBar");
     toolbar->addActions({undo, redo, remove, copy, paste});
     toolbar->addSeparator();
-    toolbar->addActions({turn, fit, reactions});
+    toolbar->addActions({turn, fit, reactions, values, warnings});
     toolbar->addSeparator();
 
     snapBox_ = new QCheckBox(tr("Snap"));
@@ -770,17 +796,25 @@ void MainWindow::showTakeoff() {
     takeoff_->setHtml(html);
 }
 
+// As faixas de aviso; com os avisos desligados, só uma linha discreta lembra
+// que há o que conferir.
+void MainWindow::showBanners() {
+    for (int i = 0; i < 3; ++i) {
+        const QString text = canvas_->alertBanner(static_cast<Canvas::Alert>(i));
+        banners_[i]->setText(text);
+        banners_[i]->setVisible(!text.isEmpty());
+    }
+    hiddenBanner_->setVisible(!canvas_->showAlerts() && (document_->overload() || !document_->stressWarnings().empty() ||
+                                                          !document_->deflectionWarnings().empty()));
+}
+
 void MainWindow::showResults() {
     updateModes();
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure && canvas_->plot() != Plot::Detailing)
         showPlot(Plot::Structure);
     const auto& overload = document_->overload();
-    for (int i = 0; i < 3; ++i) {
-        const QString text = canvas_->alertBanner(static_cast<Canvas::Alert>(i));
-        banners_[i]->setText(text);
-        banners_[i]->setVisible(!text.isEmpty());
-    }
+    showBanners();
     const QString warning = overload ? overloadHtml(document_->model(), *overload) : QString();
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(document_->model(), *results));

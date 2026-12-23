@@ -141,13 +141,13 @@ void Canvas3D::setDiagrams(unsigned diagrams) {
     if (!diagrams_) showDeformed_ = false;
     if (!diagrams) showDeformed_ = true;
     diagrams_ = diagrams;
-    update();
+    redraw();
     emit diagramsChanged();
 }
 
 void Canvas3D::setDiagramScale(double factor) {
     diagramFactor_ = factor;
-    update();
+    redraw();
 }
 
 bool Canvas3D::label(QPainter& p, QPointF anchor, const QString& text, bool always, QRectF* used) const {
@@ -292,15 +292,26 @@ double Canvas3D::diagramLength(int effort) const {
     return amplitude * diagramFactor_ / largest;
 }
 
+// A escala percorre a estrutura toda: calculada uma vez por desenho, não a cada
+// ponto. Os eixos de cada barra, também.
+void Canvas3D::prepareDiagrams() const {
+    axes_.clear();
+    for (int effort = 0; effort < 6; ++effort) lengths_[effort] = diagrams_ ? diagramLength(effort) : 0;
+}
+
 QPointF Canvas3D::diagramOffset(int element, int effort, double value) const {
     const auto& m = document_->model();
     const auto& e = m.elements().at(element);
-    const auto frame = solver::localAxes(m, element);
+    auto found = axes_.find(element);
+    if (found == axes_.end()) {
+        const auto frame = solver::localAxes(m, element);
+        found = axes_.emplace(element, std::array<model::Point3, 2>{frame.y, frame.z}).first;
+    }
     const Look* look = &kLooks[0];
     for (const auto& candidate : kLooks)
         if (index(candidate.effort) == effort) look = &candidate;
     const Point3 base = m.point3d(e.start);
-    QPointF way = camera_.toScreen(base + (look->alongZ ? frame.z : frame.y)) - camera_.toScreen(base);
+    QPointF way = camera_.toScreen(base + found->second[look->alongZ ? 1 : 0]) - camera_.toScreen(base);
     // Plano do diagrama quase de frente para o observador: rebate na tela.
     if (std::hypot(way.x(), way.y()) < 0.25 * camera_.scale()) {
         const QPointF bar = camera_.toScreen(m.point3d(e.end)) - camera_.toScreen(base);
@@ -308,7 +319,7 @@ QPointF Canvas3D::diagramOffset(int element, int effort, double value) const {
         if (length < 1) return {};
         way = QPointF(bar.y(), -bar.x()) / length * camera_.scale();
     }
-    return way * (look->sense * value * diagramLength(effort));
+    return way * (look->sense * value * lengths_[effort]);
 }
 
 void Canvas3D::drawDiagrams(QPainter& p) const {
@@ -316,7 +327,7 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
     if (!r || !diagrams_) return;
     const auto& m = document_->model();
     for (const auto& look : kLooks) {
-        if (!(diagrams_ & look.group) || !(diagramLength(index(look.effort)) > 0)) continue;
+        if (!(diagrams_ & look.group) || !(lengths_[index(look.effort)] > 0)) continue;
         QColor fill = look.color;
         fill.setAlpha(look.line == Qt::SolidLine ? 45 : 28);
         const solver::Stressor what = look.effort == Effort::Axial    ? solver::Stressor::Axial
@@ -344,6 +355,21 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
                 p.drawPolygon(shape);
             } else {
                 // O preenchimento mostra a solicitação; o contorno, o esforço.
+                // Trechos vizinhos de mesma cor viram um polígono só.
+                const auto along = [&](int i) {
+                    return camera_.toScreen(m.pointOn3d(piece.element, piece.s0 + (piece.s1 - piece.s0) * i / 16));
+                };
+                QColor running;
+                int from = 0;
+                const auto flush = [&](int to) {
+                    if (to <= from) return;
+                    QPolygonF strip;
+                    strip << along(from);
+                    for (int i = from; i <= to; ++i) strip << shape[i + 1];
+                    strip << along(to);
+                    p.setBrush(running);
+                    p.drawPolygon(strip);
+                };
                 for (int i = 0; i < 16; ++i) {
                     const double a = piece.s0 + (piece.s1 - piece.s0) * i / 16;
                     const double b = piece.s0 + (piece.s1 - piece.s0) * (i + 1) / 16;
@@ -362,10 +388,10 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
                             colour.setAlpha(175);
                         }
                     }
-                    p.setBrush(colour);
-                    p.drawPolygon(QPolygonF{camera_.toScreen(m.pointOn3d(piece.element, a)), shape[i + 1],
-                                            shape[i + 2], camera_.toScreen(m.pointOn3d(piece.element, b))});
+                    if (i == 0) running = colour;
+                    else if (colour != running) flush(i), running = colour, from = i;
                 }
+                flush(16);
             }
             p.setPen(QPen(look.color, 1.4, look.line));
             p.setBrush(Qt::NoBrush);

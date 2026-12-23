@@ -28,6 +28,17 @@ public:
     // Setas e valores das reações na vista da estrutura.
     bool showReactions() const { return showReactions_; }
     void setShowReactions(bool show);
+    // Números sobre os diagramas e marcas do que não passou.
+    bool showValues() const { return showValues_; }
+    void setShowValues(bool show) {
+        showValues_ = show;
+        update();
+    }
+    bool showAlerts() const { return showAlerts_; }
+    void setShowAlerts(bool show) {
+        showAlerts_ = show;
+        update();
+    }
     // Avisos, cada tipo com sua cor: flambagem, tensão e flecha.
     enum class Alert { Buckling, Stress, Deflection };
     static QColor alertColor(Alert type);
@@ -109,6 +120,7 @@ private:
     double diagramScale_ = 1;
     int bucklingMode_ = 0;
     bool showReactions_ = true;
+    bool showValues_ = true, showAlerts_ = true;
     bool fitted_ = false;  // vista enquadrada e não mexida: acompanha o tamanho da área
     std::optional<int> firstNode_;      // criação de elemento
     std::optional<QPointF> panFrom_;    // arraste da vista

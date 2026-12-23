@@ -298,11 +298,12 @@ void Canvas::paintEvent(QPaintEvent*) {
         const QFont normal = p.font();
         QFont bold = normal;
         bold.setBold(true);
-        for (const auto& label : diagramLayout.labels) {  // ordenadas nos pontos com valor
+        const auto values = showValues_ ? diagramLayout.labels : QList<DiagramLabel>{};
+        for (const auto& label : values) {  // ordenadas nos pontos com valor
             p.setPen(QPen(color, 0.8));
             p.drawLine(label.base, label.point);
         }
-        for (const auto& label : diagramLayout.labels) {
+        for (const auto& label : values) {
             p.setFont(label.extreme ? bold : normal);
             if (label.extreme) {
                 p.setPen(Qt::NoPen);
@@ -558,7 +559,7 @@ void Canvas::drawCapacityText(QPainter& p) const {
     QFont bold = font();
     bold.setBold(true);
     p.setFont(bold);
-    for (const auto& label : labels) {
+    for (const auto& label : showValues_ ? labels : decltype(capacityLabels()){}) {
         const double w = p.fontMetrics().horizontalAdvance(label.text) + 10, h = p.fontMetrics().height() + 4;
         const QRectF box(std::clamp(label.at.x() - w / 2, 2.0, std::max(2.0, width() - w - 2.0)),
                          label.at.y() - h / 2, w, h);
@@ -591,6 +592,7 @@ QColor Canvas::alertColor(Alert type) {
 
 std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
     std::vector<Alert> out;
+    if (!showAlerts_) return out;
     const auto& overload = document_->overload();
     if (overload && std::any_of(overload->bars.begin(), overload->bars.end(),
                                 [element](const auto& bar) { return bar.element == element; }))
@@ -609,6 +611,7 @@ std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
 }
 
 QList<Canvas::AlertBox> Canvas::alertBoxes() const {
+    if (!showAlerts_) return {};
     const auto& m = document_->model();
     struct Entry { Alert type; QStringList lines; model::Point at, along; QString bar; };
     QList<Entry> entries;
@@ -712,6 +715,7 @@ void Canvas::drawAlerts(QPainter& p) const {
 }
 
 QString Canvas::alertBanner(Alert type) const {
+    if (!showAlerts_) return {};
     const auto names = [this](const std::set<int>& ids) {
         return QString::fromStdString(document_->model().elementNames({ids.begin(), ids.end()}));
     };

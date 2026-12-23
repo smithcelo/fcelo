@@ -46,6 +46,7 @@ private:
     void updateToolOptions();
     void reportProblems();
     void showResults();
+    void showBanners();
     void showTakeoff();
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
@@ -66,6 +67,7 @@ private:
     Canvas* canvas_;
     View3D* view3d_;
     QStackedWidget* views_ = nullptr;
+    QLabel* hiddenBanner_ = nullptr;
     QLabel* spatialBanner_ = nullptr;
     PasteBar* pasteBar_ = nullptr;
     QAction* spatialAction_ = nullptr;

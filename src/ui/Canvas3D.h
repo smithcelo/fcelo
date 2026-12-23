@@ -3,6 +3,7 @@
 #include "ui/Canvas.h"
 #include "visualization/Coordinates.h"
 
+#include <QPixmap>
 #include <QWidget>
 #include <array>
 #include <optional>
@@ -51,8 +52,20 @@ public:
     bool stressColors() const { return stressColors_; }
     void setStressColors(bool on) {
         stressColors_ = on;
-        update();
+        redraw();
     }
+    // Números sobre os diagramas e avisos do que não passou.
+    bool showValues() const { return showValues_; }
+    void setShowValues(bool on) {
+        showValues_ = on;
+        redraw();
+    }
+    bool showAlerts() const { return showAlerts_; }
+    void setShowAlerts(bool on) {
+        showAlerts_ = on;
+        redraw();
+    }
+    int sceneRenders() const { return renders_; }  // quantas vezes a imagem guardada foi refeita
     int hiddenLabels() const { return hidden_; }  // valores sem espaço no último desenho
     QStringList shownLabels() const { return labels_; }  // valores escritos no último desenho
     QStringList readout() const { return readout_; }     // esforços no ponto sob o mouse
@@ -89,6 +102,7 @@ signals:
     void pasteTyped(const QString& text);  // número digitado durante a colagem
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -113,6 +127,11 @@ private:
     bool loadTool() const;
     std::vector<model::Point3> visiblePoints() const;
     void changed();  // redesenha e atualiza os campos
+    // A estrutura e os resultados ficam guardados numa imagem: mover o mouse só
+    // redesenha o que o acompanha. redraw() descarta a imagem.
+    void redraw();
+    void drawScene(QPainter& p);
+    void prepareDiagrams() const;  // escalas e eixos usados por todos os diagramas
     void releaseTyped();
     void follow(model::Point3 at);
     std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks) const;
@@ -188,6 +207,12 @@ private:
     unsigned diagrams_ = 0;
     double diagramFactor_ = 1;
     bool stressColors_ = true;
+    bool showValues_ = true, showAlerts_ = true;
+    QPixmap scene_;
+    bool sceneStale_ = true;
+    int renders_ = 0;
+    mutable std::array<double, 6> lengths_{};  // metros por unidade de cada esforço
+    mutable std::map<int, std::array<model::Point3, 2>> axes_;  // eixos y e z de cada barra
     std::vector<ColorScale> colors_;
     std::map<int, double> barShares_;
 };

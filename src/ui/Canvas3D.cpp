@@ -38,9 +38,9 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(300, 220);
     locks_[Z] = 0;
-    connect(document_, &Document::selectionChanged, this, [this] { update(); });
+    connect(document_, &Document::selectionChanged, this, [this] { redraw(); });
     connect(document_, &Document::pasteChanged, this, [this] { update(); });
-    connect(document_, &Document::resultsChanged, this, [this] { update(); });
+    connect(document_, &Document::resultsChanged, this, [this] { redraw(); });
     connect(document_, &Document::changed, this, [this] {
         // Desfazer a última barra encerra o desenho encadeado.
         if (start_ && last_ && *start_ == *last_ && !document_->model().nodeAtPoint(*start_)) start_.reset();
@@ -48,8 +48,18 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     });
 }
 
-void Canvas3D::changed() {
+void Canvas3D::redraw() {
+    sceneStale_ = true;
     update();
+}
+
+void Canvas3D::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange) sceneStale_ = true;
+    QWidget::changeEvent(event);
+}
+
+void Canvas3D::changed() {
+    redraw();
     emit stateChanged();
 }
 
@@ -462,20 +472,20 @@ void Canvas3D::leaveEvent(QEvent*) {
 
 void Canvas3D::setShowLoads(bool on) {
     showLoads_ = on;
-    update();
+    redraw();
 }
 
 void Canvas3D::fit() {
     camera_.setViewport(size());
     camera_.fit(visiblePoints());
     fitted_ = true;
-    update();
+    redraw();
 }
 
 void Canvas3D::zoom(double factor) {
     camera_.zoomAt({width() / 2.0, height() / 2.0}, factor);
     fitted_ = false;
-    update();
+    redraw();
 }
 
 std::optional<int> Canvas3D::nodeUnder(QPointF screen, double radius) const {
@@ -729,14 +739,14 @@ void Canvas3D::mouseMoveEvent(QMouseEvent* event) {
         camera_.pan(pos - *pan_);
         pan_ = pos;
         fitted_ = false;
-        update();
+        redraw();
         return;
     }
     if (orbit_) {
         camera_.orbit(pos - *orbit_);
         orbit_ = pos;
         fitted_ = false;
-        update();
+        redraw();
         return;
     }
     cursor_ = pos;
@@ -746,7 +756,9 @@ void Canvas3D::mouseMoveEvent(QMouseEvent* event) {
         windowing_ = true;
     if (document_->pasting()) pointPaste(pos);
     if (const auto at = current(); at && at->ok) emit cursorMoved(at->point.x, at->point.y, at->point.z);
-    changed();
+    // Só o que acompanha o mouse muda: a imagem guardada continua valendo.
+    update();
+    emit stateChanged();
 }
 
 void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
@@ -760,32 +772,54 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
             selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
         windowFrom_.reset();
         windowing_ = false;
-        update();
+        redraw();
     }
 }
 
 void Canvas3D::wheelEvent(QWheelEvent* event) {
     camera_.zoomAt(event->position(), std::pow(1.2, event->angleDelta().y() / 120.0));
     fitted_ = false;
-    update();
+    redraw();
 }
 
 void Canvas3D::paintEvent(QPaintEvent*) {
-    QPainter p(this);
     camera_.setViewport(size());
-    p.fillRect(rect(), Qt::white);
+    const qreal ratio = devicePixelRatioF();
+    if (sceneStale_ || scene_.size() != size() * ratio) {
+        scene_ = QPixmap(size() * ratio);
+        scene_.setDevicePixelRatio(ratio);
+        scene_.fill(Qt::white);
+        QPainter scene(&scene_);
+        scene.setFont(font());
+        scene.setRenderHint(QPainter::Antialiasing);
+        drawScene(scene);
+        sceneStale_ = false;
+        ++renders_;
+    }
+    QPainter p(this);
+    p.drawPixmap(0, 0, scene_);
     p.setRenderHint(QPainter::Antialiasing);
-    const auto overlay = qScopeGuard([this, &p] {
-        p.setFont(font());
-        drawGhost(p, *document_, [this](Point3 q) { return camera_.toScreen(q); });
-        if (windowing_ && windowFrom_ && cursor_) drawWindow(p, *windowFrom_, *cursor_);
-    });
+    readout_.clear();
+    drawTarget(p);
+    drawReadout(p);
+    drawCursor(p);
+    if (document_->model().nodes().empty() && !start_) {
+        p.setPen(Qt::gray);
+        p.drawText(rect().adjusted(20, 20, -20, -20), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                   tr("Escolha Elemento (E) e clique, ou digite as coordenadas e tecle Enter."));
+    }
+    p.setFont(font());
+    drawGhost(p, *document_, [this](Point3 q) { return camera_.toScreen(q); });
+    if (windowing_ && windowFrom_ && cursor_) drawWindow(p, *windowFrom_, *cursor_);
+}
+
+void Canvas3D::drawScene(QPainter& p) {
     written_.clear();
     queued_.clear();
     labels_.clear();
-    readout_.clear();
     hidden_ = 0;
     prepareColors();
+    prepareDiagrams();
     drawGrid(p);
     drawDiagrams(p);
     drawStructure(p);
@@ -795,25 +829,17 @@ void Canvas3D::paintEvent(QPaintEvent*) {
     // Quem rotula primeiro escolhe o lugar: com diagramas na tela, os valores
     // deles; depois as reações e as cargas.
     if (diagrams_) {
-        drawDiagramValues(p);
+        if (showValues_) drawDiagramValues(p);
         drawReactions(p);
         if (showLoads_) drawLoads(p);
     } else {
-        drawAlerts(p);
+        if (showAlerts_) drawAlerts(p);
         if (showLoads_) drawLoads(p);
         drawReactions(p);
     }
     drawLabels(p);
     drawLegend(p);
-    drawTarget(p);
-    drawReadout(p);
-    drawCursor(p);
     drawAxes(p);
-    if (document_->model().nodes().empty() && !start_) {
-        p.setPen(Qt::gray);
-        p.drawText(rect().adjusted(20, 20, -20, -20), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
-                   tr("Escolha Elemento (E) e clique, ou digite as coordenadas e tecle Enter."));
-    }
 }
 
 void Canvas3D::drawGrid(QPainter& p) const {
@@ -873,6 +899,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
     }
     // Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
     const auto warningColour = [this](int id) -> std::optional<QColor> {
+        if (!showAlerts_) return std::nullopt;
         for (const auto& w : document_->stressWarnings())
             if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
         for (const auto& w : document_->deflectionWarnings())
@@ -883,7 +910,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
     // Sem diagramas e com a escala ligada, o aviso vira um contorno: a cor de
     // tensão da barra continua visível por dentro. Desenhado antes de todas as
     // barras para não cobrir as vizinhas nos nós.
-    const bool outlined = !diagrams_ && !barShares_.empty();
+    const bool outlined = showAlerts_ && !diagrams_ && !barShares_.empty();
     if (outlined)
         for (const auto& [id, e] : m.elements()) {
             const auto warning = warningColour(id);
@@ -1121,12 +1148,12 @@ void Canvas3D::drawLoads(QPainter& p) const {
 
 void Canvas3D::setShowReactions(bool on) {
     showReactions_ = on;
-    update();
+    redraw();
 }
 
 void Canvas3D::setShowDeformed(bool on) {
     showDeformed_ = on;
-    update();
+    redraw();
 }
 
 void Canvas3D::drawCursor(QPainter& p) const {
