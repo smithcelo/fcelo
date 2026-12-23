@@ -6,6 +6,8 @@
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
+#include "core/concrete/Cutting.h"
+#include "core/concrete/Purchase.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
@@ -225,6 +227,12 @@ public:
     // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
     // troca só as que o programa criou.
     const actions::WindSettings& windSettings() const { return project_.wind; }
+    // Preços e barra comercial do projeto. Não mexem na estrutura nem nos resultados.
+    const concrete::Purchase& purchase() const { return project_.purchase; }
+    bool setPurchase(const concrete::Purchase& purchase);
+    concrete::Takeoff takeoff() const;
+    // Plano de corte do aço do quantitativo; guardado até algo mudar, porque demora.
+    const std::vector<concrete::CutGroup>& cutting(const concrete::Takeoff& takeoff) const;
     bool applyWind(const actions::WindSettings& settings);
     bool removeWind();
     bool applyWalls(const QSet<int>& beams, const actions::WallSettings& settings);
@@ -295,5 +303,8 @@ private:
     QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_;
     QString path_;
     bool settingsModified_ = false;
+    mutable std::vector<concrete::CutGroup> cuts_;
+    mutable std::vector<std::tuple<std::string, int, double, int, int, double, double>> cutsOf_;  // de que lista
+    mutable double cutsStock_ = 0;
 };
 }

@@ -1,0 +1,252 @@
+#include "core/concrete/Schedule.h"
+
+#include "core/concrete/Formulas.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace viga::concrete {
+namespace {
+bool near(double a, double b, double tolerance = 1e-6) { return std::abs(a - b) < tolerance; }
+
+// Peças iguais do mesmo elemento recebem o mesmo número.
+class Numbering {
+public:
+    explicit Numbering(std::vector<Piece>& out) : out_(out), first_(out.size()) {}
+    void add(Piece piece) {
+        if (piece.quantity <= 0 || piece.length <= 0) return;
+        for (std::size_t i = first_; i < out_.size() && !piece.number; ++i) {
+            const Piece& o = out_[i];
+            if (o.use == piece.use && near(o.diameter, piece.diameter) && near(o.length, piece.length) &&
+                near(o.side0, piece.side0) && near(o.side1, piece.side1) && near(o.hook0, piece.hook0) &&
+                near(o.hook1, piece.hook1))
+                piece.number = o.number;
+        }
+        if (!piece.number) piece.number = last_ + 1;
+        last_ = std::max(last_, piece.number);
+        out_.push_back(std::move(piece));
+    }
+
+private:
+    std::vector<Piece>& out_;
+    std::size_t first_;
+    int last_ = 0;
+};
+
+BarUse useOf(Face face) {
+    switch (face) {
+    case Face::Bottom: return BarUse::Bottom;
+    case Face::Top: return BarUse::Top;
+    case Face::Skin: return BarUse::Skin;
+    default: return BarUse::Flange;
+    }
+}
+
+void beam(const Params& p, const Design& d, Piece base, std::vector<Piece>& out) {
+    Numbering list(out);
+    for (const auto& position : d.positions) {
+        Piece piece = base;
+        piece.number = position.number;
+        piece.use = useOf(position.face);
+        piece.diameter = position.diameter;
+        piece.grade = steelGrade(position.diameter, p.fyk);
+        piece.quantity = position.quantity;
+        piece.length = position.length;
+        piece.straight = position.x1 - position.x0;
+        for (const auto& bar : d.bars)
+            if (bar.position == position.number) {
+                const double hook = 15 * bar.diameter;
+                piece.hook0 = bar.hook0 ? hook : 0, piece.hook1 = bar.hook1 ? hook : 0;
+                break;
+            }
+        piece.lap = lapLength(p, piece.diameter, position.face == Face::Bottom);
+        list.add(std::move(piece));
+    }
+    if (d.flange.count) {
+        Piece piece = base;
+        piece.use = BarUse::FlangeTie;
+        piece.diameter = d.flange.diameter, piece.grade = steelGrade(piece.diameter, p.fywk);
+        piece.quantity = d.flange.count, piece.length = d.flange.length;
+        piece.straight = d.flangeWidth - 2 * p.cover;
+        piece.hook0 = piece.hook1 = (piece.length - piece.straight) / 2;
+        piece.spacing = d.flange.spacing;
+        piece.lap = lapLength(p, piece.diameter, false);
+        list.add(std::move(piece));
+    }
+    if (d.stirrupLength > 0) {
+        Piece piece = base;
+        piece.use = BarUse::Stirrup;
+        piece.diameter = d.phiStirrup, piece.grade = steelGrade(piece.diameter, p.fywk);
+        int count = d.stirrupCount;
+        for (const auto& hanging : d.hangings) count += hanging.count;
+        piece.quantity = count * std::max(1, d.legs / 2);
+        piece.length = d.stirrupLength;
+        piece.side0 = d.width - 2 * p.cover, piece.side1 = d.height - 2 * p.cover;
+        piece.hook0 = piece.hook1 = (piece.length - 2 * (piece.side0 + piece.side1)) / 2;
+        list.add(std::move(piece));
+    }
+}
+
+void column(const Params& p, const ColumnDesign& d, Piece base, std::vector<Piece>& out) {
+    Numbering list(out);
+    for (std::size_t n = 0; n < d.lances.size(); ++n) {
+        const Lance& l = d.lances[n];
+        base.part = static_cast<int>(n);
+        Piece main = base;
+        main.use = BarUse::Main;
+        main.diameter = l.phi, main.grade = steelGrade(l.phi, p.fyk);
+        main.quantity = l.bars(), main.length = l.barLength;
+        main.hook1 = l.lap > 0 ? 0 : l.barLength - l.length();
+        main.straight = l.barLength - main.hook1;
+        main.lap = lapLength(p, l.phi, true);
+        list.add(main);
+        Piece stirrup = base;
+        stirrup.use = BarUse::Stirrup;
+        stirrup.diameter = l.phiStirrup, stirrup.grade = steelGrade(l.phiStirrup, p.fywk);
+        stirrup.quantity = l.stirrups, stirrup.length = l.stirrupLength;
+        stirrup.side0 = l.b - 2 * p.cover, stirrup.side1 = l.h - 2 * p.cover;
+        stirrup.hook0 = stirrup.hook1 = (stirrup.length - 2 * (stirrup.side0 + stirrup.side1)) / 2;
+        list.add(stirrup);
+        for (std::size_t k = 0; k < 2; ++k) {
+            Piece tie = stirrup;
+            tie.use = BarUse::Tie;
+            tie.quantity = l.stirrups * l.tieCount[k], tie.length = l.tieLength[k];
+            tie.side0 = tie.side1 = 0;
+            tie.straight = tie.length - 2 * stirrup.hook0;
+            list.add(tie);
+        }
+    }
+}
+
+// Lado da laje b encostado no lado "edge" da laje a: comprimento comum.
+double shared(const slabs::Rect& a, const slabs::Rect& b, int edge) {
+    const double at = edge == 0 ? a.y0 : edge == 1 ? a.x1 : edge == 2 ? a.y1 : a.x0;
+    const double other = edge == 0 ? b.y1 : edge == 1 ? b.x0 : edge == 2 ? b.y0 : b.x1;
+    if (std::abs(a.z - b.z) > 1e-4 || std::abs(at - other) > 1e-4) return 0;
+    return edge % 2 == 0 ? std::min(a.x1, b.x1) - std::max(a.x0, b.x0) : std::min(a.y1, b.y1) - std::max(a.y0, b.y0);
+}
+
+// Sobre a viga entre duas lajes a barra é uma só: o projeto de cada laje traz a sua metade.
+// Aqui as metades se juntam, no trecho em que as duas se encostam; o que sobra de uma
+// laje mais comprida fica com meia barra.
+struct Half {
+    std::size_t slab = 0;
+    const slabs::SlabSteel* steel = nullptr;
+    int left = 0;
+};
+
+void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign>& all, std::vector<Piece>& out) {
+    std::vector<Half> halves;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].ok())
+            for (const auto& s : all[i].steel)
+                if (s.face == slabs::SlabFace::Top && s.bars > 0) halves.push_back({i, &s, s.bars});
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto& d = all[i];
+        if (!d.ok()) continue;
+        const auto& slab = m.slabs().at(d.id);
+        Params p;
+        p.fck = d.fck;
+        Piece base;
+        base.owner = Owner::Slab, base.id = d.id, base.place = "L" + std::to_string(d.id);
+        const double hook = std::max(0.0, d.h - 2 * slab.cover);
+        Numbering list(out);
+        const auto put = [&](const slabs::SlabSteel& s, BarUse use, int quantity, double straight, double h0, double h1) {
+            Piece piece = base;
+            piece.use = use;
+            piece.diameter = s.diameter, piece.grade = steelGrade(s.diameter, p.fyk);
+            piece.quantity = quantity;
+            piece.straight = straight, piece.hook0 = h0, piece.hook1 = h1;
+            piece.length = straight + h0 + h1;
+            piece.edge = s.edge, piece.spacing = s.spacing;
+            piece.lap = lapLength(p, s.diameter, true);
+            return piece;
+        };
+        for (const auto& s : d.steel) {
+            if (s.bars <= 0) continue;
+            switch (s.face) {
+            case slabs::SlabFace::BottomX: list.add(put(s, BarUse::SlabBottomX, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::BottomY: list.add(put(s, BarUse::SlabBottomY, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Distribution: list.add(put(s, BarUse::SlabDistribution, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Corner: list.add(put(s, BarUse::SlabCorner, s.bars, s.length - hook, hook, 0)); break;
+            case slabs::SlabFace::Top: {
+                const auto own = std::find_if(halves.begin(), halves.end(), [&](const Half& h) { return h.steel == &s; });
+                const double across = s.edge % 2 == 0 ? d.rect.lx() : d.rect.ly();
+                for (auto& half : halves) {
+                    if (half.slab <= i || half.steel->edge != (s.edge + 2) % 4) continue;
+                    const auto& o = all[half.slab];
+                    const double common = shared(d.rect, o.rect, s.edge);
+                    if (!(common > 1e-4) || !near(half.steel->diameter, s.diameter)) continue;
+                    const int count = std::min({own->left, half.left,
+                                                common > across - 1e-4 ? own->left
+                                                                       : static_cast<int>(std::ceil(s.bars * common / across - 1e-6))});
+                    if (count <= 0) continue;
+                    own->left -= count, half.left -= count;
+                    const double other = std::max(0.0, o.h - 2 * m.slabs().at(o.id).cover);
+                    Piece piece = put(s, BarUse::SlabTop, count, s.length - hook + half.steel->length - other, hook, other);
+                    piece.other = o.id;
+                    list.add(std::move(piece));
+                }
+                if (own->left > 0) list.add(put(s, BarUse::SlabTop, own->left, s.length - hook, hook, 0));
+                own->left = 0;
+                break;
+            }
+            }
+        }
+    }
+}
+
+void footing(const model::Footing& f, const foundations::FootingDesign& d, std::vector<Piece>& out) {
+    Params p;
+    p.fck = d.fck;
+    Numbering list(out);
+    for (std::size_t k = 0; k < 2; ++k) {
+        const auto& s = d.steel[k];
+        Piece piece;
+        piece.owner = Owner::Footing, piece.id = d.id, piece.place = "S" + std::to_string(d.id);
+        piece.use = k ? BarUse::FootingY : BarUse::FootingX;
+        piece.diameter = s.diameter, piece.grade = steelGrade(s.diameter, p.fyk);
+        piece.quantity = s.bars, piece.length = s.length;
+        piece.straight = (k ? f.b : f.a) - 2 * f.cover;
+        piece.hook0 = piece.hook1 = (piece.length - piece.straight) / 2;
+        piece.spacing = s.spacing;
+        piece.lap = lapLength(p, s.diameter, true);
+        list.add(std::move(piece));
+    }
+}
+}
+
+double Piece::mass() const { return quantity * length * barMass(diameter); }
+
+int steelGrade(double diameter, double yield) {
+    const int own = static_cast<int>(std::lround(yield / 1e7)) * 10;
+    return diameter < 0.0051 ? std::max(600, own) : own;
+}
+
+double lapLength(Params p, double diameter, bool good) {
+    p.fyk = std::max(p.fyk, 1e6 * steelGrade(diameter, p.fyk));
+    const double lap = 2 * anchorageLength(p, diameter, good);
+    return std::ceil(std::max({lap, 15 * diameter, 0.20}) * 20 - 1e-6) / 20;
+}
+
+std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
+                            const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& all,
+                            const std::map<int, foundations::FootingDesign>& footings) {
+    std::vector<Piece> out;
+    for (const auto& [id, detail] : m.details()) {
+        Piece base;
+        base.owner = detail.column ? Owner::Column : Owner::Beam;
+        base.id = id, base.place = m.elementNames(detail.elements);
+        if (detail.column) {
+            if (const auto found = columns.find(id); found != columns.end() && found->second.ok())
+                column(detail.params, found->second, base, out);
+        } else if (const auto found = designs.find(id); found != designs.end() && found->second.ok()) {
+            beam(detail.params, found->second, base, out);
+        }
+    }
+    floors(m, all, out);
+    for (const auto& [id, d] : footings)
+        if (d.ok() && m.footings().count(id)) footing(m.footings().at(id), d, out);
+    return out;
+}
+}

@@ -106,6 +106,17 @@ Project fromJson(const std::string& text) {
             o.influence = w.value("influence", o.influence), o.facade = w.value("facade", o.facade);
             o.directions = w.value("directions", o.directions);
         }
+        if (settings.contains("purchase")) {
+            const auto& w = settings.at("purchase");
+            p.purchase.stock = w.value("stock", p.purchase.stock);
+            p.purchase.useful = w.value("useful", p.purchase.useful);
+            for (const auto& item : w.value("materials", Json::array()))
+                p.purchase.materials[item.at("name").get<std::string>()] = item.at("price").get<double>();
+            for (const auto& item : w.value("steel", Json::array()))
+                p.purchase.steel[concrete::steelKey(item.at("diameter").get<double>(), item.at("grade").get<int>())] =
+                    item.at("price").get<double>();
+            if (const auto wrong = concrete::checkPurchase(p.purchase); !wrong.empty()) throw std::runtime_error(wrong);
+        }
         if (!j.contains("materials") && !j.contains("sections")) {
             // Formato 1.0: ganha a biblioteca de exemplo, sem atribuir nada aos elementos.
             p.model.addExampleLibrary();
@@ -308,6 +319,14 @@ std::string toJson(const Project& p) {
         j["settings"]["wind"] = {{"v0", p.wind.v0}, {"s1", p.wind.s1}, {"category", p.wind.category},
                                  {"s3", p.wind.s3}, {"drag", p.wind.drag}, {"influence", p.wind.influence},
                                  {"facade", p.wind.facade}, {"directions", p.wind.directions}};
+    if (p.purchase != concrete::Purchase{} || j["settings"].contains("purchase")) {
+        Json materials = Json::array(), steel = Json::array();
+        for (const auto& [name, price] : p.purchase.materials) materials.push_back({{"name", name}, {"price", price}});
+        for (const auto& [key, price] : p.purchase.steel)
+            steel.push_back({{"diameter", key.first / 1e4}, {"grade", key.second}, {"price", price}});
+        j["settings"]["purchase"] = {{"stock", p.purchase.stock}, {"useful", p.purchase.useful},
+                                     {"materials", materials}, {"steel", steel}};
+    }
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);

@@ -1,5 +1,6 @@
 #include "ui/ResultsText.h"
 
+#include "core/concrete/Formulas.h"
 #include "core/units/Number.h"
 
 #include <cmath>
@@ -681,11 +682,91 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
     return out;
 }
 
-QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs,
-                    const std::map<int, concrete::ColumnDesign>& columns,
-                    const std::vector<slabs::SlabDesign>& floors,
-                    const std::map<int, foundations::FootingDesign>& footings) {
-    const auto t = concrete::takeoff(model, designs, columns, floors, footings);
+QString money(double value) {
+    QString text = QString::number(std::abs(value), 'f', 2).replace('.', ',');
+    for (int i = static_cast<int>(text.size()) - 6; i > 0; i -= 3) text.insert(i, '.');
+    return (value <= -0.005 ? "−" : "") + text;
+}
+
+QString steelName(double diameter, int grade) {
+    return QString::fromUtf8("φ") + number(std::round(diameter * 1e4) / 10) + QString(" CA-%1").arg(grade / 10);
+}
+
+namespace {
+const char* const kPriceLink = "<a href='precos'>informar</a>";
+QString metres(int centimetres) { return number(centimetres / 100.0); }
+
+QString marksText(const std::vector<std::string>& marks, bool all) {
+    QStringList out;
+    const std::size_t most = all ? marks.size() : 8;
+    for (std::size_t i = 0; i < std::min(most, marks.size()); ++i) out << QString::fromStdString(marks[i]).toHtmlEscaped();
+    if (marks.size() > most) out << QString("e mais %1").arg(marks.size() - most);
+    return out.join("; ");
+}
+}
+
+QString cuttingHtml(const std::vector<concrete::CutGroup>& cuts, const concrete::Purchase& purchase, bool links) {
+    if (cuts.empty())
+        return "<p>Nenhuma armadura para cortar: detalhe as vigas e os pilares (D), crie as lajes (L) e calcule (F5).</p>";
+    const auto fixed = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
+    QString out = "<p>Barra comercial de <b>" + number(purchase.stock) + " m</b>; sobra de " +
+                  number(purchase.useful * 100) + " cm ou mais conta como aproveitável." +
+                  (links ? " <a href='precos'>Mudar</a>" : "") + "</p>";
+    out += "<h3>O que comprar</h3><table cellspacing='0'>" +
+           row({"Aço", "Barras inteiras", "Massa (kg)", "Sobra aproveitável (m)", "Perda (m)", "Perda (%)"}, "th");
+    const int useful = static_cast<int>(std::lround(purchase.useful * 100));
+    double bought = 0, waste = 0, reusable = 0, total = 0;
+    int bars = 0;
+    for (const auto& g : cuts) {
+        double kept = 0, lost = 0;
+        for (const auto& p : g.plan.patterns) (p.left >= useful && p.left > 0 ? kept : lost) += p.times * p.left / 100.0;
+        const double all = g.plan.bars * purchase.stock;
+        const double per = concrete::barMass(g.diameter);
+        out += row({steelName(g.diameter, g.grade), "<b>" + QString::number(g.plan.bars) + "</b>", fixed(g.boughtMass, 1),
+                    fixed(kept, 2), fixed(lost, 2), fixed(all > 0 ? 100 * lost / all : 0, 1)});
+        bars += g.plan.bars, bought += g.boughtMass, waste += lost * per, reusable += kept * per, total += all * per;
+    }
+    out += row({"<b>Total</b>", "<b>" + QString::number(bars) + "</b>", "<b>" + fixed(bought, 1) + "</b>",
+                fixed(reusable, 1) + " kg", fixed(waste, 1) + " kg", fixed(total > 0 ? 100 * waste / total : 0, 1)});
+    out += "</table>";
+    int spliced = 0;
+    for (const auto& g : cuts) {
+        spliced += g.spliced;
+        out += "<h3>" + steelName(g.diameter, g.grade) + QString(": %1 barra(s) de ").arg(g.plan.bars) +
+               number(purchase.stock) + " m</h3>";
+        out += g.plan.proven() ? QString("<p>É o mínimo possível para esta lista.</p>")
+                               : QString("<p>No máximo %1 barra(s) acima do mínimo possível.</p>")
+                                     .arg(g.plan.bars - g.plan.bound);
+        for (const auto* lines : {&g.bars, &g.stirrups}) {
+            if (lines->empty()) continue;
+            out += QString("<b>%1</b><table cellspacing='0'>").arg(lines == &g.bars ? "Barras" : "Estribos e ganchos") +
+                   row({"Comprimento (m)", "Quantidade", "Onde"}, "th");
+            for (const auto& line : *lines)
+                out += row({metres(line.length), QString::number(line.quantity), marksText(line.marks, false)});
+            out += "</table>";
+        }
+        out += "<b>Como cortar</b><table cellspacing='0'>" + row({"Barras", "Cortes em cada uma (m)", "Sobra (m)"}, "th");
+        for (const auto& p : g.plan.patterns) {
+            QStringList list;
+            for (const auto& cut : p.cuts)
+                list << (cut.quantity > 1 ? QString::number(cut.quantity) + QString::fromUtf8(" × ") : QString()) +
+                            metres(cut.length);
+            out += row({QString::number(p.times), list.join(" + "),
+                        p.left >= useful && p.left > 0 ? "<b>" + metres(p.left) + "</b>" : metres(p.left)});
+        }
+        out += "</table>";
+    }
+    if (spliced)
+        out += QString("<p><b>%1 barra(s) são maiores que a comercial:</b> entram como barras inteiras mais um resto, com "
+                       "traspasse de 2 vezes a ancoragem básica (todas emendadas na mesma seção). O lugar das emendas é "
+                       "decisão do projetista: longe do momento máximo e, de preferência, alternadas.</p>").arg(spliced);
+    out += "<p><i>Medidas de corte arredondadas para o centímetro de cima, sem descontar a espessura do corte. Só entra o aço "
+           "das peças que atendem. Estribos de até 10 mm também se compram em rolo: aí não há sobra de ponta.</i></p>";
+    return out;
+}
+
+QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff& t, const concrete::Purchase& purchase,
+                    const std::vector<concrete::CutGroup>& cuts, bool links) {
     const auto fixed = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
     // Cada detalhamento pelos nomes das suas barras: "V1, V2; P3".
     const auto names = [&](const std::vector<int>& ids) {
@@ -695,14 +776,33 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
         return out.join("; ");
     };
     if (model.elements().empty()) return "<p>Desenhe a estrutura para ver o quantitativo.</p>";
+    double cost = 0;
+    int missing = 0;
+    const auto priced = [&](const std::optional<double>& value) {
+        if (!value) {
+            ++missing;
+            return QString("—");
+        }
+        cost += *value;
+        return money(*value);
+    };
+    // O preço é um atalho para a janela em que ele se informa.
+    const auto price = [&](const auto& list, const auto& key, const char* unit) {
+        const auto found = list.find(key);
+        const QString text = found == list.end() ? QString() : money(found->second) + unit;
+        if (!links) return text.isEmpty() ? QString("—") : text;
+        return text.isEmpty() ? QString(kPriceLink) : "<a href='precos'>" + text + "</a>";
+    };
 
     QString out = "<h3>Volume por material</h3><table cellspacing='0'>";
-    out += row({"Material", "Barras", "Volume (m³)", "Massa (t)"}, "th");
+    out += row({"Material", "Barras", "Volume (m³)", "Massa (t)", "Preço (R$)", "Custo (R$)"}, "th");
     for (const auto& item : t.materials)
         out += row({QString::fromStdString(item.name).toHtmlEscaped(),
                     QString::number(item.bars) + (item.slabs ? QString(" (+ %1 laje(s))").arg(item.slabs) : QString()) +
                         (item.footings ? QString(" (+ %1 sapata(s))").arg(item.footings) : QString()),
-                    fixed(item.volume, 3), item.mass > 0 ? fixed(item.mass / 1000, 2) : QString("—")});
+                    fixed(item.volume, 3), item.mass > 0 ? fixed(item.mass / 1000, 2) : QString("—"),
+                    price(purchase.materials, item.name, concrete::pricedByVolume(model, item.material) ? " /m³" : " /kg"),
+                    priced(concrete::materialCost(model, item, purchase))});
     out += row({"<b>Total</b>", "", "<b>" + fixed(t.volume, 3) + "</b>", ""});
     out += "</table>";
 
@@ -710,13 +810,33 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
     if (t.steel.empty()) {
         out += "<p>Nenhuma armadura somada: detalhe as vigas e os pilares (D), crie as lajes (L) e calcule (F5).</p>";
     } else {
-        out += "<table cellspacing='0'>" + row({"Bitola", "Comprimento total (m)", "Massa (kg)"}, "th");
-        for (const auto& item : t.steel)
-            out += row({QString::fromUtf8("φ") + number(std::round(item.diameter * 1e4) / 10),
-                        fixed(item.length, 1), fixed(item.mass, 1)});
-        out += row({"<b>Total de aço</b>", fixed(t.steelLength, 1), "<b>" + fixed(t.steelMass, 1) + " kg</b>"});
+        out += "<table cellspacing='0'>" + row({"Bitola", "Comprimento total (m)", "Massa (kg)",
+                                               "Barras de " + number(purchase.stock) + " m", "Massa a comprar (kg)",
+                                               "Preço (R$)", "Custo (R$)"}, "th");
+        double bought = 0;
+        int bars = 0;
+        for (const auto& item : t.steel) {
+            const auto group = std::find_if(cuts.begin(), cuts.end(), [&](const concrete::CutGroup& g) {
+                return concrete::steelKey(g.diameter, g.grade) == concrete::steelKey(item.diameter, item.grade);
+            });
+            const bool known = group != cuts.end();
+            const double mass = known ? group->boughtMass : item.mass;
+            bought += mass, bars += known ? group->plan.bars : 0;
+            out += row({steelName(item.diameter, item.grade), fixed(item.length, 1), fixed(item.mass, 1),
+                        known ? QString::number(group->plan.bars) : QString("—"),
+                        known ? fixed(mass, 1) : QString("—"),
+                        price(purchase.steel, concrete::steelKey(item.diameter, item.grade), " /kg"),
+                        priced(concrete::steelCost(item.diameter, item.grade, mass, purchase))});
+        }
+        out += row({"<b>Total de aço</b>", fixed(t.steelLength, 1), "<b>" + fixed(t.steelMass, 1) + " kg</b>",
+                    bars ? QString::number(bars) : QString("—"), "<b>" + fixed(bought, 1) + " kg</b>", "", ""});
         out += "</table>";
     }
+    out += cost > 0 || !missing ? "<p><b>Custo dos materiais: R$ " + money(cost) + "</b>" +
+                                      (missing ? QString(", sem contar %1 item(ns) sem preço").arg(missing) : QString()) +
+                                      ". O aço é o das barras inteiras, com as sobras.</p>"
+                                : "<p>Informe os preços para ver o custo" +
+                                      QString(links ? ": <a href='precos'>preços e barra comercial</a>.</p>" : ".</p>");
 
     QStringList notes;
     if (!t.counted.empty()) notes << "Aço somado de: " + names(t.counted) + " (inclui estribos, porta-estribos e ganchos).";
@@ -744,7 +864,7 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
     if (t.incomplete) notes << QString("<b>Barras sem material ou seção, fora do volume: %1.</b>").arg(t.incomplete);
     if (!t.otherConcrete.empty())
         notes << "<b>" + names(t.otherConcrete) + ": o fck usado no detalhamento é diferente do material das barras.</b>";
-    notes << "Sem perdas de corte nem sobras. Volume pelo comprimento entre nós (os encontros contam em cada barra), "
+    notes << "Concreto sem perdas; o plano de corte do aço está em \"Corte do aço\". Volume pelo comprimento entre nós (os encontros contam em cada barra), "
              "sem descontar o aço.";
     for (const auto& note : notes) out += "<p><i>" + note + "</i></p>";
     return out;

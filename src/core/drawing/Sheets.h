@@ -1,0 +1,27 @@
+#pragma once
+#include "core/concrete/Schedule.h"
+#include "core/drawing/Drawing.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+// Pranchas de armação: vigas (elevação, cortes e estribos), pilares, lajes e sapatas, com a
+// relação e o resumo do aço. Só entra o que atende. Desenho em centímetros na escala 1:50;
+// cortes e sapatas ampliados para 1:25, com as cotas escritas em tamanho real.
+namespace viga::drawing {
+
+struct SheetData {
+    const model::StructuralModel* model = nullptr;
+    const std::map<int, concrete::Design>* beams = nullptr;
+    const std::map<int, concrete::ColumnDesign>* columns = nullptr;
+    const std::vector<slabs::SlabDesign>* slabs = nullptr;
+    const std::map<int, foundations::FootingDesign>* footings = nullptr;
+    const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
+    std::string project;  // nome no carimbo
+    std::string version;
+    double stock = 12;    // m: as barras maiores saem com o aviso de emenda
+};
+
+std::vector<Sheet> reinforcementSheets(const SheetData& data);
+}

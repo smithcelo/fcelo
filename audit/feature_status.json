@@ -2594,6 +2594,73 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "QTD-010",
+      "name": "Preços e custo dos materiais",
+      "description": "Preço por tipo de concreto e por bitola de aço, com custo no quantitativo.",
+      "category": "Quantitativo",
+      "introducedIn": "0.27.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-010-01",
+        "T-QTD-010-02",
+        "T-QTD-010-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "COR-001",
+      "name": "Relação e plano de corte do aço",
+      "description": "Barras e estribos por comprimento, barras inteiras a comprar e como cortar.",
+      "category": "Quantitativo",
+      "introducedIn": "0.27.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COR-001-01",
+        "T-COR-001-02",
+        "T-COR-001-03",
+        "T-COR-001-04",
+        "T-COR-001-05",
+        "T-COR-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DXF-001",
+      "name": "Pranchas de armação",
+      "description": "DXF e PDF com vigas, pilares, lajes, sapatas, relação e resumo do aço.",
+      "category": "Exportação",
+      "introducedIn": "0.27.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DXF-001-01",
+        "T-DXF-001-02",
+        "T-DXF-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-018",
+      "name": "Conferência da 0.27.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.27.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-018-01",
+        "T-VAL-018-02",
+        "T-VAL-018-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
+#include "core/concrete/Schedule.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 
@@ -24,6 +25,7 @@ struct MaterialVolume {
 
 struct SteelByDiameter {
     double diameter = 0;
+    int grade = 500;    // CA-50, CA-60
     double length = 0;  // m, somando todas as barras e estribos
     double mass = 0;    // kg
 };
@@ -31,6 +33,7 @@ struct SteelByDiameter {
 struct Takeoff {
     std::vector<MaterialVolume> materials;
     double volume = 0;
+    std::vector<Piece> pieces;           // a relação de aço, peça por peça
     std::vector<SteelByDiameter> steel;  // da menor para a maior bitola
     double steelLength = 0, steelMass = 0;
     int incomplete = 0;                // elementos sem material ou sem seção

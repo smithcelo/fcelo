@@ -18,11 +18,11 @@ em alta resolução, pedidos pelo usuário (0.23.0); sapatas isoladas, itens pro
 carga das lajes no painel e exibição por tipo (0.24.0); flecha e fissuração das
 vigas, diafragma rígido, alternância e combinações mais rápidas (0.25.0).
 Solo elástico sob as sapatas e recalque, armadura dupla e de suspensão, sugestão de
-seções e padronização (0.26.0).
+seções e padronização (0.26.0). Pranchas de armação em DXF e PDF, preços no
+quantitativo e plano de corte do aço (0.27.0).
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção e sapatas associadas ou de divisa. Sugestão para depois: pranchas
-de armação em DXF.
+sismo, punção e sapatas associadas ou de divisa.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

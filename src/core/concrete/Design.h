@@ -136,6 +136,7 @@ struct Design {
     std::vector<Option> bottomOptions, topOptions, stirrupOptions;
     double steelMass = 0, stirrupMass = 0;  // kg
     int stirrupCount = 0;                   // sem os de suspensão
+    double stirrupLength = 0;               // corte de cada um, com ganchos; legs/2 por seção
     std::vector<Hanging> hangings;
     // Maior armadura comprimida pedida embaixo e em cima (armadura dupla); 0 = simples.
     double pressedBottom = 0, pressedTop = 0;

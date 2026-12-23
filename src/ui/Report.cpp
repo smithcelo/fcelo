@@ -500,7 +500,13 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     }
 
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
-    out += takeoffHtml(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns(), doc.footingDesigns());
+    const auto materials = doc.takeoff();
+    const auto& cuts = doc.cutting(materials);
+    out += takeoffHtml(m, materials, doc.purchase(), cuts, false);
+    if (!cuts.empty()) {
+        out += QString("<h2>%1. Corte do aço</h2>").arg(chapter++);
+        out += cuttingHtml(cuts, doc.purchase(), false);
+    }
 
     out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
@@ -724,15 +730,53 @@ QString resultsCsv(const Document& doc) {
         }
     }
 
-    const auto t = concrete::takeoff(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns(), doc.footingDesigns());
+    const auto t = doc.takeoff();
+    const auto& purchase = doc.purchase();
     title("CONCRETO E OUTROS MATERIAIS");
-    line({"Material", "Volume (m3)", "Massa (t)"});
-    for (const auto& item : t.materials)
-        line({QString::fromStdString(item.name), num(item.volume, 3), num(item.mass / 1000, 3)});
+    line({"Material", "Volume (m3)", "Massa (t)", "Preço (R$)", "Unidade", "Custo (R$)"});
+    for (const auto& item : t.materials) {
+        const auto price = purchase.materials.find(item.name);
+        const auto cost = concrete::materialCost(m, item, purchase);
+        line({QString::fromStdString(item.name), num(item.volume, 3), num(item.mass / 1000, 3),
+              price == purchase.materials.end() ? QString() : num(price->second, 2),
+              concrete::pricedByVolume(m, item.material) ? "m3" : "kg", cost ? num(*cost, 2) : QString()});
+    }
     title("AÇO POR BITOLA");
-    line({"Bitola (mm)", "Comprimento (m)", "Massa (kg)"});
-    for (const auto& item : t.steel)
-        line({trimmed(item.diameter * 1000), num(item.length, 1), num(item.mass, 1)});
+    const auto& cuts = doc.cutting(t);
+    line({"Bitola (mm)", "Categoria", "Comprimento (m)", "Massa (kg)", "Barras de " + num(purchase.stock, 2) + " m",
+          "Massa a comprar (kg)", "Preço (R$/kg)", "Custo (R$)"});
+    for (const auto& item : t.steel) {
+        const auto key = concrete::steelKey(item.diameter, item.grade);
+        const auto price = purchase.steel.find(key);
+        for (const auto& g : cuts) {
+            if (concrete::steelKey(g.diameter, g.grade) != key) continue;
+            const auto cost = concrete::steelCost(item.diameter, item.grade, g.boughtMass, purchase);
+            line({trimmed(item.diameter * 1000), QString("CA-%1").arg(item.grade / 10), num(item.length, 1),
+                  num(item.mass, 1), QString::number(g.plan.bars), num(g.boughtMass, 1),
+                  price == purchase.steel.end() ? QString() : num(price->second, 2), cost ? num(*cost, 2) : QString()});
+        }
+    }
+    if (!cuts.empty()) {
+        title("LISTA DE CORTE");
+        line({"Bitola (mm)", "Categoria", "Tipo", "Comprimento (cm)", "Quantidade", "Onde"});
+        for (const auto& g : cuts)
+            for (const auto* list : {&g.bars, &g.stirrups})
+                for (const auto& cut : *list) {
+                    QStringList marks;
+                    for (const auto& mark : cut.marks) marks << QString::fromStdString(mark);
+                    line({trimmed(g.diameter * 1000), QString("CA-%1").arg(g.grade / 10), cut.stirrup ? "estribo" : "barra",
+                          QString::number(cut.length), QString::number(cut.quantity), marks.join(" / ")});
+                }
+        title("COMO CORTAR AS BARRAS");
+        line({"Bitola (mm)", "Categoria", "Barras", "Cortes em cada uma (cm)", "Sobra (cm)"});
+        for (const auto& g : cuts)
+            for (const auto& p : g.plan.patterns) {
+                QStringList list;
+                for (const auto& cut : p.cuts) list << QString("%1x%2").arg(cut.quantity).arg(cut.length);
+                line({trimmed(g.diameter * 1000), QString("CA-%1").arg(g.grade / 10), QString::number(p.times),
+                      list.join(" + "), QString::number(p.left)});
+            }
+    }
     return out;
 }
 

@@ -7,6 +7,8 @@
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
 #include "ui/FootingDialog.h"
+#include "ui/PurchaseDialog.h"
+#include "ui/SheetExport.h"
 #include "ui/SizingDialog.h"
 #include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
@@ -47,6 +49,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QTextBrowser>
 #include <QTextEdit>
 #include <QToolBar>
 
@@ -190,10 +193,16 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     results_->setReadOnly(true);
     bottom_->addTab(log, tr("Mensagens"));
     bottom_->addTab(results_, tr("Resultados"));
-    takeoff_ = new QTextEdit;
+    takeoff_ = new QTextBrowser;
     takeoff_->setObjectName("takeoff");
-    takeoff_->setReadOnly(true);
     bottom_->addTab(takeoff_, tr("Quantitativo de materiais"));
+    cutting_ = new QTextBrowser;
+    cutting_->setObjectName("cutting");
+    bottom_->addTab(cutting_, tr("Corte do aço"));
+    for (auto* view : {takeoff_, cutting_}) {
+        view->setOpenLinks(false);  // os atalhos abrem a janela de preços
+        connect(view, &QTextBrowser::anchorClicked, this, [this] { openPurchase(); });
+    }
     messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
     resizeDocks({messages}, {170}, Qt::Vertical);
@@ -296,6 +305,8 @@ void MainWindow::buildActions() {
     file->addSeparator();
     file->addAction(action(tr("Exportar &memorial de cálculo (PDF)..."), "actionReport", {},
                            [this] { exportReport(); }));
+    file->addAction(action(tr("Exportar pranchas de armação (DXF ou PDF)..."), "actionSheets", {},
+                           [this] { exportSheets(); }));
     file->addAction(action(tr("Exportar resultados para &planilha (CSV)..."), "actionCsv", {},
                            [this] { exportCsv(); }));
     file->addSeparator();
@@ -462,6 +473,7 @@ void MainWindow::buildActions() {
     analyzeMenu->addAction(footings);
     analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
                                   {QKeySequence(Qt::CTRL | Qt::Key_D)}, [this] { openSizing(); }));
+    analyzeMenu->addAction(action(tr("Preços e barra comercial..."), "actionPurchase", {}, [this] { openPurchase(); }));
     auto* wind = action(tr("Vento (NBR 6123)..."), "actionWind", {}, [this] {
         auto* dialog = new WindDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1131,11 +1143,26 @@ bool MainWindow::showPlot(Plot plot) {
 }
 
 void MainWindow::showTakeoff() {
-    const QString html = takeoffHtml(document_->model(), document_->designs(), document_->columnDesigns(),
-                                     document_->slabDesigns(), document_->footingDesigns());
-    if (takeoff_->property("source").toString() == html) return;  // mantém a rolagem
-    takeoff_->setProperty("source", html);
-    takeoff_->setHtml(html);
+    const auto set = [](QTextBrowser* view, const QString& html) {
+        if (view->property("shownHtml").toString() == html) return;  // mantém a rolagem
+        view->setProperty("shownHtml", html);
+        view->setHtml(html);
+    };
+    const auto takeoff = document_->takeoff();
+    // O plano de corte pode demorar: só com uma das duas abas à vista.
+    const bool wanted = bottom_->currentWidget() == takeoff_ || bottom_->currentWidget() == cutting_;
+    static const std::vector<concrete::CutGroup> none;
+    if (wanted) QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto& cuts = wanted ? document_->cutting(takeoff) : none;
+    if (wanted) QGuiApplication::restoreOverrideCursor();
+    set(takeoff_, takeoffHtml(document_->model(), takeoff, document_->purchase(), cuts, true));
+    if (wanted) set(cutting_, cuttingHtml(cuts, document_->purchase(), true));
+}
+
+void MainWindow::openPurchase() {
+    auto* dialog = new PurchaseDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 // As faixas de aviso; com os avisos desligados, só uma linha discreta lembra
@@ -1213,13 +1240,15 @@ void MainWindow::showResults() {
                           slabsHtml(document_->slabDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
-        if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
+        if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
+            bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + spatialResultsHtml(document_->model(), *spatial));
-        if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
+        if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
+            bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.
         results_->setHtml(warning);
@@ -1404,6 +1433,49 @@ bool MainWindow::exportCsv(QString path) {
     const QString error = writeCsv(*document_, path);
     if (!error.isEmpty()) return refuse(error);
     emit document_->message(tr("Resultados gravados em %1.").arg(QDir::toNativeSeparators(path)));
+    return true;
+}
+
+bool MainWindow::exportSheets(QString path) {
+    const auto refuse = [this](const QString& why) {
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Exportar"), why, QMessageBox::Ok, this);
+        box->setObjectName("exportRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return false;
+    };
+    if (!document_->solved() && !document_->analyze())
+        return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
+    const auto takeoff = document_->takeoff();
+    if (takeoff.pieces.empty())
+        return refuse(tr("Ainda não há armadura para desenhar: detalhe as vigas e os pilares (D), crie as lajes (L) ou as "
+                         "sapatas (B). Só entra nas pranchas o que atende."));
+    if (path.isEmpty())
+        path = QFileDialog::getSaveFileName(this, tr("Pranchas de armação"),
+                                            beside(document_->filePath(), " - armação.dxf"),
+                                            tr("Desenho DXF (*.dxf);;PDF em tamanho real (*.pdf)"));
+    if (path.isEmpty()) return false;
+    if (!path.endsWith(".dxf", Qt::CaseInsensitive) && !path.endsWith(".pdf", Qt::CaseInsensitive)) path += ".dxf";
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    int count = 0;
+    const QString error = writeSheets(*document_, path, &count);
+    QGuiApplication::restoreOverrideCursor();
+    if (!error.isEmpty()) return refuse(error);
+    QString text = tr("%1 prancha(s) gravada(s) em %2.").arg(count).arg(QDir::toNativeSeparators(path));
+    // O que não atende fica de fora: precisa ser dito.
+    QStringList missing;
+    const auto names = [&](const std::vector<int>& ids) {
+        for (int id : ids)
+            missing << QString::fromStdString(document_->model().elementNames(document_->model().details().at(id).elements));
+    };
+    names(takeoff.failing), names(takeoff.pending);
+    for (int id : takeoff.slabsFailing) missing << QString("L%1").arg(id);
+    for (int id : takeoff.footingsFailing) missing << QString("S%1").arg(id);
+    if (!missing.isEmpty()) text += " " + tr("FORA das pranchas, por não atender: %1.").arg(missing.join("; "));
+    if (takeoff.undetailedBeams + takeoff.columns)
+        text += " " + tr("Há %1 barra(s) sem detalhamento, que não aparecem.").arg(takeoff.undetailedBeams + takeoff.columns);
+    emit document_->message(text);
     return true;
 }
 

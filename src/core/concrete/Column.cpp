@@ -178,7 +178,10 @@ void dress(const Params& p, Lance& l, const Arrangement& a, double phi, bool las
     l.mass = l.bars() * l.barLength * barMass(phi);
     const double hook = std::max(10 * l.phiStirrup, 0.07);
     const double closed = 2 * (l.b - 2 * p.cover + l.h - 2 * p.cover) + 2 * hook;
-    const double ties = inB * (l.h - 2 * p.cover + 2 * hook) + inH * (l.b - 2 * p.cover + 2 * hook);
+    l.stirrupLength = closed;
+    l.tieCount = {inB, inH};
+    l.tieLength = {l.h - 2 * p.cover + 2 * hook, l.b - 2 * p.cover + 2 * hook};
+    const double ties = inB * l.tieLength[0] + inH * l.tieLength[1];
     l.stirrupMass = l.stirrups * (closed + ties) * barMass(l.phiStirrup);
 }
 

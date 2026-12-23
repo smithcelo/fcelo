@@ -2,6 +2,8 @@
 #include "core/combinations/Combinations.h"
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
+#include "core/concrete/Cutting.h"
+#include "core/concrete/Purchase.h"
 #include "core/concrete/Takeoff.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
@@ -36,11 +38,14 @@ QString footingsHtml(const model::StructuralModel& model, const std::map<int, fo
 QString footingReportHtml(const model::StructuralModel& model, const model::Footing& footing,
                           const foundations::FootingDesign& design);
 QString footingSteelChoice(const foundations::Direction& steel);  // "11 φ12,5 c/ 19"
-// Aba de quantitativo: volume por material e aço por bitola.
-QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs,
-                    const std::map<int, concrete::ColumnDesign>& columns = {},
-                    const std::vector<slabs::SlabDesign>& floors = {},
-                    const std::map<int, foundations::FootingDesign>& footings = {});
+// Aba de quantitativo: volume por material, aço por bitola, preços e custo. links: com os
+// atalhos para a janela de preços (falso no memorial).
+QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff& takeoff,
+                    const concrete::Purchase& purchase, const std::vector<concrete::CutGroup>& cuts, bool links);
+// Aba de corte: barras e estribos por comprimento, barras inteiras a comprar e como cortar.
+QString cuttingHtml(const std::vector<concrete::CutGroup>& cuts, const concrete::Purchase& purchase, bool links);
+QString steelName(double diameter, int grade);  // "φ10 CA-50"
+QString money(double value);                    // "1.234,56"
 // Frequências naturais, períodos e massa mobilizada por modo.
 QString vibrationHtml(const solver::Vibration& vibration);
 // Aviso em vermelho para cargas acima da crítica de flambagem.

@@ -61,13 +61,6 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
     }
     for (const auto& [id, item] : volumes) out.materials.push_back(item);
 
-    std::map<long, SteelByDiameter> steel;  // chave: décimos de milímetro
-    const auto add = [&](double diameter, double length) {
-        auto& item = steel[std::lround(diameter * 1e4)];
-        item.diameter = diameter;
-        item.length += length;
-        item.mass += length * barMass(diameter);
-    };
     // O concreto usado no cálculo da armadura é o das barras?
     const auto checkConcrete = [&](int id, const BeamDetail& detail) {
         for (int element : detail.elements) {
@@ -87,10 +80,6 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             else if (!found->second.ok()) out.failing.push_back(id);
             else {
                 out.counted.push_back(id);
-                for (const auto& l : found->second.lances) {
-                    add(l.phi, l.bars() * l.barLength);
-                    add(l.phiStirrup, l.stirrupMass / barMass(l.phiStirrup));
-                }
                 checkConcrete(id, detail);
             }
             continue;
@@ -106,9 +95,6 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             continue;
         }
         out.counted.push_back(id);
-        for (const auto& bar : design.bars) add(bar.diameter, bar.length());
-        if (design.stirrupMass > 0) add(design.phiStirrup, design.stirrupMass / barMass(design.phiStirrup));
-        if (design.flange.count) add(design.flange.diameter, design.flange.count * design.flange.length);
         checkConcrete(id, detail);
     }
     for (const auto& d : floors) {
@@ -116,8 +102,6 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             out.slabsFailing.push_back(d.id);
             continue;
         }
-        for (const auto& s : d.steel)
-            if (s.bars > 0) add(s.diameter, s.bars * s.length);
         out.slabSteelMass += d.steelMass;
     }
     for (const auto& [id, d] : footings) {
@@ -125,8 +109,15 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             out.footingsFailing.push_back(id);
             continue;
         }
-        for (const auto& s : d.steel) add(s.diameter, s.bars * s.length);
         out.footingSteelMass += d.steelMass;
+    }
+    out.pieces = schedule(m, designs, columns, floors, footings);
+    std::map<std::pair<long, int>, SteelByDiameter> steel;  // décimos de milímetro e categoria
+    for (const auto& piece : out.pieces) {
+        auto& item = steel[{std::lround(piece.diameter * 1e4), piece.grade}];
+        item.diameter = piece.diameter, item.grade = piece.grade;
+        item.length += piece.quantity * piece.length;
+        item.mass += piece.mass();
     }
     for (const auto& [key, item] : steel) {
         out.steel.push_back(item);

@@ -13,6 +13,7 @@ class QComboBox;
 class QStackedWidget;
 class QTabWidget;
 class QTextEdit;
+class QTextBrowser;
 class QLineEdit;
 
 namespace viga::ui {
@@ -35,6 +36,8 @@ public:
     // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
     bool exportReport(QString path = {});
     bool exportCsv(QString path = {});
+    // Pranchas de armação em DXF ou PDF, conforme a extensão.
+    bool exportSheets(QString path = {});
     // Calcula se preciso; devolve false (e fica na estrutura) se não houver resultado.
     bool showPlot(Plot plot);
     // Pergunta se pode descartar alterações não salvas; os testes substituem.
@@ -53,6 +56,7 @@ private:
     void showResults();
     void showBanners();
     void showTakeoff();
+    void openPurchase();
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
     void applyDeflectionLimit();
@@ -116,7 +120,8 @@ private:
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
-    QTextEdit* takeoff_ = nullptr;
+    QTextBrowser* takeoff_ = nullptr;
+    QTextBrowser* cutting_ = nullptr;
     QAction* plotActions_[8] = {};
     QComboBox* analysisBox_ = nullptr;
     QList<QAction*> analysisActions_;

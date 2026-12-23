@@ -4490,6 +4490,156 @@
       "gtest": null,
       "criterion": "Seções e custos fazem sentido.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-QTD-010-01",
+      "name": "Custo de cada item",
+      "objective": "Custo de cada item",
+      "type": "unitario",
+      "featureId": "QTD-010",
+      "gtest": "Purchase.CostsFollowThePricesOfEachMaterial",
+      "criterion": "Volume ou massa vezes o preço; sem preço não há custo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-QTD-010-02",
+      "name": "Preços no arquivo",
+      "objective": "Preços no arquivo",
+      "type": "unitario",
+      "featureId": "QTD-010",
+      "gtest": "Purchase.PricesAreSavedInTheProject",
+      "criterion": "Gravados e lidos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-QTD-010-03",
+      "name": "Abas e janela de preços",
+      "objective": "Abas e janela de preços",
+      "type": "interface",
+      "featureId": "QTD-010",
+      "gtest": "SheetsUi.PricesAndCutsShowInTheTabs",
+      "criterion": "Atalho abre a janela, preço por barra vira por quilo, custo total confere.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-01",
+      "name": "Exemplo do usuário",
+      "objective": "Exemplo do usuário",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Cutting.TheExampleOfTheUserFitsInOneBar",
+      "criterion": "Uma barra de 10 m, sobra de 20 cm.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-02",
+      "name": "Ótimo por enumeração",
+      "objective": "Ótimo por enumeração",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Cutting.MatchesTheTrueOptimumOfSmallLists",
+      "criterion": "300 listas com o mesmo número de barras do ótimo verdadeiro.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-03",
+      "name": "Listas de obra",
+      "objective": "Listas de obra",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Cutting.LargeListsReachTheLowerBound",
+      "criterion": "No máximo uma barra acima do limite inferior.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-04",
+      "name": "Barras emendadas",
+      "objective": "Barras emendadas",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Cutting.LongBarsAreSplicedWithTheLap",
+      "criterion": "Comprimento e traspasse fecham.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-05",
+      "name": "Separação",
+      "objective": "Separação",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Cutting.SeparatesDiameterGradeAndStirrups",
+      "criterion": "Por bitola, categoria e estribos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-COR-001-06",
+      "name": "Soma do aço",
+      "objective": "Soma do aço",
+      "type": "unitario",
+      "featureId": "COR-001",
+      "gtest": "Schedule.AddsUpToTheSteelOfEveryPiece",
+      "criterion": "Igual à soma de vigas, pilares, lajes e sapatas; barra única sobre o apoio das lajes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-DXF-001-01",
+      "name": "Todas as posições desenhadas",
+      "objective": "Todas as posições desenhadas",
+      "type": "interface",
+      "featureId": "DXF-001",
+      "gtest": "SheetsUi.EveryPositionIsDrawnAndListed",
+      "criterion": "Cada N aparece, o resumo soma o aço e nada sai da folha.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-DXF-001-02",
+      "name": "Arquivo DXF e PDF",
+      "objective": "Arquivo DXF e PDF",
+      "type": "interface",
+      "featureId": "DXF-001",
+      "gtest": "SheetsUi.DxfIsWellFormedAndPdfIsWritten",
+      "criterion": "Estrutura, camadas, acentos e símbolo de diâmetro corretos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-DXF-001-03",
+      "name": "Peça que não atende",
+      "objective": "Peça que não atende",
+      "type": "interface",
+      "featureId": "DXF-001",
+      "gtest": "SheetsUi.WhatDoesNotPassStaysOutAndIsNamed",
+      "criterion": "Fica fora e é citada na mensagem.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-VAL-018-01",
+      "name": "DXF aberto no CAD do usuário",
+      "objective": "DXF aberto no CAD do usuário",
+      "type": "manual",
+      "featureId": "VAL-018",
+      "gtest": null,
+      "criterion": "Desenhos, textos e escala corretos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-VAL-018-02",
+      "name": "Plano de corte conferido",
+      "objective": "Plano de corte conferido",
+      "type": "manual",
+      "featureId": "VAL-018",
+      "gtest": null,
+      "criterion": "Quantidades coerentes com o projeto.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-VAL-018-03",
+      "name": "Preços e custo",
+      "objective": "Preços e custo",
+      "type": "manual",
+      "featureId": "VAL-018",
+      "gtest": null,
+      "criterion": "Custo igual à conta própria.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
     }
   ]
 }

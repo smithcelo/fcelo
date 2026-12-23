@@ -57,6 +57,10 @@ struct Lance {
     int stirrups = 0, crossties = 0;         // estribos no lance e ganchos por estribo
     double steelArea = 0, minimumArea = 0, rho = 0;
     double lap = 0, barLength = 0;
+    double stirrupLength = 0;                // corte, com ganchos
+    // Ganchos por estribo: os que cruzam h (barras das faces b) e os que cruzam b.
+    std::array<int, 2> tieCount{};
+    std::array<double, 2> tieLength{};
     double mass = 0, stirrupMass = 0;        // kg
     double worst = 0;                        // maior razão entre os casos
     double length() const { return z1 - z0; }

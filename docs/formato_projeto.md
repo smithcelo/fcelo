@@ -109,5 +109,8 @@ anteriores somariam os dois sentidos do vento.
 - `settings.analysis.combinations`: `{enabled, alternate (0.25.0; ausente = falso), gammaG, gammaGFavourable, gammaQ,
   gammaW, psi0, psi1, psi2, psi0Wind, psi1Wind, psi2Wind}`. Sem o campo, as
   combinações ficam desligadas.
+- `settings.purchase` (0.27.0): `{stock (m; barra comercial), useful (m; sobra que se
+  aproveita), materials: [{name, price}], steel: [{diameter (m), grade (MPa), price}]}`.
+  `price` em R$/m³ para concretos e R$/kg para o resto. Só existe se algo foi informado.
 - `settings.wind`: os últimos dados usados no vento: `{v0 (m/s), s1, category (1 a
   5), s3, drag: [X, Y] (0 = tabela), influence (m), facade (m), directions}`.

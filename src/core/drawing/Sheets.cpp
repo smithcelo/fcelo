@@ -1,0 +1,808 @@
+#include "core/drawing/Sheets.h"
+
+#include "core/concrete/Cutting.h"
+#include "core/concrete/Formulas.h"
+#include "core/solver/Spatial.h"
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+
+namespace viga::drawing {
+namespace {
+using concrete::BarUse;
+using concrete::Owner;
+using concrete::Piece;
+
+constexpr double kPaper = 5;    // unidades por milímetro de papel (1:50, em cm)
+constexpr double kZoom = 2;     // cortes em 1:25
+constexpr double mm(double paper) { return paper * kPaper; }
+constexpr double kSmall = mm(2.0), kNormal = mm(2.5), kTitle = mm(3.5);
+constexpr double cm(double metres) { return metres * 100; }
+
+std::string decimal(double v, int places) {
+    std::ostringstream out;
+    out.setf(std::ios::fixed);
+    out.precision(places);
+    out << (std::abs(v) < 0.5 * std::pow(10, -places) ? 0.0 : v);
+    std::string text = out.str();
+    std::replace(text.begin(), text.end(), '.', ',');
+    return text;
+}
+std::string plain(double v) {
+    std::string text = decimal(v, 1);
+    if (text.size() > 2 && text.ends_with(",0")) text.resize(text.size() - 2);
+    return text;
+}
+std::string centimetres(double metres) { return plain(std::round(metres * 1000) / 10); }
+// O corte é arredondado para cima, como no plano de corte.
+std::string cutLength(double metres) { return std::to_string(static_cast<int>(std::ceil(metres * 100 - 1e-6))); }
+std::string phi(double diameter) { return "φ" + plain(diameter * 1000); }
+std::string label(const Piece& p) {
+    return "N" + std::to_string(p.number) + " " + std::to_string(p.quantity) + " " + phi(p.diameter) + " C=" + cutLength(p.length);
+}
+// Barra maior que a comercial: o traspasse vai escrito junto.
+std::string label(const Piece& p, double stock) {
+    return label(p) + (p.length > stock + 1e-9 ? " (emendar, traspasse " + centimetres(p.lap) + ")" : "");
+}
+std::string spaced(const Piece& p) {
+    std::string out = "N" + std::to_string(p.number) + " " + std::to_string(p.quantity) + " " + phi(p.diameter);
+    if (p.spacing > 0) out += " c/" + centimetres(p.spacing);
+    return out + " C=" + cutLength(p.length);
+}
+
+void write(Drawing& d, Point at, const std::string& text, double height = kNormal, Align align = Align::Left,
+           double angle = 0, Layer layer = Layer::Text) {
+    d.texts.push_back({layer, at, height, text, align, angle});
+}
+
+// Cota horizontal ou vertical: linha com traços nas pontas e o valor real escrito.
+void dimension(Drawing& d, Point a, Point b, const std::string& text, double side = 1) {
+    d.line(Layer::Dimension, a, b);
+    const double tick = mm(1);
+    for (const Point& p : {a, b}) d.line(Layer::Dimension, {p.x - tick, p.y - tick}, {p.x + tick, p.y + tick});
+    const bool vertical = std::abs(a.x - b.x) < std::abs(a.y - b.y);
+    const Point middle{(a.x + b.x) / 2, (a.y + b.y) / 2};
+    if (vertical) write(d, {middle.x - (side > 0 ? mm(0.8) : -mm(2.8)), middle.y}, text, kSmall, Align::Center, 90, Layer::Dimension);
+    else write(d, {middle.x, middle.y + (side > 0 ? mm(0.8) : -mm(2.8))}, text, kSmall, Align::Center, 0, Layer::Dimension);
+}
+
+// Estribo fechado, com os dois ganchos num canto e os lados escritos.
+Drawing stirrupShape(double a, double b, const std::string& text) {
+    Drawing d;
+    const double w = cm(a) * kZoom, h = cm(b) * kZoom, hook = std::min({mm(3), w / 2, h / 2});
+    d.rectangle(Layer::Stirrup, 0, 0, w, h);
+    d.line(Layer::Stirrup, {0, h}, {hook, h - 0.6 * hook});
+    d.line(Layer::Stirrup, {0, h}, {0.6 * hook, h - hook});
+    write(d, {w / 2, h + mm(1)}, centimetres(a), kSmall, Align::Center, 0, Layer::Dimension);
+    write(d, {-mm(1), h / 2}, centimetres(b), kSmall, Align::Center, 90, Layer::Dimension);
+    write(d, {0, -mm(4)}, text, kSmall);
+    return d;
+}
+Drawing tieShape(double straight, const std::string& text) {
+    Drawing d;
+    const double w = cm(straight) * kZoom, hook = mm(3);
+    d.paths.push_back({Layer::Stirrup, {{0.7 * hook, -hook}, {0, 0}, {w, 0}, {w - 0.7 * hook, -hook}}, false, false});
+    write(d, {w / 2, mm(1)}, centimetres(straight), kSmall, Align::Center, 0, Layer::Dimension);
+    write(d, {0, -hook - mm(3)}, text, kSmall);
+    return d;
+}
+
+// Título de um grupo de peças iguais, em linhas de no máximo "wide" letras.
+std::vector<std::string> wrap(const std::vector<std::string>& names, std::size_t wide) {
+    std::vector<std::string> out{""};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const std::string next = (i ? " = " : "") + names[i];
+        if (!out.back().empty() && out.back().size() + next.size() > wide) out.push_back("");
+        out.back() += next;
+    }
+    if (names.size() > 1) out.back() += " (" + std::to_string(names.size()) + "×)";
+    return out;
+}
+
+// Peças iguais num desenho só: a relação de aço multiplica pelo número delas.
+struct Group {
+    std::vector<int> ids;
+    std::vector<std::string> names;
+    std::vector<Piece> pieces;  // da primeira
+};
+
+struct Row {
+    std::string title;  // cabeçalho de grupo, se não vazio
+    std::string cells[5];
+};
+
+struct Totals {
+    std::map<std::pair<long, int>, std::pair<double, double>> list;  // comprimento e massa
+    void add(const Piece& p, int times) {
+        auto& item = list[{std::lround(p.diameter * 1e4), p.grade}];
+        item.first += times * p.quantity * p.length, item.second += times * p.mass();
+    }
+};
+
+class Kind {
+public:
+    Kind(const SheetData& data, std::string title) : data_(data), title_(std::move(title)) {}
+
+    void block(Drawing d) { blocks_.push_back(std::move(d)); }
+    void list(const Group& group) {
+        for (const auto& line : wrap(group.names, 38)) rows_.push_back({line, {}});
+        const int times = static_cast<int>(group.ids.size());
+        // Uma linha por número: nos pilares, lances iguais se somam.
+        std::map<int, std::pair<Piece, int>> unique;
+        for (const auto& p : group.pieces) {
+            unique.emplace(p.number, std::pair{p, 0}).first->second.second += p.quantity * times;
+            totals_.add(p, times);
+        }
+        for (const auto& [number, entry] : unique) {
+            const auto& [p, count] = entry;
+            const auto cuts = concrete::pieces(p, static_cast<int>(std::lround(data_.stock * 100)));
+            const int length = static_cast<int>(std::ceil(p.length * 100 - 1e-6));
+            rows_.push_back({"", {"N" + std::to_string(number), phi(p.diameter), std::to_string(count),
+                                  std::to_string(length) + (cuts.size() > 1 ? "*" : ""),
+                                  std::to_string(static_cast<long long>(count) * length)}});
+            if (cuts.size() > 1) spliced_ = true;
+        }
+    }
+
+    // Na menor folha em que tudo cabe; se nem na A1, em várias A1.
+    void compose(std::vector<Sheet>& out) {
+        if (blocks_.empty()) return;
+        tables();
+        for (const auto& [width, height] : {std::pair{420.0, 297.0}, std::pair{594.0, 420.0}, std::pair{841.0, 594.0}})
+            if (place(mm(width), mm(height), width > 800, out)) return;
+    }
+
+private:
+    // Distribui os blocos da esquerda para a direita e de cima para baixo. several: aceita
+    // mais de uma folha, e folhas maiores que o formato.
+    bool place(double kWidth, double kHeight, bool several, std::vector<Sheet>& out) const {
+        constexpr double kLeft = mm(25), kEdge = mm(10), kGap = mm(12);
+        constexpr double kStampWidth = mm(175), kStampHeight = mm(48);
+        std::vector<std::vector<std::pair<const Drawing*, Point>>> pages;
+        std::vector<std::pair<double, double>> sizes;
+        double x = 0, top = 0, shelf = 0;
+        const auto open = [&] {
+            pages.emplace_back(), sizes.emplace_back(kWidth, kHeight);
+            x = kLeft + mm(5), top = kHeight - kEdge - mm(5), shelf = 0;
+        };
+        open();
+        for (const auto& block : blocks_) {
+            const Box box = block.bounds();
+            const double w = box.width(), h = box.height();
+            const auto fits = [&] {
+                const double floor = top - h;
+                if (floor < kEdge + mm(5)) return false;
+                const double right = floor < kEdge + kStampHeight + kGap ? kWidth - kEdge - kStampWidth - kGap
+                                                                         : kWidth - kEdge - mm(5);
+                return x + w <= right;
+            };
+            if (!fits()) {
+                x = kLeft + mm(5), top -= shelf + kGap, shelf = 0;
+                if (!fits()) {
+                    if (!several) return false;
+                    if (!pages.back().empty()) open();
+                    if (!fits()) {
+                        // Maior que a folha: ela cresce para esta peça.
+                        auto& size = sizes.back();
+                        size.first = std::max(size.first, x + w + mm(5) + kEdge);
+                        const double needed = h + kStampHeight + kGap + 2 * kEdge + mm(10);
+                        if (needed > size.second) top += needed - size.second, size.second = needed;
+                        pages.back().emplace_back(&block, Point{x - box.x0, top - box.y1});
+                        open();
+                        continue;
+                    }
+                }
+            }
+            pages.back().emplace_back(&block, Point{x - box.x0, top - box.y1});
+            x += w + kGap, shelf = std::max(shelf, h);
+        }
+        if (pages.back().empty()) pages.pop_back(), sizes.pop_back();
+        for (std::size_t i = 0; i < pages.size(); ++i) {
+            Sheet sheet;
+            sheet.title = title_ + (pages.size() > 1 ? " " + std::to_string(i + 1) : "");
+            sheet.width = sizes[i].first, sheet.height = sizes[i].second;
+            for (const auto& [block, at] : pages[i]) sheet.drawing.add(*block, at);
+            sheet.drawing.rectangle(Layer::Frame, 0, 0, sheet.width, sheet.height);
+            sheet.drawing.rectangle(Layer::Frame, kLeft, kEdge, sheet.width - kEdge, sheet.height - kEdge);
+            stamp(sheet, sheet.width - kEdge - kStampWidth, kEdge, kStampWidth, kStampHeight);
+            out.push_back(std::move(sheet));
+        }
+        return true;
+    }
+
+    void stamp(Sheet& sheet, double x, double y, double w, double h) const {
+        Drawing& d = sheet.drawing;
+        d.rectangle(Layer::Frame, x, y, x + w, y + h);
+        const auto line = [&](double fromTop, const std::string& text, double height) {
+            write(d, {x + mm(4), y + h - mm(fromTop)}, text, height, Align::Left, 0, Layer::Frame);
+        };
+        line(8, sheet.title, kTitle);
+        line(15, "Projeto: " + (data_.project.empty() ? std::string("sem nome") : data_.project), kNormal);
+        line(21, "Escala 1:50; cortes, estribos e sapatas em 1:25. Medidas em cm.", kSmall);
+        line(26, "1 unidade do desenho = 1 cm (nos detalhes 1:25, meio cm).", kSmall);
+        line(31, "Estribos e ganchos: comprimentos de corte já com as dobras.", kSmall);
+        line(36, "Desenho gerado pelo SIGMA " + data_.version + ". Conferir antes de executar:", kSmall);
+        line(41, "a responsabilidade é do engenheiro que assinar o projeto.", kSmall);
+        write(d, {x + w - mm(4), y + h - mm(8)}, "Folha", kNormal, Align::Right, 0, Layer::Frame);
+    }
+
+    void tables() {
+        constexpr double kRow = mm(5);
+        constexpr double widths[] = {mm(12), mm(14), mm(16), mm(20), mm(24)};
+        constexpr int kMost = 62;
+        double total = 0;
+        for (double w : widths) total += w;
+        for (std::size_t from = 0; from < rows_.size();) {
+            // Um cabeçalho não fica sozinho no pé da tabela.
+            std::size_t to = std::min(rows_.size(), from + kMost);
+            while (to < rows_.size() && to > from + 1 && !rows_[to - 1].title.empty()) --to;
+            Drawing d;
+            double y = 0;
+            write(d, {total / 2, y + mm(1.5)}, from ? "RELAÇÃO DO AÇO (cont.)" : "RELAÇÃO DO AÇO", kNormal, Align::Center, 0, Layer::Table);
+            const auto rule = [&] { d.line(Layer::Table, {0, y}, {total, y}); };
+            const auto cells = [&](const std::string* text) {
+                double x = 0;
+                for (std::size_t c = 0; c < 5; ++c) {
+                    write(d, {x + widths[c] / 2, y - kRow + mm(1.4)}, text[c], kSmall, Align::Center, 0, Layer::Table);
+                    x += widths[c];
+                }
+                y -= kRow;
+                rule();
+            };
+            const double start = y;
+            rule();
+            const std::string head[] = {"Pos.", "φ (mm)", "Quant.", "Unit. (cm)", "Total (cm)"};
+            cells(head);
+            for (std::size_t i = from; i < to; ++i) {
+                if (rows_[i].title.empty()) {
+                    cells(rows_[i].cells);
+                } else {
+                    write(d, {mm(1.5), y - kRow + mm(1.4)}, rows_[i].title, kSmall, Align::Left, 0, Layer::Table);
+                    y -= kRow;
+                    rule();
+                }
+            }
+            for (double x : {0.0, total}) d.line(Layer::Table, {x, start}, {x, y});
+            if (spliced_ && to == rows_.size())
+                write(d, {0, y - mm(4)}, "* maior que a barra de " + plain(data_.stock) + " m: emendar por traspasse.", kSmall, Align::Left, 0, Layer::Table);
+            blocks_.push_back(std::move(d));
+            from = to;
+        }
+        Drawing d;
+        constexpr double sizes[] = {mm(16), mm(16), mm(26), mm(24)};
+        double wide = 0, y = 0, mass = 0;
+        for (double w : sizes) wide += w;
+        write(d, {wide / 2, mm(1.5)}, "RESUMO DO AÇO", kNormal, Align::Center, 0, Layer::Table);
+        d.line(Layer::Table, {0, 0}, {wide, 0});
+        const auto line = [&](const std::vector<std::string>& text) {
+            double x = 0;
+            for (std::size_t c = 0; c < text.size(); ++c) {
+                write(d, {x + sizes[c] / 2, y - kRow + mm(1.4)}, text[c], kSmall, Align::Center, 0, Layer::Table);
+                x += sizes[c];
+            }
+            y -= kRow;
+            d.line(Layer::Table, {0, y}, {wide, y});
+        };
+        line({"Aço", "φ (mm)", "Compr. (m)", "Massa (kg)"});
+        for (const auto& [key, value] : totals_.list) {
+            line({"CA-" + std::to_string(key.second / 10), plain(static_cast<double>(key.first) / 10), decimal(value.first, 1), decimal(value.second, 1)});
+            mass += value.second;
+        }
+        line({"Total", "", "", decimal(mass, 1)});
+        for (double x : {0.0, wide}) d.line(Layer::Table, {x, 0}, {x, y});
+        write(d, {0, y - mm(4)}, "Sem perdas de corte.", kSmall, Align::Left, 0, Layer::Table);
+        blocks_.push_back(std::move(d));
+    }
+
+    const SheetData& data_;
+    std::string title_;
+    std::vector<Drawing> blocks_;
+    std::vector<Row> rows_;
+    Totals totals_;
+    bool spliced_ = false;
+};
+
+std::string fckText(double fck) { return "fck " + plain(fck / 1e6) + " MPa"; }
+
+// ---------------------------------------------------------------- vigas
+
+Drawing beamSection(const concrete::Design& d, const concrete::Params& p, double x, const std::string& name) {
+    Drawing out;
+    const double box = cm(d.boxWidth()) * kZoom, h = cm(d.height) * kZoom, web = cm(d.width) * kZoom, left = (box - web) / 2;
+    if (d.flangeWidth > d.width) {
+        const double hf = cm(d.flangeThickness) * kZoom, y = d.flangeTop ? h - hf : hf;
+        if (d.flangeTop)
+            out.paths.push_back({Layer::Concrete, {{left, 0}, {left + web, 0}, {left + web, y}, {box, y}, {box, h}, {0, h}, {0, y}, {left, y}}, true, false});
+        else
+            out.paths.push_back({Layer::Concrete, {{0, 0}, {box, 0}, {box, y}, {left + web, y}, {left + web, h}, {left, h}, {left, y}, {0, y}}, true, false});
+    } else {
+        out.rectangle(Layer::Concrete, 0, 0, box, h);
+    }
+    const double inset = cm(p.cover + d.phiStirrup / 2) * kZoom;
+    out.rectangle(Layer::Stirrup, left + inset, inset, left + web - inset, h - inset);
+    std::map<int, std::pair<int, Point>> seen;  // número -> quantas e onde
+    for (const auto* bar : d.barsAt(x)) {
+        const Point at{cm(bar->across) * kZoom, cm(bar->height) * kZoom};
+        out.circles.push_back({Layer::Steel, at, std::max(cm(bar->diameter) * kZoom / 2, mm(0.4)), true});
+        auto& item = seen[bar->position];
+        ++item.first, item.second = {std::max(item.first == 1 ? at.x : item.second.x, at.x), at.y};
+    }
+    // Rótulos à direita, afastados o bastante para não se cobrirem.
+    std::vector<std::pair<double, std::string>> labels;
+    for (const auto& [number, item] : seen) {
+        const auto position = std::find_if(d.positions.begin(), d.positions.end(), [n = number](const auto& q) { return q.number == n; });
+        labels.emplace_back(item.second.y, std::to_string(item.first) + " N" + std::to_string(number) +
+                                               (position == d.positions.end() ? "" : " " + phi(position->diameter)));
+    }
+    std::sort(labels.begin(), labels.end());
+    double last = -1e30;
+    for (auto& [y, text] : labels) {
+        const double at = std::max(y - kSmall / 2, last + mm(3));
+        write(out, {box + mm(2), at}, text, kSmall);
+        last = at;
+    }
+    dimension(out, {0, -mm(4)}, {box, -mm(4)}, centimetres(d.boxWidth()), -1);
+    dimension(out, {-mm(4), 0}, {-mm(4), h}, centimetres(d.height));
+    write(out, {box / 2, -mm(12)}, "CORTE " + name + "-" + name, kSmall, Align::Center);
+    return out;
+}
+
+Drawing beamBlock(const SheetData& data, const Group& group) {
+    const auto& d = data.beams->at(group.ids.front());
+    const auto& params = data.model->details().at(group.ids.front()).params;
+    Drawing out;
+    const double L = cm(d.length), h = cm(d.height);
+    const Piece *stirrup = nullptr, *flange = nullptr;
+    std::map<BarUse, std::vector<const Piece*>> rows;
+    for (const auto& p : group.pieces) {
+        if (p.use == BarUse::Stirrup) stirrup = &p;
+        else if (p.use == BarUse::FlangeTie) flange = &p;
+        else rows[p.use].push_back(&p);
+    }
+    // Barras fora da viga, na posição em que ficam, com os ganchos.
+    const auto bars = [&](const std::vector<const Piece*>& list, double& y, double step, double hookSide) {
+        for (const Piece* p : list) {
+            const auto position = std::find_if(d.positions.begin(), d.positions.end(), [&](const auto& q) { return q.number == p->number; });
+            if (position == d.positions.end()) continue;
+            const double x0 = cm(position->x0), x1 = cm(position->x1);
+            Path path{Layer::Steel, {}, false, false};
+            const double hook = mm(3) * hookSide;
+            if (p->hook0 > 0) path.points.push_back({x0, y + hook});
+            path.points.push_back({x0, y}), path.points.push_back({x1, y});
+            if (p->hook1 > 0) path.points.push_back({x1, y + hook});
+            out.paths.push_back(std::move(path));
+            write(out, {(x0 + x1) / 2, y + mm(0.8)}, label(*p, data.stock), kSmall, Align::Center);
+            const double middle = y + (hook > 0 ? mm(0.5) : -mm(2.5));
+            if (p->hook0 > 0) write(out, {x0 - mm(0.8), middle}, centimetres(p->hook0), kSmall, Align::Right, 0, Layer::Dimension);
+            if (p->hook1 > 0) write(out, {x1 + mm(0.8), middle}, centimetres(p->hook1), kSmall, Align::Left, 0, Layer::Dimension);
+            y += step;
+        }
+    };
+    double above = h + mm(9);
+    bars(rows[BarUse::Top], above, mm(7), -1);
+
+    out.rectangle(Layer::Concrete, 0, 0, L, h);
+    if (d.flangeWidth > d.width) {
+        const double y = d.flangeTop ? h - cm(d.flangeThickness) : cm(d.flangeThickness);
+        out.line(Layer::Concrete, {0, y}, {L, y});
+    }
+    for (double x : d.supports) {
+        const double s = cm(x), t = mm(3);
+        out.paths.push_back({Layer::Axis, {{s, 0}, {s - 0.7 * t, -t}, {s + 0.7 * t, -t}}, true, false});
+    }
+    const double cover = cm(params.cover);
+    const double zoneY = -mm(6), spanY = -mm(14);
+    for (const auto& z : d.zones) {
+        const double x0 = cm(z.x0), x1 = cm(z.x1), step = cm(z.spacing);
+        for (double x = x0 + step / 2; x < x1; x += step) out.line(Layer::Stirrup, {x, cover}, {x, h - cover});
+        dimension(out, {x0, zoneY}, {x1, zoneY}, phi(d.phiStirrup) + " c/" + centimetres(z.spacing) + " (" + centimetres(z.x1 - z.x0) + ")", -1);
+    }
+    for (const auto& hanging : d.hangings) {
+        const double x0 = cm(hanging.x0), x1 = cm(hanging.x1);
+        for (int i = 0; i < hanging.count; ++i) {
+            const double x = x0 + (x1 - x0) * (i + 0.5) / hanging.count;
+            out.line(Layer::Steel, {x, cover}, {x, h - cover}, true);
+        }
+        write(out, {(x0 + x1) / 2, h + mm(1.5)}, "+" + std::to_string(hanging.count * std::max(1, d.legs / 2)) + " " + phi(d.phiStirrup) + " suspensão",
+              kSmall, Align::Center);
+    }
+    std::vector<double> marks{0};
+    for (double x : d.supports) marks.push_back(cm(x));
+    marks.push_back(L);
+    std::sort(marks.begin(), marks.end());
+    for (std::size_t i = 1; i < marks.size(); ++i)
+        if (marks[i] - marks[i - 1] > 1) dimension(out, {marks[i - 1], spanY}, {marks[i], spanY}, plain(marks[i] - marks[i - 1]), -1);
+    double below = -mm(25);
+    bars(rows[BarUse::Bottom], below, -mm(7), 1);
+    bars(rows[BarUse::Skin], below, -mm(7), 0);
+    bars(rows[BarUse::Flange], below, -mm(7), 0);
+    if (flange) write(out, {0, below}, spaced(*flange) + ": transversais da mesa, retas com ganchos", kSmall);
+
+    // Cortes onde o momento é maior para cada lado.
+    double positive = 0, negative = 0, xp = d.length / 2, xn = -1;
+    for (const auto& s : d.stations) {
+        if (s.mdMax > positive) positive = s.mdMax, xp = s.x;
+        if (-s.mdMin > negative && s.steelTop > 0) negative = -s.mdMin, xn = s.x;
+    }
+    std::vector<double> cuts{xp};
+    if (xn >= 0 && std::abs(xn - xp) > 0.1 && negative > 0.05 * positive) cuts.push_back(xn);
+    std::sort(cuts.begin(), cuts.end());
+    double x = L + mm(18);
+    for (std::size_t i = 0; i < cuts.size(); ++i) {
+        const std::string name(1, static_cast<char>('A' + i));
+        const double at = std::clamp(cm(cuts[i]), mm(1), std::max(mm(1), L - mm(1)));
+        for (const auto& [from, to] : {std::pair{h + mm(1), h + mm(5)}, std::pair{-mm(1), -mm(4)}}) out.line(Layer::Axis, {at, from}, {at, to});
+        write(out, {at + mm(0.8), h + mm(3)}, name, kSmall, Align::Left, 0, Layer::Axis);
+        const Drawing section = beamSection(d, params, cuts[i], name);
+        const Box box = section.bounds();
+        out.add(section, {x - box.x0, 0});
+        x += box.width() + mm(8);
+    }
+    if (stirrup) {
+        const Drawing shape = stirrupShape(stirrup->side0, stirrup->side1, label(*stirrup));
+        out.add(shape, {x - shape.bounds().x0, 0});
+    }
+    // Título em cima de tudo.
+    const Box box = out.bounds();
+    double y = box.y1 + mm(4);
+    const auto lines = wrap(group.names, 60);
+    write(out, {0, y}, centimetres(d.boxWidth()) + " × " + centimetres(d.height) + " cm, " + fckText(params.fck) + ", cobrimento " +
+                           centimetres(params.cover) + " cm", kSmall);
+    y += mm(5);
+    for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(out, {0, y}, lines[i], kTitle);
+    return out;
+}
+
+// ---------------------------------------------------------------- pilares
+
+bool sameLance(const concrete::Lance& a, const concrete::Lance& b) {
+    const auto near = [](double x, double y) { return std::abs(x - y) < 1e-6; };
+    return near(a.b, b.b) && near(a.h, b.h) && near(a.length(), b.length()) && a.barsB == b.barsB && a.barsH == b.barsH &&
+           near(a.phi, b.phi) && near(a.phiStirrup, b.phiStirrup) && near(a.spacing, b.spacing) && near(a.lap, b.lap) &&
+           near(a.barLength, b.barLength);
+}
+
+Drawing lanceBlock(const SheetData& data, const Group& group, std::size_t first, std::size_t last) {
+    const auto& d = data.columns->at(group.ids.front());
+    const auto& params = data.model->details().at(group.ids.front()).params;
+    const auto& l = d.lances[first];
+    std::map<BarUse, std::vector<const Piece*>> pieces;
+    for (const auto& p : group.pieces)
+        if (p.part == static_cast<int>(first)) pieces[p.use].push_back(&p);
+    Drawing out;
+    // Elevação pela maior face.
+    const double side = cm(std::max(l.b, l.h)), H = cm(l.length()), inset = cm(d.cover + l.phiStirrup + l.phi / 2), cover = cm(d.cover);
+    out.rectangle(Layer::Concrete, 0, 0, side, H);
+    for (double y = cm(l.spacing) / 2; y < H; y += cm(l.spacing)) out.line(Layer::Stirrup, {cover, y}, {side - cover, y});
+    for (double x : {inset, side - inset}) {
+        Path bar{Layer::Steel, {{x, 0}, {x, l.lap > 0 ? H + cm(l.lap) : H - cover}}, false, false};
+        if (!(l.lap > 0)) bar.points.push_back({x < side / 2 ? x + mm(3) : x - mm(3), H - cover});
+        out.paths.push_back(std::move(bar));
+    }
+    dimension(out, {-mm(4), 0}, {-mm(4), H}, plain(H));
+    if (l.lap > 0) dimension(out, {-mm(4), H}, {-mm(4), H + cm(l.lap)}, centimetres(l.lap));
+    write(out, {side + mm(4), H / 2}, phi(l.phiStirrup) + " c/" + centimetres(l.spacing), kSmall, Align::Center, 90);
+    for (const Piece* p : pieces[BarUse::Main]) write(out, {side + mm(8.5), H / 2}, label(*p, data.stock), kSmall, Align::Center, 90);
+    // Corte, com a largura b na horizontal.
+    Drawing cut;
+    const double b = cm(l.b) * kZoom, h = cm(l.h) * kZoom, edge = cm(d.cover + l.phiStirrup / 2) * kZoom;
+    cut.rectangle(Layer::Concrete, 0, 0, b, h);
+    cut.rectangle(Layer::Stirrup, edge, edge, b - edge, h - edge);
+    for (const auto& bar : concrete::columnBars(l.b, l.h, d.cover, l.phiStirrup, l.phi, l.barsB, l.barsH))
+        cut.circles.push_back({Layer::Steel, {b / 2 + cm(bar.z) * kZoom, h / 2 + cm(bar.y) * kZoom}, std::max(cm(l.phi) * kZoom / 2, mm(0.4)), true});
+    dimension(cut, {0, -mm(4)}, {b, -mm(4)}, centimetres(l.b), -1);
+    dimension(cut, {-mm(4), 0}, {-mm(4), h}, centimetres(l.h));
+    write(cut, {b / 2, -mm(12)}, std::to_string(l.bars()) + " " + phi(l.phi), kSmall, Align::Center);
+    double x = side + mm(21), base = mm(14);
+    out.add(cut, {x, base});
+    x += std::max(b, mm(12)) + mm(14);
+    for (const Piece* p : pieces[BarUse::Stirrup]) {
+        const Drawing shape = stirrupShape(p->side0, p->side1, label(*p));
+        out.add(shape, {x, base});
+        double y = base + shape.bounds().y1 + mm(9);
+        for (const Piece* tie : pieces[BarUse::Tie]) {
+            const Drawing hook = tieShape(tie->straight, label(*tie));
+            out.add(hook, {x, y});
+            y += mm(14);
+        }
+    }
+    const Box box = out.bounds();
+    double y = box.y1 + mm(4);
+    const auto lines = wrap(group.names, 34);
+    const std::string which = d.lances.size() == 1 ? std::string()
+                              : first == last      ? "Lance " + std::to_string(first + 1) + ", "
+                                                   : "Lances " + std::to_string(first + 1) + " a " + std::to_string(last + 1) + ", ";
+    write(out, {0, y}, "Cobrimento " + centimetres(d.cover) + " cm, " + fckText(params.fck), kSmall);
+    write(out, {0, y + mm(4)}, which + "cotas " + decimal(l.z0, 2) + " a " + decimal(d.lances[last].z1, 2) + " m", kSmall);
+    y += mm(9);
+    for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(out, {0, y}, lines[i], kTitle);
+    return out;
+}
+
+// ---------------------------------------------------------------- lajes
+
+// Contorno das vigas e dos pilares de um piso, em planta.
+void outline(const model::StructuralModel& m, double z, Drawing& d) {
+    const auto size = [&](int id, double& b, double& h) {
+        const auto found = m.sections().find(m.elements().at(id).section);
+        if (found == m.sections().end() || found->second.dimensions.empty()) return false;
+        const auto& s = found->second;
+        // Na planta interessa a largura; nas seções T, a alma.
+        b = s.shape == "t" || s.shape == "t_inverted" ? s.dimensions.at(2) : s.dimensions[0];
+        h = s.shape == "rectangle" ? s.dimensions.at(1) : s.dimensions[0];
+        return true;
+    };
+    for (const auto& [id, e] : m.elements()) {
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        double width = 0, height = 0;
+        if (!size(id, width, height)) continue;
+        if (m.level(id) && std::abs(a.z - z) < 1e-4) {
+            const double length = std::hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / length, ny = (b.x - a.x) / length;
+            for (double side : {-0.5, 0.5})
+                d.line(Layer::Concrete, {cm(a.x + side * width * nx), cm(a.y + side * width * ny)}, {cm(b.x + side * width * nx), cm(b.y + side * width * ny)});
+        } else if (m.vertical(id) && std::abs(std::max(a.z, b.z) - z) < 1e-4) {
+            const auto axis = solver::localAxes(m, id).y;  // direção da altura h
+            const double ux = axis.x * height / 2, uy = axis.y * height / 2, vx = -axis.y * width / 2, vy = axis.x * width / 2;
+            d.paths.push_back({Layer::Concrete,
+                               {{cm(a.x - ux - vx), cm(a.y - uy - vy)}, {cm(a.x + ux - vx), cm(a.y + uy - vy)},
+                                {cm(a.x + ux + vx), cm(a.y + uy + vy)}, {cm(a.x - ux + vx), cm(a.y - uy + vy)}}, true, false});
+        }
+    }
+}
+
+// Uma barra desenhada, e a faixa em que ela se repete, com um ponto no cruzamento.
+void spread(Drawing& d, bool alongX, double at, double from, double to, double hook0, double hook1, double range0, double range1,
+            const std::string& text, double where = 0.5) {
+    const auto point = [&](double along, double across) { return alongX ? Point{along, across} : Point{across, along}; };
+    Path bar{Layer::Steel, {}, false, false};
+    const double side = mm(2) * (alongX ? -1 : 1);
+    if (hook0 > 0) bar.points.push_back(point(from, at + side));
+    bar.points.push_back(point(from, at)), bar.points.push_back(point(to, at));
+    if (hook1 > 0) bar.points.push_back(point(to, at + side));
+    d.paths.push_back(std::move(bar));
+    const double cross = from + 0.12 * (to - from);
+    d.line(Layer::Dimension, point(cross, range0), point(cross, range1));
+    for (double end : {range0, range1}) d.line(Layer::Dimension, point(cross - mm(1), end), point(cross + mm(1), end));
+    d.circles.push_back({Layer::Dimension, point(cross, at), mm(0.8), false});
+    // Fora do cruzamento com a barra da outra direção.
+    const Point middle = point(from + where * (to - from), at);
+    if (alongX) write(d, {middle.x, middle.y + mm(0.8)}, text, kSmall, Align::Center);
+    else write(d, {middle.x - mm(0.8), middle.y}, text, kSmall, Align::Center, 90);
+}
+
+void slabSheets(const SheetData& data, Kind& kind) {
+    std::map<long, std::vector<const slabs::SlabDesign*>> floors;
+    for (const auto& s : *data.slabs)
+        if (s.ok()) floors[std::lround(s.rect.z * 1000)].push_back(&s);
+    for (const auto& [level, list] : floors) {
+        const double z = static_cast<double>(level) / 1000;
+        Drawing bottom, top;
+        outline(*data.model, z, bottom), outline(*data.model, z, top);
+        bool upper = false;
+        for (const auto* s : list) {
+            const auto& r = s->rect;
+            const double x0 = cm(r.x0), x1 = cm(r.x1), y0 = cm(r.y0), y1 = cm(r.y1), w = x1 - x0, h = y1 - y0;
+            Group group{{s->id}, {"L" + std::to_string(s->id)}, {}};
+            for (Drawing* d : {&bottom, &top}) {
+                write(*d, {x0 + 0.60 * w, y0 + 0.72 * h}, "L" + std::to_string(s->id), kTitle, Align::Center);
+                write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(4)}, "h=" + centimetres(s->h), kSmall, Align::Center);
+            }
+            for (const auto& p : *data.pieces) {
+                if (p.owner != Owner::Slab || p.id != s->id) continue;
+                group.pieces.push_back(p);
+                const double half = cm(p.straight) / 2;
+                const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
+                switch (p.use) {
+                case BarUse::SlabBottomX: spread(bottom, true, y0 + 0.38 * h, (x0 + x1) / 2 - half, (x0 + x1) / 2 + half, 0, 0, y0, y1, spaced(p), 0.60); break;
+                case BarUse::SlabBottomY: spread(bottom, false, x0 + 0.30 * w, (y0 + y1) / 2 - half, (y0 + y1) / 2 + half, 0, 0, x0, x1, spaced(p), 0.70); break;
+                case BarUse::SlabTop: {
+                    upper = true;
+                    const bool alongX = p.edge % 2 == 1;  // cruza um lado paralelo a Y
+                    const double at = p.edge == 0 ? y0 : p.edge == 1 ? x1 : p.edge == 2 ? y1 : x0;
+                    const bool inward = !p.other, before = p.edge == 1 || p.edge == 2;  // a laje fica antes do lado
+                    const double from = inward ? (before ? at - 2 * half : at) : at - half;
+                    spread(top, alongX, alongX ? y0 + 0.45 * h : x0 + 0.42 * w, from, from + 2 * half, p.hook0, p.hook1,
+                           alongX ? y0 : x0, alongX ? y1 : x1, own);
+                    break;
+                }
+                case BarUse::SlabDistribution: {
+                    // Paralela ao apoio, amarrando as barras de cima: só o rótulo e um traço.
+                    upper = true;
+                    const bool alongX = p.edge % 2 == 0;
+                    const double inside = mm(6), at = p.edge == 0 ? y0 + inside : p.edge == 1 ? x1 - inside : p.edge == 2 ? y1 - inside : x0 + inside;
+                    if (alongX) {
+                        top.line(Layer::Steel, {x0, at}, {x1, at}, true);
+                        write(top, {x0 + 0.76 * w, at + mm(0.8)}, own, kSmall, Align::Center);
+                    } else {
+                        top.line(Layer::Steel, {at, y0}, {at, y1}, true);
+                        write(top, {at - mm(0.8), y0 + 0.74 * h}, own, kSmall, Align::Center, 90);
+                    }
+                    break;
+                }
+                case BarUse::SlabCorner: {
+                    upper = true;
+                    // Malha nos cantos em que os dois lados são só apoiados.
+                    const double side = cm(p.straight);
+                    const bool corners[4] = {!s->continuous[0] && !s->continuous[3], !s->continuous[0] && !s->continuous[1],
+                                             !s->continuous[2] && !s->continuous[1], !s->continuous[2] && !s->continuous[3]};
+                    const Point at[4] = {{x0, y0}, {x1 - side, y0}, {x1 - side, y1 - side}, {x0, y1 - side}};
+                    bool named = false;
+                    for (int c = 0; c < 4; ++c) {
+                        if (!corners[c]) continue;
+                        top.paths.push_back({Layer::Steel, {{at[c].x, at[c].y}, {at[c].x + side, at[c].y}, {at[c].x + side, at[c].y + side}, {at[c].x, at[c].y + side}}, true, true});
+                        if (named) continue;
+                        named = true;
+                        const bool left = c == 0 || c == 3;
+                        const double x = left ? at[c].x + side + mm(1) : at[c].x - mm(1);
+                        const Align align = left ? Align::Left : Align::Right;
+                        write(top, {x, at[c].y + side / 2}, own, kSmall, align);
+                        write(top, {x, at[c].y + side / 2 - mm(3.5)}, "malha nos cantos", kSmall, align);
+                    }
+                    break;
+                }
+                default: break;
+                }
+            }
+            kind.list(group);
+        }
+        const std::string where = "Piso na cota " + decimal(z, 2) + " m";
+        const auto finish = [&](Drawing& d, const std::string& title) {
+            const Box box = d.bounds();
+            write(d, {box.x0, box.y1 + mm(9)}, title, kTitle);
+            write(d, {box.x0, box.y1 + mm(4)}, where + ", " + fckText(list.front()->fck), kSmall);
+            kind.block(d);
+        };
+        finish(bottom, "ARMADURA INFERIOR");
+        if (upper) finish(top, "ARMADURA SUPERIOR");
+    }
+}
+
+// ---------------------------------------------------------------- sapatas
+
+Drawing footingBlock(const SheetData& data, const Group& group) {
+    const auto& d = data.footings->at(group.ids.front());
+    const auto& f = data.model->footings().at(group.ids.front());
+    Drawing out;
+    const double a = cm(f.a) * kZoom, b = cm(f.b) * kZoom, h = cm(f.h) * kZoom, ap = cm(d.ap) * kZoom, bp = cm(d.bp) * kZoom,
+                 cover = cm(f.cover) * kZoom;
+    const Piece *px = nullptr, *py = nullptr;
+    for (const auto& p : group.pieces) (p.use == BarUse::FootingX ? px : py) = &p;
+    // Planta.
+    const double plan = h + mm(26);
+    out.rectangle(Layer::Concrete, 0, plan, a, plan + b);
+    out.rectangle(Layer::Concrete, (a - ap) / 2, plan + (b - bp) / 2, (a + ap) / 2, plan + (b + bp) / 2);
+    if (px)
+        for (int i = 0; i < px->quantity; ++i) {
+            const double y = plan + cover + (b - 2 * cover) * (px->quantity > 1 ? static_cast<double>(i) / (px->quantity - 1) : 0.5);
+            out.line(Layer::Steel, {cover, y}, {a - cover, y});
+        }
+    if (py)
+        for (int i = 0; i < py->quantity; ++i) {
+            const double x = cover + (a - 2 * cover) * (py->quantity > 1 ? static_cast<double>(i) / (py->quantity - 1) : 0.5);
+            out.line(Layer::Stirrup, {x, plan + cover}, {x, plan + b - cover});
+        }
+    dimension(out, {0, plan + b + mm(4)}, {a, plan + b + mm(4)}, centimetres(f.a));
+    dimension(out, {-mm(4), plan}, {-mm(4), plan + b}, centimetres(f.b));
+    if (px) write(out, {a / 2, plan - mm(4)}, spaced(*px) + " (X)", kSmall, Align::Center);
+    if (py) write(out, {a + mm(4), plan + b / 2}, spaced(*py) + " (Y)", kSmall, Align::Center, 90);
+    // Corte paralelo a X.
+    out.rectangle(Layer::Concrete, 0, 0, a, h);
+    for (double x : {(a - ap) / 2, (a + ap) / 2}) out.line(Layer::Concrete, {x, h}, {x, h + mm(8)});
+    if (px) {
+        const double hook = cm(px->hook0) * kZoom;
+        out.paths.push_back({Layer::Steel, {{cover, cover + hook}, {cover, cover}, {a - cover, cover}, {a - cover, cover + hook}}, false, false});
+    }
+    if (py)
+        for (int i = 0; i < py->quantity; ++i) {
+            const double r = std::max(cm(py->diameter) * kZoom / 2, mm(0.4));
+            out.circles.push_back({Layer::Steel, {cover + (a - 2 * cover) * (py->quantity > 1 ? static_cast<double>(i) / (py->quantity - 1) : 0.5), cover + 2 * r}, r, true});
+        }
+    dimension(out, {-mm(4), 0}, {-mm(4), h}, centimetres(f.h));
+    write(out, {a / 2, -mm(4)}, "Corte (assentamento " + centimetres(f.depth) + " cm abaixo do terreno)", kSmall, Align::Center);
+    double y = out.bounds().y1 + mm(4);
+    write(out, {0, y}, "Pilar " + centimetres(d.ap) + " × " + centimetres(d.bp) + ", " + fckText(d.fck) + ", cobrimento " + centimetres(f.cover) + " cm", kSmall);
+    write(out, {0, y + mm(4)}, "Tensão no solo até " + plain(f.soil / 1000) + " kPa", kSmall);
+    y += mm(9);
+    const auto lines = wrap(group.names, 34);
+    for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(out, {0, y}, lines[i], kTitle);
+    return out;
+}
+
+// ---------------------------------------------------------------- agrupamento
+
+// Junta as peças de mesma chave, na ordem em que aparecem.
+template <class Key>
+std::vector<Group> gather(const SheetData& data, Owner owner, const Key& keyOf) {
+    std::vector<Group> out;
+    std::map<std::string, std::size_t> seen;
+    std::map<int, std::vector<Piece>> own;
+    std::vector<int> order;
+    for (const auto& p : *data.pieces) {
+        if (p.owner != owner) continue;
+        if (!own.count(p.id)) order.push_back(p.id);
+        own[p.id].push_back(p);
+    }
+    for (int id : order) {
+        std::ostringstream key;
+        key.precision(9);
+        keyOf(id, key);
+        for (const auto& p : own[id])
+            key << '|' << p.part << ' ' << p.number << ' ' << static_cast<int>(p.use) << ' ' << std::lround(p.diameter * 1e5) << ' '
+                << p.quantity << ' ' << std::lround(p.length * 1e4) << ' ' << std::lround(p.spacing * 1e4);
+        const auto [at, fresh] = seen.emplace(key.str(), out.size());
+        if (fresh) out.push_back({{}, {}, own[id]});
+        out[at->second].ids.push_back(id);
+        out[at->second].names.push_back(own[id].front().place);
+    }
+    return out;
+}
+long tenth(double metres) { return std::lround(metres * 1000); }
+}
+
+std::vector<Sheet> reinforcementSheets(const SheetData& data) {
+    std::vector<Sheet> out;
+    const auto& m = *data.model;
+    {
+        Kind kind(data, "ARMAÇÃO DAS VIGAS");
+        for (const auto& group : gather(data, Owner::Beam, [&](int id, std::ostream& key) {
+                 const auto& d = data.beams->at(id);
+                 const auto& p = m.details().at(id).params;
+                 key << tenth(d.length) << ' ' << tenth(d.width) << ' ' << tenth(d.height) << ' ' << tenth(d.boxWidth()) << ' '
+                     << d.flangeTop << ' ' << tenth(p.cover) << ' ' << p.fck;
+                 for (const auto& q : d.positions) key << ' ' << tenth(q.x0) << ' ' << tenth(q.x1);
+                 for (const auto& z : d.zones) key << " z" << tenth(z.x0) << ' ' << tenth(z.x1) << ' ' << tenth(z.spacing);
+                 for (const auto& h : d.hangings) key << " h" << tenth(h.x) << ' ' << h.count;
+                 for (double x : d.supports) key << " s" << tenth(x);
+             })) {
+            kind.block(beamBlock(data, group));
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    {
+        Kind kind(data, "ARMAÇÃO DOS PILARES");
+        for (const auto& group : gather(data, Owner::Column, [&](int id, std::ostream& key) {
+                 const auto& d = data.columns->at(id);
+                 key << tenth(d.cover) << ' ' << m.details().at(id).params.fck;
+                 for (const auto& l : d.lances)
+                     key << " l" << tenth(l.z0) << ' ' << tenth(l.b) << ' ' << tenth(l.h) << ' ' << l.barsB << ' ' << l.barsH << ' '
+                         << tenth(l.spacing) << ' ' << tenth(l.lap);
+             })) {
+            const auto& lances = data.columns->at(group.ids.front()).lances;
+            for (std::size_t first = 0; first < lances.size();) {
+                std::size_t last = first;
+                while (last + 1 < lances.size() && sameLance(lances[first], lances[last + 1])) ++last;
+                kind.block(lanceBlock(data, group, first, last));
+                first = last + 1;
+            }
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    {
+        Kind kind(data, "ARMAÇÃO DAS LAJES");
+        slabSheets(data, kind);
+        kind.compose(out);
+    }
+    {
+        Kind kind(data, "ARMAÇÃO DAS SAPATAS");
+        for (const auto& group : gather(data, Owner::Footing, [&](int id, std::ostream& key) {
+                 const auto& f = m.footings().at(id);
+                 const auto& d = data.footings->at(id);
+                 key << tenth(f.a) << ' ' << tenth(f.b) << ' ' << tenth(f.h) << ' ' << tenth(f.depth) << ' ' << tenth(f.cover) << ' '
+                     << tenth(d.ap) << ' ' << tenth(d.bp) << ' ' << d.fck << ' ' << f.soil;
+             })) {
+            kind.block(footingBlock(data, group));
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    // A numeração só se sabe com todas prontas.
+    for (std::size_t i = 0; i < out.size(); ++i)
+        for (auto& text : out[i].drawing.texts)
+            if (text.layer == Layer::Frame && text.text == "Folha")
+                text.text = "Folha " + std::to_string(i + 1) + "/" + std::to_string(out.size());
+    return out;
+}
+}

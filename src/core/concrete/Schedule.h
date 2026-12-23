@@ -1,0 +1,50 @@
+#pragma once
+#include "core/concrete/Column.h"
+#include "core/concrete/Design.h"
+#include "core/foundations/FootingDesign.h"
+#include "core/slabs/SlabDesign.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+// Relação de aço da estrutura: cada posição (N1, N2...) de cada peça que atende, com o
+// comprimento de corte. É a base do quantitativo, do plano de corte e das pranchas.
+// Unidades SI.
+namespace viga::concrete {
+
+enum class Owner { Beam, Column, Slab, Footing };
+enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, SlabBottomX, SlabBottomY, SlabTop,
+                    SlabCorner, SlabDistribution, FootingX, FootingY };
+
+struct Piece {
+    Owner owner = Owner::Beam;
+    int id = 0;             // detalhamento, laje ou sapata
+    std::string place;      // "V1, V2", "P3", "L2" ou "S4"
+    int part = 0;           // pilares: lance, a partir de 0
+    int number = 0;         // N1, N2... dentro da peça; iguais repetem o número
+    BarUse use = BarUse::Bottom;
+    double diameter = 0;
+    int grade = 500;        // MPa: CA-50, CA-60
+    int quantity = 0;
+    double length = 0;      // corte de cada uma, com dobras
+    // Forma: trecho reto e ganchos nas pontas; nos estribos, os lados por fora.
+    double straight = 0, hook0 = 0, hook1 = 0;
+    double side0 = 0, side1 = 0;
+    double lap = 0;         // traspasse, se a barra for maior que a comercial
+    int other = 0;          // laje do outro lado, nas barras de cima sobre o apoio
+    int edge = -1;          // lado da laje, nas barras de cima
+    double spacing = 0;     // lajes e sapatas
+    bool stirrup() const { return use == BarUse::Stirrup || use == BarUse::Tie; }
+    double mass() const;
+};
+
+// Categoria comercial: até 5 mm só existe CA-60.
+int steelGrade(double diameter, double yield);
+// Traspasse com todas as barras emendadas na mesma seção, α0t = 2 (NBR 6118, 9.5.2.2).
+double lapLength(Params p, double diameter, bool good);
+
+std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
+                            const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
+                            const std::map<int, foundations::FootingDesign>& footings);
+}

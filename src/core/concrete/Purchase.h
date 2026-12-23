@@ -1,0 +1,32 @@
+#pragma once
+#include "core/concrete/Takeoff.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+
+// Preços informados pelo usuário e custo do quantitativo. Nenhum preço vem do programa.
+namespace viga::concrete {
+
+// Bitola em décimos de milímetro e categoria (500 = CA-50).
+using SteelKey = std::pair<int, int>;
+SteelKey steelKey(double diameter, int grade);
+
+struct Purchase {
+    double stock = 12;     // comprimento da barra comercial (m)
+    double useful = 0.5;   // sobra que ainda serve para outro uso (m)
+    std::map<std::string, double> materials;  // pelo nome: R$/m³, ou R$/kg nos que não são concreto
+    std::map<SteelKey, double> steel;         // R$/kg
+    bool operator==(const Purchase&) const = default;
+};
+// Mensagem se algum valor não serve.
+std::string checkPurchase(const Purchase& p);
+
+// Concreto se compra por volume; aço e madeira de perfis, por massa.
+bool pricedByVolume(const model::StructuralModel& m, int material);
+
+std::optional<double> materialCost(const model::StructuralModel& m, const MaterialVolume& item, const Purchase& p);
+// mass: a comprada, com as sobras.
+std::optional<double> steelCost(double diameter, int grade, double mass, const Purchase& p);
+}

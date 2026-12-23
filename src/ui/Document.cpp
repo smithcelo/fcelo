@@ -678,6 +678,30 @@ bool Document::applyWind(const actions::WindSettings& settings) {
     return true;
 }
 
+bool Document::setPurchase(const concrete::Purchase& purchase) {
+    if (const auto wrong = concrete::checkPurchase(purchase); !wrong.empty()) return refuse(wrong);
+    if (purchase == project_.purchase) return true;
+    project_.purchase = purchase;
+    settingsModified_ = true;
+    emit changed();
+    return true;
+}
+
+concrete::Takeoff Document::takeoff() const {
+    return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns());
+}
+
+const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {
+    decltype(cutsOf_) now;
+    for (const auto& piece : takeoff.pieces)
+        now.emplace_back(piece.place, piece.number, piece.diameter, piece.grade, piece.quantity, piece.length, piece.lap);
+    if (now != cutsOf_ || cutsStock_ != project_.purchase.stock) {
+        cuts_ = concrete::cutting(takeoff.pieces, project_.purchase.stock);
+        cutsOf_ = std::move(now), cutsStock_ = project_.purchase.stock;
+    }
+    return cuts_;
+}
+
 bool Document::removeWind() {
     auto next = project_.model;
     actions::Wind nothing;

@@ -1,5 +1,6 @@
 #pragma once
 #include "core/actions/Wind.h"
+#include "core/concrete/Purchase.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Options.h"
 #include "visualization/SnapGrid.h"
@@ -25,6 +26,7 @@ struct Project {
     view::SnapGrid snap;
     solver::Options analysis;
     actions::WindSettings wind;  // os últimos dados usados no cálculo do vento
+    concrete::Purchase purchase;  // barra comercial e preços informados
     // JSON lido do arquivo: preserva campos que esta versão não conhece.
     nlohmann::ordered_json source = nlohmann::ordered_json::object();
 };

@@ -1078,6 +1078,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.legs = web.legs;
         out.stirrupCount = web.count;
         out.stirrupMass = web.mass;
+        out.stirrupLength = web.length;
         for (Hanging hanging : in.hangings) {
             hanging.x0 = std::max(0.0, hanging.x - g.h / 2), hanging.x1 = std::min(g.length, hanging.x + g.h / 2);
             hanging.area = hanging.force * hanging.ratio / fywd(p);

@@ -1,4 +1,4 @@
-SIGMA 0.26.0
+SIGMA 0.27.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -256,6 +256,14 @@ ARQUIVOS
     cargas, figuras com os diagramas, resultados, detalhamento de vigas,
     pilares, lajes e sapatas e o quantitativo. Se faltar cálculo, ele calcula antes.
     As figuras saem a 380 pontos por polegada; o texto é vetorial.
+  - "Exportar pranchas de armação (DXF ou PDF)": vigas (elevação, barras N1, N2...,
+    cortes e estribos), pilares por lance, lajes por piso (armadura de baixo e de cima),
+    sapatas (planta e corte), relação e resumo do aço. Folhas A3, A2 ou A1, conforme o
+    tamanho; peças iguais saem num desenho só, com a quantidade. O DXF abre no AutoCAD,
+    QCAD, LibreCAD e outros: 1 unidade = 1 cm, para plotar em 1:50 (cortes, estribos e
+    sapatas em 1:25, com as medidas reais escritas). O PDF sai no tamanho da folha.
+    Só entra o que atende; a mensagem no fim diz o que ficou de fora. Não traz formas,
+    locação, emendas desenhadas nem arranques. Confira antes de mandar para a obra.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).
@@ -653,7 +661,28 @@ QUANTITATIVO DE MATERIAIS
     com estribos, porta-estribos e ganchos.
   - Lajes: volume (área x espessura) e aço, somados aos totais.
   O aço vem só das vigas, pilares e lajes calculados que atendem. Barras sem
-  detalhamento entram no volume, mas não no aço; a aba avisa. Não inclui perdas.
+  detalhamento entram no volume, mas não no aço; a aba avisa.
+  Preços: clique em "informar" (ou Analisar > Preços e barra comercial). Cada
+  concreto tem o seu R$/m³; cada bitola, o seu R$/kg ou R$/barra (um calcula o outro);
+  perfis de aço e madeira, R$/kg. O que ficar em branco sai do custo, com aviso. O
+  aço é cobrado pelas barras inteiras. Os preços ficam gravados no projeto e nenhum vem
+  do programa. Não entram fôrma, mão de obra nem perdas de concreto.
+
+CORTE DO AÇO (aba ao lado do quantitativo)
+  Quantas barras inteiras comprar de cada bitola e como cortar cada uma.
+  - "Barras" e "Estribos e ganchos": quantidade de cada comprimento e onde vai
+    (V1 N2 = posição N2 da viga V1).
+  - "Como cortar": 3 | 2 × 4,1 + 3 × 1,1 | 0,5 quer dizer três barras cortadas assim,
+    com 50 cm de sobra em cada. Barras e estribos da mesma bitola dividem as barras.
+  - O programa procura a menor compra. Quando ela é comprovadamente a menor, diz "é o
+    mínimo possível"; senão, diz quantas barras pode haver a mais.
+  - Sobra em negrito: ainda serve para outro uso (50 cm ou mais; mude na janela de
+    preços). A menor conta como perda.
+  - A barra comercial é de 12 m, a usual no Brasil; dá para mudar.
+  - Barra maior que a comercial vira barras inteiras mais um resto, com traspasse de 2
+    vezes a ancoragem básica. O lugar da emenda é decisão do projetista.
+  Medidas arredondadas para o centímetro de cima, sem a espessura do corte. Até 5 mm o
+  aço é CA-60, como se vende. A lista vai também para o memorial e para a planilha.
 
 DIAGRAMAS
   DEC (2): cortante, positivo acima da viga (lado +y de cada barra).
