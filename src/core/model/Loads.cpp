@@ -81,58 +81,67 @@ std::optional<std::string> StructuralModel::setHinge(NodeId node, bool hinge) {
     return std::nullopt;
 }
 
-std::optional<std::string> StructuralModel::place(Load& load, Point from, Point to) const {
+// Carga concentrada em um nó. Direção local ou excentricidade dependem da barra:
+// nesses casos ela fica guardada em uma das barras do nó.
+std::optional<std::string> StructuralModel::onNode(Load& load, NodeId node) const {
     load.node = 0;
     load.segments.clear();
-    if (!std::isfinite(from.x) || !std::isfinite(from.y) || !std::isfinite(to.x) || !std::isfinite(to.y))
-        return "Coordenada inválida.";
+    if (!nodes_.count(node) || elementsOf(node).empty()) return "Não há viga neste nó.";
+    if (load.type == LoadType::PointMoment && hinges_.count(node))
+        return "Momento sobre uma rótula não é permitido; aplique-o ao lado dela.";
+    const bool needsElement =
+        load.type == LoadType::PointForce && (load.direction == LoadDirection::Local || load.offset != 0);
+    if (!needsElement) {
+        load.node = node;
+        return std::nullopt;
+    }
+    const ElementId host = elementsOf(node).front();
+    const double s = elements_.at(host).start == node ? 0 : length(host);
+    load.segments.push_back({host, s, s});
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::place(Load& load, Point3 from, Point3 to) const {
+    load.node = 0;
+    load.segments.clear();
+    for (double v : {from.x, from.y, from.z, to.x, to.y, to.z})
+        if (!std::isfinite(v)) return "Coordenada inválida.";
     if (load.type != LoadType::Distributed) {
-        NodeId node = 0;
-        // As cargas do desenho 2D ficam no plano Y = 0.
-        for (const auto& [id, n] : nodes_)
-            if (std::hypot(n.x - from.x, n.y - from.y) <= kCoincidence && std::abs(n.depth) <= kCoincidence &&
-                !elementsOf(id).empty())
-                node = id;
-        if (node) {
-            if (load.type == LoadType::PointMoment && hinges_.count(node))
-                return "Momento sobre uma rótula não é permitido; aplique-o ao lado dela.";
-            // Direção local ou excentricidade dependem da barra: a carga fica nela.
-            const bool needsElement = load.type == LoadType::PointForce &&
-                                      (load.direction == LoadDirection::Local || load.offset != 0);
-            if (!needsElement) {
-                load.node = node;
-                return std::nullopt;
-            }
-            const ElementId host = elementsOf(node).front();
-            const double s = elements_.at(host).start == node ? 0 : length(host);
-            load.segments.push_back({host, s, s});
-            return std::nullopt;
+        for (const auto& [id, n] : nodes_) {
+            const Point3 p = point3d(id);
+            if (std::hypot(p.x - from.x, p.y - from.y, p.z - from.z) <= kCoincidence && !elementsOf(id).empty())
+                return onNode(load, id);
         }
-        const auto host = elementContaining(from.x, from.y);
+        const auto host = element3d(from);
         if (!host) return "Não há viga nesta posição.";
-        const Point a = position(elements_.at(*host).start);
-        const double s = std::hypot(from.x - a.x, from.y - a.y);
+        const Point3 a = point3d(elements_.at(*host).start);
+        const double s = std::hypot(from.x - a.x, from.y - a.y, from.z - a.z);
         load.segments.push_back({*host, s, s});
         return std::nullopt;
     }
-    // O início é sempre o ponto da esquerda (ou de baixo), como nas barras.
-    const bool vertical = std::abs(from.x - to.x) <= kCoincidence;
-    if (vertical ? from.y > to.y : from.x > to.x) {
+    // O início segue a mesma regra das barras: esquerda, frente e baixo primeiro.
+    const bool sameX = std::abs(from.x - to.x) <= kCoincidence, sameY = std::abs(from.y - to.y) <= kCoincidence;
+    if (!sameX ? from.x > to.x : !sameY ? from.y > to.y : from.z > to.z) {
         std::swap(from, to);
         if (load.valueEnd) std::swap(load.value, *load.valueEnd);
     }
-    const double total = std::hypot(to.x - from.x, to.y - from.y);
+    const double total = std::hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     if (total <= kCoincidence) return "A carga distribuída precisa de um comprimento.";
-    const Point d{(to.x - from.x) / total, (to.y - from.y) / total};
+    const Point3 d{(to.x - from.x) / total, (to.y - from.y) / total, (to.z - from.z) / total};
     std::vector<std::pair<double, Segment>> found;
     double covered = 0;
     for (const auto& [id, e] : elements_) {
-        if (std::abs(nodes_.at(e.start).depth) > kCoincidence || std::abs(nodes_.at(e.end).depth) > kCoincidence)
-            continue;
-        const Point a = position(e.start), b = position(e.end);
-        const auto off = [&](Point p) { return std::abs(-(p.x - from.x) * d.y + (p.y - from.y) * d.x); };
+        const Point3 a = point3d(e.start), b = point3d(e.end);
+        // Distância do ponto à reta da carga e posição dele ao longo dela.
+        const auto along = [&](Point3 p) {
+            return (p.x - from.x) * d.x + (p.y - from.y) * d.y + (p.z - from.z) * d.z;
+        };
+        const auto off = [&](Point3 p) {
+            const double t = along(p);
+            return std::hypot(p.x - from.x - d.x * t, p.y - from.y - d.y * t, p.z - from.z - d.z * t);
+        };
         if (off(a) > 10 * kCoincidence || off(b) > 10 * kCoincidence) continue;
-        const double start = (a.x - from.x) * d.x + (a.y - from.y) * d.y;
+        const double start = along(a);
         const double lo = std::max(0.0, start), hi = std::min(total, start + length(id));
         if (hi - lo <= kCoincidence) continue;
         found.push_back({lo, {id, lo - start, hi - start}});
@@ -155,11 +164,17 @@ std::optional<std::string> checkValues(const Load& load) {
 void normalize(Load& load) {
     if (load.type != LoadType::Distributed || (load.valueEnd && *load.valueEnd == load.value)) load.valueEnd.reset();
     if (load.type != LoadType::PointForce) load.offset = 0;
+    if (load.type != LoadType::PointMoment) load.axis = MomentAxis::Front;
     if (load.type == LoadType::PointMoment) load.direction = LoadDirection::Y;
 }
 }
 
+// As posições 2D são do plano Y = 0.
 std::optional<std::string> StructuralModel::addLoad(const Load& spec, Point a, Point b, int* created) {
+    return addLoad3d(spec, {a.x, 0, a.y}, {b.x, 0, b.y}, created);
+}
+
+std::optional<std::string> StructuralModel::addLoad3d(const Load& spec, Point3 a, Point3 b, int* created) {
     Load load = spec;
     load.id = loads_.empty() ? 1 : loads_.rbegin()->first + 1;
     normalize(load);
@@ -170,7 +185,47 @@ std::optional<std::string> StructuralModel::addLoad(const Load& spec, Point a, P
     return std::nullopt;
 }
 
+std::optional<std::string> StructuralModel::addLoadOnNode(const Load& spec, NodeId node, int* created) {
+    Load load = spec;
+    load.id = loads_.empty() ? 1 : loads_.rbegin()->first + 1;
+    normalize(load);
+    if (const auto error = checkValues(load)) return error;
+    if (load.type == LoadType::Distributed) return "Carga distribuída vai sobre uma barra, não sobre um nó.";
+    if (const auto error = onNode(load, node)) return error;
+    loads_[load.id] = load;
+    if (created) *created = load.id;
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::addLoadOnElement(const Load& spec, ElementId element, double a,
+                                                             double b, int* created) {
+    if (!elements_.count(element)) return "Elemento inexistente.";
+    const double L = length(element);
+    if (spec.type != LoadType::Distributed) b = a;
+    if (!(a >= -kCoincidence) || !(b <= L + kCoincidence) || !(b >= a)) return "A carga precisa estar sobre a barra.";
+    a = std::clamp(a, 0.0, L), b = std::clamp(b, 0.0, L);
+    if (spec.type == LoadType::Distributed) {
+        if (b - a <= kCoincidence) return "A carga distribuída precisa de um comprimento.";
+    } else if (a <= kCoincidence || a >= L - kCoincidence) {
+        return addLoadOnNode(spec, a <= kCoincidence ? elements_.at(element).start : elements_.at(element).end,
+                             created);
+    }
+    Load load = spec;
+    load.id = loads_.empty() ? 1 : loads_.rbegin()->first + 1;
+    normalize(load);
+    if (const auto error = checkValues(load)) return error;
+    load.node = 0;
+    load.segments = {{element, a, b}};
+    loads_[load.id] = load;
+    if (created) *created = load.id;
+    return std::nullopt;
+}
+
 std::optional<std::string> StructuralModel::moveLoad(int id, Point a, Point b) {
+    return moveLoad3d(id, {a.x, 0, a.y}, {b.x, 0, b.y});
+}
+
+std::optional<std::string> StructuralModel::moveLoad3d(int id, Point3 a, Point3 b) {
     if (!loads_.count(id)) return "Carga inexistente.";
     Load load = loads_.at(id);
     if (const auto error = place(load, a, b)) return error;
@@ -190,7 +245,7 @@ std::optional<std::string> StructuralModel::changeLoad(const Load& changed) {
     // A direção e a excentricidade mudam como a força é guardada (nó ou barra).
     if (load.type == LoadType::PointForce && (load.direction != old.direction || load.offset != old.offset) &&
         loadInside(load.id)) {
-        const auto [a, b] = loadEnds(load.id);
+        const auto [a, b] = loadEnds3d(load.id);
         if (const auto error = place(load, a, b)) return error;
     }
     loads_[load.id] = load;
@@ -210,6 +265,13 @@ std::pair<Point, Point> StructuralModel::loadEnds(int id) const {
     if (load.node) return {position(load.node), position(load.node)};
     return {pointOn(load.segments.front().element, load.segments.front().a),
             pointOn(load.segments.back().element, load.segments.back().b)};
+}
+
+std::pair<Point3, Point3> StructuralModel::loadEnds3d(int id) const {
+    const Load& load = loads_.at(id);
+    if (load.node) return {point3d(load.node), point3d(load.node)};
+    return {pointOn3d(load.segments.front().element, load.segments.front().a),
+            pointOn3d(load.segments.back().element, load.segments.back().b)};
 }
 
 bool StructuralModel::loadInside(int id) const {

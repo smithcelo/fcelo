@@ -12,6 +12,7 @@ struct Material {
     // Resistência usada nos avisos de tensão (Pa); 0 = não informada.
     double strengthTension = 0, strengthCompression = 0;
     double unitWeight = 0;  // peso específico (N/m³); 0 = não informado
+    double poisson = 0;     // para o G da torção (3D); 0 = não informado
     bool operator==(const Material&) const = default;
 };
 }

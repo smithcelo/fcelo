@@ -50,6 +50,7 @@ struct Element {
     unsigned releaseStart = 0, releaseEnd = 0;
     // Ligação semirrígida: rigidez à rotação na ponta (N·m/rad); 0 = rígida.
     double springStart = 0, springEnd = 0;
+    double roll = 0;  // giro da seção em torno da barra (rad), usado no cálculo 3D
     bool operator==(const Element&) const = default;
 };
 
@@ -123,6 +124,13 @@ public:
         return addLoad(Load{0, type, value}, {x1, 0}, {x2, 0}, created);
     }
     std::optional<std::string> moveLoad(int id, Point a, Point b);
+    // Em 3D: a posição é um nó, um trecho de barra ou dois pontos do espaço.
+    std::optional<std::string> addLoadOnNode(const Load& spec, NodeId node, int* created = nullptr);
+    std::optional<std::string> addLoadOnElement(const Load& spec, ElementId element, double a, double b,
+                                                int* created = nullptr);
+    std::optional<std::string> addLoad3d(const Load& spec, Point3 a, Point3 b, int* created = nullptr);
+    std::optional<std::string> moveLoad3d(int id, Point3 a, Point3 b);
+    std::pair<Point3, Point3> loadEnds3d(int id) const;
     std::optional<std::string> moveLoad(int id, double x1, double x2) { return moveLoad(id, {x1, 0}, {x2, 0}); }
     // Altera valores, direção e excentricidade sem mudar a posição.
     std::optional<std::string> changeLoad(const Load& changed);
@@ -155,6 +163,9 @@ public:
     bool vertical(ElementId id) const;                    // pilar
     bool level(ElementId id) const;                       // as duas pontas na mesma cota
     bool planar() const;                                  // tudo no plano Y = 0
+    // Precisa do cálculo 3D: geometria fora do plano ou cargas fora do plano.
+    bool spatial() const;
+    std::optional<std::string> setRoll(ElementId id, double radians);
 
     // Carga direta usada ao abrir arquivos; valide com validate().
     bool insertNode(const Node& node);
@@ -168,7 +179,8 @@ public:
 private:
     void orient();
     bool momentAt(NodeId node) const;
-    std::optional<std::string> place(Load& load, Point a, Point b) const;
+    std::optional<std::string> place(Load& load, Point3 a, Point3 b) const;
+    std::optional<std::string> onNode(Load& load, NodeId node) const;
     void splitLoads(ElementId left, ElementId right, NodeId node, double at);
 
     std::map<NodeId, Node> nodes_;

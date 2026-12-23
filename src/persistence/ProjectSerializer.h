@@ -12,6 +12,8 @@ namespace viga::persistence {
 inline constexpr int kFormatMajor = 3, kFormatMinor = 2;
 // Projetos com nós fora do plano Y = 0; versões anteriores recusam o arquivo em vez de achatá-lo.
 inline constexpr int kFormatMajor3d = 4;
+// Apoios ou cargas fora do plano: a versão 4 do programa os ignoraria calada.
+inline constexpr int kFormatMajorSpatial = 5;
 
 struct Project {
     model::StructuralModel model;

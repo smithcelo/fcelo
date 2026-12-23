@@ -51,6 +51,7 @@ std::pair<double, double> local(LoadDirection direction, double value, double c,
     case LoadDirection::X: return {value * c, -value * s};
     case LoadDirection::Local: return {0, value};
     case LoadDirection::ProjectedY: return {value * std::abs(c) * s, value * std::abs(c) * c};
+    case LoadDirection::Depth: break;  // fora do plano: só no cálculo 3D
     }
     return {0, 0};
 }

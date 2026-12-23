@@ -16,11 +16,15 @@ struct Properties {
     double area = 0;     // m²
     double inertia = 0;  // m⁴, eixo horizontal pelo centro de gravidade
     double top = 0, bottom = 0;  // distância do centro às fibras extremas (m)
+    double inertiaWeak = 0;      // m⁴, eixo vertical pelo centro de gravidade
+    double torsion = 0;          // constante de torção de Saint-Venant J (m⁴)
 };
 
 // "custom" (A e I digitados) é o primeiro item.
 const std::vector<Shape>& shapes();
 const Shape* findShape(const std::string& id);
+// Constante de torção de um retângulo maciço de lados a e b.
+double rectangleTorsion(double a, double b);
 // Vazio se as medidas forem impossíveis; o motivo vai em error.
 std::optional<Properties> compute(const std::string& id, const std::vector<double>& d,
                                   std::string* error = nullptr);

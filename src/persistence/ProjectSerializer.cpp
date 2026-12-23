@@ -9,7 +9,8 @@ namespace viga::persistence {
 namespace {
 using Json = nlohmann::ordered_json;
 constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
-constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y"};
+constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y", "depth"};
+constexpr const char* kAxisNames[] = {"front", "x", "z"};
 constexpr const char* kFacingNames[] = {"down", "left", "up", "right"};
 constexpr const char* kAnalysisNames[] = {"linear", "p_delta", "large_displacement", "buckling"};
 
@@ -34,7 +35,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajor3d)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSpatial)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -68,15 +69,18 @@ Project fromJson(const std::string& text) {
             if (!(tension >= 0) || !(compression >= 0)) throw std::runtime_error("Resistência de material inválida.");
             const double weight = m.value("unitWeight", 0.0);
             if (!(weight >= 0)) throw std::runtime_error("Peso específico de material inválido.");
+            const double poisson = m.value("poisson", 0.0);
+            if (!(poisson >= 0) || !(poisson < 0.5)) throw std::runtime_error("Coeficiente de Poisson inválido.");
             if (!p.model.insertMaterial(
-                    {m.at("id"), m.at("name"), m.at("e"), m.at("unit"), tension, compression, weight}))
+                    {m.at("id"), m.at("name"), m.at("e"), m.at("unit"), tension, compression, weight, poisson}))
                 throw std::runtime_error("Identificador de material repetido ou inválido.");
         }
         for (const auto& s : j.value("sections", Json::array()))
             if (!p.model.insertSection({s.at("id"), s.at("name"), s.at("area"), s.at("inertia"),
                                         s.at("areaUnit"), s.at("inertiaUnit"), s.value("shape", "custom"),
                                         s.value("dimensions", std::vector<double>{}),
-                                        s.value("dimensionUnit", "mm")}))
+                                        s.value("dimensionUnit", "mm"), s.value("inertiaWeak", 0.0),
+                                        s.value("torsion", 0.0)}))
                 throw std::runtime_error("Identificador de seção repetido ou inválido.");
         for (const auto& n : j.at("nodes"))
             if (!p.model.insertNode({n.at("id"), n.at("x"), n.at("y"), n.at("z")}))
@@ -91,11 +95,13 @@ Project fromJson(const std::string& text) {
                                         model::ElementType::BeamEulerBernoulli,
                                         e.value("material", 0), e.value("section", 0),
                                         e.value("releaseStart", 0u), e.value("releaseEnd", 0u),
-                                        e.value("springStart", 0.0), e.value("springEnd", 0.0)}))
+                                        e.value("springStart", 0.0), e.value("springEnd", 0.0),
+                                        e.value("roll", 0.0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
         }
         for (const auto& s : j.value("supports", Json::array())) {
-            if (!p.model.insertSupport(s.at("node"), {s.at("ux"), s.at("uy"), s.at("rz")}))
+            if (!p.model.insertSupport(s.at("node"), {s.at("ux"), s.at("uy"), s.at("rz"), s.value("ud", false),
+                                                      s.value("rx", false), s.value("rv", false)}))
                 throw std::runtime_error("Apoio repetido ou em nó inexistente.");
             if (!s.contains("facing")) continue;
             const std::string name = s.at("facing");
@@ -121,12 +127,18 @@ Project fromJson(const std::string& text) {
                 load.segments.push_back({s.at("element"), s.at("a"), s.at("b")});
             const std::string direction = l.value("direction", "y");
             int axis = -1;
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < 5; ++i)
                 if (direction == kDirectionNames[i]) axis = i;
             if (axis < 0) throw std::runtime_error("Direção de carga desconhecida.");
             load.direction = static_cast<model::LoadDirection>(axis);
             if (l.contains("valueEnd")) load.valueEnd = l.at("valueEnd").get<double>();
             load.offset = l.value("offset", 0.0);
+            const std::string around = l.value("axis", "front");
+            int turn = -1;
+            for (int i = 0; i < 3; ++i)
+                if (around == kAxisNames[i]) turn = i;
+            if (turn < 0) throw std::runtime_error("Eixo de momento desconhecido.");
+            load.axis = static_cast<model::MomentAxis>(turn);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
         for (const auto& d : j.value("details", Json::array())) {
@@ -160,8 +172,12 @@ std::string toJson(const Project& p) {
     Json j = p.source;
     j["format"] = "analise-de-vigas";
     // Só projetos com profundidade passam ao formato 4; os planos continuam abrindo em versões anteriores.
-    const bool spatial = !p.model.planar();
-    const int major = spatial ? kFormatMajor3d : kFormatMajor, minor = spatial ? 0 : kFormatMinor;
+    bool outOfPlane = false;
+    for (const auto& [node, s] : p.model.supports()) outOfPlane = outOfPlane || s.outOfPlane();
+    for (const auto& [id, l] : p.model.loads()) outOfPlane = outOfPlane || l.outOfPlane();
+    const bool spatial = outOfPlane || !p.model.planar();
+    const int major = outOfPlane ? kFormatMajorSpatial : spatial ? kFormatMajor3d : kFormatMajor,
+              minor = spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -197,6 +213,8 @@ std::string toJson(const Project& p) {
         item["releaseEnd"] = e.releaseEnd;
         item["springStart"] = e.springStart;
         item["springEnd"] = e.springEnd;
+        if (e.roll != 0) item["roll"] = e.roll;
+        else item.erase("roll");
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();
@@ -209,6 +227,8 @@ std::string toJson(const Project& p) {
         item["strengthTension"] = m.strengthTension;
         item["strengthCompression"] = m.strengthCompression;
         item["unitWeight"] = m.unitWeight;
+        if (m.poisson > 0) item["poisson"] = m.poisson;
+        else item.erase("poisson");
         materials.push_back(item);
     }
     for (const auto& [id, s] : p.model.sections()) {
@@ -222,11 +242,16 @@ std::string toJson(const Project& p) {
         item["shape"] = s.shape;
         item["dimensions"] = s.dimensions;
         item["dimensionUnit"] = s.dimensionUnit;
+        for (const auto& [name, value] : {std::pair{"inertiaWeak", s.inertiaWeak}, std::pair{"torsion", s.torsion}}) {
+            if (value > 0) item[name] = value;
+            else item.erase(name);
+        }
         sections.push_back(item);
     }
     Json supports = Json::array(), hinges = Json::array(), loads = Json::array();
     for (const auto& [node, s] : p.model.supports()) {
         Json item{{"node", node}, {"ux", s.ux}, {"uy", s.uy}, {"rz", s.rz}};
+        if (s.outOfPlane()) item["ud"] = s.ud, item["rx"] = s.rx, item["rv"] = s.rv;
         if (const auto it = p.model.chosenFacings().find(node); it != p.model.chosenFacings().end())
             item["facing"] = kFacingNames[static_cast<int>(it->second)];
         supports.push_back(item);
@@ -241,6 +266,8 @@ std::string toJson(const Project& p) {
         if (l.valueEnd) item["valueEnd"] = *l.valueEnd;
         else item.erase("valueEnd");
         item["offset"] = l.offset;
+        if (l.axis != model::MomentAxis::Front) item["axis"] = kAxisNames[static_cast<int>(l.axis)];
+        else item.erase("axis");
         item["node"] = l.node;
         Json segments = Json::array();
         for (const auto& s : l.segments) segments.push_back({{"element", s.element}, {"a", s.a}, {"b", s.b}});

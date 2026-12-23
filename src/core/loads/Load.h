@@ -8,9 +8,14 @@ namespace viga::model {
 
 enum class LoadType { PointForce, PointMoment, Distributed };
 
-// Direção de forças e cargas distribuídas. Y e X são globais; Local é
-// perpendicular à barra; ProjectedY é vertical por metro de projeção horizontal.
-enum class LoadDirection { Y, X, Local, ProjectedY };
+// Direção de forças e cargas distribuídas. Y (vertical), X e Depth (o Y da tela)
+// são globais; Local é perpendicular à barra; ProjectedY é vertical por metro de
+// projeção horizontal.
+enum class LoadDirection { Y, X, Local, ProjectedY, Depth };
+
+// Eixo de um momento aplicado. Front: no plano da frente, anti-horário positivo
+// (o momento do desenho 2D). X e Z: em torno dos eixos da tela, regra da mão direita.
+enum class MomentAxis { Front, X, Z };
 
 // Trecho sobre um elemento: distâncias (m) desde o nó inicial. Carga pontual: a == b.
 struct Segment {
@@ -30,7 +35,10 @@ struct Load {
     LoadDirection direction = LoadDirection::Y;
     std::optional<double> valueEnd;  // intensidade no fim; vazio: uniforme
     double offset = 0;               // excentricidade da força (m), para +y local
+    MomentAxis axis = MomentAxis::Front;  // só para momentos
     double endValue() const { return valueEnd.value_or(value); }
+    // Só existe no cálculo 3D.
+    bool outOfPlane() const { return direction == LoadDirection::Depth || axis != MomentAxis::Front; }
     bool operator==(const Load&) const = default;
 };
 }

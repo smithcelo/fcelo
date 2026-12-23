@@ -4,6 +4,7 @@
 
 #include "core/sections/Shapes.h"
 #include "core/solver/Internal.h"
+#include "core/solver/Spatial.h"
 
 #include <Eigen/Dense>
 
@@ -772,14 +773,31 @@ Weighted withSelfWeight(const StructuralModel& m) {
 }
 }
 
-Analysis analyze(const StructuralModel& original, const Options& options) {
-    // O cálculo atual é o de pórtico plano: calcular uma estrutura 3D achatada daria números errados.
-    if (!original.planar()) {
-        Analysis refused;
-        refused.errors.push_back("A estrutura é 3D (há nós fora do plano Y = 0). O desenho e as vistas já "
-                                 "funcionam; o cálculo 3D chega na próxima entrega.");
-        return refused;
+namespace {
+Analysis analyzeInSpace(const StructuralModel& original, const Options& options) {
+    Analysis out;
+    if (options.type != AnalysisType::Linear) {
+        out.errors.push_back("Em 3D, por enquanto, só a análise linear. Escolha \"Linear\" ao lado do botão Calcular.");
+        return out;
     }
+    std::optional<Weighted> weighted;
+    if (options.selfWeight) weighted = withSelfWeight(original);
+    SpatialAnalysis spatial = analyzeSpatial(weighted ? weighted->model : original);
+    out.errors = std::move(spatial.errors);
+    out.spatial = std::move(spatial.results);
+    if (out.spatial && weighted) {
+        out.spatial->selfWeight = weighted->total;
+        if (!weighted->unknown.empty())
+            out.spatial->notes.push_back("Peso próprio não incluído em " + list(weighted->unknown, "E") +
+                                         ": o material não tem peso específico.");
+    }
+    return out;
+}
+}
+
+Analysis analyze(const StructuralModel& original, const Options& options) {
+    // Fora do plano (geometria ou cargas), vale o pórtico espacial.
+    if (original.spatial()) return analyzeInSpace(original, options);
     std::optional<Weighted> weighted;
     if (options.selfWeight) weighted = withSelfWeight(original);
     const StructuralModel& m = weighted ? weighted->model : original;

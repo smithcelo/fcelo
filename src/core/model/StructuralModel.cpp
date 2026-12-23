@@ -172,6 +172,20 @@ bool StructuralModel::planar() const {
     return true;
 }
 
+bool StructuralModel::spatial() const {
+    if (!planar()) return true;
+    for (const auto& [id, load] : loads_)
+        if (load.outOfPlane()) return true;
+    return false;
+}
+
+std::optional<std::string> StructuralModel::setRoll(ElementId id, double radians) {
+    if (!elements_.count(id)) return "Elemento inexistente.";
+    if (!std::isfinite(radians)) return "Ângulo inválido.";
+    elements_.at(id).roll = radians;
+    return std::nullopt;
+}
+
 std::vector<ElementId> StructuralModel::elementsOf(NodeId node) const {
     std::vector<ElementId> out;
     for (const auto& [id, e] : elements_)
@@ -214,6 +228,7 @@ std::optional<std::string> StructuralModel::putMaterial(Material m, int* created
     for (double strength : {m.strengthTension, m.strengthCompression})
         if (!(strength >= 0) || !std::isfinite(strength)) return "A resistência não pode ser negativa.";
     if (!(m.unitWeight >= 0) || !std::isfinite(m.unitWeight)) return "O peso específico não pode ser negativo.";
+    if (!(m.poisson >= 0) || !(m.poisson < 0.5)) return "O coeficiente de Poisson deve estar entre 0 e 0,5.";
     return put(materials_, std::move(m), created);
 }
 
@@ -224,11 +239,14 @@ std::optional<std::string> StructuralModel::putSection(Section s, int* created) 
         if (!p) return error;
         s.area = p->area;
         s.inertia = p->inertia;
+        s.inertiaWeak = s.torsion = 0;  // vêm das medidas
     } else {
         s.dimensions.clear();
     }
     if (!positive(s.area)) return "A área deve ser maior que zero.";
     if (!positive(s.inertia)) return "O momento de inércia deve ser maior que zero.";
+    for (double extra : {s.inertiaWeak, s.torsion})
+        if (!(extra >= 0) || !std::isfinite(extra)) return "Inércia lateral e constante de torção não podem ser negativas.";
     return put(sections_, std::move(s), created);
 }
 
@@ -271,8 +289,8 @@ std::optional<std::string> StructuralModel::assign(const std::vector<ElementId>&
 
 void StructuralModel::addExampleLibrary() {
     // Valores ilustrativos; o usuário deve conferir os do seu projeto.
-    putMaterial({0, "Aço (exemplo)", 200e9, "GPa", 250e6, 250e6, 78.5e3});
-    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa", 2.6e6, 25e6, 25e3});
+    putMaterial({0, "Aço (exemplo)", 200e9, "GPa", 250e6, 250e6, 78.5e3, 0.3});
+    putMaterial({0, "Concreto (exemplo)", 25e9, "GPa", 2.6e6, 25e6, 25e3, 0.2});
     putMaterial({0, "Madeira (exemplo)", 12e9, "GPa", 0, 0, 8e3});
     putSection({0, "Retangular 20x40 cm (exemplo)", 0, 0, "cm2", "cm4", "rectangle", {0.2, 0.4}, "cm"});
 }
@@ -382,6 +400,7 @@ void StructuralModel::orient() {
         std::swap(e.start, e.end);
         std::swap(e.releaseStart, e.releaseEnd);
         std::swap(e.springStart, e.springEnd);
+        e.roll = -e.roll;  // a seção não muda de posição no espaço
         // As distâncias passam a ser medidas do outro nó; a carga não sai do lugar relativo.
         const double length = this->length(id);
         for (auto& [key, load] : loads_) {

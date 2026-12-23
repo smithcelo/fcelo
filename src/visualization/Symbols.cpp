@@ -77,6 +77,11 @@ QRectF supportArea(QPointF n, model::Support s, model::Facing facing) {
 }
 
 QString supportName(model::Support s) {
+    if (s.outOfPlane()) {
+        if (s == model::kFixed3d) return "Engaste (trava tudo)";
+        if (s == model::kPinned3d) return "Articulado (trava X, Y e Z)";
+        return "Apoio 3D";
+    }
     if (s == model::Support{}) return "Sem apoio";
     if (s == model::kRoller) return "Móvel (1º gênero)";
     if (s == model::Support{true, false, false}) return "Móvel girado 90° (1º gênero)";

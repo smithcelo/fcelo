@@ -14,6 +14,9 @@ struct Section {
     std::string shape = "custom";
     std::vector<double> dimensions = {};
     std::string dimensionUnit = "mm";
+    // Só para seção personalizada, no cálculo 3D (nas outras, vêm das medidas):
+    // inércia em torno do eixo vertical da seção e constante de torção (m⁴).
+    double inertiaWeak = 0, torsion = 0;
     bool operator==(const Section&) const = default;
 };
 }

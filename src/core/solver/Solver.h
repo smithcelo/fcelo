@@ -1,6 +1,7 @@
 #pragma once
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
+#include "core/results/Results3d.h"
 #include "core/solver/Options.h"
 
 #include <array>
@@ -31,6 +32,8 @@ struct Stability {
 struct Analysis {
     std::optional<Results> results;
     std::vector<std::string> errors;
+    // Estrutura 3D: os resultados vêm aqui, e "results" fica vazio.
+    std::optional<Results3d> spatial;
     // Verificado em todo tipo de análise, mesmo que ela não chegue a resultados.
     std::optional<Stability> overload;
 };

@@ -50,7 +50,7 @@ target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(viga_core STATIC
   src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
-  src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/results/Results.cpp src/core/results/Checks.cpp
+  src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/solver/Spatial.cpp src/core/results/Results.cpp src/core/results/Checks.cpp
   src/core/concrete/Formulas.cpp src/core/concrete/Design.cpp src/core/concrete/Takeoff.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
 target_include_directories(viga_core PUBLIC src)
@@ -89,7 +89,7 @@ if(VIGA_BUILD_TESTS)
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
-    tests/main.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
+    tests/main.cpp tests/unit/spatial_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
