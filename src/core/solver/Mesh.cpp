@@ -235,7 +235,14 @@ std::vector<std::string> preconditions(const StructuralModel& m) {
     return errors;
 }
 
-std::map<ElementId, Member> buildMembers(const StructuralModel& m) {
+double stiffnessFactor(const StructuralModel& m, ElementId id, bool physical) {
+    if (!physical) return 1;
+    const auto material = m.materials().find(m.elements().at(id).material);
+    if (material == m.materials().end() || !model::looksConcrete(material->second)) return 1;
+    return m.vertical(id) ? 0.8 : 0.4;
+}
+
+std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical) {
     std::map<ElementId, Member> members;
     for (const auto& [id, e] : m.elements()) {
         Member& member = members[id];
@@ -244,7 +251,7 @@ std::map<ElementId, Member> buildMembers(const StructuralModel& m) {
         member.id = id, member.start = e.start, member.end = e.end;
         member.length = m.length(id), member.c = t.x, member.s = t.y;
         member.ea = modulus * m.sections().at(e.section).area;
-        member.ei = modulus * m.sections().at(e.section).inertia;
+        member.ei = stiffnessFactor(m, id, physical) * modulus * m.sections().at(e.section).inertia;
         member.release = {e.releaseStart, e.releaseEnd};
         member.spring = {e.springStart, e.springEnd};
         for (int side = 0; side < 2; ++side)

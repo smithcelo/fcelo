@@ -274,10 +274,11 @@ TEST(Spatial, AnalyzeChoosesTheSpatialSolverAndAddsSelfWeight) {
     const double weight = 25e3 * b * h * L;
     near(analysis.spatial->selfWeight, weight);
     near(analysis.spatial->reactions.front().value[2], weight);
-    options.type = solver::AnalysisType::PDelta;
+    options.type = solver::AnalysisType::LargeDisplacement;
     analysis = solver::analyze(m, options);
     EXPECT_FALSE(analysis.spatial);
-    EXPECT_NE(analysis.errors.front().find("linear"), std::string::npos);
+    ASSERT_FALSE(analysis.errors.empty());
+    EXPECT_NE(analysis.errors.front().find("P-Delta"), std::string::npos);
 }
 
 // Os projetos planos dos exemplos, resolvidos também no espaço, dão os mesmos

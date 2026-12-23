@@ -15,4 +15,11 @@ struct Material {
     double poisson = 0;     // para o G da torção (3D); 0 = não informado
     bool operator==(const Material&) const = default;
 };
+
+// Sem um campo de tipo, o concreto é reconhecido pelas resistências: tração
+// muito menor que a compressão, e compressão dentro da faixa dos concretos.
+inline bool looksConcrete(const Material& m) {
+    return m.strengthCompression >= 8e6 && m.strengthCompression <= 100e6 && m.strengthTension >= 0 &&
+           m.strengthTension < 0.2 * m.strengthCompression;
+}
 }

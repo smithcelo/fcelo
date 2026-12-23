@@ -67,8 +67,10 @@ using Matrix6 = Eigen::Matrix<double, 6, 6>;
 using Sparse = Eigen::SparseMatrix<double>;
 
 std::string list(const std::vector<int>& ids, const char* prefix);
+// Fração de EI de uma barra na não linearidade física aproximada.
+double stiffnessFactor(const model::StructuralModel& m, model::ElementId id, bool physical);
 std::vector<std::string> preconditions(const model::StructuralModel& m);
-std::map<model::ElementId, Member> buildMembers(const model::StructuralModel& m);
+std::map<model::ElementId, Member> buildMembers(const model::StructuralModel& m, bool physical = false);
 std::map<model::NodeId, NodeLoad> nodeLoads(const model::StructuralModel& m);
 double loadScale(const std::map<model::ElementId, Member>& members, const std::map<model::NodeId, NodeLoad>& nodal);
 std::vector<model::ElementId> ordered(const model::StructuralModel& m);

@@ -22,6 +22,12 @@ struct Options {
     bool selfWeight = false;        // soma o peso próprio das barras às cargas
     // 3D: fração da rigidez à torção considerada (1 = seção íntegra).
     double torsionStiffness = 1.0;
+    // Eixo do desaprumo no 3D: 0 = X, 1 = Y.
+    int plumbAxis = 0;
+    // Não linearidade física aproximada (NBR 6118, 15.7.3): EI das barras de
+    // concreto reduzido a 0,8 nos pilares e 0,4 nas demais.
+    bool physicalNonlinearity = false;
+    double gammaF = 1.4;  // coeficiente das cargas no γz
     bool operator==(const Options&) const = default;
 };
 }

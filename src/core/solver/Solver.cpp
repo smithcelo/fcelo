@@ -587,7 +587,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
         return out;
     };
 
-    const Members members = buildMembers(m);
+    const Members members = buildMembers(m, options.physicalNonlinearity);
     const auto nodal = nodeLoads(m);
     const double total = loadScale(members, nodal);
     const auto anchors = horizontalAnchors(m, members, nodal, total);
@@ -774,18 +774,25 @@ Weighted withSelfWeight(const StructuralModel& m) {
 }
 
 namespace {
+SpatialSettings spatialSettings(const Options& options) {
+    SpatialSettings out;
+    out.type = options.type;
+    out.torsionStiffness = options.torsionStiffness;
+    out.physicalNonlinearity = options.physicalNonlinearity;
+    out.plumb = options.plumb, out.bow = options.bow, out.plumbAxis = options.plumbAxis;
+    out.gammaF = options.gammaF;
+    return out;
+}
+
 Analysis analyzeInSpace(const StructuralModel& original, const Options& options) {
     Analysis out;
-    if (options.type != AnalysisType::Linear) {
-        out.errors.push_back("Em 3D, por enquanto, só a análise linear. Escolha \"Linear\" ao lado do botão Calcular.");
-        return out;
-    }
     std::optional<Weighted> weighted;
     if (options.selfWeight) weighted = withSelfWeight(original);
     SpatialAnalysis spatial =
-        analyzeSpatial(weighted ? weighted->model : original, options.torsionStiffness);
+        analyzeSpatial(weighted ? weighted->model : original, spatialSettings(options));
     out.errors = std::move(spatial.errors);
     out.spatial = std::move(spatial.results);
+    out.overload = std::move(spatial.overload);
     if (out.spatial && weighted) {
         out.spatial->selfWeight = weighted->total;
         if (!weighted->unknown.empty())
@@ -817,7 +824,20 @@ Analysis analyze(const StructuralModel& original, const Options& options) {
             out.results->notes.push_back("Peso próprio não incluído em " + original.elementNames(weighted->unknown) +
                                          ": o material não tem peso específico.");
     }
-    if (out.results) checkLimits(m, options, *out.results);
+    if (out.results) {
+        checkLimits(m, options, *out.results);
+        // γz: o mesmo cálculo do 3D, restrito ao plano.
+        SpatialSettings planar = spatialSettings(options);
+        planar.type = AnalysisType::Linear;
+        planar.planar = true;
+        planar.checkStability = false;
+        if (const auto spatial = analyzeSpatial(m, planar); spatial.results)
+            out.results->gammaZ = spatial.results->gammaZ;
+        if (options.physicalNonlinearity)
+            out.results->notes.push_back("Não linearidade física aproximada (NBR 6118, 15.7.3): EI das barras de "
+                                         "concreto reduzido a 0,8 nos pilares e 0,4 nas demais, sobre o módulo "
+                                         "informado.");
+    }
     return out;
 }
 

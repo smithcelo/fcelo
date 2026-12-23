@@ -110,6 +110,26 @@ struct DeflectionWarning {
     bool cantilever = false;
 };
 
+// Barra que participa de um modo de flambagem já ultrapassado.
+struct Overload {
+    model::ElementId element = 0;
+    double axial = 0;     // N de compressão aplicada, positivo
+    double critical = 0;  // N em que a barra flamba com este padrão de cargas
+};
+
+// As cargas passam da carga crítica de flambagem elástica (fator <= 1).
+struct Stability {
+    double factor = 0;  // menor fator crítico
+    std::vector<Overload> bars;
+};
+
+// Coeficiente γz (NBR 6118, 15.5.3) em uma direção horizontal.
+struct GammaZ {
+    double value = 0;       // γz
+    double moment = 0;      // M1,tot,d: momento de tombamento das cargas horizontais (N·m)
+    double increment = 0;   // ΔM,tot,d: cargas verticais × deslocamentos de 1ª ordem (N·m)
+};
+
 struct Results {
     std::vector<Reaction> reactions;          // em ordem de X
     std::vector<Displacement> displacements;  // em ordem de X
@@ -135,6 +155,7 @@ struct Results {
     struct FirstOrder { double moment = 0, sway = 0; };
     std::optional<FirstOrder> firstOrder;
     std::vector<std::string> notes;           // avisos que não impedem o cálculo
+    std::array<std::optional<GammaZ>, 2> gammaZ;  // em X e em Y
 };
 
 // Pontos em que o diagrama deve mostrar o valor: extremidades, saltos, mudanças

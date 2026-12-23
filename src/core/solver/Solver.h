@@ -16,19 +16,6 @@
 namespace viga::solver {
 
 // Ou há resultados, ou há pelo menos um motivo para não haver.
-// Barra que participa de um modo de flambagem já ultrapassado.
-struct Overload {
-    model::ElementId element = 0;
-    double axial = 0;     // N de compressão aplicada, positivo
-    double critical = 0;  // N em que a barra flamba com este padrão de cargas
-};
-
-// As cargas passam da carga crítica de flambagem elástica (fator <= 1).
-struct Stability {
-    double factor = 0;  // menor fator crítico
-    std::vector<Overload> bars;
-};
-
 struct Analysis {
     std::optional<Results> results;
     std::vector<std::string> errors;

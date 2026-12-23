@@ -3,6 +3,7 @@
 #include "core/results/Results.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,20 @@ struct Member3d {
     double deflection = 0;  // maior deslocamento (m)
 };
 
+// Uma forma de flambagem: só os deslocamentos dos trechos têm sentido, com o
+// maior deles igual a 1.
+struct Mode3d {
+    double factor = 0;
+    std::vector<Piece3d> pieces;
+};
+
+// Deslocamento lateral médio de um nível, em relação ao de baixo.
+struct Storey3d {
+    double z = 0, height = 0;
+    double ux = 0, uy = 0;
+    double driftX = 0, driftY = 0;
+};
+
 struct Results3d {
     std::vector<Reaction3d> reactions;          // em ordem de nó
     std::vector<Displacement3d> displacements;  // em ordem de nó
@@ -68,5 +83,11 @@ struct Results3d {
     std::vector<DeflectionWarning> deflectionWarnings;
     std::vector<DeflectionWarning> spans;  // todos os vãos verificados
     int stressChecked = 0, spansChecked = 0;
+    AnalysisType type = AnalysisType::Linear;
+    std::vector<Mode3d> modes;           // só na análise de flambagem
+    std::vector<Compressed> compressed;  // idem
+    std::vector<Storey3d> storeys;
+    std::optional<Results::FirstOrder> firstOrder;  // nas análises de 2ª ordem
+    std::array<std::optional<GammaZ>, 2> gammaZ;
 };
 }
