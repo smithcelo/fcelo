@@ -35,7 +35,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSpatial)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFloors)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -149,6 +149,19 @@ Project fromJson(const std::string& text) {
             load.axis = static_cast<model::MomentAxis>(turn);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
+        for (const auto& s : j.value("slabs", Json::array())) {
+            model::Slab slab;
+            slab.id = s.at("id");
+            slab.corners = s.at("nodes").get<std::array<int, 4>>();
+            slab.material = s.at("material");
+            slab.thickness = s.at("thickness");
+            slab.finishes = s.value("finishes", slab.finishes);
+            slab.live = s.value("live", slab.live);
+            slab.cover = s.value("cover", slab.cover);
+            slab.psi2 = s.value("psi2", slab.psi2);
+            slab.phi = s.value("phi", 0.0);
+            if (!p.model.insertSlab(slab)) throw std::runtime_error("Laje inválida ou repetida.");
+        }
         for (const auto& d : j.value("details", Json::array())) {
             concrete::BeamDetail detail{d.at("id"), d.at("elements").get<std::vector<int>>(), {}};
             concrete::Params& params = detail.params;
@@ -191,8 +204,13 @@ std::string toJson(const Project& p) {
     for (const auto& [node, s] : p.model.supports()) outOfPlane = outOfPlane || s.outOfPlane();
     for (const auto& [id, l] : p.model.loads()) outOfPlane = outOfPlane || l.outOfPlane();
     const bool spatial = outOfPlane || !p.model.planar();
-    const int major = outOfPlane ? kFormatMajorSpatial : spatial ? kFormatMajor3d : kFormatMajor,
-              minor = spatial ? 0 : kFormatMinor;
+    bool floors = !p.model.slabs().empty();
+    for (const auto& [id, d] : p.model.details()) floors = floors || d.column;
+    const int major = floors       ? kFormatMajorFloors
+                      : outOfPlane ? kFormatMajorSpatial
+                      : spatial    ? kFormatMajor3d
+                                   : kFormatMajor,
+              minor = floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -319,6 +337,14 @@ std::string toJson(const Project& p) {
         item["barsH"] = d.barsH;
     }
     j["details"] = details;
+    if (!p.model.slabs().empty()) {
+        Json floors = Json::array();
+        for (const auto& [id, s] : p.model.slabs())
+            floors.push_back({{"id", id}, {"nodes", s.corners}, {"material", s.material},
+                              {"thickness", s.thickness}, {"finishes", s.finishes}, {"live", s.live},
+                              {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}});
+        j["slabs"] = floors;
+    }
     return j.dump(2) + "\n";
 }
 

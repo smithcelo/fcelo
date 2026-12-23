@@ -1,0 +1,315 @@
+#include "core/slabs/Slabs.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace viga::slabs {
+namespace {
+using model::ElementId;
+using model::NodeId;
+using model::StructuralModel;
+
+constexpr double kTol = 1e-6;
+
+bool same(double a, double b) { return std::abs(a - b) < kTol; }
+
+// Barra horizontal nivelada na cota z, como intervalo ao longo de x ou de y.
+struct Line {
+    ElementId id = 0;
+    bool alongX = true;
+    double at = 0, from = 0, to = 0;  // coordenada fixa e trecho
+};
+
+std::vector<Line> linesAt(const StructuralModel& m, double z) {
+    std::vector<Line> out;
+    for (const auto& [id, e] : m.elements()) {
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        if (!same(a.z, z) || !same(b.z, z)) continue;
+        if (same(a.y, b.y)) out.push_back({id, true, a.y, std::min(a.x, b.x), std::max(a.x, b.x)});
+        else if (same(a.x, b.x)) out.push_back({id, false, a.x, std::min(a.y, b.y), std::max(a.y, b.y)});
+    }
+    return out;
+}
+
+struct Side {
+    bool alongX;
+    double at, from, to;
+};
+Side side(const Rect& r, int edge) {
+    switch (edge) {
+    case 0: return {true, r.y0, r.x0, r.x1};
+    case 1: return {false, r.x1, r.y0, r.y1};
+    case 2: return {true, r.y1, r.x0, r.x1};
+    default: return {false, r.x0, r.y0, r.y1};
+    }
+}
+
+std::vector<ElementId> cover(const std::vector<Line>& lines, const Side& s) {
+    std::vector<const Line*> on;
+    for (const auto& line : lines)
+        if (line.alongX == s.alongX && same(line.at, s.at) && line.to > s.from + kTol && line.from < s.to - kTol)
+            on.push_back(&line);
+    std::sort(on.begin(), on.end(), [](const Line* a, const Line* b) { return a->from < b->from; });
+    std::vector<ElementId> out;
+    double reached = s.from;
+    for (const Line* line : on) {
+        if (line->from > reached + kTol) return {};
+        reached = std::max(reached, line->to);
+        out.push_back(line->id);
+    }
+    return reached >= s.to - kTol ? out : std::vector<ElementId>{};
+}
+
+// Alguma barra atravessa o interior do retângulo.
+bool crossed(const StructuralModel& m, const Rect& r) {
+    for (const auto& [id, e] : m.elements()) {
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        if (!same(a.z, r.z) || !same(b.z, r.z)) continue;
+        // Recorte de Liang-Barsky no retângulo encolhido.
+        double t0 = 0, t1 = 1;
+        const double d[2] = {b.x - a.x, b.y - a.y}, p[2] = {a.x, a.y};
+        const double low[2] = {r.x0 + 1e-4, r.y0 + 1e-4}, high[2] = {r.x1 - 1e-4, r.y1 - 1e-4};
+        bool inside = true;
+        for (int i = 0; i < 2 && inside; ++i) {
+            if (std::abs(d[i]) < kTol) {
+                inside = p[i] > low[i] && p[i] < high[i];
+                continue;
+            }
+            double u = (low[i] - p[i]) / d[i], v = (high[i] - p[i]) / d[i];
+            if (u > v) std::swap(u, v);
+            t0 = std::max(t0, u), t1 = std::min(t1, v);
+            inside = t0 < t1;
+        }
+        if (inside) return true;
+    }
+    return false;
+}
+}
+
+std::optional<Rect> rectangle(const StructuralModel& m, const std::array<NodeId, 4>& corners) {
+    for (NodeId id : corners)
+        if (!m.nodes().count(id)) return std::nullopt;
+    const auto first = m.point3d(corners[0]);
+    Rect r{first.x, first.x, first.y, first.y, first.z};
+    for (NodeId id : corners) {
+        const auto p = m.point3d(id);
+        if (!same(p.z, r.z)) return std::nullopt;
+        r.x0 = std::min(r.x0, p.x), r.x1 = std::max(r.x1, p.x);
+        r.y0 = std::min(r.y0, p.y), r.y1 = std::max(r.y1, p.y);
+    }
+    if (r.lx() < 0.1 || r.ly() < 0.1) return std::nullopt;
+    int found = 0;
+    for (NodeId id : corners) {
+        const auto p = m.point3d(id);
+        if (!(same(p.x, r.x0) || same(p.x, r.x1)) || !(same(p.y, r.y0) || same(p.y, r.y1))) return std::nullopt;
+        found |= 1 << ((same(p.x, r.x1) ? 1 : 0) + (same(p.y, r.y1) ? 2 : 0));
+    }
+    return found == 15 ? std::optional<Rect>(r) : std::nullopt;
+}
+
+std::vector<ElementId> edgeBars(const StructuralModel& m, const Rect& r, int edge) {
+    return cover(linesAt(m, r.z), side(r, edge));
+}
+
+std::string check(const StructuralModel& m, const model::Slab& slab) {
+    const auto r = rectangle(m, slab.corners);
+    if (!r) return "os cantos não formam um retângulo nivelado com os lados paralelos a X e Y";
+    const auto lines = linesAt(m, r->z);
+    for (int edge = 0; edge < 4; ++edge)
+        if (cover(lines, side(*r, edge)).empty())
+            return std::string("falta viga no lado de ") + kEdgeNames[edge];
+    if (crossed(m, *r)) return "há uma viga atravessando a laje: divida-a em duas";
+    if (!m.materials().count(slab.material)) return "sem material";
+    for (const auto& [id, other] : m.slabs()) {
+        if (id == slab.id) continue;
+        const auto o = rectangle(m, other.corners);
+        if (o && same(o->z, r->z) && o->x0 < r->x1 - kTol && o->x1 > r->x0 + kTol && o->y0 < r->y1 - kTol &&
+            o->y1 > r->y0 + kTol)
+            return "está sobre outra laje";
+    }
+    return {};
+}
+
+std::array<bool, 4> continuity(const StructuralModel& m, const model::Slab& slab) {
+    std::array<bool, 4> out{};
+    const auto r = rectangle(m, slab.corners);
+    if (!r) return out;
+    for (int edge = 0; edge < 4; ++edge) {
+        const Side s = side(*r, edge);
+        double shared = 0;
+        for (const auto& [id, other] : m.slabs()) {
+            const auto o = rectangle(m, other.corners);
+            if (id == slab.id || !o || !same(o->z, r->z)) continue;
+            const Side facing = side(*o, (edge + 2) % 4);
+            if (same(facing.at, s.at))
+                shared += std::max(0.0, std::min(s.to, facing.to) - std::max(s.from, facing.from));
+        }
+        out[static_cast<std::size_t>(edge)] = shared >= (s.to - s.from) / 2 - kTol;
+    }
+    return out;
+}
+
+std::vector<std::array<NodeId, 4>> bays(const StructuralModel& m, const std::set<ElementId>& elements,
+                                        const std::set<NodeId>& nodes) {
+    std::vector<std::array<NodeId, 4>> out;
+    std::vector<double> levels;
+    for (const auto& [id, n] : m.nodes()) levels.push_back(m.point3d(id).z);
+    std::sort(levels.begin(), levels.end());
+    levels.erase(std::unique(levels.begin(), levels.end(), same), levels.end());
+    for (double z : levels) {
+        const auto lines = linesAt(m, z);
+        std::map<std::pair<long long, long long>, NodeId> at;
+        const auto key = [](double v) { return std::llround(v * 1e5); };
+        std::vector<double> xs, ys;
+        for (const auto& [id, n] : m.nodes()) {
+            const auto p = m.point3d(id);
+            if (!same(p.z, z)) continue;
+            at[{key(p.x), key(p.y)}] = id;
+            xs.push_back(p.x), ys.push_back(p.y);
+        }
+        for (auto* list : {&xs, &ys}) {
+            std::sort(list->begin(), list->end());
+            list->erase(std::unique(list->begin(), list->end(), same), list->end());
+        }
+        for (const auto& [position, corner] : at) {
+            const auto p = m.point3d(corner);
+            // O menor retângulo fechado com este canto embaixo à esquerda.
+            std::optional<std::array<NodeId, 4>> best;
+            Rect found;
+            for (double x1 : xs) {
+                if (x1 <= p.x + 0.1) continue;
+                for (double y1 : ys) {
+                    if (y1 <= p.y + 0.1) continue;
+                    const Rect r{p.x, x1, p.y, y1, z};
+                    if (best && r.lx() * r.ly() >= found.lx() * found.ly()) continue;
+                    const auto b = at.find({key(x1), key(p.y)}), c = at.find({key(x1), key(y1)}),
+                               d = at.find({key(p.x), key(y1)});
+                    if (b == at.end() || c == at.end() || d == at.end()) continue;
+                    bool closed = true;
+                    for (int edge = 0; edge < 4 && closed; ++edge) closed = !cover(lines, side(r, edge)).empty();
+                    if (!closed || crossed(m, r)) continue;
+                    best = {corner, b->second, c->second, d->second};
+                    found = r;
+                }
+            }
+            if (!best) continue;
+            if (std::all_of(best->begin(), best->end(), [&](NodeId n) { return m.supports().count(n) > 0; }))
+                continue;
+            if (!nodes.empty() || !elements.empty()) {
+                bool chosen = !nodes.empty() && std::all_of(best->begin(), best->end(),
+                                                            [&](NodeId n) { return nodes.count(n) > 0; });
+                if (!elements.empty()) {
+                    bool all = true;
+                    for (int edge = 0; edge < 4; ++edge)
+                        for (ElementId e : cover(lines, side(found, edge))) all = all && elements.count(e);
+                    chosen = chosen || all;
+                }
+                if (!chosen) continue;
+            }
+            bool taken = false;
+            for (const auto& [id, slab] : m.slabs()) {
+                const auto r = rectangle(m, slab.corners);
+                taken = taken || (r && same(r->z, z) && r->x0 < found.x1 - kTol && r->x1 > found.x0 + kTol &&
+                                  r->y0 < found.y1 - kTol && r->y1 > found.y0 + kTol);
+            }
+            if (!taken) out.push_back(*best);
+        }
+    }
+    return out;
+}
+
+double selfLoad(const StructuralModel& m, const model::Slab& slab) {
+    const auto material = m.materials().find(slab.material);
+    return material == m.materials().end() ? 0 : material->second.unitWeight * slab.thickness;
+}
+
+double totalLoad(const StructuralModel& m, const model::Slab& slab, bool selfWeight) {
+    return (selfWeight ? selfLoad(m, slab) : 0) + slab.finishes + slab.live;
+}
+
+namespace {
+// Peso da distância até o lado nas charneiras: menor no lado engastado, que
+// assim recebe uma área maior.
+double weight(const std::array<bool, 4>& continuous, int edge) {
+    return continuous[static_cast<std::size_t>(edge)] ? 1 / std::sqrt(3.0) : 1.0;
+}
+// Vizinhos de um lado: o do começo (t = 0), o do fim (t = L) e o oposto.
+std::array<int, 3> neighbours(int edge) {
+    switch (edge) {
+    case 0: return {3, 1, 2};
+    case 1: return {0, 2, 3};
+    case 2: return {3, 1, 0};
+    default: return {0, 2, 1};
+    }
+}
+}
+
+double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge, double t) {
+    const auto [first, last, opposite] = neighbours(edge);
+    const double length = edge % 2 == 0 ? r.lx() : r.ly(), across = edge % 2 == 0 ? r.ly() : r.lx();
+    const double own = weight(continuous, edge);
+    const double cap = across * weight(continuous, opposite) / (own + weight(continuous, opposite));
+    return std::max(0.0, std::min({weight(continuous, first) * t / own,
+                                   weight(continuous, last) * (length - t) / own, cap}));
+}
+
+Loaded loaded(const StructuralModel& m, bool selfWeight) {
+    Loaded out{m};
+    for (const auto& [id, slab] : m.slabs()) out.model.removeSlab(id);
+    for (const auto& [id, slab] : m.slabs()) {
+        if (const std::string problem = check(m, slab); !problem.empty()) {
+            out.errors.push_back("Laje L" + std::to_string(id) + ": " + problem + ".");
+            continue;
+        }
+    }
+    if (!out.errors.empty()) return out;
+    int next = m.loads().empty() ? 1 : m.loads().rbegin()->first + 1;
+    for (const auto& [id, slab] : m.slabs()) {
+        const Rect r = *rectangle(m, slab.corners);
+        const auto continuous = continuity(m, slab);
+        const double q = totalLoad(m, slab, selfWeight);
+        if (selfWeight) out.selfWeight += selfLoad(m, slab) * r.lx() * r.ly();
+        if (!(q > 0)) continue;
+        for (int edge = 0; edge < 4; ++edge) {
+            const Side s = side(r, edge);
+            const double length = s.to - s.from, across = edge % 2 == 0 ? r.ly() : r.lx();
+            const auto [first, last, opposite] = neighbours(edge);
+            const double own = weight(continuous, edge), wf = weight(continuous, first), wl = weight(continuous, last);
+            const double cap = across * weight(continuous, opposite) / (own + weight(continuous, opposite));
+            // Pontos em que a largura muda de inclinação.
+            std::vector<double> cuts{0, length, wl * length / (wf + wl), cap * own / wf, length - cap * own / wl};
+            const auto lines = linesAt(m, r.z);
+            const auto bars = cover(lines, s);
+            for (const auto& line : lines)
+                if (std::count(bars.begin(), bars.end(), line.id))
+                    cuts.push_back(line.from - s.from), cuts.push_back(line.to - s.from);
+            std::erase_if(cuts, [&](double t) { return t < 0 || t > length; });
+            std::sort(cuts.begin(), cuts.end());
+            cuts.erase(std::unique(cuts.begin(), cuts.end(), same), cuts.end());
+            for (std::size_t i = 1; i < cuts.size(); ++i) {
+                const double a = cuts[i - 1], b = cuts[i];
+                const double wa = tributary(r, continuous, edge, a), wb = tributary(r, continuous, edge, b);
+                if (wa <= kTol && wb <= kTol) continue;
+                const double middle = s.from + (a + b) / 2;
+                for (const auto& line : lines) {
+                    if (!std::count(bars.begin(), bars.end(), line.id) || middle < line.from || middle > line.to)
+                        continue;
+                    const auto& e = m.elements().at(line.id);
+                    const auto start = m.point3d(e.start);
+                    const double origin = s.alongX ? start.x : start.y;
+                    double s0 = std::abs(s.from + a - origin), s1 = std::abs(s.from + b - origin);
+                    double v0 = -q * wa, v1 = -q * wb;
+                    if (s0 > s1) std::swap(s0, s1), std::swap(v0, v1);
+                    model::Load load{next++, model::LoadType::Distributed, v0};
+                    load.valueEnd = v1;
+                    load.segments = {{line.id, s0, std::min(s1, m.length(line.id))}};
+                    out.model.insertLoad(load);
+                    out.total += q * (wa + wb) / 2 * (b - a);
+                    break;
+                }
+            }
+        }
+    }
+    return out;
+}
+}

@@ -2030,6 +2030,68 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LAJ-001",
+      "name": "Lajes nos vãos das vigas",
+      "description": "Criar lajes maciças retangulares nos vãos fechados por vigas, alterar, excluir e desfazer.",
+      "category": "Lajes",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-001-01",
+        "T-LAJ-001-02",
+        "T-LAJ-001-03",
+        "T-LAJ-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-002",
+      "name": "Cargas das lajes nas vigas",
+      "description": "Cargas levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1) no cálculo da estrutura.",
+      "category": "Lajes",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-002-01",
+        "T-LAJ-002-02",
+        "T-LAJ-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-003",
+      "name": "Esforços de placa",
+      "description": "Momentos, torção e flecha por elementos finitos de placa, com continuidade entre vãos.",
+      "category": "Lajes",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-003-01",
+        "T-LAJ-003-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-004",
+      "name": "Armaduras, cortante e flecha da laje",
+      "description": "Armaduras por Wood-Armer com mínimos, distribuição e cantos; cortante sem estribos; flecha com fissuração e fluência.",
+      "category": "Lajes",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

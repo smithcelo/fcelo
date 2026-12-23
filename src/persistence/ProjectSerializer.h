@@ -14,6 +14,8 @@ inline constexpr int kFormatMajor = 3, kFormatMinor = 2;
 inline constexpr int kFormatMajor3d = 4;
 // Apoios ou cargas fora do plano: a versão 4 do programa os ignoraria calada.
 inline constexpr int kFormatMajorSpatial = 5;
+// Lajes ou pilares detalhados: versões anteriores perderiam as cargas ou os dados.
+inline constexpr int kFormatMajorFloors = 6;
 
 struct Project {
     model::StructuralModel model;

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/slabs/Slab.h"
 #include "core/concrete/Params.h"
 #include "core/loads/Load.h"
 #include "core/materials/Material.h"
@@ -114,6 +115,11 @@ public:
     void removeDetail(int id) { details_.erase(id); }
     int detailOf(ElementId element) const;  // 0 = sem detalhamento
     bool insertDetail(const concrete::BeamDetail& detail);  // ao abrir arquivos
+    // Lajes (L1, L2...). id 0 cria; outro id altera. Sai junto com um nó de canto.
+    const std::map<int, Slab>& slabs() const { return slabs_; }
+    std::optional<std::string> putSlab(Slab slab, int* created = nullptr);
+    void removeSlab(int id) { slabs_.erase(id); }
+    bool insertSlab(const Slab& slab);  // ao abrir arquivos
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
     std::optional<std::string> setHinge(NodeId node, bool hinge);
@@ -196,5 +202,6 @@ private:
     std::set<NodeId> hinges_;
     std::map<int, Load> loads_;
     std::map<int, concrete::BeamDetail> details_;
+    std::map<int, Slab> slabs_;
 };
 }

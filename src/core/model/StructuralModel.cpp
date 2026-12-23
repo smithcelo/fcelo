@@ -275,6 +275,7 @@ std::optional<std::string> StructuralModel::putSection(Section s, int* created) 
 int StructuralModel::materialUse(int id) const {
     int n = 0;
     for (const auto& [key, e] : elements_) n += e.material == id;
+    for (const auto& [key, slab] : slabs_) n += slab.material == id;
     return n;
 }
 
@@ -285,7 +286,7 @@ int StructuralModel::sectionUse(int id) const {
 }
 
 std::optional<std::string> StructuralModel::removeMaterial(int id) {
-    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s).";
+    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s) ou laje(s).";
     materials_.erase(id);
     return std::nullopt;
 }
@@ -344,6 +345,39 @@ bool StructuralModel::insertDetail(const concrete::BeamDetail& d) {
     for (int id : d.elements)
         if (!elements_.count(id) || detailOf(id)) return false;
     return details_.emplace(d.id, d).second;
+}
+
+std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
+    for (std::size_t i = 0; i < slab.corners.size(); ++i) {
+        if (!nodes_.count(slab.corners[i])) return "Nó de canto inexistente.";
+        for (std::size_t j = 0; j < i; ++j)
+            if (slab.corners[i] == slab.corners[j]) return "Os quatro cantos da laje têm de ser nós diferentes.";
+    }
+    if (!materials_.count(slab.material)) return "Escolha o material da laje.";
+    if (!(slab.thickness >= 0.05 && slab.thickness <= 0.5)) return "A espessura da laje deve ficar entre 5 e 50 cm.";
+    if (!(slab.finishes >= 0 && slab.live >= 0 && slab.finishes < 1e5 && slab.live < 1e5))
+        return "As cargas da laje não podem ser negativas.";
+    if (!(slab.cover >= 0.01 && slab.cover < slab.thickness / 2))
+        return "O cobrimento da laje deve ficar entre 1 cm e metade da espessura.";
+    if (!(slab.psi2 >= 0 && slab.psi2 <= 1)) return "ψ2 deve ficar entre 0 e 1.";
+    if (slab.id && !slabs_.count(slab.id)) return "Laje inexistente.";
+    if (!slab.id) slab.id = slabs_.empty() ? 1 : slabs_.rbegin()->first + 1;
+    if (created) *created = slab.id;
+    slabs_[slab.id] = slab;
+    return std::nullopt;
+}
+
+bool StructuralModel::insertSlab(const Slab& slab) {
+    if (slab.id <= 0 || slabs_.count(slab.id)) return false;
+    Slab copy = slab;
+    copy.id = 0;
+    int made = 0;
+    if (putSlab(copy, &made)) return false;
+    auto node = slabs_.extract(made);
+    node.key() = slab.id;
+    node.mapped().id = slab.id;
+    slabs_.insert(std::move(node));
+    return true;
 }
 
 bool StructuralModel::insertMaterial(const Material& m) { return m.id > 0 && materials_.emplace(m.id, m).second; }

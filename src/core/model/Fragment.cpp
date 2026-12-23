@@ -74,6 +74,17 @@ Fragment copyFragment(const StructuralModel& m, const Selection& chosen) {
     for (const auto& [node, i] : index)
         if (out.vertices[i].create && m.hinges().count(node)) out.vertices[i].hinge = true;
 
+    for (const auto& [id, slab] : m.slabs()) {
+        Fragment::Floor floor{{}, slab};
+        bool whole = true;
+        for (std::size_t c = 0; c < 4; ++c) {
+            const auto found = index.find(slab.corners[c]);
+            whole = whole && found != index.end() && out.vertices[found->second].create;
+            if (whole) floor.corners[c] = found->second;
+        }
+        if (whole) out.floors.push_back(floor);
+    }
+
     for (const auto& [id, load] : m.loads()) {
         const bool picked = chosen.loads.count(id) > 0;
         Fragment::CopiedLoad copy{load, {}};
@@ -250,6 +261,25 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
                     }
                 }
             }
+        }
+
+        // As cargas das lajes (revestimento e sobrecarga) vão junto com elas.
+        for (const auto& floor : f.floors) {
+            Slab slab = floor.properties;
+            slab.id = 0;
+            bool whole = m.materials().count(slab.material) > 0;
+            for (std::size_t c = 0; c < 4; ++c) {
+                slab.corners[c] = node[floor.corners[c]];
+                whole = whole && slab.corners[c];
+            }
+            if (!whole) continue;
+            const std::set<NodeId> corners(slab.corners.begin(), slab.corners.end());
+            const bool exists = std::any_of(m.slabs().begin(), m.slabs().end(), [&](const auto& other) {
+                return std::set<NodeId>(other.second.corners.begin(), other.second.corners.end()) == corners;
+            });
+            if (exists) continue;
+            if (const auto error = m.putSlab(slab)) problem("Laje não colada: " + *error);
+            else ++report.slabs;
         }
 
         for (const auto& detail : f.details) {

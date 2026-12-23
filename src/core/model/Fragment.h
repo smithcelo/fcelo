@@ -28,9 +28,14 @@ struct Fragment {
         Load spec;
         std::vector<Spread> parts;  // carga pontual: um trecho de comprimento zero
     };
+    struct Floor {
+        std::array<int, 4> corners{};  // índices em vertices
+        Slab properties;
+    };
     std::vector<Vertex> vertices;
     std::vector<Bar> bars;
     std::vector<CopiedLoad> loads;
+    std::vector<Floor> floors;  // lajes com os quatro cantos copiados
     std::vector<concrete::BeamDetail> details;  // elements: índices em bars
 
     bool empty() const;
@@ -59,10 +64,10 @@ struct PasteReport {
     std::set<NodeId> nodes;        // criados
     std::set<ElementId> elements;  // criados
     std::set<int> loads;           // criadas
-    int supports = 0, mergedNodes = 0;
+    int supports = 0, mergedNodes = 0, slabs = 0;
     int skippedBars = 0, skippedSupports = 0, skippedLoads = 0;
     std::vector<std::string> problems;  // o que não pôde ser colado, e por quê
-    bool changed() const { return !nodes.empty() || !elements.empty() || !loads.empty() || supports > 0; }
+    bool changed() const { return !nodes.empty() || !elements.empty() || !loads.empty() || supports > 0 || slabs > 0; }
 };
 
 // Cola deslocado de offset (eixos da tela: z é a cota), `copies` vezes, cada uma

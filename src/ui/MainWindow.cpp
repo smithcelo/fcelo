@@ -10,6 +10,7 @@
 #include "ui/LibraryDialog.h"
 #include "ui/PropertiesPanel.h"
 #include "ui/ResultsText.h"
+#include "ui/SlabDialog.h"
 
 #include <QVBoxLayout>
 #include <QAction>
@@ -366,6 +367,9 @@ void MainWindow::buildActions() {
                           [this] { openDetail(); });
     detail->setIconText(tr("Detalhar (D)"));
     analyzeMenu->addAction(detail);
+    auto* floors = action(tr("Lajes..."), "actionSlabs", {QKeySequence(Qt::Key_L)}, [this] { openSlabs(); });
+    floors->setIconText(tr("Lajes (L)"));
+    analyzeMenu->addAction(floors);
     analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F6},
                                   [this] { askVibration(); }));
     analyzeMenu->addSeparator();
@@ -548,6 +552,7 @@ void MainWindow::buildActions() {
     // Na barra das vistas, onde sobra espaço em telas estreitas.
     toolbar->addSeparator();
     toolbar->addAction(detail);
+    toolbar->addAction(floors);
     toolbar->addSeparator();
     toolbar->addWidget(weightBox_);
     connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
@@ -649,6 +654,12 @@ void MainWindow::openDetail() {
         dialog = new DetailDialog(document_, elements, this);
         dialog->setObjectName("detailDialog");
     }
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
+void MainWindow::openSlabs() {
+    auto* dialog = new SlabDialog(document_, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -940,7 +951,8 @@ bool MainWindow::showPlot(Plot plot) {
 }
 
 void MainWindow::showTakeoff() {
-    const QString html = takeoffHtml(document_->model(), document_->designs(), document_->columnDesigns());
+    const QString html = takeoffHtml(document_->model(), document_->designs(), document_->columnDesigns(),
+                                     document_->slabDesigns());
     if (takeoff_->property("source").toString() == html) return;  // mantém a rolagem
     takeoff_->setProperty("source", html);
     takeoff_->setHtml(html);
@@ -980,13 +992,13 @@ void MainWindow::showResults() {
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
-                          resultsHtml(document_->model(), *results));
+                          slabsHtml(document_->slabDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
-                          spatialResultsHtml(document_->model(), *spatial));
+                          slabsHtml(document_->slabDesigns()) + spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.

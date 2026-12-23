@@ -53,6 +53,7 @@ private:
     void applyDeflectionLimit();
     void setSelfWeight(bool on);
     void openDetail();
+    void openSlabs();
     void chooseAnalysis(solver::AnalysisType type);
     void askTorsionStiffness();
     void syncAnalysis();

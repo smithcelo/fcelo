@@ -3270,6 +3270,106 @@
       "gtest": "ColumnUi.SavingABeamDetailIn3dKeepsTheResults",
       "criterion": "Os resultados continuam na tela.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-001-01",
+      "name": "Vãos e continuidade",
+      "objective": "Vãos e continuidade",
+      "type": "unitario",
+      "featureId": "LAJ-001",
+      "gtest": "Slab.BaysAreFoundAndBecomeContinuous",
+      "criterion": "Três vãos encontrados; o do meio é contínuo nos dois lados vizinhos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-001-02",
+      "name": "Lajes no arquivo",
+      "objective": "Lajes no arquivo",
+      "type": "integracao",
+      "featureId": "LAJ-001",
+      "gtest": "Slab.SavedInTheProjectAndRemovedWithACornerNode",
+      "criterion": "Arquivo 6.0 reabre igual; apagar um nó de canto apaga a laje.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-001-03",
+      "name": "Janela das lajes",
+      "objective": "Janela das lajes",
+      "type": "interface",
+      "featureId": "LAJ-001",
+      "gtest": "SlabUi.CreatesSlabsInTheBaysAndShowsTheirDesign",
+      "criterion": "Cria, mostra o cálculo, altera uma, desfaz e exclui.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-001-04",
+      "name": "Copiar pavimento com lajes",
+      "objective": "Copiar pavimento com lajes",
+      "type": "interface",
+      "featureId": "LAJ-001",
+      "gtest": "SlabUi.CopyingAFloorTakesTheSlabsAlong",
+      "criterion": "Duas cópias para cima levam as lajes e calculam.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-002-01",
+      "name": "Charneiras somam a área",
+      "objective": "Charneiras somam a área",
+      "type": "unitario",
+      "featureId": "LAJ-002",
+      "gtest": "Slab.YieldLinesShareTheWholeLoad",
+      "criterion": "Soma das faixas igual a lx·ly; ângulos de 45° e 60°.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-002-02",
+      "name": "Equilíbrio das reações",
+      "objective": "Equilíbrio das reações",
+      "type": "unitario",
+      "featureId": "LAJ-002",
+      "gtest": "Slab.LoadsGoToTheBeamsAndTheReactionsBalance",
+      "criterion": "Reações = peso próprio + revestimento + sobrecarga; falta de viga recusa o cálculo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-002-03",
+      "name": "Resultados e quantitativo",
+      "objective": "Resultados e quantitativo",
+      "type": "interface",
+      "featureId": "LAJ-002",
+      "gtest": "SlabUi.LoadsReachTheBeamsAndTheTotalsShowUp",
+      "criterion": "Aba de resultados e quantitativo mostram as lajes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-003-01",
+      "name": "Placa apoiada contra Timoshenko",
+      "objective": "Placa apoiada contra Timoshenko",
+      "type": "unitario",
+      "featureId": "LAJ-003",
+      "gtest": "Plate.SimplySupportedSquareMatchesTimoshenko",
+      "criterion": "w, Mx, My e Mxy dentro de 0,5% a 2% das tabelas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-003-02",
+      "name": "Continuidade como engaste",
+      "objective": "Continuidade como engaste",
+      "type": "unitario",
+      "featureId": "LAJ-003",
+      "gtest": "Plate.ContinuityActsAsAClampedEdge",
+      "criterion": "Flecha e momento negativo da tabela de um lado engastado (erro < 2%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-LAJ-004-01",
+      "name": "Dimensionamento e reprovações",
+      "objective": "Dimensionamento e reprovações",
+      "type": "unitario",
+      "featureId": "LAJ-004",
+      "gtest": "Slab.DesignGivesSteelShearAndDeflection",
+      "criterion": "Armaduras ≥ mínimo, espaçamentos válidos, flecha = elástica × fissuração × 2,32; laje fina reprova.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
     }
   ]
 }

@@ -1,5 +1,7 @@
 // Análises (linear, segunda ordem, flambagem), trechos dos diagramas e resultados.
 #include "core/solver/Solver.h"
+#include "core/slabs/Slabs.h"
+#include <cstdio>
 #include "core/results/Checks.h"
 
 #include "core/sections/Shapes.h"
@@ -812,6 +814,25 @@ Analysis analyzeInSpace(const StructuralModel& original, const Options& options)
 }
 
 Analysis analyze(const StructuralModel& original, const Options& options) {
+    // As lajes entram como cargas nas vigas, numa cópia: o modelo não muda.
+    if (!original.slabs().empty()) {
+        const slabs::Loaded floor = slabs::loaded(original, options.selfWeight);
+        if (!floor.errors.empty()) {
+            Analysis refused;
+            refused.errors = floor.errors;
+            return refused;
+        }
+        Analysis out = analyze(floor.model, options);
+        char value[32];
+        std::snprintf(value, sizeof value, "%.1f", floor.total / 1000);
+        std::string total = value;
+        std::replace(total.begin(), total.end(), '.', ',');
+        const std::string text = "Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, "
+                                 "14.7.6.1): " + total + " kN.";
+        if (out.results) out.results->notes.push_back(text), out.results->selfWeight += floor.selfWeight;
+        if (out.spatial) out.spatial->notes.push_back(text), out.spatial->selfWeight += floor.selfWeight;
+        return out;
+    }
     // Fora do plano (geometria ou cargas), vale o pórtico espacial.
     if (original.spatial()) return analyzeInSpace(original, options);
     std::optional<Weighted> weighted;

@@ -99,8 +99,51 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     return vibration_.has_value();
 }
 
+const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
+    if (!floors_) floors_ = slabs::designSlabs(project_.model, project_.analysis.selfWeight);
+    return *floors_;
+}
+
+bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, const QSet<int>& nodes) {
+    const auto found = slabs::bays(project_.model, std::set<model::ElementId>(elements.begin(), elements.end()),
+                                   std::set<model::NodeId>(nodes.begin(), nodes.end()));
+    if (found.empty())
+        return refuse(elements.isEmpty() && nodes.isEmpty()
+                          ? "Não há vão livre: a laje precisa de vigas nos quatro lados, num retângulo nivelado."
+                          : "Não há vão livre entre as barras ou nós selecionados.");
+    auto next = project_.model;
+    for (const auto& corners : found) {
+        auto slab = model;
+        slab.id = 0;
+        slab.corners = corners;
+        if (const auto error = next.putSlab(slab)) return refuse(*error);
+    }
+    if (!commit(next, tr("Lajes"))) return false;
+    emit message(tr("%1 laje(s) criada(s).").arg(found.size()));
+    return true;
+}
+
+bool Document::editSlabs(const QSet<int>& ids, const model::Slab& model) {
+    auto next = project_.model;
+    for (int id : ids) {
+        if (!next.slabs().count(id)) continue;
+        auto slab = model;
+        slab.id = id;
+        slab.corners = next.slabs().at(id).corners;
+        if (const auto error = next.putSlab(slab)) return refuse(*error);
+    }
+    return commit(next, tr("Alterar lajes"));
+}
+
+bool Document::removeSlabs(const QSet<int>& ids) {
+    auto next = project_.model;
+    for (int id : ids) next.removeSlab(id);
+    return commit(next, tr("Excluir lajes"));
+}
+
 void Document::restore(const model::StructuralModel& m) {
     project_.model = m;
+    floors_.reset();
     // A seleção é limpa antes de qualquer aviso: quem escuta não pode encontrar
     // um item que já não existe.
     nodes_.removeIf([&](int id) { return !m.nodes().count(id); });
@@ -298,6 +341,7 @@ bool Document::confirmPaste() {
                        .arg(report.nodes.size())
                        .arg(report.supports)
                        .arg(report.loads.size());
+    if (report.slabs) text += tr(" %1 laje(s).").arg(report.slabs);
     if (!notes.isEmpty()) text += " " + notes.join("; ") + ".";
     emit message(text);
     return true;
@@ -556,6 +600,7 @@ void Document::setSnap(bool enabled, double spacing) {
 void Document::setAnalysisOptions(const solver::Options& options) {
     if (options == project_.analysis) return;
     discardResults();
+    floors_.reset();
     project_.analysis = options;
     settingsModified_ = true;
     emit analysisChanged();
@@ -585,6 +630,7 @@ void Document::reset() {
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     path_.clear();
+    floors_.reset();
     settingsModified_ = false;
     undo_.clear();
     nodes_.clear();
@@ -601,6 +647,7 @@ bool Document::open(const QString& path) {
         auto loaded = persistence::load(toPath(path));
         reset();
         project_ = std::move(loaded);
+        floors_.reset();
         path_ = path;
         emit analysisChanged();
         emit changed();

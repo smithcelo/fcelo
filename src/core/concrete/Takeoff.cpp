@@ -10,7 +10,7 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 }
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
-                const std::map<int, ColumnDesign>& columns) {
+                const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors) {
     Takeoff out;
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
@@ -29,6 +29,21 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         item.volume += volume;
         item.mass += volume * material->second.unitWeight / kGravity;
         out.volume += volume;
+    }
+    // O volume das lajes vai até o eixo das vigas: a sobreposição fica a favor.
+    for (const auto& [id, slab] : m.slabs()) {
+        const auto material = m.materials().find(slab.material);
+        const auto rect = slabs::rectangle(m, slab.corners);
+        if (material == m.materials().end() || !rect) continue;
+        const double volume = rect->lx() * rect->ly() * slab.thickness;
+        auto& item = volumes[slab.material];
+        item.material = slab.material;
+        item.name = material->second.name;
+        ++item.slabs;
+        item.volume += volume;
+        item.mass += volume * material->second.unitWeight / kGravity;
+        out.volume += volume;
+        out.slabVolume += volume;
     }
     for (const auto& [id, item] : volumes) out.materials.push_back(item);
 
@@ -81,6 +96,15 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         if (design.stirrupMass > 0) add(design.phiStirrup, design.stirrupMass / barMass(design.phiStirrup));
         if (design.flange.count) add(design.flange.diameter, design.flange.count * design.flange.length);
         checkConcrete(id, detail);
+    }
+    for (const auto& d : floors) {
+        if (!d.ok()) {
+            out.slabsFailing.push_back(d.id);
+            continue;
+        }
+        for (const auto& s : d.steel)
+            if (s.bars > 0) add(s.diameter, s.bars * s.length);
+        out.slabSteelMass += d.steelMass;
     }
     for (const auto& [key, item] : steel) {
         out.steel.push_back(item);

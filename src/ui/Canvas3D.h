@@ -147,6 +147,7 @@ private:
     std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks) const;
 
     void drawGrid(QPainter& p) const;
+    void drawSlabs(QPainter& p) const;
     void drawStructure(QPainter& p) const;
     void drawLoads(QPainter& p) const;
     void drawAxes(QPainter& p) const;

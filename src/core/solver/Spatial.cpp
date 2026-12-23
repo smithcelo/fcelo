@@ -1,6 +1,7 @@
 // Pórtico espacial: análise linear, segunda ordem (P-Delta), flambagem,
 // vibração livre e γz. Barras divididas em trechos onde a análise pede.
 #include "core/solver/Spatial.h"
+#include "core/slabs/Slabs.h"
 
 #include "core/results/Results.h"
 #include "core/sections/Shapes.h"
@@ -1176,6 +1177,15 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
 
 Vibration vibrate(const StructuralModel& m, const VibrationSettings& settings) {
     Vibration out;
+    // As lajes entram como cargas (e, portanto, massa) nas vigas.
+    if (!m.slabs().empty()) {
+        const slabs::Loaded floor = slabs::loaded(m, true);
+        if (!floor.errors.empty()) {
+            out.errors = floor.errors;
+            return out;
+        }
+        return vibrate(floor.model, settings);
+    }
     SpatialSettings spatial;
     spatial.planar = settings.planar;
     spatial.torsionStiffness = settings.torsionStiffness;

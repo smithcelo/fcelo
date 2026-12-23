@@ -3,6 +3,7 @@
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
+#include "core/slabs/SlabDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
@@ -139,6 +140,13 @@ public:
     const std::map<int, concrete::ColumnDesign>& columnDesigns() const { return columns_; }
     concrete::ColumnDesign columnFor(const concrete::BeamDetail& detail) const;
     bool removeDetail(int id);
+    // Lajes: cria nos vãos fechados (das barras ou nós escolhidos; vazios = todos),
+    // altera ou exclui. Cada operação é um passo só de desfazer.
+    bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
+    bool editSlabs(const QSet<int>& ids, const model::Slab& model);
+    bool removeSlabs(const QSet<int>& ids);
+    // Cálculo das lajes do modelo atual, guardado até o modelo mudar.
+    const std::vector<slabs::SlabDesign>& slabDesigns() const;
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
     const std::optional<solver::Stability>& overload() const { return overload_; }
 
@@ -173,6 +181,7 @@ private:
     std::optional<solver::Vibration> vibration_;
     std::map<int, concrete::Design> designs_;
     std::map<int, concrete::ColumnDesign> columns_;
+    mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

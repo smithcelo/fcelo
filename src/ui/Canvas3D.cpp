@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <numbers>
 
@@ -833,6 +834,7 @@ void Canvas3D::drawScene(QPainter& p) {
     prepareColors();
     prepareDiagrams();
     drawGrid(p);
+    drawSlabs(p);
     drawDiagrams(p);
     drawStructure(p);
     loadAreas_.clear();
@@ -941,6 +943,34 @@ void Canvas3D::drawGrid(QPainter& p) const {
     p.setPen(QPen(kGrid, 1));
     for (int i = 0; u0 + i * step <= u1 + 1e-9; ++i) p.drawLine(corner(u0 + i * step, v0), corner(u0 + i * step, v1));
     for (int i = 0; v0 + i * step <= v1 + 1e-9; ++i) p.drawLine(corner(u0, v0 + i * step), corner(u1, v0 + i * step));
+}
+
+// Lajes: painéis translúcidos pelos quatro cantos; depois do cálculo, as que não
+// atendem ficam avermelhadas (se os avisos estiverem ligados).
+void Canvas3D::drawSlabs(QPainter& p) const {
+    const auto& m = document_->model();
+    if (m.slabs().empty()) return;
+    std::set<int> failing;
+    if (showAlerts_ && document_->solved())
+        for (const auto& d : document_->slabDesigns())
+            if (!d.ok()) failing.insert(d.id);
+    for (const auto& [id, slab] : m.slabs()) {
+        QPolygonF outline;
+        for (model::NodeId node : slab.corners)
+            if (visibleNode(node)) outline << camera_.toScreen(m.point3d(node));
+        if (outline.size() != 4) continue;
+        const bool bad = failing.count(id) > 0;
+        p.setPen(QPen(bad ? QColor(200, 60, 50) : QColor(130, 145, 165), 1, Qt::DashLine));
+        p.setBrush(bad ? QColor(225, 90, 75, 55) : QColor(120, 145, 180, 45));
+        p.drawPolygon(outline);
+        QPointF centre;
+        for (const QPointF& corner : outline) centre += corner / 4;
+        if (m.slabs().size() <= 120) {
+            p.setPen(bad ? QColor(170, 30, 30) : QColor(80, 95, 115));
+            p.drawText(QRectF(centre - QPointF(30, 9), QSizeF(60, 18)), Qt::AlignCenter, QString("L%1").arg(id));
+        }
+    }
+    p.setBrush(Qt::NoBrush);
 }
 
 void Canvas3D::drawStructure(QPainter& p) const {
