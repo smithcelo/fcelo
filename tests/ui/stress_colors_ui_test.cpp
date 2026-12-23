@@ -78,6 +78,26 @@ TEST(StressColorsUi, SpatialViewColoursBarsAndDiagrams) {
     const auto& stresses = s.w.document()->stressWarnings();
     const auto& sags = s.w.document()->deflectionWarnings();
     EXPECT_FALSE(stresses.empty() && sags.empty());
+    // Barra com aviso: cor de tensão por dentro e contorno roxo em volta.
+    const QImage image = view.grab().toImage();
+    const double ratio = image.devicePixelRatio();
+    const auto& m = s.w.document()->model();
+    int scaled = 0, outline = 0;
+    for (const auto& w : stresses) {
+        const auto& e = m.elements().at(w.element);
+        const QPointF a = view.screenOf(m.point3d(e.start)), b = view.screenOf(m.point3d(e.end));
+        const QPointF along = (b - a) / std::hypot(b.x() - a.x(), b.y() - a.y()), across(-along.y(), along.x());
+        for (double t : {0.2, 0.35, 0.65, 0.8}) {
+            const auto colourAt = [&](QPointF p) { return image.pixelColor((p * ratio).toPoint()); };
+            const QColor centre = colourAt(a + (b - a) * t);
+            for (double share : {0.1, 0.3, 0.5, 0.7, 0.9})
+                if (centre == Canvas::stressColor(share)) ++scaled;
+            for (double side : {-4.0, 4.0})
+                if (colourAt(a + (b - a) * t + across * side) == Canvas::alertColor(Canvas::Alert::Stress)) ++outline;
+        }
+    }
+    EXPECT_GT(scaled, static_cast<int>(stresses.size()));
+    EXPECT_GT(outline, static_cast<int>(stresses.size()));
     box->setChecked(false);
     EXPECT_FALSE(view.stressColors());
 }

@@ -871,18 +871,32 @@ void Canvas3D::drawStructure(QPainter& p) const {
         p.setPen(kInk);
         p.drawText(mark.at + QPointF(9, 16), mark.names.join('/'));
     }
+    // Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
+    const auto warningColour = [this](int id) -> std::optional<QColor> {
+        for (const auto& w : document_->stressWarnings())
+            if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
+        for (const auto& w : document_->deflectionWarnings())
+            if (std::find(w.elements.begin(), w.elements.end(), id) != w.elements.end())
+                return Canvas::alertColor(Canvas::Alert::Deflection);
+        return std::nullopt;
+    };
+    // Sem diagramas e com a escala ligada, o aviso vira um contorno: a cor de
+    // tensão da barra continua visível por dentro. Desenhado antes de todas as
+    // barras para não cobrir as vizinhas nos nós.
+    const bool outlined = !diagrams_ && !barShares_.empty();
+    if (outlined)
+        for (const auto& [id, e] : m.elements()) {
+            const auto warning = warningColour(id);
+            if (!warning || !visibleElement(id)) continue;
+            p.setPen(QPen(*warning, 11, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(camera_.toScreen(m.point3d(e.start)), camera_.toScreen(m.point3d(e.end)));
+        }
     for (const auto& [id, e] : m.elements()) {
         if (!visibleElement(id)) continue;
         const QPointF a = camera_.toScreen(m.point3d(e.start)), b = camera_.toScreen(m.point3d(e.end));
         const bool selected = document_->selectedElements().contains(id);
         QColor colour = kInk;
         double width = 3;
-        const auto& stresses = document_->stressWarnings();
-        const bool overstressed = std::any_of(stresses.begin(), stresses.end(),
-                                              [id = id](const auto& w) { return w.element == id; });
-        bool sagging = false;
-        for (const auto& w : document_->deflectionWarnings())
-            sagging = sagging || std::find(w.elements.begin(), w.elements.end(), id) != w.elements.end();
         if (const auto share = barShares_.find(id); share != barShares_.end() && share->second > 0)
             colour = Canvas::stressColor(share->second), width = 4;
         double offset = 0;
@@ -893,9 +907,8 @@ void Canvas3D::drawStructure(QPainter& p) const {
                     worst = std::max({worst, st.momentRatio(), st.shearRatio(), st.torsionRatio()});
             colour = utilizationColor(worst), width = 6;
         }
-        // Com diagramas na tela, a barra mostra a solicitação; sem eles, o aviso.
-        if ((overstressed || sagging) && (!diagrams_ || barShares_.empty()))
-            colour = Canvas::alertColor(overstressed ? Canvas::Alert::Stress : Canvas::Alert::Deflection), width = 7;
+        // Sem a escala de cores, a própria barra leva a cor do aviso.
+        if (const auto warning = warningColour(id); warning && barShares_.empty()) colour = *warning, width = 7;
         if (selected) colour = kSelected, width = std::max(width, 5.0);
         p.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(a, b);

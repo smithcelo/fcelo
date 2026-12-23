@@ -169,8 +169,9 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     40%, verde 40 a 60%, laranja 60 a 80%, vermelho > 80%. Usa o momento (ou o
     primeiro diagrama marcado). Os diagramas são preenchidos com a mesma escala.
   - Tensão acima da resistência (roxo) e flecha acima do limite (marrom):
-    barra engrossada, faixa no alto e, sem diagramas na tela, caixas com o
-    permitido e o atuante. A tensão soma N, Mz e My nos cantos da seção. A
+    faixa no alto e, sem diagramas na tela, contorno na barra (a cor de tensão
+    continua por dentro) e caixas com o permitido e o atuante. Com a escala
+    desligada, a barra inteira leva a cor do aviso. A tensão soma N, Mz e My nos cantos da seção. A
     flecha é o maior afastamento da barra em relação à corda entre os apoios,
     em qualquer direção. Uma viga apoiada em outra viga (que chega a pilares
     dos dois lados) é tratada como apoiada nesse ponto.
