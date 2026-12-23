@@ -189,12 +189,12 @@ TEST(Groups, PanelCreatesHidesAndIsolatesWithoutChangingTheResults) {
     ASSERT_TRUE(s.doc().spatialResults()) << "mudar de grupo não descarta o cálculo";
     QApplication::processEvents();
     auto* list = s.w.findChild<QListWidget*>("groupList");
-    ASSERT_EQ(list->count(), 2);
-    EXPECT_EQ(list->item(1)->text(), "Vigas externas");
+    ASSERT_EQ(list->count(), 4);  // vigas, pilares e lajes sem grupo, e o novo
+    EXPECT_EQ(list->item(3)->text(), "Vigas externas");
 
-    s.choose(1);
+    s.choose(3);
     s.press("groupOnly");
-    EXPECT_FALSE(s.doc().groupShown(0));
+    EXPECT_FALSE(s.doc().groupShown(Document::kColumns));
     EXPECT_TRUE(s.doc().groupShown(outer));
     EXPECT_FALSE(s.doc().elementShown(1));
     auto* notice = s.w.findChild<QLabel*>("hiddenGroupsBanner");
@@ -221,16 +221,16 @@ TEST(Groups, PanelCreatesHidesAndIsolatesWithoutChangingTheResults) {
     s.press("groupAll");
     EXPECT_TRUE(s.doc().elementShown(1));
     EXPECT_FALSE(notice->isVisible());
-    list->item(1)->setCheckState(Qt::Unchecked);
+    list->item(3)->setCheckState(Qt::Unchecked);
     QApplication::processEvents();
     EXPECT_FALSE(s.doc().elementShown(5));
     EXPECT_TRUE(s.view().visibleElement(1));
-    // Uma laje precisa das vigas do contorno à vista.
-    for (const auto& [id, slab] : s.doc().model().slabs()) EXPECT_FALSE(s.doc().slabShown(slab));
+    // As lajes têm o grupo delas: não dependem das vigas do contorno.
+    for (const auto& [id, slab] : s.doc().model().slabs()) EXPECT_TRUE(s.doc().slabShown(slab));
     emit notice->linkActivated("tudo");
     EXPECT_TRUE(s.doc().hiddenGroups().isEmpty());
 
-    s.choose(1);
+    s.choose(3);
     s.press("groupSelect");
     EXPECT_EQ(s.doc().selectedElements(), (QSet<int>{5, 6, 7, 8}));
     shot(&s.w, "grupo-selecionado");
@@ -266,7 +266,7 @@ TEST(Groups, PropertiesPanelMovesBarsAndNewBarsAreShown) {
     EXPECT_FALSE(s.doc().elementShown(6));
     EXPECT_TRUE(s.doc().selectedElements().isEmpty());
     // Barra nova aparece, mesmo se o Padrão estava oculto.
-    s.doc().setHiddenGroups({0});
+    s.doc().setHiddenGroups({Document::kColumns});
     ASSERT_TRUE(s.doc().addBar({0, 0, 3}, {0, 0, 6}));
     EXPECT_TRUE(s.doc().elementShown(s.doc().model().elements().rbegin()->first));
     // Nome repetido ou vazio é recusado.
@@ -302,7 +302,7 @@ TEST(Groups, PlaneDrawingHidesBarsLoadsSupportsAndDiagrams) {
     EXPECT_FALSE(s.doc().selectedElements().isEmpty());
     EXPECT_FALSE(s.doc().selectedElements().intersects(columns));
     // Tudo oculto também não derruba nada.
-    s.doc().setHiddenGroups({0, group});
+    s.doc().setHiddenGroups({Document::kBeams, Document::kColumns, group});
     for (Plot plot : {Plot::Moment, Plot::Shear, Plot::Axial, Plot::Deformed, Plot::Detailing, Plot::Structure}) {
         s.w.showPlot(plot);
         EXPECT_FALSE(s.w.canvas()->grab().isNull());

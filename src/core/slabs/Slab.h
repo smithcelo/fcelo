@@ -17,6 +17,7 @@ struct Slab {
     double cover = 0.025;
     double psi2 = 0.3;       // parcela da sobrecarga quase permanente
     double phi = 0;          // bitola das armaduras; 0 = o programa escolhe
+    int group = 0;           // grupo de exibição
     bool operator==(const Slab&) const = default;
 };
 }

@@ -75,7 +75,10 @@ ignoram o detalhamento e o peso próprio.
 Um projeto com lajes ou com pilares detalhados é gravado como 6.0, para que
 versões anteriores o recusem em vez de perder as cargas ou os dados.
 
-- `slabs[]`: `{id, nodes: [4 ids dos cantos], material, thickness (m),
+- `footings[]` (0.24.0): `{id, node, material, a, b, h, depth, soil, soilWeight,
+  friction, cover, phi, group}`, em SI. Uma por nó de apoio; a sapata não entra na
+  análise. Versões anteriores ignoram o campo e o preservam ao salvar.
+- `slabs[]`: `{id, group (0 = padrão), nodes: [4 ids dos cantos], material, thickness (m),
   finishes (N/m²), live (N/m²), cover (m), psi2, phi (m; 0 = automática)}`.
   Só os dados são gravados; cargas nas vigas, esforços e armaduras são
   recalculados.

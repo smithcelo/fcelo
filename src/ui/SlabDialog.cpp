@@ -2,6 +2,7 @@
 
 #include "core/units/Number.h"
 #include "ui/DetailViews.h"
+#include "ui/PresetItems.h"
 #include "ui/ResultsText.h"
 
 #include <QComboBox>
@@ -193,14 +194,8 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     auto* form = new QFormLayout;
     material_ = new QComboBox;
     material_->setObjectName("slabMaterial");
-    int concreteAt = -1;
-    for (const auto& [id, m] : document->model().materials()) {
-        material_->addItem(QString::fromStdString(m.name), id);
-        if (concreteAt < 0 && m.strengthCompression >= 20e6 - 1 && m.strengthCompression <= 50e6 + 1 &&
-            m.unitWeight >= 20e3)
-            concreteAt = material_->count() - 1;
-    }
-    material_->setCurrentIndex(std::max(0, concreteAt));
+    material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    addConcretes(material_, document->model());
     form->addRow(tr("Material"), material_);
     const auto field = [&](QLineEdit*& edit, const char* name, const QString& label, double value,
                            const QString& tip = {}) {
@@ -348,7 +343,9 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     // Desfazer com a janela aberta atualiza a tabela.
     connect(document_, &Document::changed, this, [this] { refresh(); });
     refresh();
-    if (!document_->model().slabs().empty()) select(document_->model().slabs().begin()->first);
+    // Abre na laje selecionada no desenho; sem uma, na primeira.
+    if (const auto& chosen = document_->selectedSlabs(); !chosen.isEmpty()) select(*chosen.begin());
+    else if (!document_->model().slabs().empty()) select(document_->model().slabs().begin()->first);
 }
 
 std::optional<model::Slab> SlabDialog::readForm() {
@@ -410,6 +407,11 @@ void SlabDialog::select(int id) {
 void SlabDialog::refresh() {
     const auto keep = marked();
     filling_ = true;
+    // Um concreto pronto que entrou no projeto passa a ter o número dele.
+    const QString concreteName = material_->currentText();
+    material_->clear();
+    addConcretes(material_, document_->model());
+    material_->setCurrentIndex(std::max(0, material_->findText(concreteName)));
     table_->setRowCount(0);
     const auto& floors = document_->slabDesigns();
     int failing = 0;

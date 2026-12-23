@@ -101,6 +101,20 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         form->addRow(tr("Tipo"), shape_);
         dimensionUnit_ = unitBox(units::kLengthUnits, "dimensionUnit");
         form->addRow(tr("Unidade das medidas"), dimensionUnit_);
+        auto* presets = new QComboBox;
+        presets->setObjectName("presetSection");
+        for (const auto& s : model::presetSections()) presets->addItem(QString::fromStdString(s.name));
+        auto* add = new QPushButton(tr("Adicionar ao projeto"));
+        add->setObjectName("addPresetSection");
+        add->setAutoDefault(false);
+        connect(add, &QPushButton::clicked, this, [this, presets] {
+            const auto s = model::presetSections().at(static_cast<std::size_t>(presets->currentIndex()));
+            if (document_->putSection(s)) reload(document_->model().sections().rbegin()->first);
+        });
+        auto* ready = new QHBoxLayout;
+        ready->addWidget(presets, 1);
+        ready->addWidget(add);
+        form->insertRow(0, tr("Prontas"), ready);
         firstRow_ = form->rowCount();
         for (int i = 0; i < 4; ++i) {
             dimension_[i] = new QLineEdit;

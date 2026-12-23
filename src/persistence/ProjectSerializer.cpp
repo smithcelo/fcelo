@@ -194,6 +194,16 @@ Project fromJson(const std::string& text) {
             load.origin = static_cast<model::LoadOrigin>(origin);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
+        for (const auto& s : j.value("footings", Json::array())) {
+            model::Footing f;
+            f.id = s.at("id"), f.node = s.at("node"), f.material = s.at("material");
+            f.a = s.at("a"), f.b = s.at("b"), f.h = s.at("h");
+            f.depth = s.value("depth", f.depth), f.soil = s.value("soil", f.soil);
+            f.soilWeight = s.value("soilWeight", f.soilWeight), f.friction = s.value("friction", f.friction);
+            f.cover = s.value("cover", f.cover), f.phi = s.value("phi", 0.0);
+            if (p.model.groups().count(s.value("group", 0))) f.group = s.value("group", 0);
+            if (!p.model.insertFooting(f)) throw std::runtime_error("Sapata inválida ou repetida.");
+        }
         for (const auto& s : j.value("slabs", Json::array())) {
             model::Slab slab;
             slab.id = s.at("id");
@@ -205,6 +215,7 @@ Project fromJson(const std::string& text) {
             slab.cover = s.value("cover", slab.cover);
             slab.psi2 = s.value("psi2", slab.psi2);
             slab.phi = s.value("phi", 0.0);
+            if (p.model.groups().count(s.value("group", 0))) slab.group = s.value("group", 0);
             if (!p.model.insertSlab(slab)) throw std::runtime_error("Laje inválida ou repetida.");
         }
         for (const auto& d : j.value("details", Json::array())) {
@@ -406,9 +417,14 @@ std::string toJson(const Project& p) {
         for (const auto& [id, s] : p.model.slabs())
             floors.push_back({{"id", id}, {"nodes", s.corners}, {"material", s.material},
                               {"thickness", s.thickness}, {"finishes", s.finishes}, {"live", s.live},
-                              {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}});
+                              {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}, {"group", s.group}});
         j["slabs"] = floors;
     }
+    j.erase("footings");
+    for (const auto& [id, f] : p.model.footings())
+        j["footings"].push_back({{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
+                                 {"h", f.h}, {"depth", f.depth}, {"soil", f.soil}, {"soilWeight", f.soilWeight},
+                                 {"friction", f.friction}, {"cover", f.cover}, {"phi", f.phi}, {"group", f.group}});
     return j.dump(2) + "\n";
 }
 

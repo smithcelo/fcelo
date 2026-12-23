@@ -4,6 +4,7 @@
 #include "visualization/Coordinates.h"
 
 #include <QPixmap>
+#include <QPainterPath>
 #include <QWidget>
 #include <array>
 #include <optional>
@@ -156,6 +157,16 @@ private:
 
     void drawGrid(QPainter& p) const;
     void drawSlabs(QPainter& p) const;
+    void drawFootings(QPainter& p) const;
+    bool inView(int node) const;  // no plano ou trecho mostrado, sem contar os grupos
+    // Laje ou sapata sob o clique: só quando não há mais nada ali.
+    bool pickPanel(QPointF screen, bool additive);
+    struct Panel {
+        int id = 0;
+        QPainterPath area;
+        double depth = 0;
+    };
+    mutable std::vector<Panel> slabAreas_, footingAreas_;
     void drawStructure(QPainter& p) const;
     void drawLoads(QPainter& p) const;
     void drawAxes(QPainter& p) const;

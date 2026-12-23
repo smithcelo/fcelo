@@ -1,5 +1,6 @@
 #pragma once
 #include "core/materials/Material.h"
+#include "core/sections/Section.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,21 @@ inline std::vector<Material> presetMaterials() {
     for (int fck : {20, 25, 30, 35, 40, 45, 50})
         out.push_back({0, "Concreto C" + std::to_string(fck) + " (Ecs, granito)", concreteSecantModulus(fck), "GPa",
                        0.3 * std::cbrt(double(fck) * fck) * 1e6, fck * 1e6, 25e3, 0.2});
+    return out;
+}
+
+// Seções usuais de concreto, com o lado menor a partir de 14 cm (o mínimo dos
+// pilares na NBR 6118); medidas em metros.
+inline std::vector<Section> presetSections() {
+    std::vector<Section> out;
+    for (const auto& [b, h] : std::vector<std::pair<int, int>>{
+             {14, 30}, {14, 40}, {14, 50}, {15, 30}, {15, 40}, {15, 50}, {15, 60}, {20, 30}, {20, 40}, {20, 50},
+             {20, 60}, {25, 40}, {25, 50}, {25, 60}, {30, 40}, {30, 50}, {30, 60}, {30, 70}, {40, 60}, {40, 80}})
+        out.push_back({0, "Retangular " + std::to_string(b) + "x" + std::to_string(h) + " cm", 0, 0, "cm2", "cm4",
+                       "rectangle", {b / 100.0, h / 100.0}, "cm"});
+    for (int side : {20, 25, 30, 35, 40, 45, 50, 60})
+        out.push_back({0, "Quadrada " + std::to_string(side) + "x" + std::to_string(side) + " cm", 0, 0, "cm2", "cm4",
+                       "square", {side / 100.0}, "cm"});
     return out;
 }
 }

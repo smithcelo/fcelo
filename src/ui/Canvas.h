@@ -106,6 +106,7 @@ signals:
 private:
     model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
+    QRectF footingArea(const model::Footing& footing) const;
     QPointF nodeOnScreen(int node) const;
     std::optional<int> nodeUnder(QPointF screen, double radius = 8) const;  // só o que está à vista
     std::optional<int> elementUnder(QPointF screen, double radius = 6) const;

@@ -98,6 +98,10 @@ void StructuralModel::removeGroup(int id) {
     if (!groups_.erase(id)) return;
     for (auto& [element, e] : elements_)
         if (e.group == id) e.group = 0;
+    for (auto& [key, slab] : slabs_)
+        if (slab.group == id) slab.group = 0;
+    for (auto& [key, footing] : footings_)
+        if (footing.group == id) footing.group = 0;
 }
 
 std::optional<std::string> StructuralModel::setGroup(const std::vector<ElementId>& elements, int group) {
@@ -112,10 +116,15 @@ bool StructuralModel::insertGroup(int id, const std::string& name) {
     return id > 0 && !name.empty() && groups_.emplace(id, name).second;
 }
 
-bool StructuralModel::sameExceptGroups(const StructuralModel& other) const {
+bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
     const auto plain = [](StructuralModel m) {
         m.groups_.clear();
+        m.footings_.clear();
         for (auto& [id, e] : m.elements_) e.group = 0;
+        for (auto& [id, slab] : m.slabs_) slab.group = 0;
+        // Material ou seção que nada da análise usa também não a altera.
+        std::erase_if(m.materials_, [&m](const auto& item) { return m.materialUse(item.first) == 0; });
+        std::erase_if(m.sections_, [&m](const auto& item) { return m.sectionUse(item.first) == 0; });
         return m;
     };
     return plain(*this) == plain(other);
@@ -320,6 +329,7 @@ int StructuralModel::materialUse(int id) const {
     int n = 0;
     for (const auto& [key, e] : elements_) n += e.material == id;
     for (const auto& [key, slab] : slabs_) n += slab.material == id;
+    for (const auto& [key, footing] : footings_) n += footing.material == id;
     return n;
 }
 
@@ -330,7 +340,7 @@ int StructuralModel::sectionUse(int id) const {
 }
 
 std::optional<std::string> StructuralModel::removeMaterial(int id) {
-    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s) ou laje(s).";
+    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s), laje(s) ou sapata(s).";
     materials_.erase(id);
     return std::nullopt;
 }
@@ -409,6 +419,55 @@ std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
     if (created) *created = slab.id;
     slabs_[slab.id] = slab;
     return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::setSlabGroup(int slab, int group) {
+    if (!slabs_.count(slab)) return "Laje inexistente.";
+    if (group && !groups_.count(group)) return "Grupo inexistente.";
+    slabs_.at(slab).group = group;
+    return std::nullopt;
+}
+
+int StructuralModel::footingAt(NodeId node) const {
+    for (const auto& [id, f] : footings_)
+        if (f.node == node) return id;
+    return 0;
+}
+
+std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) {
+    if (!nodes_.count(f.node)) return "Nó inexistente.";
+    if (!supports_.count(f.node)) return "A sapata precisa de um apoio no nó N" + std::to_string(f.node) + ".";
+    if (!materials_.count(f.material)) return "Escolha o concreto da sapata.";
+    if (f.group && !groups_.count(f.group)) return "Grupo inexistente.";
+    for (double side : {f.a, f.b})
+        if (!(side >= 0.3 && side <= 20)) return "Os lados da sapata devem ficar entre 30 cm e 20 m.";
+    if (!(f.h >= 0.15 && f.h <= 5)) return "A altura da sapata deve ficar entre 15 cm e 5 m.";
+    if (!(f.depth >= 0.15 && f.depth <= 20)) return "A profundidade da base deve ficar entre 15 cm e 20 m.";
+    if (!(f.soil >= 10e3 && f.soil <= 20e6)) return "A tensão admissível do solo deve ficar entre 10 kPa e 20 MPa.";
+    if (!(f.soilWeight >= 0 && f.soilWeight <= 30e3)) return "O peso do aterro deve ficar entre 0 e 30 kN/m³.";
+    if (!(f.friction >= 0 && f.friction <= 1)) return "O atrito com o solo deve ficar entre 0 e 1.";
+    if (!(f.cover >= 0.02 && f.cover <= 0.15)) return "O cobrimento da sapata deve ficar entre 2 e 15 cm.";
+    if (!(f.phi >= 0 && f.phi <= 0.04)) return "Bitola inválida.";
+    if (f.id && !footings_.count(f.id)) return "Sapata inexistente.";
+    const int there = footingAt(f.node);
+    if (!f.id) f.id = there ? there : footings_.empty() ? 1 : footings_.rbegin()->first + 1;
+    else if (there && there != f.id) return "Já existe uma sapata neste nó.";
+    if (created) *created = f.id;
+    footings_[f.id] = f;
+    return std::nullopt;
+}
+
+bool StructuralModel::insertFooting(const Footing& f) {
+    if (f.id <= 0 || footings_.count(f.id) || footingAt(f.node)) return false;
+    Footing copy = f;
+    copy.id = 0;
+    int made = 0;
+    if (putFooting(copy, &made)) return false;
+    auto item = footings_.extract(made);
+    item.key() = f.id;
+    item.mapped().id = f.id;
+    footings_.insert(std::move(item));
+    return true;
 }
 
 bool StructuralModel::insertSlab(const Slab& slab) {

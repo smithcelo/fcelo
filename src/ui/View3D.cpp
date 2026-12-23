@@ -114,7 +114,7 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     }
     results->addSpacing(12);
     results->addWidget(new QLabel(tr("Escala:")));
-    auto* colours = new QCheckBox(tr("Escala de cores"));
+    auto* colours = new QCheckBox(tr("Cores"));
     colours->setObjectName("view3dStressColors");
     colours->setChecked(true);
     colours->setFocusPolicy(Qt::NoFocus);
@@ -125,10 +125,26 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     scale_->setObjectName("view3dDiagramScale");
     scale_->setRange(25, 300);
     scale_->setValue(100);
-    scale_->setMaximumWidth(140);
+    scale_->setMaximumWidth(90);
     scale_->setFocusPolicy(Qt::NoFocus);
     connect(scale_, &QSlider::valueChanged, this, [this](int value) { canvas_->setDiagramScale(value / 100.0); });
     results->addWidget(scale_);
+    results->addSpacing(12);
+    const std::tuple<const char*, QString, int> kindsShown[] = {{"showBeams", tr("Vigas"), Document::kBeams},
+                                                                {"showColumns", tr("Pilares"), Document::kColumns},
+                                                                {"showSlabs", tr("Lajes"), Document::kSlabs},
+                                                                {"showFootings", tr("Sapatas"), Document::kFootings}};
+    for (const auto& [name, text, kind] : kindsShown) {
+        auto* box = new QCheckBox(text);
+        box->setObjectName(name);
+        box->setFocusPolicy(Qt::NoFocus);
+        box->setChecked(true);
+        box->setToolTip(tr("Mostra ou tira do desenho, em qualquer grupo. O cálculo não muda."));
+        results->addWidget(box);
+        connect(box, &QCheckBox::clicked, this, [this, kind = kind](bool on) { document_->setKindShown(kind, on); });
+        connect(document_, &Document::visibilityChanged, box,
+                [this, box, kind = kind] { box->setChecked(document_->kindShown(kind)); });
+    }
     results->addStretch();
     layout->addLayout(results);
     layout->addWidget(canvas_, 1);

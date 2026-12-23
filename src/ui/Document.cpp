@@ -1,5 +1,7 @@
 #include "ui/Document.h"
 
+#include "core/materials/Presets.h"
+#include "core/units/Number.h"
 #include "persistence/GlobalLibrary.h"
 
 #include <QUndoCommand>
@@ -38,7 +40,11 @@ Document::Document(QObject* parent) : QObject(parent) {
 Document::~Document() { undo_.disconnect(this); }
 
 void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet<int> supports) {
-    if (nodes == nodes_ && elements == elements_ && loads == loads_ && supports == supports_) return;
+    if (nodes == nodes_ && elements == elements_ && loads == loads_ && supports == supports_ && slabs_.isEmpty() &&
+        footings_.isEmpty())
+        return;
+    slabs_.clear();
+    footings_.clear();
     nodes_ = std::move(nodes);
     elements_ = std::move(elements);
     loads_ = std::move(loads);
@@ -46,7 +52,44 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
     emit selectionChanged();
 }
 
+void Document::selectSlabs(const QSet<int>& ids) {
+    if (ids.isEmpty()) return clearSelection();
+    if (ids == slabs_) return;
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), footings_.clear();
+    slabs_ = ids;
+    emit selectionChanged();
+}
+
+void Document::selectFootings(const QSet<int>& ids) {
+    if (ids.isEmpty()) return clearSelection();
+    if (ids == footings_) return;
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear();
+    footings_ = ids;
+    emit selectionChanged();
+}
+
+int Document::adoptMaterial(model::StructuralModel& m, int id) {
+    if (id >= 0) return id;
+    const auto preset = model::presetMaterials().at(static_cast<std::size_t>(-id - 1));
+    for (const auto& [other, item] : m.materials())
+        if (item.name == preset.name) return other;
+    int created = 0;
+    m.putMaterial(preset, &created);
+    return created;
+}
+
+int Document::adoptSection(model::StructuralModel& m, int id) {
+    if (id >= 0) return id;
+    const auto preset = model::presetSections().at(static_cast<std::size_t>(-id - 1));
+    for (const auto& [other, item] : m.sections())
+        if (item.name == preset.name) return other;
+    int created = 0;
+    m.putSection(preset, &created);
+    return created;
+}
+
 void Document::discardResults() {
+    footingDesigns_.reset();
     if (!results_ && !overload_ && !spatial_ && !vibration_) return;
     shown_ = kCharacteristic;
     combined_.reset();
@@ -152,6 +195,7 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
 
 bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
     solver::Analysis analysis;
+    footingDesigns_.reset();
     shown_ = kCharacteristic;
     combined_.reset();
     if (project_.analysis.combinations.enabled) {
@@ -233,6 +277,7 @@ bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, 
     for (const auto& corners : found) {
         auto slab = model;
         slab.id = 0;
+        slab.material = adoptMaterial(next, slab.material);
         slab.corners = corners;
         if (const auto error = next.putSlab(slab)) return refuse(*error);
     }
@@ -248,9 +293,160 @@ bool Document::editSlabs(const QSet<int>& ids, const model::Slab& model) {
         auto slab = model;
         slab.id = id;
         slab.corners = next.slabs().at(id).corners;
+        slab.group = next.slabs().at(id).group;
+        slab.material = adoptMaterial(next, slab.material);
         if (const auto error = next.putSlab(slab)) return refuse(*error);
     }
     return commit(next, tr("Alterar lajes"));
+}
+
+bool Document::changeSlabs(const QSet<int>& ids, const std::function<void(model::Slab&)>& change) {
+    auto next = project_.model;
+    for (int id : ids) {
+        if (!next.slabs().count(id)) continue;
+        auto slab = next.slabs().at(id);
+        change(slab);
+        slab.material = adoptMaterial(next, slab.material);
+        if (const auto error = next.putSlab(slab)) return refuse(*error);
+    }
+    return commit(next, tr("Alterar lajes"));
+}
+
+foundations::Loads Document::footingLoads(int node, int column) const {
+    foundations::Loads out;
+    if (!solved()) return out;
+    const auto at = [node](const auto& results) { return foundations::reactionAt(results, node); };
+    const auto base = results_ ? at(*results_) : at(*spatial_);
+    const auto times = [](std::array<double, 6> r, double k) {
+        for (double& v : r) v *= k;
+        return r;
+    };
+    if (combined_) {
+        const auto& o = project_.analysis.combinations;
+        const bool single = o.gammaG == o.gammaQ && o.gammaG == o.gammaW && o.gammaG > 0;
+        out.soil.push_back({combined_->base.name() + " (" + combined_->base.formula() + ")", base});
+        for (std::size_t i = 0; i < combined_->list.size(); ++i) {
+            const auto& c = combined_->list[i];
+            const auto& a = combined_->analyses[i];
+            if (!a.results && !a.spatial) continue;
+            const auto r = a.results ? at(*a.results) : at(*a.spatial);
+            const std::string name = c.name() + " (" + c.formula() + ")";
+            if (c.state == solver::LimitState::Rare) out.soil.push_back({name, r});
+            if (c.state != solver::LimitState::Ultimate) continue;
+            out.ultimate.push_back({name, r});
+            // A tensão admissível é comparada também com as últimas divididas por γf: a
+            // sobrecarga e o vento juntos, com ψ0, passam da combinação rara.
+            if (single && c.factors[0] == o.gammaG) {
+                auto plain = c;
+                plain.state = solver::LimitState::Rare;
+                for (double& k : plain.factors) k /= o.gammaG;
+                out.soil.push_back({c.name() + " ÷ " + units::formatDecimal(o.gammaG) + " (" + plain.formula() + ")",
+                                    times(r, 1 / o.gammaG)});
+            }
+        }
+    } else {
+        out.soil.push_back({"Carregamento lançado", base});
+        out.ultimate.push_back({"Carregamento lançado × 1,4", times(base, 1.4)});
+    }
+    if (const auto found = columns_.find(project_.model.detailOf(column)); found != columns_.end())
+        if (const auto* lance = found->second.lanceOf(column); lance && lance->bars()) out.starter = lance->phi;
+    return out;
+}
+
+const std::map<int, foundations::FootingDesign>& Document::footingDesigns() const {
+    if (!footingDesigns_) {
+        footingDesigns_.emplace();
+        const auto blocked = designBlocked();
+        for (const auto& [id, f] : project_.model.footings()) {
+            int column = 0;
+            foundations::checkNode(project_.model, f.node, &column);
+            auto design = foundations::designFooting(project_.model, f, footingLoads(f.node, column));
+            if (!blocked.empty() && design.errors.empty()) design.errors.push_back(blocked);
+            footingDesigns_->emplace(id, std::move(design));
+        }
+    }
+    return *footingDesigns_;
+}
+
+int Document::createFootings(const model::Footing& data, const QSet<int>& nodes) {
+    std::vector<int> places;
+    if (nodes.isEmpty()) {
+        places = foundations::freeNodes(project_.model);
+        if (places.empty()) {
+            refuse("Não há apoio livre para uma sapata: ela precisa de um apoio com um pilar vertical de seção "
+                   "Retangular ou Quadrada.");
+            return 0;
+        }
+    } else {
+        for (int node : nodes)
+            if (project_.model.supports().count(node)) places.push_back(node);
+        if (places.empty()) {
+            refuse("Selecione os apoios que recebem sapata.");
+            return 0;
+        }
+        std::sort(places.begin(), places.end());
+    }
+    if (!solved() && !analyze()) return 0;
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        refuse(blocked);
+        return 0;
+    }
+    auto next = project_.model;
+    const int material = adoptMaterial(next, data.material);
+    int created = 0;
+    QStringList refused;
+    for (int node : places) {
+        auto footing = data;
+        footing.id = 0, footing.node = node, footing.material = material;
+        if (const int old = next.footingAt(node)) footing.group = next.footings().at(old).group;
+        int column = 0;
+        std::string why = foundations::checkNode(next, node, &column);
+        std::optional<model::Footing> sized;
+        if (why.empty()) sized = foundations::sizeFooting(next, footing, footingLoads(node, column), &why);
+        if (sized)
+            if (const auto error = next.putFooting(*sized)) why = *error, sized.reset();
+        if (sized) ++created;
+        else refused << tr("N%1: %2").arg(node).arg(QString::fromStdString(why));
+    }
+    if (created) commit(next, tr("Sapatas"));
+    if (created) emit message(tr("%1 sapata(s) dimensionada(s).").arg(created));
+    for (const auto& text : refused) emit message(tr("Sapata não criada. %1").arg(text));
+    return created;
+}
+
+bool Document::changeFootings(const QSet<int>& ids, const std::function<void(model::Footing&)>& change) {
+    auto next = project_.model;
+    for (int id : ids) {
+        if (!next.footings().count(id)) continue;
+        auto footing = next.footings().at(id);
+        change(footing);
+        footing.material = adoptMaterial(next, footing.material);
+        if (const auto error = next.putFooting(footing)) return refuse(*error);
+    }
+    return commit(next, tr("Alterar sapatas"));
+}
+
+bool Document::resizeFootings(const QSet<int>& ids) {
+    if (!solved() && !analyze()) return false;
+    if (const auto blocked = designBlocked(); !blocked.empty()) return refuse(blocked);
+    auto next = project_.model;
+    for (int id : ids) {
+        const auto found = next.footings().find(id);
+        if (found == next.footings().end()) continue;
+        int column = 0;
+        std::string why = foundations::checkNode(next, found->second.node, &column);
+        const auto sized =
+            foundations::sizeFooting(next, found->second, footingLoads(found->second.node, column), &why);
+        if (!sized) return refuse("S" + std::to_string(id) + ": " + why);
+        if (const auto error = next.putFooting(*sized)) return refuse(*error);
+    }
+    return commit(next, tr("Dimensionar sapatas"));
+}
+
+bool Document::removeFootings(const QSet<int>& ids) {
+    auto next = project_.model;
+    for (int id : ids) next.removeFooting(id);
+    return commit(next, tr("Excluir sapatas"));
 }
 
 bool Document::removeSlabs(const QSet<int>& ids) {
@@ -303,7 +499,7 @@ bool Document::removeWalls(const QSet<int>& beams) {
 bool Document::loadShown(const model::Load& load) const {
     const auto action = static_cast<std::size_t>(load.action);
     if (loads_.contains(load.id)) return true;
-    if (!hiddenGroups_.isEmpty() &&
+    if (hidingAny() &&
         (load.node ? !nodeShown(load.node)
                    : std::none_of(load.segments.begin(), load.segments.end(),
                                   [this](const auto& s) { return elementShown(s.element); })))
@@ -330,6 +526,14 @@ int Document::groupWith(const QString& name, const QSet<int>& elements) {
     int created = 0;
     auto error = next.putGroup(0, name.trimmed().toStdString(), &created);
     if (!error) error = next.setGroup({elements.begin(), elements.end()}, created);
+    for (int id : slabs_)
+        if (!error) error = next.setSlabGroup(id, created);
+    for (int id : footings_)
+        if (!error) {
+            auto footing = next.footings().at(id);
+            footing.group = created;
+            error = next.putFooting(footing);
+        }
     if (error) {
         refuse(*error);
         return 0;
@@ -350,9 +554,33 @@ bool Document::setGroup(const QSet<int>& elements, int group) {
     return commit(next, tr("Mudar de grupo"));
 }
 
-void Document::setHiddenGroups(QSet<int> hidden) {
-    if (hidden == hiddenGroups_) return;
-    hiddenGroups_ = std::move(hidden);
+bool Document::assignGroup(int group) {
+    if (!slabs_.isEmpty()) return changeSlabs(slabs_, [group](model::Slab& s) { s.group = group; });
+    if (!footings_.isEmpty()) return changeFootings(footings_, [group](model::Footing& f) { f.group = group; });
+    return setGroup(elements_, group);
+}
+
+int Document::kindOf(int element) const {
+    const auto& m = project_.model;
+    return m.level(element) ? kBeams : m.vertical(element) ? kColumns : kBraces;
+}
+
+int Document::groupOf(int element) const {
+    const int group = project_.model.elements().at(element).group;
+    return group ? group : kindOf(element);
+}
+
+void Document::setKindShown(int kind, bool shown) {
+    auto kinds = hiddenKinds_;
+    if (shown) kinds.remove(kind);
+    else kinds.insert(kind);
+    setHidden(hiddenGroups_, kinds);
+}
+
+void Document::setHidden(QSet<int> groups, QSet<int> kinds) {
+    if (groups == hiddenGroups_ && kinds == hiddenKinds_) return;
+    hiddenGroups_ = std::move(groups);
+    hiddenKinds_ = std::move(kinds);
     shownNodes_.reset();
     // Nada invisível fica selecionado: um Delete não pode apagar o que não se vê.
     QSet<int> nodes = nodes_, elements = elements_, loads = loads_, supports = supports_;
@@ -365,26 +593,29 @@ void Document::setHiddenGroups(QSet<int> hidden) {
                       : std::none_of(l.segments.begin(), l.segments.end(),
                                      [this](const auto& s) { return elementShown(s.element); });
     });
+    QSet<int> slabs = slabs_, footings = footings_;
+    slabs.removeIf([this](int id) { return !slabShown(project_.model.slabs().at(id)); });
+    footings.removeIf([this](int id) { return !footingShown(project_.model.footings().at(id)); });
     emit visibilityChanged();
-    select(nodes, elements, loads, supports);
+    if (!slabs_.isEmpty()) selectSlabs(slabs);
+    else if (!footings_.isEmpty()) selectFootings(footings);
+    else select(nodes, elements, loads, supports);
 }
 
 void Document::showOnlyGroup(int id) {
-    QSet<int> hidden;
-    if (id) hidden.insert(0);
-    for (const auto& [other, name] : project_.model.groups())
-        if (other != id) hidden.insert(other);
-    setHiddenGroups(hidden);
+    QSet<int> hidden{kBeams, kColumns, kBraces, kSlabs, kFootings};
+    for (const auto& [other, name] : project_.model.groups()) hidden.insert(other);
+    hidden.remove(id);
+    setHidden(hidden, {});
 }
 
 bool Document::elementShown(int id) const {
-    if (hiddenGroups_.isEmpty()) return true;
-    const auto found = project_.model.elements().find(id);
-    return found == project_.model.elements().end() || !hiddenGroups_.contains(found->second.group);
+    if (!hidingAny() || !project_.model.elements().count(id)) return true;
+    return !hiddenKinds_.contains(kindOf(id)) && !hiddenGroups_.contains(groupOf(id));
 }
 
 bool Document::nodeShown(int id) const {
-    if (hiddenGroups_.isEmpty()) return true;
+    if (!hidingAny()) return true;
     if (!shownNodes_) {
         shownNodes_.emplace();
         QSet<int> joined;
@@ -399,26 +630,29 @@ bool Document::nodeShown(int id) const {
 }
 
 bool Document::slabShown(const model::Slab& slab) const {
-    if (hiddenGroups_.isEmpty()) return true;
-    const auto r = slabs::rectangle(project_.model, slab.corners);
-    if (!r) return false;
-    for (int edge = 0; edge < 4; ++edge)
-        for (int bar : slabs::edgeBars(project_.model, *r, edge))
-            if (!elementShown(bar)) return false;
-    return true;
+    return !hiddenKinds_.contains(kSlabs) && !hiddenGroups_.contains(slab.group ? slab.group : kSlabs);
+}
+
+bool Document::footingShown(const model::Footing& footing) const {
+    return !hiddenKinds_.contains(kFootings) && !hiddenGroups_.contains(footing.group ? footing.group : kFootings);
 }
 
 void Document::restore(const model::StructuralModel& m) {
-    // Mudar só os grupos não invalida o cálculo.
-    const bool onlyGroups = project_.model.sameExceptGroups(m);
+    // Mudar só os grupos ou as sapatas não invalida o cálculo.
+    const bool sameAnalysis = project_.model.sameAnalysis(m);
+    const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     project_.model = m;
+    footingDesigns_.reset();
     shownNodes_.reset();
-    const auto gone = hiddenGroups_.removeIf([&](int id) { return id && !m.groups().count(id); });
+    const auto gone = hiddenGroups_.removeIf([&](int id) { return id > 0 && !m.groups().count(id); });
     if (gone) emit visibilityChanged();
-    if (onlyGroups) {
+    slabs_.removeIf([&](int id) { return !m.slabs().count(id) || !slabShown(m.slabs().at(id)); });
+    footings_.removeIf([&](int id) { return !m.footings().count(id) || !footingShown(m.footings().at(id)); });
+    if (sameAnalysis) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
         emit changed();
+        if (!sameFootings && solved()) emit resultsChanged();
         emit selectionChanged();
         return;
     }
@@ -437,13 +671,22 @@ void Document::restore(const model::StructuralModel& m) {
 bool Document::commit(const model::StructuralModel& next, const QString& text) {
     if (next == project_.model) return true;
     // O que acaba de ser criado aparece: o grupo dele deixa de estar oculto.
-    if (!hiddenGroups_.isEmpty()) {
-        auto hidden = hiddenGroups_;
+    if (hidingAny()) {
+        auto groups = hiddenGroups_, kinds = hiddenKinds_;
+        const auto reveal = [&](int group, int kind) { groups.remove(group ? group : kind), kinds.remove(kind); };
         for (const auto& [id, e] : next.elements())
-            if (!project_.model.elements().count(id)) hidden.remove(e.group);
-        setHiddenGroups(hidden);
+            if (!project_.model.elements().count(id))
+                reveal(e.group, next.level(id) ? kBeams : next.vertical(id) ? kColumns : kBraces);
+        for (const auto& [id, slab] : next.slabs())
+            if (!project_.model.slabs().count(id)) reveal(slab.group, kSlabs);
+        for (const auto& [id, footing] : next.footings())
+            if (!project_.model.footings().count(id)) reveal(footing.group, kFootings);
+        setHidden(groups, kinds);
     }
+    const auto lost = project_.model.footings().size() > next.footings().size() &&
+                      project_.model.supports().size() > next.supports().size();
     undo_.push(new Snapshot(this, project_.model, next, text));
+    if (lost) emit message(tr("A sapata saiu junto com o apoio."));
     return true;
 }
 
@@ -519,6 +762,8 @@ bool Document::moveNode(int id, double x, double y) {
 }
 
 bool Document::deleteSelection() {
+    if (!slabs_.isEmpty()) return removeSlabs(slabs_);
+    if (!footings_.isEmpty()) return removeFootings(footings_);
     if (nodes_.isEmpty() && elements_.isEmpty() && loads_.isEmpty() && supports_.isEmpty()) return false;
     auto next = project_.model;
     for (int node : supports_) next.setSupport(node, {});
@@ -532,10 +777,14 @@ bool Document::deleteSelection() {
         if (!next.loads().count(id) && !loads_.contains(id)) loads << QString("C%1").arg(id);
     for (const auto& [node, support] : project_.model.supports())
         if (!next.supports().count(node) && !supports_.contains(node)) supports << QString("N%1").arg(node);
+    QStringList footings;
+    for (const auto& [id, f] : project_.model.footings())
+        if (!next.footings().count(id)) footings << QString("S%1").arg(id);
     QStringList also;
     if (!elements.isEmpty()) also << tr("elemento(s) %1").arg(elements.join(", "));
     if (!loads.isEmpty()) also << tr("carga(s) %1").arg(loads.join(", "));
     if (!supports.isEmpty()) also << tr("apoio(s) em %1").arg(supports.join(", "));
+    if (!footings.isEmpty()) also << tr("sapata(s) %1").arg(footings.join(", "));
     if (!also.isEmpty() && !confirm(tr("Esta exclusão também remove: %1. Continuar?").arg(also.join("; "))))
         return false;
     return commit(next, tr("Excluir"));
@@ -826,6 +1075,8 @@ bool Document::removeSection(int id) {
 
 bool Document::assignToSelection(std::optional<int> material, std::optional<int> section) {
     auto next = project_.model;
+    if (material) material = adoptMaterial(next, *material);
+    if (section) section = adoptSection(next, *section);
     if (const auto error = next.assign({elements_.begin(), elements_.end()}, material, section))
         return refuse(*error);
     return commit(next, tr("Propriedades"));
@@ -925,6 +1176,8 @@ void Document::reset() {
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
     path_.clear();
     hiddenGroups_.clear();
+    hiddenKinds_.clear();
+    footingDesigns_.reset();
     shownNodes_.reset();
     emit visibilityChanged();
     floors_.reset();
@@ -934,6 +1187,8 @@ void Document::reset() {
     elements_.clear();
     loads_.clear();
     supports_.clear();
+    slabs_.clear();
+    footings_.clear();
     emit analysisChanged();
     emit changed();
     emit selectionChanged();
@@ -945,6 +1200,7 @@ bool Document::open(const QString& path) {
         reset();
         project_ = std::move(loaded);
         shownNodes_.reset();
+        footingDesigns_.reset();
         floors_.reset();
         path_ = path;
         emit analysisChanged();

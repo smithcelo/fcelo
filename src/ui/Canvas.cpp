@@ -92,7 +92,7 @@ DiagramLayout Canvas::diagram() const {
     if (!document_->results()) return {};
     // Com grupos ocultos, só os trechos à vista; a escala continua a da estrutura inteira.
     std::optional<solver::Results> visible;
-    const bool some = !document_->hiddenGroups().isEmpty();
+    const bool some = document_->hidingAny();
     const auto gone = [this](const auto& piece) { return !document_->elementShown(piece.element); };
     if (some) {
         visible = *document_->results();
@@ -192,6 +192,11 @@ std::optional<int> Canvas::elementUnder(QPointF screen, double radius) const {
 
 bool Canvas::detailShown(const std::vector<int>& elements) const {
     return std::any_of(elements.begin(), elements.end(), [this](int id) { return document_->elementShown(id); });
+}
+
+QRectF Canvas::footingArea(const model::Footing& f) const {
+    const QPointF at = nodeOnScreen(f.node);
+    return {at.x() - f.a / 2 * camera_.scale(), at.y(), f.a * camera_.scale(), f.h * camera_.scale()};
 }
 
 QPointF Canvas::nodeOnScreen(int node) const {
@@ -305,6 +310,19 @@ void Canvas::paintScene(QPainter& p) {
         drawReleases(p, nodeOnScreen(e.end), -along, e.releaseEnd);
         if (e.springStart > 0) drawSpring(p, nodeOnScreen(e.start), along);
         if (e.springEnd > 0) drawSpring(p, nodeOnScreen(e.end), -along);
+    }
+    // Sapatas em corte, abaixo do apoio.
+    for (const auto& [id, f] : m.footings()) {
+        if (!editing || skeleton_ || !document_->footingShown(f)) continue;
+        const QRectF box = footingArea(f);
+        const auto& design = document_->footingDesigns().at(id);
+        const bool bad = showAlerts_ && document_->solved() && !design.ok();
+        p.setPen(QPen(document_->selectedFootings().contains(id) ? kSelected : bad ? QColor(200, 60, 50) : QColor(110, 105, 95),
+                      document_->selectedFootings().contains(id) ? 3 : 1.5));
+        p.setBrush(bad ? QColor(225, 90, 75, 60) : QColor(170, 160, 140, 90));
+        p.drawRect(box);
+        p.drawText(QRectF(box.center().x() - 30, box.bottom() + 1, 60, 18), Qt::AlignCenter, QString("S%1").arg(id));
+        p.setBrush(Qt::NoBrush);
     }
     for (const auto& [id, s] : m.supports()) {
         if (!document_->nodeShown(id)) continue;
@@ -1065,7 +1083,17 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         else if (load) toggle(loads, *load);
         else if (support) toggle(supports, *support);
         else if (const auto element = elementUnder(pos)) toggle(elements, *element);
-        else windowFrom_ = pos;  // no vazio: arrastar abre a janela
+        else {
+            for (const auto& [id, f] : m.footings())
+                if (!skeleton_ && document_->footingShown(f) && footingArea(f).contains(pos)) {
+                    auto chosen = additive ? document_->selectedFootings() : QSet<int>{};
+                    toggle(chosen, id);
+                    document_->selectFootings(chosen);
+                    update();
+                    return;
+                }
+            windowFrom_ = pos;  // no vazio: arrastar abre a janela
+        }
         document_->select(nodes, elements, loads, supports);
     }
     update();

@@ -6,6 +6,7 @@
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
+#include "ui/FootingDialog.h"
 #include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
@@ -112,7 +113,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     groupBanner_->setAlignment(Qt::AlignCenter);
     groupBanner_->setStyleSheet("background:#eef3fb; color:#23406b; padding:2px;");
     groupBanner_->hide();
-    connect(groupBanner_, &QLabel::linkActivated, this, [this] { document_->setHiddenGroups({}); });
+    connect(groupBanner_, &QLabel::linkActivated, this, [this] { document_->showEverything(); });
     stack->addWidget(groupBanner_);
     // O que os diagramas mostram; só aparece depois de calcular com combinações. Fica
     // junto do desenho, e não nas barras, que em tela estreita escondem o fim.
@@ -145,6 +146,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     properties->setObjectName("propertiesDock");
     panel_ = new PropertiesPanel(document_);
     connect(panel_, &PropertiesPanel::detailRequested, this, [this] { openDetail(); }, Qt::QueuedConnection);
+    connect(panel_, &PropertiesPanel::slabsRequested, this, [this] { openSlabs(); }, Qt::QueuedConnection);
+    connect(panel_, &PropertiesPanel::footingsRequested, this, [this] { openFootings(); }, Qt::QueuedConnection);
     view3d_->canvas()->setOptions(canvas_);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
             [this](const model::Support& support) { canvas_->supportType = support; });
@@ -413,8 +416,22 @@ void MainWindow::buildActions() {
         groupDock_->show();
         groupDock_->raise();
     }));
+    const std::tuple<const char*, QString, int> kinds[] = {
+        {"actionShowBeams", tr("Mostrar vigas"), Document::kBeams},
+        {"actionShowColumns", tr("Mostrar pilares"), Document::kColumns},
+        {"actionShowSlabs", tr("Mostrar lajes"), Document::kSlabs},
+        {"actionShowFootings", tr("Mostrar sapatas"), Document::kFootings}};
+    for (const auto& [name, text, kind] : kinds) {
+        auto* show = action(text, name, {}, [] {});
+        show->setCheckable(true);
+        show->setChecked(true);
+        connect(show, &QAction::triggered, this, [this, kind = kind](bool on) { document_->setKindShown(kind, on); });
+        connect(document_, &Document::visibilityChanged, show,
+                [this, show, kind = kind] { show->setChecked(document_->kindShown(kind)); });
+        view->addAction(show);
+    }
     view->addAction(action(tr("Mostrar todos os grupos"), "actionShowAllGroups", {},
-                           [this] { document_->setHiddenGroups({}); }));
+                           [this] { document_->showEverything(); }));
 
     auto* props = menuBar()->addMenu(tr("&Propriedades"));
     const auto library = [this](LibraryDialog::Kind kind) {
@@ -439,6 +456,9 @@ void MainWindow::buildActions() {
     auto* floors = action(tr("Lajes..."), "actionSlabs", {QKeySequence(Qt::Key_L)}, [this] { openSlabs(); });
     floors->setIconText(tr("Lajes (L)"));
     analyzeMenu->addAction(floors);
+    auto* footings = action(tr("Sapatas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
+    footings->setIconText(tr("Sapatas (B)"));
+    analyzeMenu->addAction(footings);
     auto* wind = action(tr("Vento (NBR 6123)..."), "actionWind", {}, [this] {
         auto* dialog = new WindDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -644,6 +664,7 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(detail);
     toolbar->addAction(floors);
+    toolbar->addAction(footings);
     toolbar->addActions({walls, wind, combinations});
     toolbar->addSeparator();
     toolbar->addWidget(weightBox_);
@@ -752,6 +773,12 @@ void MainWindow::openDetail() {
 
 void MainWindow::openSlabs() {
     auto* dialog = new SlabDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
+void MainWindow::openFootings() {
+    auto* dialog = new FootingDialog(document_, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -877,13 +904,21 @@ void MainWindow::leaveSkeleton() {
 }
 
 void MainWindow::updateGroupBanner() {
-    const auto& hidden = document_->hiddenGroups();
-    int bars = 0;
-    for (const auto& [id, e] : document_->model().elements()) bars += hidden.contains(e.group);
-    groupBanner_->setVisible(bars > 0);
-    if (bars)
-        groupBanner_->setText(tr("%1 barra(s) de grupos ocultos fora do desenho; continuam no cálculo. "
-                                 "<a href=\"tudo\">Mostrar tudo</a>").arg(bars));
+    int bars = 0, slabs = 0, footings = 0;
+    if (document_->hidingAny()) {
+        const auto& m = document_->model();
+        for (const auto& [id, e] : m.elements()) bars += !document_->elementShown(id);
+        for (const auto& [id, slab] : m.slabs()) slabs += !document_->slabShown(slab);
+        for (const auto& [id, footing] : m.footings()) footings += !document_->footingShown(footing);
+    }
+    QStringList parts;
+    if (bars) parts << tr("%1 barra(s)").arg(bars);
+    if (slabs) parts << tr("%1 laje(s)").arg(slabs);
+    if (footings) parts << tr("%1 sapata(s)").arg(footings);
+    groupBanner_->setVisible(!parts.isEmpty());
+    if (!parts.isEmpty())
+        groupBanner_->setText(tr("Fora do desenho: %1. Continuam no cálculo. <a href=\"tudo\">Mostrar tudo</a>")
+                                  .arg(parts.join(", ")));
 }
 
 void MainWindow::askVibration() {
@@ -1071,7 +1106,7 @@ bool MainWindow::showPlot(Plot plot) {
 
 void MainWindow::showTakeoff() {
     const QString html = takeoffHtml(document_->model(), document_->designs(), document_->columnDesigns(),
-                                     document_->slabDesigns());
+                                     document_->slabDesigns(), document_->footingDesigns());
     if (takeoff_->property("source").toString() == html) return;  // mantém a rolagem
     takeoff_->setProperty("source", html);
     takeoff_->setHtml(html);
@@ -1149,13 +1184,15 @@ void MainWindow::showResults() {
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
-                          slabsHtml(document_->slabDesigns()) + resultsHtml(document_->model(), *results));
+                          slabsHtml(document_->slabDesigns()) +
+                          footingsHtml(document_->model(), document_->footingDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
-                          slabsHtml(document_->slabDesigns()) + spatialResultsHtml(document_->model(), *spatial));
+                          slabsHtml(document_->slabDesigns()) +
+                          footingsHtml(document_->model(), document_->footingDesigns()) + spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.

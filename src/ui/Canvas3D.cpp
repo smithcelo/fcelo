@@ -420,7 +420,10 @@ void Canvas3D::setShow(Show show, double level) {
 }
 
 bool Canvas3D::visibleNode(int id) const {
-    if (!document_->nodeShown(id)) return false;
+    return document_->nodeShown(id) && inView(id);
+}
+
+bool Canvas3D::inView(int id) const {
     const Point3 p = document_->model().point3d(id);
     switch (show_) {
     case Show::Plan: return std::abs(p.z - level_) <= model::kCoincidence;
@@ -605,8 +608,34 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
     else if (load) toggle(loads, *load);
     else if (support) toggle(supports, *support);
     else if (const auto element = elementUnder(screen, kElementPx)) toggle(elements, *element);
-    else windowFrom_ = screen;  // no vazio: arrastar abre a janela
+    else {
+        // No vazio: arrastar abre a janela; soltar no lugar escolhe a laje ou a sapata.
+        windowFrom_ = screen;
+        if (additive && (!document_->selectedSlabs().isEmpty() || !document_->selectedFootings().isEmpty())) return;
+    }
     document_->select(nodes, elements, loads, supports);
+}
+
+bool Canvas3D::pickPanel(QPointF screen, bool additive) {
+    const auto under = [&](const std::vector<Panel>& panels) {
+        const Panel* best = nullptr;
+        for (const auto& panel : panels)
+            if (panel.area.contains(screen) && (!best || panel.depth < best->depth)) best = &panel;
+        return best ? best->id : 0;
+    };
+    const auto toggled = [additive](QSet<int> set, int id) {
+        if (!additive) return QSet<int>{id};
+        if (set.contains(id)) set.remove(id);
+        else set.insert(id);
+        return set;
+    };
+    // Somar a uma seleção de barras não faz sentido: a laje não se mistura com elas.
+    const bool bars = !document_->selectedElements().isEmpty() || !document_->selectedNodes().isEmpty();
+    if (additive && bars) return false;
+    if (const int id = under(footingAreas_)) document_->selectFootings(toggled(document_->selectedFootings(), id));
+    else if (const int slab = under(slabAreas_)) document_->selectSlabs(toggled(document_->selectedSlabs(), slab));
+    else return false;
+    return true;
 }
 
 bool Canvas3D::loadTool() const {
@@ -777,6 +806,8 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
         if (windowing_ && windowFrom_)
             selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
+        else if (windowFrom_)
+            pickPanel(event->position(), event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
         windowFrom_.reset();
         windowing_ = false;
         redraw();
@@ -824,6 +855,8 @@ void Canvas3D::drawScene(QPainter& p) {
     written_.clear();
     queued_.clear();
     labels_.clear();
+    slabAreas_.clear();
+    footingAreas_.clear();
     hidden_ = 0;
     if (skeleton_) {
         colors_.clear();
@@ -847,6 +880,7 @@ void Canvas3D::drawScene(QPainter& p) {
     prepareColors();
     prepareDiagrams();
     drawGrid(p);
+    drawFootings(p);
     drawSlabs(p);
     drawDiagrams(p);
     drawStructure(p);
@@ -971,6 +1005,7 @@ void Canvas3D::drawGrid(QPainter& p) const {
 // atendem ficam avermelhadas (se os avisos estiverem ligados).
 void Canvas3D::drawSlabs(QPainter& p) const {
     const auto& m = document_->model();
+    slabAreas_.clear();
     if (m.slabs().empty()) return;
     std::set<int> failing;
     if (showAlerts_ && document_->solved())
@@ -980,11 +1015,16 @@ void Canvas3D::drawSlabs(QPainter& p) const {
         if (!document_->slabShown(slab)) continue;
         QPolygonF outline;
         for (model::NodeId node : slab.corners)
-            if (visibleNode(node)) outline << camera_.toScreen(m.point3d(node));
+            if (inView(node)) outline << camera_.toScreen(m.point3d(node));
         if (outline.size() != 4) continue;
-        const bool bad = failing.count(id) > 0;
+        const bool bad = failing.count(id) > 0, chosen = document_->selectedSlabs().contains(id);
+        Panel panel{id, {}, 0};
+        panel.area.addPolygon(outline);
+        for (model::NodeId node : slab.corners) panel.depth += camera_.depth(m.point3d(node)) / 4;
+        slabAreas_.push_back(panel);
         p.setPen(QPen(bad ? QColor(200, 60, 50) : QColor(130, 145, 165), 1, Qt::DashLine));
         p.setBrush(bad ? QColor(225, 90, 75, 55) : QColor(120, 145, 180, 45));
+        if (chosen) p.setPen(QPen(kSelected, 3)), p.setBrush(QColor(230, 126, 34, 60));
         p.drawPolygon(outline);
         QPointF centre;
         for (const QPointF& corner : outline) centre += corner / 4;
@@ -992,6 +1032,48 @@ void Canvas3D::drawSlabs(QPainter& p) const {
             p.setPen(bad ? QColor(170, 30, 30) : QColor(80, 95, 115));
             p.drawText(QRectF(centre - QPointF(30, 9), QSizeF(60, 18)), Qt::AlignCenter, QString("L%1").arg(id));
         }
+    }
+    p.setBrush(Qt::NoBrush);
+}
+
+// Sapatas: o bloco abaixo do nó. Vermelhas se não atendem (com os avisos ligados).
+void Canvas3D::drawFootings(QPainter& p) const {
+    const auto& m = document_->model();
+    footingAreas_.clear();
+    for (const auto& [id, f] : m.footings()) {
+        if (!document_->footingShown(f) || !inView(f.node)) continue;
+        const Point3 top = m.point3d(f.node);
+        const auto corner = [&](int sx, int sy, int down) {
+            return camera_.toScreen({top.x + sx * f.a / 2, top.y + sy * f.b / 2, top.z - down * f.h});
+        };
+        const bool bad = showAlerts_ && document_->solved() && !document_->footingDesigns().at(id).ok();
+        const bool chosen = document_->selectedFootings().contains(id);
+        Panel panel{id, {}, camera_.depth(top)};
+        p.setPen(QPen(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(120, 112, 98), chosen ? 2.5 : 1));
+        p.setBrush(bad ? QColor(225, 90, 75, 40) : QColor(170, 160, 140, 45));
+        const int around[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+        for (int face = 0; face < 6; ++face) {
+            QPolygonF shape;
+            for (int k = 0; k < 4; ++k) {
+                if (face < 2) {
+                    shape << corner(around[k][0], around[k][1], face);
+                } else {
+                    const int a = face - 2, b = (face - 1) % 4, side = k == 0 || k == 3 ? a : b;
+                    shape << corner(around[side][0], around[side][1], k < 2 ? 0 : 1);
+                }
+            }
+            p.drawPolygon(shape);
+            QPainterPath part;
+            part.addPolygon(shape);
+            part.closeSubpath();
+            panel.area.setFillRule(Qt::WindingFill);
+            panel.area = panel.area.united(part);
+        }
+        const QRectF box = panel.area.boundingRect();
+        p.setPen(bad ? QColor(170, 30, 30) : QColor(95, 85, 70));
+        p.drawText(QRectF(box.center().x() - 30, box.bottom(), 60, 16), Qt::AlignCenter, QString("S%1").arg(id));
+        written_ << QRectF(box.center().x() - 12, box.bottom(), 24, 16);
+        footingAreas_.push_back(std::move(panel));
     }
     p.setBrush(Qt::NoBrush);
 }

@@ -2,6 +2,7 @@
 
 #include "core/units/Number.h"
 #include "ui/ActionDialogs.h"
+#include "ui/PresetItems.h"
 #include "visualization/Symbols.h"
 
 #include <algorithm>
@@ -113,7 +114,9 @@ void PropertiesPanel::refresh() {
         auto* box = new QComboBox;
         box->setObjectName(name);
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        for (const auto& [id, item] : library) box->addItem(QString::fromStdString(item.name), id);
+        Q_UNUSED(library);
+        if (material) addMaterials(box, m);
+        else addSections(box, m);
         std::optional<int> common;
         bool varied = false;
         for (int id : elements) {
@@ -135,26 +138,140 @@ void PropertiesPanel::refresh() {
         });
         return box;
     };
-    const auto propertyRows = [&] {
-        form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
-        form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
-        // Grupo de exibição.
+    // Grupo de exibição.
+    const auto groupRow = [&](const QSet<int>& groups) {
         auto* group = new QComboBox;
         group->setObjectName("elementGroup");
-        group->setToolTip(tr("Serve para mostrar e ocultar barras no desenho (aba Grupos). Não muda o cálculo."));
+        group->setToolTip(tr("Serve para mostrar e ocultar no desenho (aba Grupos). Não muda o cálculo."));
         group->addItem(tr("Padrão"), 0);
         for (const auto& [id, name] : m.groups()) group->addItem(QString::fromStdString(name), id);
-        QSet<int> groups;
-        for (int id : document_->selectedElements()) groups.insert(m.elements().at(id).group);
         if (groups.size() > 1) group->insertItem(0, tr("Valores variados"), -1);
         group->setCurrentIndex(groups.size() > 1 ? 0 : group->findData(*groups.begin()));
         group->addItem(tr("Novo grupo..."), -2);
         connect(group, &QComboBox::activated, this, [this, group](int index) {
             const int id = group->itemData(index).toInt();
             if (id == -2) emit newGroupRequested();
-            else if (id >= 0) document_->setGroup(document_->selectedElements(), id);
+            else if (id >= 0) document_->assignGroup(id);
         });
         form->addRow(tr("Grupo"), group);
+    };
+    // Campo numérico de lajes e sapatas: vazio com valores diferentes entre as escolhidas.
+    const auto shared = [&](const char* name, const QString& label, const std::vector<double>& values,
+                            const std::function<void(double)>& apply) {
+        const bool same = std::all_of(values.begin(), values.end(), [&](double v) { return std::abs(v - values[0]) < 1e-9; });
+        auto* edit = coordinate(name, same ? number(values[0]) : QString(), apply);
+        if (!same) edit->setPlaceholderText(tr("variados"));
+        form->addRow(label, edit);
+    };
+    const auto concreteRow = [&](const char* name, const QSet<int>& used, const std::function<void(int)>& apply) {
+        auto* box = new QComboBox;
+        box->setObjectName(name);
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        addConcretes(box, m);
+        const int at = used.size() == 1 ? box->findData(*used.begin()) : -1;
+        if (at < 0) {
+            const QString text = used.size() > 1 ? tr("Valores variados")
+                                                 : QString::fromStdString(m.materials().at(*used.begin()).name);
+            box->insertItem(0, text, 0);
+        }
+        box->setCurrentIndex(std::max(at, 0));
+        connect(box, &QComboBox::activated, this, [box, apply](int index) {
+            if (const int id = box->itemData(index).toInt()) apply(id);
+        });
+        form->addRow(tr("Concreto"), box);
+    };
+    if (const auto& chosen = document_->selectedSlabs(); !chosen.isEmpty()) {
+        std::vector<int> ids(chosen.begin(), chosen.end());
+        std::sort(ids.begin(), ids.end());
+        QStringList names;
+        for (int id : ids) names << QString("L%1").arg(id);
+        form->addRow(value(tr("Laje %1").arg(names.size() > 6 ? tr("(%1 escolhidas)").arg(names.size())
+                                                              : names.join(", ")), "selectionTitle"));
+        const auto values = [&](auto field, double factor) {
+            std::vector<double> out;
+            for (int id : ids) out.push_back(m.slabs().at(id).*field / factor);
+            return out;
+        };
+        const auto change = [this, chosen](auto field, double factor) {
+            return [this, chosen, field, factor](double v) {
+                document_->changeSlabs(chosen, [=](model::Slab& slab) { slab.*field = v * factor; });
+            };
+        };
+        shared("slabPanelLive", tr("Sobrecarga de uso (kN/m²)"), values(&model::Slab::live, 1e3), change(&model::Slab::live, 1e3));
+        shared("slabPanelFinishes", tr("Revestimento (kN/m²)"), values(&model::Slab::finishes, 1e3),
+               change(&model::Slab::finishes, 1e3));
+        shared("slabPanelThickness", tr("Espessura h (cm)"), values(&model::Slab::thickness, 1e-2),
+               change(&model::Slab::thickness, 1e-2));
+        QSet<int> materials, groups;
+        for (int id : ids) materials << m.slabs().at(id).material, groups << m.slabs().at(id).group;
+        concreteRow("slabPanelMaterial", materials, [this, chosen](int material) {
+            document_->changeSlabs(chosen, [material](model::Slab& slab) { slab.material = material; });
+        });
+        groupRow(groups);
+        if (ids.size() == 1)
+            for (const auto& d : document_->slabDesigns())
+                if (d.id == ids.front() && d.errors.empty()) {
+                    form->addRow(tr("Peso próprio (kN/m²)"), value(number(d.self / 1000), "slabPanelSelf"));
+                    form->addRow(tr("Carga total (kN/m²)"), value(number(d.load / 1000), "slabPanelTotal"));
+                    form->addRow(tr("Situação"), value(d.ok() ? tr("atende") : tr("não atende"), "slabPanelState"));
+                }
+        auto* hint = new QLabel(tr("Permanente: revestimento e peso próprio. Acidental: sobrecarga. Depois de mudar, "
+                                   "calcule de novo (F5)."));
+        hint->setWordWrap(true);
+        form->addRow(hint);
+        auto* open = new QPushButton(tr("Abrir lajes (L)"));
+        open->setObjectName("slabPanelOpen");
+        connect(open, &QPushButton::clicked, this, [this] { emit slabsRequested(); });
+        form->addRow(open);
+        return;
+    }
+    if (const auto& chosen = document_->selectedFootings(); !chosen.isEmpty()) {
+        std::vector<int> ids(chosen.begin(), chosen.end());
+        std::sort(ids.begin(), ids.end());
+        QStringList names;
+        for (int id : ids) names << QString("S%1").arg(id);
+        form->addRow(value(tr("Sapata %1").arg(names.size() > 6 ? tr("(%1 escolhidas)").arg(names.size())
+                                                                : names.join(", ")), "selectionTitle"));
+        const auto row = [&](const char* name, const QString& label, double model::Footing::*field, double factor) {
+            std::vector<double> out;
+            for (int id : ids) out.push_back(m.footings().at(id).*field / factor);
+            shared(name, label, out, [this, chosen, field, factor](double v) {
+                document_->changeFootings(chosen, [=](model::Footing& f) { f.*field = v * factor; });
+            });
+        };
+        row("footingPanelA", tr("Lado em X (cm)"), &model::Footing::a, 1e-2);
+        row("footingPanelB", tr("Lado em Y (cm)"), &model::Footing::b, 1e-2);
+        row("footingPanelH", tr("Altura h (cm)"), &model::Footing::h, 1e-2);
+        row("footingPanelDepth", tr("Profundidade da base (cm)"), &model::Footing::depth, 1e-2);
+        row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
+        QSet<int> materials, groups;
+        for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
+        concreteRow("footingPanelMaterial", materials, [this, chosen](int material) {
+            document_->changeFootings(chosen, [material](model::Footing& f) { f.material = material; });
+        });
+        groupRow(groups);
+        if (ids.size() == 1) {
+            const auto& d = document_->footingDesigns().at(ids.front());
+            if (d.errors.empty())
+                form->addRow(tr("Tensão no solo (kPa)"), value(number(std::round(d.peak / 1000)), "footingPanelPeak"));
+            auto* state = value(!d.errors.empty()     ? QString::fromStdString(d.errors.front())
+                                : !d.failures.empty() ? QString::fromStdString(d.failures.front())
+                                                      : tr("atende"), "footingPanelState");
+            state->setWordWrap(true);
+            form->addRow(tr("Situação"), state);
+        }
+        auto* open = new QPushButton(tr("Abrir sapatas (B)"));
+        open->setObjectName("footingPanelOpen");
+        connect(open, &QPushButton::clicked, this, [this] { emit footingsRequested(); });
+        form->addRow(open);
+        return;
+    }
+    const auto propertyRows = [&] {
+        form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
+        form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
+        QSet<int> groups;
+        for (int id : document_->selectedElements()) groups.insert(m.elements().at(id).group);
+        groupRow(groups);
         // Concreto armado: de qual detalhamento faz parte e o botão para abrir.
         QSet<int> details;
         bool horizontal = true, upright = true;

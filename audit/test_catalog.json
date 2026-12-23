@@ -3860,6 +3860,216 @@
       "gtest": null,
       "criterion": "Criar, isolar e mostrar tudo como esperado.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-FUN-001-01",
+      "name": "Tensão no solo",
+      "objective": "Tensão no solo",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.SoilPressureMatchesClosedFormsWithAndWithoutUplift",
+      "criterion": "Igual às fórmulas fechadas, no núcleo e fora dele, nas duas direções.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-02",
+      "name": "Exemplo publicado, carga centrada",
+      "objective": "Exemplo publicado, carga centrada",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.PublishedExampleWithCentredLoad",
+      "criterion": "Md, τSd e As iguais aos das notas de aula da UNESP.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-03",
+      "name": "Exemplo publicado, com momento",
+      "objective": "Exemplo publicado, com momento",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.PublishedExampleWithMoment",
+      "criterion": "Md nas duas direções e τSd até 1% do exemplo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-04",
+      "name": "Força horizontal na base",
+      "objective": "Força horizontal na base",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.HorizontalForceAddsMomentAtTheBaseInTheRightSense",
+      "criterion": "Excentricidade e deslizamento iguais à conta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-05",
+      "name": "Sentido dos momentos",
+      "objective": "Sentido dos momentos",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.LeewardEdgeIsTheMostCompressedWithRealReactions",
+      "criterion": "Com reações reais, o lado oposto à carga é o mais comprimido.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-06",
+      "name": "Motivos de reprovação",
+      "objective": "Motivos de reprovação",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.ReportsEveryReasonToFail",
+      "criterion": "Cada verificação aponta a sua falha.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-07",
+      "name": "Escolha das medidas",
+      "objective": "Escolha das medidas",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.SizingFindsTheSmallestThatPasses",
+      "criterion": "Atende, e 5 cm a menos não atende.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-08",
+      "name": "Orientação do pilar",
+      "objective": "Orientação do pilar",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.ColumnOrientationAndRefusals",
+      "criterion": "Lados trocam com o giro; casos fora do alcance são recusados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-09",
+      "name": "Sapatas sobrepostas",
+      "objective": "Sapatas sobrepostas",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.OverlapIsReported",
+      "criterion": "Aviso com o número da outra.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-001-10",
+      "name": "Sapata no modelo e no arquivo",
+      "objective": "Sapata no modelo e no arquivo",
+      "type": "unitario",
+      "featureId": "FUN-001",
+      "gtest": "Footing.ModelKeepsOnePerSupportAndTheFile",
+      "criterion": "Uma por apoio, sai com ele, ida e volta no arquivo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-002-01",
+      "name": "Janela de sapatas",
+      "objective": "Janela de sapatas",
+      "type": "interface",
+      "featureId": "FUN-002",
+      "gtest": "FootingsUi.DialogSizesEveryFootingAndTheRestOfTheProgramFollows",
+      "criterion": "Todas atendem; painel, memorial, planilha e quantitativo coerentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-002-02",
+      "name": "Combinações nas sapatas",
+      "objective": "Combinações nas sapatas",
+      "type": "interface",
+      "featureId": "FUN-002",
+      "gtest": "FootingsUi.EveryCombinationReachesTheSoilAndTheConcrete",
+      "criterion": "Vento manda no canto; medidas não mudam sozinhas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-FUN-002-03",
+      "name": "Sapatas em pórtico plano",
+      "objective": "Sapatas em pórtico plano",
+      "type": "interface",
+      "featureId": "FUN-002",
+      "gtest": "FootingsUi.PlaneFrameGetsFootingsToo",
+      "criterion": "Simétricas, com excentricidades opostas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-LIB-010-01",
+      "name": "Itens prontos válidos",
+      "objective": "Itens prontos válidos",
+      "type": "unitario",
+      "featureId": "LIB-010",
+      "gtest": "Presets.UsualConcretesAndSectionsAreValid",
+      "criterion": "Sete concretos e mais de 25 seções aceitos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-LIB-010-02",
+      "name": "Itens prontos no painel",
+      "objective": "Itens prontos no painel",
+      "type": "interface",
+      "featureId": "LIB-010",
+      "gtest": "PresetsUi.ConcretesAndSectionsAreInTheListsWithoutSavingAnything",
+      "criterion": "Entram ao escolher, sem duplicar; desfazer volta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-LAJ-010-01",
+      "name": "Carga da laje no painel",
+      "objective": "Carga da laje no painel",
+      "type": "interface",
+      "featureId": "LAJ-010",
+      "gtest": "SlabPanelUi.ClickSelectsTheSlabAndTheLoadIsEditedInThePanel",
+      "criterion": "Uma ou várias; recalcula com a carga nova.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-VIS-008-01",
+      "name": "Exibição por tipo",
+      "objective": "Exibição por tipo",
+      "type": "interface",
+      "featureId": "VIS-008",
+      "gtest": "VisibilityUi.BeamsColumnsAndSlabsHaveTheirOwnSwitches",
+      "criterion": "Cada caixa vale para o tipo inteiro, sem mexer no cálculo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-VAL-015-01",
+      "name": "Sapata conferida com conta própria",
+      "objective": "Sapata conferida com conta própria",
+      "type": "manual",
+      "featureId": "VAL-015",
+      "gtest": null,
+      "criterion": "Tensão no solo e armadura iguais às da conta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-VAL-015-02",
+      "name": "Concretos e seções prontos",
+      "objective": "Concretos e seções prontos",
+      "type": "manual",
+      "featureId": "VAL-015",
+      "gtest": null,
+      "criterion": "Aparecem nas listas sem salvar nada.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-VAL-015-03",
+      "name": "Carga da laje pelo painel",
+      "objective": "Carga da laje pelo painel",
+      "type": "manual",
+      "featureId": "VAL-015",
+      "gtest": null,
+      "criterion": "Clicar, mudar e recalcular.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-VAL-015-04",
+      "name": "Ligar e desligar vigas, pilares e lajes",
+      "objective": "Ligar e desligar vigas, pilares e lajes",
+      "type": "manual",
+      "featureId": "VAL-015",
+      "gtest": null,
+      "criterion": "Acesso rápido, como pedido.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
     }
   ]
 }

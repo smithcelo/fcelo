@@ -18,6 +18,8 @@ public:
 signals:
     void newGroupRequested();
     void detailRequested();
+    void slabsRequested();
+    void footingsRequested();
     void newSupportChanged(const viga::model::Support& support);
 
 private:

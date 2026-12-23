@@ -1,4 +1,4 @@
-SIGMA 0.23.0
+SIGMA 0.24.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -171,7 +171,7 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     calculadas. Na "Personalizada", informe as duas em Propriedades > Seções.
 
   Cores, avisos e detalhamento no 3D
-  - "Escala de cores" (ligada): cada barra é colorida pela tensão que o esforço
+  - "Cores" (ligada): cada barra é colorida pela tensão que o esforço
     causa, em comparação com a barra mais solicitada: azul < 20%, ciano 20 a
     40%, verde 40 a 60%, laranja 60 a 80%, vermelho > 80%. Usa o momento (ou o
     primeiro diagrama marcado). Os diagramas são preenchidos com a mesma escala.
@@ -233,17 +233,20 @@ ESQUELETO E GRUPOS
   Somem deformada, diagramas, cargas, reações, cores, lajes e avisos. K de novo
   volta ao que estava; pedir um diagrama também sai do esqueleto.
 
-  Grupos (aba ao lado de Propriedades, ou Ctrl+G): toda barra nasce no grupo
-  "Padrão". Para criar "Vigas externas", selecione as barras, clique em "Novo
-  grupo" e digite o nome.
-  - Desmarcar a caixa de um grupo tira as barras dele do desenho, com os nós,
-    apoios, cargas, reações e diagramas delas. "Ver só este" oculta os outros.
-  - O cálculo usa SEMPRE todas as barras. Uma faixa acima do desenho avisa que
-    há barras ocultas e tem o atalho "Mostrar tudo".
-  - O que está oculto não é selecionado nem apagado sem aviso. Uma laje só
-    aparece se todas as vigas do contorno estiverem à vista.
-  - A barra também troca de grupo no painel dela, em "Grupo". Dividir, copiar e
-    colar mantêm o grupo. Excluir um grupo não exclui barras.
+  Vigas, Pilares, Lajes, Sapatas (caixas acima do desenho 3D e no menu Exibir):
+  ligam e desligam o tipo inteiro, qualquer que seja o grupo.
+
+  Grupos (aba ao lado de Propriedades, ou Ctrl+G): o que não tem grupo fica no
+  padrão do seu tipo: "Vigas (padrão)", "Pilares (padrão)", "Lajes (padrão)".
+  Para criar "Vigas externas", selecione as barras, clique em "Novo grupo" e
+  digite o nome. Lajes e sapatas também entram em grupos.
+  - Desmarcar a caixa de um grupo tira do desenho o que é dele; com as barras vão
+    os nós, apoios, cargas, reações e diagramas. "Ver só este" oculta os outros.
+  - O cálculo usa SEMPRE a estrutura toda. Uma faixa acima do desenho conta o que
+    está oculto e tem o atalho "Mostrar tudo".
+  - O que está oculto não é selecionado nem apagado sem aviso.
+  - O grupo também muda no painel da direita, em "Grupo". Dividir, copiar e colar
+    mantêm o grupo. Excluir um grupo não exclui nada da estrutura.
   - Os grupos ficam no projeto; o que está oculto, não: ao abrir, tudo aparece.
   - O memorial traz sempre a estrutura inteira.
 
@@ -251,7 +254,7 @@ ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).
   - "Exportar memorial de cálculo (PDF)": critérios, materiais, geometria,
     cargas, figuras com os diagramas, resultados, detalhamento de vigas,
-    pilares e lajes e o quantitativo. Se faltar cálculo, ele calcula antes.
+    pilares, lajes e sapatas e o quantitativo. Se faltar cálculo, ele calcula antes.
     As figuras saem a 380 pontos por polegada; o texto é vetorial.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
@@ -269,6 +272,10 @@ MATERIAIS E SEÇÕES
   "Copiar para a biblioteca global" guarda o item para outros projetos; os
   projetos sempre trabalham com cópias.
   Os itens marcados "(exemplo)" são ilustrativos: confira os valores.
+  Concretos C20 a C50, aços e seções usuais (retangulares de 14x30 a 40x80 e
+  quadradas de 20 a 60 cm) já aparecem nas listas de Material e Seção do painel,
+  depois dos itens do projeto. Ao escolher, o item entra no projeto; não é preciso
+  salvar nada antes. "14 cm" é o menor lado de pilar que a NBR 6118 aceita.
   "Prontos" (em Materiais) adiciona aço (200 GPa), alumínio (70 GPa) ou
   concreto C20 a C50 (módulo secante Ecs da NBR 6118, agregado de granito).
   Cada material pode ter resistência à tração e à compressão (MPa). Vazio: o
@@ -511,7 +518,7 @@ DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
     escolhe a mais leve que passa em cada lance.
   - A tabela mostra cada lance; embaixo, a seção, o diagrama de interação
     N × M e os casos verificados.
-  Não faz: seção circular ou em L, fundações e arranques, fogo, fck acima de
+  Não faz: seção circular ou em L, arranques, fogo, fck acima de
   50 MPa. Os efeitos globais de 2ª ordem vêm do cálculo da estrutura: com
   γz > 1,1, use a análise P-Delta.
 
@@ -522,6 +529,9 @@ LAJES MACIÇAS (tecla L)
   - Dados: material (fck), espessura, revestimento, sobrecarga, ψ2, cobrimento e
     bitola (automática ou fixa). "Aplicar às marcadas" altera as lajes
     selecionadas na tabela; "Excluir marcadas" apaga. Ctrl+Z desfaz.
+  - Editar a carga de uma laje: clique nela no desenho 3D (Shift junta outras) e
+    mude Sobrecarga, Revestimento, Espessura ou Concreto no painel da direita.
+    Depois, calcule de novo (F5). Também dá para fazer na janela (L).
   - Cargas: o peso próprio (se a caixa "Peso próprio" estiver ligada), o
     revestimento e a sobrecarga vão para as vigas pelas charneiras plásticas
     (NBR 6118, 14.7.6.1) quando a estrutura é calculada (F5). Não lance essas
@@ -538,6 +548,34 @@ LAJES MACIÇAS (tecla L)
   consideradas indeformáveis; a flecha das vigas se soma à da laje; a carga é
   aplicada em todos os vãos ao mesmo tempo (sem alternância); sem paredes sobre
   a laje, balanços, aberturas ou punção.
+
+SAPATAS (tecla B)
+  Sapata isolada, retangular, de altura constante e centrada num pilar vertical de
+  seção Retangular ou Quadrada, no nó do apoio. O nó é o topo da sapata.
+  - Informe a TENSÃO ADMISSÍVEL do solo (kPa): vem da sondagem e do projeto
+    geotécnico. O valor inicial, 200 kPa, é só um exemplo.
+  - "Criar em todos os apoios livres" (ou nos selecionados antes de abrir) calcula
+    a estrutura e escolhe lados (de 5 em 5 cm, balanços iguais), altura e
+    armadura. "Redimensionar marcadas" escolhe de novo com os dados da janela.
+    "Aplicar às marcadas" usa as medidas digitadas, e o programa só verifica.
+  - As medidas nunca mudam sozinhas. Se a estrutura mudar, calcule (F5): a sapata é
+    verificada de novo e fica vermelha se deixar de atender.
+  - Clique na sapata, no desenho, para ver e mudar as medidas no painel.
+  Solo (NBR 6122:2019): reações características, combinações raras e as últimas
+  divididas por γf, com o peso da sapata e do aterro (no mínimo 5% da carga). A
+  força horizontal gera momento na base. O solo não traciona: a tensão sai da área
+  que fica comprimida, com excentricidade nas duas direções. Exige tensão máxima
+  até a admissível, 2/3 da base comprimida (metade com as cargas de cálculo), lado
+  de 60 cm e segurança de 1,5 ao deslizamento (tan δ; 0 não verifica).
+  Concreto (NBR 6118:2023, 22.6), nas combinações últimas: altura de sapata rígida,
+  h ≥ (A − ap)/3; ancoragem dos arranques do pilar na altura útil (a bitola é a do
+  pilar detalhado, ou 12,5 mm); momento na seção S1, a 0,15 do lado do pilar para
+  dentro da face; As = Md / (0,85·d·fyd), com barras de 10 a 25 mm a cada 10 a 20 cm,
+  de face a face e com ganchos; compressão diagonal no contorno do pilar.
+  Não faz: recalque, sapata flexível, associada, corrida ou de divisa, blocos e
+  estacas, vigas baldrames, capacidade de carga do solo, lençol freático e
+  interação solo-estrutura (o apoio continua rígido na análise). Copiar um trecho
+  não leva as sapatas.
 
 O QUE O DETALHAMENTO FAZ E NÃO FAZ
   Vigas. Base: NBR 6118:2023, flexão simples e composta, cortante (modelo I),
@@ -580,7 +618,7 @@ LIMITES DESTA VERSÃO
   Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
   retangulares, análise estática linear e de 2ª ordem, flambagem elástica e
   frequências naturais. Não entram: deformação por cortante, rótulas plásticas,
-  empenamento na torção, flambagem lateral com torção, sismo e fundações. Molas
+  empenamento na torção, flambagem lateral com torção e sismo. Molas
   são só de rotação, lineares.
   Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,
   com os limites descritos acima. Confira os resultados antes de usá-los em um

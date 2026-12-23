@@ -23,7 +23,10 @@ std::optional<std::string> StructuralModel::setSupport(NodeId node, Support s) {
     // Travamentos novos voltam à orientação automática.
     const bool same = supports_.count(node) && supports_.at(node) == s;
     if (!same) facings_.erase(node);
-    if (s == Support{}) supports_.erase(node);
+    if (s == Support{}) {
+        supports_.erase(node);
+        std::erase_if(footings_, [&](const auto& item) { return item.second.node == node; });
+    }
     else supports_[node] = s;
     return std::nullopt;
 }
@@ -345,6 +348,7 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
     for (NodeId id : nodes) {
         nodes_.erase(id);
         supports_.erase(id);
+        std::erase_if(footings_, [&](const auto& item) { return item.second.node == id; });
         facings_.erase(id);
         hinges_.erase(id);
     }

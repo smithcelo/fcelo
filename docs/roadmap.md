@@ -14,10 +14,11 @@ pedidos pelo usuário (0.13.0), peso próprio e detalhamento de vigas de concret
 pedidos pelo usuário (0.14.0), E (0.17.0 a 0.21.0) e F (0.21.0, com o
 detalhamento de pilares e as lajes). Depois do roteiro original: ações e
 combinações, vento e paredes (0.22.0); esqueleto, grupos de barras e memorial
-em alta resolução, pedidos pelo usuário (0.23.0).
+em alta resolução, pedidos pelo usuário (0.23.0); sapatas isoladas, itens prontos,
+carga das lajes no painel e exibição por tipo (0.24.0).
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, fundações e punção. Sugestões para depois: fundações (sapatas) e pranchas
+sismo, punção, recalque e sapatas associadas ou de divisa. Sugestão para depois: pranchas
 de armação em DXF.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas

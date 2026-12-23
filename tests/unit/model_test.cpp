@@ -149,10 +149,10 @@ TEST(Model, GroupsFollowSplitCopyAndTheFile) {
     auto other = m;
     other.removeGroup(group);
     EXPECT_FALSE(other == m);
-    EXPECT_TRUE(other.sameExceptGroups(m));
+    EXPECT_TRUE(other.sameAnalysis(m));
     EXPECT_EQ(other.elements().begin()->second.group, 0);
     other.setRoll(1, 0.5);
-    EXPECT_FALSE(other.sameExceptGroups(m));
+    EXPECT_FALSE(other.sameAnalysis(m));
     // Cópia colada fica no mesmo grupo.
     const auto fragment = viga::model::copyFragment(m, {{}, {1, 2}, {}, {}});
     const auto pasted = viga::model::paste(m, fragment, {0, 0, 3});

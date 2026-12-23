@@ -1,5 +1,6 @@
 #pragma once
 #include "core/slabs/Slab.h"
+#include "core/foundations/Footing.h"
 #include "core/concrete/Params.h"
 #include "core/loads/Load.h"
 #include "core/materials/Material.h"
@@ -126,13 +127,22 @@ public:
     void removeGroup(int id);  // as barras voltam ao Padrão
     std::optional<std::string> setGroup(const std::vector<ElementId>& elements, int group);
     bool insertGroup(int id, const std::string& name);  // ao abrir arquivos
-    // Iguais em tudo que entra no cálculo: só os grupos podem diferir.
-    bool sameExceptGroups(const StructuralModel& other) const;
+    // Iguais em tudo que entra na análise: só grupos, sapatas e o que
+    // não é usado por barras e lajes podem diferir.
+    bool sameAnalysis(const StructuralModel& other) const;
     // Lajes (L1, L2...). id 0 cria; outro id altera. Sai junto com um nó de canto.
     const std::map<int, Slab>& slabs() const { return slabs_; }
     std::optional<std::string> putSlab(Slab slab, int* created = nullptr);
     void removeSlab(int id) { slabs_.erase(id); }
     bool insertSlab(const Slab& slab);  // ao abrir arquivos
+    std::optional<std::string> setSlabGroup(int slab, int group);
+    // Sapatas (S1, S2...), uma por nó de apoio. id 0 cria (ou substitui a do nó); outro
+    // id altera. Sai junto com o apoio.
+    const std::map<int, Footing>& footings() const { return footings_; }
+    std::optional<std::string> putFooting(Footing footing, int* created = nullptr);
+    void removeFooting(int id) { footings_.erase(id); }
+    bool insertFooting(const Footing& footing);  // ao abrir arquivos
+    int footingAt(NodeId node) const;            // 0 = sem sapata
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
     std::optional<std::string> setHinge(NodeId node, bool hinge);
@@ -219,6 +229,7 @@ private:
     std::map<int, Load> loads_;
     std::map<int, concrete::BeamDetail> details_;
     std::map<int, Slab> slabs_;
+    std::map<int, Footing> footings_;
     std::map<int, std::string> groups_;
 };
 }

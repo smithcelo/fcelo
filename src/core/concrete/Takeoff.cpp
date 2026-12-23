@@ -10,7 +10,8 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 }
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
-                const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors) {
+                const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
+                const std::map<int, foundations::FootingDesign>& footings) {
     Takeoff out;
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
@@ -44,6 +45,19 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         item.mass += volume * material->second.unitWeight / kGravity;
         out.volume += volume;
         out.slabVolume += volume;
+    }
+    for (const auto& [id, f] : m.footings()) {
+        const auto material = m.materials().find(f.material);
+        if (material == m.materials().end()) continue;
+        const double volume = f.a * f.b * f.h;
+        auto& item = volumes[f.material];
+        item.material = f.material;
+        item.name = material->second.name;
+        ++item.footings;
+        item.volume += volume;
+        item.mass += volume * material->second.unitWeight / kGravity;
+        out.volume += volume;
+        out.footingVolume += volume;
     }
     for (const auto& [id, item] : volumes) out.materials.push_back(item);
 
@@ -105,6 +119,14 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         for (const auto& s : d.steel)
             if (s.bars > 0) add(s.diameter, s.bars * s.length);
         out.slabSteelMass += d.steelMass;
+    }
+    for (const auto& [id, d] : footings) {
+        if (!d.ok()) {
+            out.footingsFailing.push_back(id);
+            continue;
+        }
+        for (const auto& s : d.steel) add(s.diameter, s.bars * s.length);
+        out.footingSteelMass += d.steelMass;
     }
     for (const auto& [key, item] : steel) {
         out.steel.push_back(item);

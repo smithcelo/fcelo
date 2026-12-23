@@ -2349,6 +2349,105 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "FUN-001",
+      "name": "Cálculo de sapatas isoladas",
+      "description": "Tensões no solo sem tração, rigidez, flexão, diagonal comprimida, ancoragem e armadura (NBR 6118:2023 e NBR 6122:2019).",
+      "category": "Fundações",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-001-01",
+        "T-FUN-001-02",
+        "T-FUN-001-03",
+        "T-FUN-001-04",
+        "T-FUN-001-05",
+        "T-FUN-001-06",
+        "T-FUN-001-07",
+        "T-FUN-001-08",
+        "T-FUN-001-09",
+        "T-FUN-001-10"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-002",
+      "name": "Janela, desenho e saídas das sapatas",
+      "description": "Criar, dimensionar, editar, desenhar em 2D e 3D, memorial, planilha e quantitativo.",
+      "category": "Fundações",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-002-01",
+        "T-FUN-002-02",
+        "T-FUN-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIB-010",
+      "name": "Concretos e seções já disponíveis",
+      "description": "C20 a C50, aços e seções usuais nas listas, sem salvar nada.",
+      "category": "Propriedades",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIB-010-01",
+        "T-LIB-010-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-010",
+      "name": "Editar a laje no desenho",
+      "description": "Clique seleciona a laje; sobrecarga, revestimento, espessura e concreto no painel.",
+      "category": "Lajes",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-010-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-008",
+      "name": "Ligar e desligar por tipo",
+      "description": "Vigas, pilares, lajes e sapatas; grupo padrão de cada tipo; lajes em grupos.",
+      "category": "Visualização",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-008-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-015",
+      "name": "Conferência da 0.24.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.24.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-015-01",
+        "T-VAL-015-02",
+        "T-VAL-015-03",
+        "T-VAL-015-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

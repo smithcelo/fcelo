@@ -255,11 +255,12 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     if (m.nodes().empty()) return out;
     // A seleção não aparece nas figuras.
     const auto nodes = document.selectedNodes(), elements = document.selectedElements(),
-               loads = document.selectedLoads(), supports = document.selectedSupports();
+               loads = document.selectedLoads(), supports = document.selectedSupports(),
+               slabs = document.selectedSlabs(), footings = document.selectedFootings();
     document.clearSelection();
     // O memorial é da estrutura inteira, também com grupos ocultos na tela.
-    const auto hidden = document.hiddenGroups();
-    document.setHiddenGroups({});
+    const auto hidden = document.hiddenGroups(), kinds = document.hiddenKinds();
+    document.showEverything();
     const QSize size(m.spatial() ? QSize(900, 1000) : QSize(900, 580));
     // A figura da estrutura traz todas as cargas; as outras, o que está na tela e a
     // envoltória das combinações.
@@ -337,8 +338,10 @@ std::vector<ReportFigure> reportFigures(Document& document) {
             }
         }
     }
-    document.setHiddenGroups(hidden);
+    document.setHidden(hidden, kinds);
     document.select(nodes, elements, loads, supports);
+    if (!slabs.isEmpty()) document.selectSlabs(slabs);
+    if (!footings.isEmpty()) document.selectFootings(footings);
     return out;
 }
 
@@ -483,12 +486,19 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         for (const auto& floor : floors) out += slabReportHtml(m, floor);
     }
 
-    out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(m.slabs().empty() ? 8 : 9);
-    out += takeoffHtml(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns());
+    int chapter = m.slabs().empty() ? 8 : 9;
+    if (!m.footings().empty()) {
+        out += QString("<h2 style='page-break-before:always'>%1. Sapatas</h2>").arg(chapter++);
+        out += footingsHtml(m, doc.footingDesigns());
+        for (const auto& [id, d] : doc.footingDesigns()) out += footingReportHtml(m, m.footings().at(id), d);
+    }
 
-    out += QString("<h2>%1. Limitações</h2>").arg(m.slabs().empty() ? 9 : 10);
+    out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
+    out += takeoffHtml(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns(), doc.footingDesigns());
+
+    out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
-           "verificação de fundações, ligações, escadas, sismo, fogo nem fissuração das vigas e pilares. As lajes "
+           "verificação de recalque das fundações, ligações, escadas, sismo, fogo nem fissuração das vigas e pilares. As lajes "
            "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. " +
            QString(options.combinations.enabled
                        ? "As combinações são as normais de edifícios: sem ações excepcionais, de construção, recalques, "
@@ -685,7 +695,25 @@ QString resultsCsv(const Document& doc) {
                       num(s.length, 2), num(s.mass, 2)});
     }
 
-    const auto t = concrete::takeoff(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns());
+    if (!m.footings().empty()) {
+        title("SAPATAS");
+        line({"Sapata", "Pilar", "Lado X (cm)", "Lado Y (cm)", "h (cm)", "Tensão (kPa)", "Admissível (kPa)", "Direção",
+              "Md (kN.m)", "As (cm2)", "Barras", "Bitola (mm)", "Espaçamento (cm)", "Comprimento (m)", "Massa (kg)",
+              "Situação"});
+        for (const auto& [id, d] : doc.footingDesigns()) {
+            const auto& f = m.footings().at(id);
+            for (int k = 0; k < 2; ++k) {
+                const auto& bars = d.steel[static_cast<std::size_t>(k)];
+                line({QString("S%1").arg(id), d.column ? name(m, d.column) : QString(), num(f.a * 100, 0),
+                      num(f.b * 100, 0), num(f.h * 100, 0), num(d.peak / 1000, 1), num(f.soil / 1000, 1),
+                      k ? "Y" : "X", num(bars.md / 1000, 2), num(bars.required * 1e4, 2), QString::number(bars.bars),
+                      trimmed(bars.diameter * 1000), num(bars.spacing * 100, 1), num(bars.length, 2),
+                      num(bars.mass, 2), d.ok() ? "atende" : "não atende"});
+            }
+        }
+    }
+
+    const auto t = concrete::takeoff(m, doc.designs(), doc.columnDesigns(), doc.slabDesigns(), doc.footingDesigns());
     title("CONCRETO E OUTROS MATERIAIS");
     line({"Material", "Volume (m3)", "Massa (t)"});
     for (const auto& item : t.materials)

@@ -3,6 +3,7 @@
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/concrete/Takeoff.h"
+#include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
@@ -26,10 +27,16 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
 // Nome da posição de uma armadura de laje e a solução: "φ6,3 c/ 12,5".
 QString slabSteelPlace(const slabs::SlabSteel& steel);
 QString slabSteelChoice(const slabs::SlabSteel& steel);
+// Resumo das sapatas (vazio se não houver) e o cálculo detalhado de uma.
+QString footingsHtml(const model::StructuralModel& model, const std::map<int, foundations::FootingDesign>& designs);
+QString footingReportHtml(const model::StructuralModel& model, const model::Footing& footing,
+                          const foundations::FootingDesign& design);
+QString footingSteelChoice(const foundations::Direction& steel);  // "11 φ12,5 c/ 19"
 // Aba de quantitativo: volume por material e aço por bitola.
 QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs,
                     const std::map<int, concrete::ColumnDesign>& columns = {},
-                    const std::vector<slabs::SlabDesign>& floors = {});
+                    const std::vector<slabs::SlabDesign>& floors = {},
+                    const std::map<int, foundations::FootingDesign>& footings = {});
 // Frequências naturais, períodos e massa mobilizada por modo.
 QString vibrationHtml(const solver::Vibration& vibration);
 // Aviso em vermelho para cargas acima da crítica de flambagem.

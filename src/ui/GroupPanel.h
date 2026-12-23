@@ -2,6 +2,7 @@
 #include "ui/Document.h"
 
 #include <QWidget>
+#include <map>
 
 class QLabel;
 class QListWidget;
@@ -20,7 +21,8 @@ public:
 private:
     void refresh();
     void updateButtons();
-    int current() const;  // id do grupo da linha escolhida; -1 sem linha
+    int current() const;  // grupo da linha escolhida (negativo nos padrões); 0 sem linha
+    std::map<int, int> counts() const;  // itens de cada grupo
 
     Document* document_;
     QListWidget* list_;

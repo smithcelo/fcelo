@@ -59,6 +59,7 @@ private:
     void setSelfWeight(bool on);
     void openDetail();
     void openSlabs();
+    void openFootings();
     void openWalls();
     void updateShown();  // lista do que mostrar: característico, envoltória, combinações
     void chooseAnalysis(solver::AnalysisType type);

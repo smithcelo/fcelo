@@ -268,6 +268,7 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
         for (const auto& floor : f.floors) {
             Slab slab = floor.properties;
             slab.id = 0;
+            if (!m.groups().count(slab.group)) slab.group = 0;
             bool whole = m.materials().count(slab.material) > 0;
             for (std::size_t c = 0; c < 4; ++c) {
                 slab.corners[c] = node[floor.corners[c]];

@@ -6,6 +6,7 @@
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
+#include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
@@ -48,6 +49,11 @@ public:
     const QSet<int>& selectedSupports() const { return supports_; }  // ids dos nós
     void select(QSet<int> nodes, QSet<int> elements, QSet<int> loads = {}, QSet<int> supports = {});
     void clearSelection() { select({}, {}); }
+    // Lajes e sapatas são selecionadas à parte: não se misturam com as barras.
+    const QSet<int>& selectedSlabs() const { return slabs_; }
+    const QSet<int>& selectedFootings() const { return footings_; }
+    void selectSlabs(const QSet<int>& ids);
+    void selectFootings(const QSet<int>& ids);
 
     // Devolvem false e emitem message() quando a operação é recusada.
     bool addNode(double x, double y = 0);
@@ -87,7 +93,11 @@ public:
     bool putSection(const model::Section& s);
     bool removeMaterial(int id);
     bool removeSection(int id);
+    // Números negativos são os itens prontos do programa (ver PresetItems.h): entram no
+    // projeto no mesmo passo de desfazer.
     bool assignToSelection(std::optional<int> material, std::optional<int> section);
+    static int adoptMaterial(model::StructuralModel& m, int id);
+    static int adoptSection(model::StructuralModel& m, int id);
     // Biblioteca global (modelos reutilizáveis). A troca é sempre por cópia.
     QString libraryPath;
     bool exportMaterial(int id);
@@ -165,20 +175,42 @@ public:
     // altera ou exclui. Cada operação é um passo só de desfazer.
     bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
     bool editSlabs(const QSet<int>& ids, const model::Slab& model);
+    bool changeSlabs(const QSet<int>& ids, const std::function<void(model::Slab&)>& change);
     bool removeSlabs(const QSet<int>& ids);
+    // Sapatas isoladas. Criar calcula a estrutura, se preciso, e escolhe as medidas; sem
+    // nós, em todos os apoios possíveis e ainda sem sapata. As medidas nunca mudam
+    // sozinhas depois: só ao editar ou pedir para redimensionar.
+    int createFootings(const model::Footing& data, const QSet<int>& nodes = {});
+    bool changeFootings(const QSet<int>& ids, const std::function<void(model::Footing&)>& change);
+    bool resizeFootings(const QSet<int>& ids);
+    bool removeFootings(const QSet<int>& ids);
+    const std::map<int, foundations::FootingDesign>& footingDesigns() const;
     // Grupos de exibição. Ocultar não muda o cálculo; o que está oculto também não é
-    // selecionado. A visibilidade não é gravada no projeto.
+    // selecionado. A visibilidade não é gravada no projeto. O que não tem grupo fica
+    // no padrão do seu tipo, com estes números negativos.
+    static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5;
+    int kindOf(int element) const;                 // viga, pilar ou inclinada
+    int groupOf(int element) const;                // o grupo dela ou o padrão do tipo
+    // Liga e desliga um tipo inteiro, qualquer que seja o grupo.
+    bool kindShown(int kind) const { return !hiddenKinds_.contains(kind); }
+    void setKindShown(int kind, bool shown);
+    bool hidingAny() const { return !hiddenGroups_.isEmpty() || !hiddenKinds_.isEmpty(); }
+    void showEverything() { setHidden({}, {}); }
+    void setHidden(QSet<int> groups, QSet<int> kinds);
+    const QSet<int>& hiddenKinds() const { return hiddenKinds_; }
+    bool assignGroup(int group);                   // barras, lajes ou sapatas selecionadas
     int putGroup(int id, const QString& name);  // devolve o id; 0 se recusado
     int groupWith(const QString& name, const QSet<int>& elements);  // cria e põe as barras, num passo só
     bool removeGroup(int id);
     bool setGroup(const QSet<int>& elements, int group);
     bool groupShown(int id) const { return !hiddenGroups_.contains(id); }
-    void setHiddenGroups(QSet<int> hidden);
+    void setHiddenGroups(QSet<int> hidden) { setHidden(std::move(hidden), hiddenKinds_); }
     const QSet<int>& hiddenGroups() const { return hiddenGroups_; }
     void showOnlyGroup(int id);
     bool elementShown(int id) const;
     bool nodeShown(int id) const;  // tem alguma barra visível, ou nenhuma barra
-    bool slabShown(const model::Slab& slab) const;  // com as vigas de todos os lados visíveis
+    bool slabShown(const model::Slab& slab) const;
+    bool footingShown(const model::Footing& footing) const;
     // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
     // troca só as que o programa criou.
     const actions::WindSettings& windSettings() const { return project_.wind; }
@@ -236,10 +268,12 @@ private:
     std::map<int, concrete::Design> designs_;
     std::map<int, concrete::ColumnDesign> columns_;
     mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
-    QSet<int> hiddenGroups_;
+    foundations::Loads footingLoads(int node, int column) const;
+    mutable std::optional<std::map<int, foundations::FootingDesign>> footingDesigns_;
+    QSet<int> hiddenGroups_, hiddenKinds_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;
-    QSet<int> nodes_, elements_, loads_, supports_;
+    QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_;
     QString path_;
     bool settingsModified_ = false;
 };

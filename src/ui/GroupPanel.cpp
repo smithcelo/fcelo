@@ -15,7 +15,8 @@ constexpr int kId = Qt::UserRole, kName = Qt::UserRole + 1;
 
 GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
     auto* layout = new QVBoxLayout(this);
-    auto* text = new QLabel(tr("Desmarque um grupo para tirá-lo do desenho. O cálculo usa sempre todas as barras."));
+    auto* text = new QLabel(tr("Desmarque um grupo para tirá-lo do desenho. O cálculo usa sempre a estrutura toda. O "
+                               "que não tem grupo fica no padrão do seu tipo."));
     text->setWordWrap(true);
     layout->addWidget(text);
     list_ = new QListWidget;
@@ -33,15 +34,16 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
         return b;
     };
     auto* create = button(tr("Novo grupo"), "groupNew", 0, 0,
-                          tr("Cria um grupo. As barras selecionadas já entram nele."));
+                          tr("Cria um grupo. As barras, lajes ou sapatas selecionadas já entram nele."));
     assign_ = button(tr("Pôr seleção aqui"), "groupAssign", 0, 1,
-                     tr("Passa as barras selecionadas no desenho para o grupo escolhido na lista."));
+                     tr("Passa o que está selecionado no desenho para o grupo escolhido na lista."));
     only_ = button(tr("Ver só este"), "groupOnly", 1, 0, tr("Oculta todos os outros grupos."));
     all_ = button(tr("Ver todos"), "groupAll", 1, 1, tr("Mostra a estrutura inteira."));
-    select_ = button(tr("Selecionar barras"), "groupSelect", 2, 0, tr("Seleciona no desenho as barras do grupo."));
+    select_ = button(tr("Selecionar"), "groupSelect", 2, 0,
+                     tr("Seleciona no desenho as barras do grupo; se não houver, as lajes ou as sapatas."));
     rename_ = button(tr("Renomear"), "groupRename", 2, 1, tr("Também com dois cliques no nome."));
     remove_ = button(tr("Excluir grupo"), "groupRemove", 3, 0,
-                     tr("As barras não são excluídas: voltam ao grupo Padrão."));
+                     tr("Nada é excluído da estrutura: as barras, lajes e sapatas voltam ao padrão."));
     hint_ = new QLabel;
     hint_->setObjectName("groupHint");
     hint_->setWordWrap(true);
@@ -49,22 +51,29 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
 
     connect(create, &QPushButton::clicked, this, [this] { createGroup(); });
     connect(assign_, &QPushButton::clicked, this, [this] {
-        if (current() >= 0) document_->setGroup(document_->selectedElements(), current());
+        if (current()) document_->assignGroup(std::max(current(), 0));
     });
     connect(only_, &QPushButton::clicked, this, [this] {
-        if (current() >= 0) document_->showOnlyGroup(current());
+        if (current()) document_->showOnlyGroup(current());
     });
-    connect(all_, &QPushButton::clicked, this, [this] { document_->setHiddenGroups({}); });
+    connect(all_, &QPushButton::clicked, this, [this] { document_->showEverything(); });
     connect(select_, &QPushButton::clicked, this, [this] {
         const int group = current();
-        if (group < 0) return;
+        if (!group) return;
         auto hidden = document_->hiddenGroups();
         hidden.remove(group);  // o que está selecionado precisa estar à vista
-        document_->setHiddenGroups(hidden);
-        QSet<int> bars;
-        for (const auto& [id, e] : document_->model().elements())
-            if (e.group == group) bars.insert(id);
-        document_->select({}, bars);
+        document_->setHidden(hidden, {});
+        const auto& m = document_->model();
+        QSet<int> bars, slabs, footings;
+        for (const auto& [id, e] : m.elements())
+            if (document_->groupOf(id) == group) bars.insert(id);
+        for (const auto& [id, slab] : m.slabs())
+            if ((slab.group ? slab.group : Document::kSlabs) == group) slabs.insert(id);
+        for (const auto& [id, footing] : m.footings())
+            if ((footing.group ? footing.group : Document::kFootings) == group) footings.insert(id);
+        if (!bars.isEmpty()) document_->select({}, bars);
+        else if (!slabs.isEmpty()) document_->selectSlabs(slabs);
+        else document_->selectFootings(footings);
     });
     connect(rename_, &QPushButton::clicked, this, [this] {
         if (list_->currentItem()) list_->editItem(list_->currentItem());
@@ -77,7 +86,7 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
         const int id = item->data(kId).toInt();
         const QString name = item->text();
         if (name != item->data(kName).toString()) {
-            if (id) document_->putGroup(id, name);
+            if (id > 0) document_->putGroup(id, name);
         } else {
             auto hidden = document_->hiddenGroups();
             if (item->checkState() == Qt::Checked) hidden.remove(id);
@@ -96,7 +105,7 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
 
 int GroupPanel::current() const {
     const auto* item = list_->currentItem();
-    return item ? item->data(kId).toInt() : -1;
+    return item ? item->data(kId).toInt() : 0;
 }
 
 void GroupPanel::createGroup() {
@@ -117,9 +126,13 @@ void GroupPanel::createGroup() {
 }
 
 void GroupPanel::refresh() {
-    std::map<int, int> count;
-    for (const auto& [id, e] : document_->model().elements()) ++count[e.group];
-    std::vector<std::pair<int, QString>> rows{{0, tr("Padrão")}};
+    const auto count = counts();
+    // Vigas, pilares e lajes sempre aparecem; os outros tipos, se existirem.
+    std::vector<std::pair<int, QString>> rows{{Document::kBeams, tr("Vigas (padrão)")},
+                                              {Document::kColumns, tr("Pilares (padrão)")},
+                                              {Document::kSlabs, tr("Lajes (padrão)")}};
+    if (count.count(Document::kBraces)) rows.emplace_back(Document::kBraces, tr("Inclinadas (padrão)"));
+    if (count.count(Document::kFootings)) rows.emplace_back(Document::kFootings, tr("Sapatas (padrão)"));
     for (const auto& [id, name] : document_->model().groups()) rows.emplace_back(id, QString::fromStdString(name));
     const QSignalBlocker block(list_);
     const int kept = current();
@@ -133,7 +146,7 @@ void GroupPanel::refresh() {
             auto* item = new QListWidgetItem;
             item->setData(kId, id);
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
-                           (id ? Qt::ItemIsEditable : Qt::NoItemFlags));
+                           (id > 0 ? Qt::ItemIsEditable : Qt::NoItemFlags));
             list_->addItem(item);
             if (id == kept) list_->setCurrentItem(item);
         }
@@ -145,25 +158,34 @@ void GroupPanel::refresh() {
         item->setText(name);
         item->setData(kName, name);
         item->setCheckState(document_->groupShown(id) ? Qt::Checked : Qt::Unchecked);
-        item->setToolTip(tr("%1 barra(s)").arg(count[id]));
+        item->setToolTip(tr("%1 item(ns)").arg(count.count(id) ? count.at(id) : 0));
     }
     updateButtons();
 }
 
 void GroupPanel::updateButtons() {
     const int group = current();
-    const auto chosen = document_->selectedElements().size();
-    int bars = 0;
-    for (const auto& [id, e] : document_->model().elements()) bars += e.group == group;
-    assign_->setEnabled(group >= 0 && chosen > 0);
-    only_->setEnabled(group >= 0);
-    all_->setEnabled(!document_->hiddenGroups().isEmpty());
-    select_->setEnabled(bars > 0);
+    const auto chosen = document_->selectedElements().size() + document_->selectedSlabs().size() +
+                        document_->selectedFootings().size();
+    const auto count = counts();
+    const int items = count.count(group) ? count.at(group) : 0;
+    assign_->setEnabled(group != 0 && chosen > 0);
+    only_->setEnabled(group != 0);
+    all_->setEnabled(document_->hidingAny());
+    select_->setEnabled(items > 0);
     rename_->setEnabled(group > 0);
     remove_->setEnabled(group > 0);
-    hint_->setText(tr("%1: %2 barra(s). Selecionadas no desenho: %3.")
-                       .arg(group > 0 ? QString::fromStdString(document_->model().groupName(group)) : tr("Padrão"))
-                       .arg(bars)
-                       .arg(chosen));
+    const auto* item = list_->currentItem();
+    hint_->setText(tr("%1: %2 item(ns). Selecionados no desenho: %3.")
+                       .arg(item ? item->text() : QString()).arg(items).arg(chosen));
+}
+
+std::map<int, int> GroupPanel::counts() const {
+    std::map<int, int> out;
+    const auto& m = document_->model();
+    for (const auto& [id, e] : m.elements()) ++out[document_->groupOf(id)];
+    for (const auto& [id, slab] : m.slabs()) ++out[slab.group ? slab.group : Document::kSlabs];
+    for (const auto& [id, footing] : m.footings()) ++out[footing.group ? footing.group : Document::kFootings];
+    return out;
 }
 }

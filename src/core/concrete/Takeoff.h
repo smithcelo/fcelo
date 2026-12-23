@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
+#include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 
 #include <map>
@@ -16,6 +17,7 @@ struct MaterialVolume {
     std::string name;
     int bars = 0;       // elementos com este material
     int slabs = 0;      // lajes com este material
+    int footings = 0;   // sapatas com este material
     double volume = 0;  // m³ (barras: área x comprimento entre nós; lajes: área x espessura)
     double mass = 0;    // kg; 0 se o material não tem peso específico
 };
@@ -40,9 +42,12 @@ struct Takeoff {
     int columns = 0;                   // verticais ou inclinados sem detalhamento
     double slabVolume = 0, slabSteelMass = 0;  // já somados nos totais
     std::vector<int> slabsFailing;     // lajes que não atendem: aço não somado
+    double footingVolume = 0, footingSteelMass = 0;
+    std::vector<int> footingsFailing;
 };
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns = {},
-                const std::vector<slabs::SlabDesign>& floors = {});
+                const std::vector<slabs::SlabDesign>& floors = {},
+                const std::map<int, foundations::FootingDesign>& footings = {});
 }
