@@ -374,6 +374,19 @@ QString crackText(const concrete::Design& d) {
 }
 }
 
+QString hangingsHtml(const model::StructuralModel& m, const concrete::Design& d) {
+    if (d.hangings.empty()) return {};
+    QString out = "<p><b>Armadura de suspensão</b> (estribos a mais, da mesma bitola)</p><table cellspacing='0' "
+                  "cellpadding='3'>" +
+                  row({"x (m)", "Viga apoiada", "Rd (kN)", "h1/h2", "As (cm²)", "Estribos", "De–até (m)"}, "th");
+    for (const auto& h : d.hangings)
+        out += row({short_(h.x, 2), QString::fromStdString(m.elementNames(h.carried)), short_(h.force / 1000, 1),
+                    short_(h.ratio, 2), short_(h.area * 1e4, 2),
+                    QString::fromUtf8("%1 φ%2").arg(h.count * std::max(1, d.legs / 2)).arg(number(d.phiStirrup * 1000)),
+                    short_(h.x0, 2) + "–" + short_(h.x1, 2)});
+    return out + "</table>";
+}
+
 QString serviceHtml(const model::StructuralModel& m, const concrete::Design& d) {
     QString out;
     if (!d.spans.empty()) {
@@ -562,11 +575,24 @@ QString footingSteelChoice(const foundations::Direction& s) {
                                                               places(s.spacing * 100, 0));
 }
 
+namespace {
+QString distortionText(const foundations::Distortion& pair) {
+    const double ratio = pair.value();
+    const QString text = ratio > 1e-6 ? "1/" + QString::number(static_cast<int>(std::floor(1 / ratio))) : QString("0");
+    return QString("%1 entre S%2 e S%3 (%4 mm em %5 m)")
+        .arg(ratio > foundations::kCrackingDistortion ? "<b style='color:#c81e1e'>" + text + "</b>" : text)
+        .arg(pair.first).arg(pair.second)
+        .arg(places(pair.difference * 1000, 1), places(pair.distance, 2));
+}
+}
+
 QString footingsHtml(const model::StructuralModel& m, const std::map<int, foundations::FootingDesign>& designs) {
     if (designs.empty()) return {};
+    const bool settling = std::any_of(designs.begin(), designs.end(),
+                                      [](const auto& d) { return !d.second.settlements.empty(); });
     QString out = "<h3>Sapatas</h3><table cellspacing='0'>" +
                   row({"Sapata", "Pilar", "Situação", "X × Y × h (cm)", "Solo / admissível (kPa)", "Paralelas a X",
-                       "Paralelas a Y", "Aço (kg)"}, "th");
+                       "Paralelas a Y", "Aço (kg)", "Recalque (mm)"}, "th");
     for (const auto& [id, d] : designs) {
         const auto& f = m.footings().at(id);
         const bool solved = d.errors.empty();
@@ -578,9 +604,20 @@ QString footingsHtml(const model::StructuralModel& m, const std::map<int, founda
                     solved ? places(d.peak / 1000, 0) + " / " + places(f.soil / 1000, 0) : QString("—"),
                     d.steel[0].bars ? footingSteelChoice(d.steel[0]) : QString("—"),
                     d.steel[1].bars ? footingSteelChoice(d.steel[1]) : QString("—"),
-                    solved ? places(d.steelMass, 1) : QString("—")});
+                    solved ? places(d.steelMass, 1) : QString("—"),
+                    d.settlements.empty() ? QString("—") : places(d.settlement * 1000, 1)});
     }
-    return out + "</table><p><i>Sapatas isoladas rígidas (NBR 6118:2023, 22.6, e NBR 6122:2019). A tensão admissível é "
+    out += "</table>";
+    if (settling) {
+        const auto pairs = foundations::distortions(m, designs);
+        const foundations::Distortion* worst = nullptr;
+        for (const auto& [id, pair] : pairs)
+            if (!worst || pair.value() > worst->value()) worst = &pair;
+        if (worst)
+            out += "<p>Maior recalque diferencial: " + distortionText(*worst) +
+                   ". Referência usual: até 1/500 para não fissurar paredes e 1/150 para não danificar a estrutura.</p>";
+    }
+    return out + "<p><i>Sapatas isoladas rígidas (NBR 6118:2023, 22.6, e NBR 6122:2019). A tensão admissível é "
                  "a informada. Abra com B para ver cada uma.</i></p>";
 }
 
@@ -607,6 +644,14 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
            (f.friction <= 0      ? QString("não verificado.")
             : d.sliding <= 0     ? QString("sem força horizontal.")
                                  : "segurança " + places(std::min(d.sliding, 99.0), 2) + " (mínima 1,5).") + "</p>";
+    if (f.subgrade > 0)
+        out += "<p><b>Recalque</b> — " + places(d.settlement * 1000, 1) + " mm em " + text(d.settlementCase) +
+               ", com kv = " + number(std::round(f.subgrade / 1000)) + " kN/m³: carga do pilar / (kv · área). O apoio é "
+               "uma mola de " + places(f.subgrade * f.a * f.b / 1e6, 0) + " MN/m na vertical, e o giro da base também "
+               "cede onde o apoio é engastado.</p>";
+    else
+        out += "<p><b>Recalque</b> — não calculado: apoio considerado indeslocável (sem coeficiente de reação do "
+               "solo).</p>";
     out += "<p><b>Altura</b> — rígida se h ≥ " + places(d.rigidity * 100, 1) + " cm; ancoragem dos arranques φ" +
            number(d.starter * 1000) + ": " + places(d.anchorage * 100, 1) + " cm, na altura útil de " +
            places(std::min(d.steel[0].d, d.steel[1].d) * 100, 1) + " cm.</p>";

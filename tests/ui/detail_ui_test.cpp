@@ -272,6 +272,7 @@ TEST(DetailUi, FailingBeamIsRedNotGreen) {
     s.doc().select({}, {1, 2});
     auto* dialog = s.open();
     ASSERT_NE(dialog, nullptr);
+    dialog->findChild<QComboBox*>("detailDouble")->setCurrentIndex(0);
     ASSERT_FALSE(dialog->design().ok());
     dialog->findChild<QPushButton*>("detailSave")->click();
     dialog->close();

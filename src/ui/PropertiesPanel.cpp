@@ -244,6 +244,7 @@ void PropertiesPanel::refresh() {
         row("footingPanelH", tr("Altura h (cm)"), &model::Footing::h, 1e-2);
         row("footingPanelDepth", tr("Profundidade da base (cm)"), &model::Footing::depth, 1e-2);
         row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
+        row("footingPanelSubgrade", tr("Reação do solo kv (kN/m³)"), &model::Footing::subgrade, 1e3);
         QSet<int> materials, groups;
         for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
         concreteRow("footingPanelMaterial", materials, [this, chosen](int material) {
@@ -254,6 +255,8 @@ void PropertiesPanel::refresh() {
             const auto& d = document_->footingDesigns().at(ids.front());
             if (d.errors.empty())
                 form->addRow(tr("Tensão no solo (kPa)"), value(number(std::round(d.peak / 1000)), "footingPanelPeak"));
+            if (!d.settlements.empty())
+                form->addRow(tr("Recalque (mm)"), value(number(std::round(d.settlement * 1e4) / 10), "footingPanelSettlement"));
             auto* state = value(!d.errors.empty()     ? QString::fromStdString(d.errors.front())
                                 : !d.failures.empty() ? QString::fromStdString(d.failures.front())
                                                       : tr("atende"), "footingPanelState");

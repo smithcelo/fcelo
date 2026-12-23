@@ -17,11 +17,11 @@ combinações, vento e paredes (0.22.0); esqueleto, grupos de barras e memorial
 em alta resolução, pedidos pelo usuário (0.23.0); sapatas isoladas, itens prontos,
 carga das lajes no painel e exibição por tipo (0.24.0); flecha e fissuração das
 vigas, diafragma rígido, alternância e combinações mais rápidas (0.25.0).
-Combinado com o usuário para a 0.26.0: apoio elástico das sapatas e recalque,
-armadura dupla e de suspensão, sugestão de seções e padronização.
+Solo elástico sob as sapatas e recalque, armadura dupla e de suspensão, sugestão de
+seções e padronização (0.26.0).
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção, recalque e sapatas associadas ou de divisa. Sugestão para depois: pranchas
+sismo, punção e sapatas associadas ou de divisa. Sugestão para depois: pranchas
 de armação em DXF.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas

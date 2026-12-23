@@ -66,6 +66,7 @@ struct Station {
     // (nd, md, myd) juntos; -1 quando vale a flexão simples.
     double myd = 0, combined = -1;
     double torsionBottom = 0, torsionTop = 0;    // m² das faces reservados à torção
+    double pressedBottom = 0, pressedTop = 0;    // m² pedidos como armadura comprimida
     double torsionRatio() const { return trd > 0 ? (td < 0 ? -td : td) / trd : 0; }
     bool torsionUnresisted() const { return trd <= 0 && (td > 500 || td < -500); }
     double momentRatio() const;
@@ -95,6 +96,19 @@ struct FlangeSteel {
     double required = 0;  // m²/m por lado, no ponto mais solicitado
 };
 
+// Armadura de suspensão (NBR 6118, 18.3.6): estribos a mais no cruzamento, que levam ao
+// topo desta viga a carga das vigas que se apoiam nela.
+struct Hanging {
+    double x = 0;
+    std::vector<model::ElementId> carried;  // as que chegam ao nó
+    double force = 0;       // N, de cálculo
+    std::string name;       // combinação
+    double ratio = 1;       // altura da apoiada / desta, até 1 (topos no mesmo nível)
+    double area = 0;        // m²
+    double x0 = 0, x1 = 0;  // onde ficam: h/2 para cada lado
+    int count = 0;          // estribos a mais, da mesma bitola e ramos
+};
+
 struct Design {
     std::vector<std::string> errors;    // impedem o detalhamento
     std::vector<std::string> failures;  // detalhado, mas não passa
@@ -121,7 +135,11 @@ struct Design {
     std::vector<std::string> cases;     // combinações usadas; um nome vazio sem elas
     std::vector<Option> bottomOptions, topOptions, stirrupOptions;
     double steelMass = 0, stirrupMass = 0;  // kg
-    int stirrupCount = 0;
+    int stirrupCount = 0;                   // sem os de suspensão
+    std::vector<Hanging> hangings;
+    // Maior armadura comprimida pedida embaixo e em cima (armadura dupla); 0 = simples.
+    double pressedBottom = 0, pressedTop = 0;
+    bool doubled() const { return pressedBottom > 0 || pressedTop > 0; }
     // Serviço; vazios se não foi verificado.
     std::vector<ServiceSpan> spans;
     std::array<Crack, 2> cracks;         // a pior embaixo e em cima

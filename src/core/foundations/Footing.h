@@ -18,6 +18,17 @@ struct Footing {
     double cover = 0.04;
     double phi = 0;             // bitola; 0 = o programa escolhe
     int group = 0;              // grupo de exibição
+    // Coeficiente de reação vertical do solo (N/m³), para o recalque entrar no cálculo da
+    // estrutura; 0 = apoio indeslocável.
+    double subgrade = 0;
     bool operator==(const Footing&) const = default;
+};
+
+// Molas que substituem as travas do apoio sobre a sapata (N/m e N·m/rad): base rígida
+// sobre solo de Winkler. Só valem nas direções que o apoio trava.
+struct SoilSpring {
+    double vertical = 0;
+    double aboutX = 0, aboutY = 0;
+    bool operator==(const SoilSpring&) const = default;
 };
 }

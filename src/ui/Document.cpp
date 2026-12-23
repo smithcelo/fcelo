@@ -6,6 +6,7 @@
 
 #include <QUndoCommand>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <future>
@@ -170,39 +171,157 @@ std::string Document::designBlocked() const {
     return {};
 }
 
-concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) const {
+concrete::ColumnDesign Document::columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const {
     concrete::ColumnDesign none;
     if (const auto blocked = designBlocked(); !blocked.empty()) {
         none.errors.push_back(blocked);
         return none;
     }
-    if (combined_ && results_) return concrete::designColumn(project_.model, designCases<solver::Results>(), detail);
-    if (combined_ && spatial_) return concrete::designColumn(project_.model, designCases<solver::Results3d>(), detail);
-    if (results_) return concrete::designColumn(project_.model, *results_, detail);
-    if (spatial_) return concrete::designColumn(project_.model, *spatial_, detail);
+    if (combined_ && results_) return concrete::designColumn(m, designCases<solver::Results>(), detail);
+    if (combined_ && spatial_) return concrete::designColumn(m, designCases<solver::Results3d>(), detail);
+    if (results_) return concrete::designColumn(m, *results_, detail);
+    if (spatial_) return concrete::designColumn(m, *spatial_, detail);
     none.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
     return none;
 }
 
-concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
+concrete::Design Document::designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch) const {
     concrete::Design none;
     if (const auto blocked = designBlocked(); !blocked.empty()) {
         none.errors.push_back(blocked);
         return none;
     }
+    const auto service = [stretch](auto loads) {
+        loads.stretch = stretch;
+        return loads;
+    };
     if (combined_ && results_) 
-        return concrete::design(project_.model, designCases<solver::Results>(), detail, serviceLoads<solver::Results>());
+        return concrete::design(m, designCases<solver::Results>(), detail, service(serviceLoads<solver::Results>()));
     if (combined_ && spatial_) 
-        return concrete::design(project_.model, designCases<solver::Results3d>(), detail, serviceLoads<solver::Results3d>());
+        return concrete::design(m, designCases<solver::Results3d>(), detail, service(serviceLoads<solver::Results3d>()));
     // Um conjunto só, com o γf do detalhamento.
     if (results_)
-        return concrete::design(project_.model, {{&*results_, detail.params.gammaF, {}}}, detail,
-                                serviceLoads<solver::Results>());
+        return concrete::design(m, {{&*results_, detail.params.gammaF, {}}}, detail,
+                                service(serviceLoads<solver::Results>()));
     if (spatial_)
-        return concrete::design(project_.model, {{&*spatial_, detail.params.gammaF, {}}}, detail,
-                                serviceLoads<solver::Results3d>());
+        return concrete::design(m, {{&*spatial_, detail.params.gammaF, {}}}, detail,
+                                service(serviceLoads<solver::Results3d>()));
     none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
     return none;
+}
+
+concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) const {
+    return columnWith(project_.model, detail);
+}
+
+concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
+    return designWith(project_.model, detail);
+}
+
+std::vector<sizing::Member> Document::trySections(bool columns, const QSet<int>& bars, bool keepWidth,
+                                                  const std::function<bool(int, int)>& progress) {
+    if (!solved() && !analyze()) return {};
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        refuse(blocked);
+        return {};
+    }
+    const auto& m = project_.model;
+    std::vector<int> skipped;
+    auto out = sizing::members(m, columns, {bars.begin(), bars.end()}, &skipped);
+    if (!skipped.empty())
+        emit message(tr("Fora da sugestão (só concreto C20 a C50 de seção retangular ou quadrada): %1.")
+                         .arg(QString::fromStdString(m.elementNames(skipped))));
+    struct Job {
+        sizing::Member* member;
+        std::size_t trial;
+    };
+    std::vector<Job> jobs;
+    for (auto& member : out) {
+        member.trials.push_back({member.current, false, {}, {}});
+        for (const auto& shape : sizing::usualShapes(columns, keepWidth ? member.current.b : 0))
+            if (shape != member.current) member.trials.push_back({shape, false, {}, {}});
+        for (std::size_t t = 0; t < member.trials.size(); ++t) jobs.push_back({&member, t});
+    }
+    const auto run = [&](const Job& job) {
+        auto& member = *job.member;
+        auto& trial = member.trials[job.trial];
+        // As bitolas escolhidas à mão valem para a seção de agora; nas outras, o programa escolhe.
+        auto detail = member.detail;
+        if (job.trial) {
+            detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = 0;
+            detail.barsB = detail.barsH = 0;
+        }
+        const auto changed = job.trial ? sizing::withShape(m, detail.elements, trial.shape) : m;
+        const auto keep = [&](const auto& design) {
+            trial.ok = design.ok();
+            if (!design.errors.empty()) trial.reason = design.errors.front();
+            else if (!design.failures.empty()) trial.reason = design.failures.front();
+            trial.use = sizing::consumption(member, trial.shape, columns, design.steelMass + design.stirrupMass);
+        };
+        const auto inertia = [](const sizing::Shape& s) { return s.b * s.h * s.h * s.h; };
+        if (columns) keep(columnWith(changed, detail));
+        else keep(designWith(changed, detail, inertia(member.current) / inertia(trial.shape)));
+    };
+    std::atomic<std::size_t> next{0}, finished{0};
+    std::atomic<bool> stop{false};
+    std::vector<std::future<void>> running;
+    const std::size_t workers = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size());
+    for (std::size_t w = 0; w < workers; ++w)
+        running.push_back(std::async(std::launch::async, [&] {
+            for (std::size_t i = next++; i < jobs.size() && !stop; i = next++) run(jobs[i]), ++finished;
+        }));
+    for (auto& r : running)
+        while (r.wait_for(std::chrono::milliseconds(40)) != std::future_status::ready)
+            if (progress && !progress(static_cast<int>(finished), static_cast<int>(jobs.size()))) stop = true;
+    for (auto& r : running) r.get();
+    if (stop) return {};
+    return out;
+}
+
+bool Document::applySections(const std::vector<std::pair<concrete::BeamDetail, sizing::Shape>>& chosen, bool detail) {
+    if (chosen.empty()) return false;
+    auto next = project_.model;
+    for (const auto& [wanted, shape] : chosen) {
+        if (!sizing::hasShape(next, wanted.elements.front(), shape)) {
+            const int section = sizing::sectionFor(next, shape);
+            if (!section) return refuse("Não foi possível criar a seção sugerida.");
+            if (const auto error = next.assign(wanted.elements, std::nullopt, section)) return refuse(*error);
+        }
+        auto own = wanted;
+        if (!own.id && !detail) continue;
+        // A bitola fixada antes pode não servir à nova seção: volta a ser automática.
+        own.params.phiBottom = own.params.phiTop = own.params.phiStirrup = 0;
+        own.barsB = own.barsH = 0;
+        if (const auto error = next.setDetail(own)) return refuse(*error);
+    }
+    return commit(next, tr("Aplicar seções sugeridas")) && analyze();
+}
+
+std::map<int, model::Footing> Document::standardFootings(const QSet<int>& ids, int types) {
+    if (!solved() && !analyze()) return {};
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        refuse(blocked);
+        return {};
+    }
+    std::string why;
+    const auto& m = project_.model;
+    auto out = sizing::standardFootings(m, {ids.begin(), ids.end()}, types, [&](int id) {
+        int column = 0;
+        foundations::checkNode(m, m.footings().at(id).node, &column);
+        return footingLoads(m.footings().at(id).node, column);
+    }, &why);
+    if (!why.empty()) refuse(why);
+    return out;
+}
+
+bool Document::putFootings(const std::map<int, model::Footing>& footings) {
+    auto next = project_.model;
+    for (const auto& [id, footing] : footings)
+        if (const auto error = next.putFooting(footing)) return refuse(*error);
+    const bool had = solved();
+    if (!commit(next, tr("Padronizar sapatas"))) return false;
+    if (had && !solved()) analyze();
+    return true;
 }
 
 bool Document::showCombination(int index) {
@@ -459,7 +578,15 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes)
         if (sized) ++created;
         else refused << tr("N%1: %2").arg(node).arg(QString::fromStdString(why));
     }
-    if (created) commit(next, tr("Sapatas"));
+    if (created) {
+        undo_.beginMacro(tr("Sapatas"));
+        commit(next, tr("Sapatas"));
+        QSet<int> made;
+        for (int node : places)
+            if (const int id = project_.model.footingAt(node)) made.insert(id);
+        settleFootings(made);
+        undo_.endMacro();
+    }
     if (created) emit message(tr("%1 sapata(s) dimensionada(s).").arg(created));
     for (const auto& text : refused) emit message(tr("Sapata não criada. %1").arg(text));
     return created;
@@ -474,7 +601,30 @@ bool Document::changeFootings(const QSet<int>& ids, const std::function<void(mod
         footing.material = adoptMaterial(next, footing.material);
         if (const auto error = next.putFooting(footing)) return refuse(*error);
     }
-    return commit(next, tr("Alterar sapatas"));
+    const bool had = solved();
+    const bool done = commit(next, tr("Alterar sapatas"));
+    // O solo elástico muda os esforços: quem tinha resultados continua com eles.
+    if (done && had && !solved()) analyze();
+    return done;
+}
+
+void Document::settleFootings(const QSet<int>& ids) {
+    for (int pass = 0; pass < 5; ++pass) {
+        if (!solved() && !analyze()) return;
+        if (!designBlocked().empty()) return;
+        auto next = project_.model;
+        bool changed = false;
+        for (int id : ids) {
+            const auto found = next.footings().find(id);
+            if (found == next.footings().end() || footingDesigns().at(id).ok()) continue;
+            int column = 0;
+            foundations::checkNode(next, found->second.node, &column);
+            const auto sized = foundations::sizeFooting(next, found->second, footingLoads(found->second.node, column));
+            if (sized && *sized != found->second && !next.putFooting(*sized)) changed = true;
+        }
+        if (!changed) return;
+        commit(next, tr("Dimensionar sapatas"));
+    }
 }
 
 bool Document::resizeFootings(const QSet<int>& ids) {
@@ -491,13 +641,20 @@ bool Document::resizeFootings(const QSet<int>& ids) {
         if (!sized) return refuse("S" + std::to_string(id) + ": " + why);
         if (const auto error = next.putFooting(*sized)) return refuse(*error);
     }
-    return commit(next, tr("Dimensionar sapatas"));
+    undo_.beginMacro(tr("Dimensionar sapatas"));
+    const bool done = commit(next, tr("Dimensionar sapatas"));
+    settleFootings(ids);
+    undo_.endMacro();
+    return done;
 }
 
 bool Document::removeFootings(const QSet<int>& ids) {
     auto next = project_.model;
     for (int id : ids) next.removeFooting(id);
-    return commit(next, tr("Excluir sapatas"));
+    const bool had = solved();
+    const bool done = commit(next, tr("Excluir sapatas"));
+    if (done && had && !solved()) analyze();
+    return done;
 }
 
 bool Document::removeSlabs(const QSet<int>& ids) {

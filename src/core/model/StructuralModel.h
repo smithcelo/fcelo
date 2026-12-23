@@ -141,6 +141,8 @@ public:
     const std::map<int, Footing>& footings() const { return footings_; }
     std::optional<std::string> putFooting(Footing footing, int* created = nullptr);
     void removeFooting(int id) { footings_.erase(id); }
+    // Apoios elásticos das sapatas com coeficiente de reação informado.
+    std::map<NodeId, SoilSpring> soilSprings() const;
     bool insertFooting(const Footing& footing);  // ao abrir arquivos
     int footingAt(NodeId node) const;            // 0 = sem sapata
     // Support vazio remove o apoio.

@@ -4,6 +4,7 @@
 #include "core/results/Results3d.h"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,9 +73,29 @@ struct FootingDesign {
     double tau = 0, tauAxial = 0, tauLimit = 0;  // compressão diagonal no contorno do pilar
     std::string tauCase;
     double volume = 0, steelMass = 0;
+    // Recalque pelo coeficiente de reação, em cada caso de serviço, na ordem de Loads::soil:
+    // só a carga do pilar, que o peso da sapata troca com o do solo escavado.
+    std::vector<double> settlements;
+    double settlement = 0;              // o maior; 0 = sem coeficiente de reação
+    std::string settlementCase;
     bool ok() const { return errors.empty() && failures.empty(); }
     double worst(double soilLimit) const;  // maior aproveitamento (solo e diagonal)
 };
+
+// Recalque diferencial entre duas sapatas, dividido pela distância entre elas.
+struct Distortion {
+    int first = 0, second = 0;
+    double difference = 0, distance = 0;
+    double value() const { return distance > 0 ? difference / distance : 0; }
+};
+// Acima de 1/500 há risco de fissura nas paredes, e de 1/150, de dano à estrutura (valores
+// clássicos de Skempton e MacDonald e de Bjerrum).
+inline constexpr double kCrackingDistortion = 1.0 / 500, kDamageDistortion = 1.0 / 150;
+// O pior par de cada sapata com recalque calculado. As sapatas têm os mesmos casos.
+std::map<int, Distortion> distortions(const model::StructuralModel& m, const std::map<int, FootingDesign>& designs);
+// Estimativa grosseira do coeficiente de reação pela tensão admissível, kv = 120 σadm
+// (Bowles: 25 mm na ruptura, com segurança 3). Não substitui o relatório geotécnico.
+double estimatedSubgrade(double soil);
 
 // Motivo que impede a sapata no nó; vazio se ela é possível. Devolve o pilar.
 std::string checkNode(const model::StructuralModel& m, model::NodeId node, model::ElementId* column = nullptr);

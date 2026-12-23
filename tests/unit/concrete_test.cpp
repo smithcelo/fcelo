@@ -357,13 +357,20 @@ TEST(Detailing, MissingSteelIsNeverShownAsSafe) {
     EXPECT_FALSE(m.setSupport(1, kPinned));
     EXPECT_FALSE(m.setSupport(2, kRoller));
     uniform(m, 0, 6, 30e3);
-    const auto d = detail(m);
+    rc::Params params;
+    params.doubleSteel = false;
+    const auto d = detail(m, params);
     ASSERT_FALSE(d.ok());
     EXPECT_TRUE(d.momentUnresisted);
     EXPECT_TRUE(d.at(3).momentUnresisted());
     ASSERT_FALSE(d.failures.empty());
     EXPECT_NE(d.failures.front().find("armadura dupla"), std::string::npos) << d.failures.front();
     EXPECT_NE(d.failures.front().find("Aumente a altura"), std::string::npos);
+    // Com quatro vezes a carga, nem a armadura dupla serve.
+    uniform(m, 0, 6, 90e3);
+    const auto worse = detail(m);
+    ASSERT_FALSE(worse.ok());
+    EXPECT_TRUE(worse.momentUnresisted);
 }
 
 TEST(Detailing, CuttingChoicesAreSavedInTheProject) {

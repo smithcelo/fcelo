@@ -517,10 +517,16 @@
       "description": "Matriz do elemento de Euler-Bernoulli, montagem e solução.",
       "category": "Cálculo",
       "introducedIn": "0.6.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-SOL-001-01",
-        "T-SOL-001-02"
+        "T-SOL-001-02",
+        "T-SOL-001-03",
+        "T-SOL-001-04",
+        "T-SOL-001-05",
+        "T-SOL-001-06",
+        "T-SOL-001-07",
+        "T-SOL-001-08"
       ],
       "lastRun": "2026-12-23T13:05:01Z",
       "testedCommit": "5dab1e9fd4fb7292fcf44036f165072b3567448e",
@@ -2514,6 +2520,76 @@
         "T-VAL-016-01",
         "T-VAL-016-02",
         "T-VAL-016-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DUP-001",
+      "name": "Armadura dupla",
+      "description": "Aço comprimido onde o momento passa de x/d = 0,45 (NBR 6118, 14.6.4.3).",
+      "category": "Concreto armado",
+      "introducedIn": "0.26.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DUP-001-01",
+        "T-DUP-001-02",
+        "T-DUP-001-03",
+        "T-DUP-001-04",
+        "T-DUP-001-05",
+        "T-DUP-001-06",
+        "T-DUP-001-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SUS-001",
+      "name": "Armadura de suspensão",
+      "description": "Estribos a mais onde uma viga se apoia em outra (NBR 6118, 18.3.6).",
+      "category": "Concreto armado",
+      "introducedIn": "0.26.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SUS-001-01",
+        "T-SUS-001-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-001",
+      "name": "Sugestão de seções e padronização",
+      "description": "Seções usuais mais baratas que atendem e redução a poucos tipos.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.26.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-001-01",
+        "T-DIM-001-02",
+        "T-DIM-001-03",
+        "T-DIM-001-04",
+        "T-DIM-001-05",
+        "T-DIM-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-017",
+      "name": "Conferência da 0.26.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.26.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-017-01",
+        "T-VAL-017-02",
+        "T-VAL-017-03"
       ],
       "lastRun": null,
       "testedCommit": null,

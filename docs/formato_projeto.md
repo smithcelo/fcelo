@@ -67,7 +67,8 @@ das seções T. Seções T: `shape` `t` ou `t_inverted`, `dimensions` = [h, bf, 
 versões anteriores à 0.20.0 não as desenham.
 `straightBars` e `uniformStirrups` (3.2; ausentes = falso): barras corridas e
 espaçamento único de estribos. `crackLimit` (m; ausente = 0,0003; 0 = não verificar)
-e `camber` (contraflecha, m), da 0.25.0. Só os dados e as escolhas são gravados; as barras são
+e `camber` (contraflecha, m), da 0.25.0. `doubleSteel` (permite armadura dupla;
+ausente = verdadeiro), da 0.26.0. Só os dados e as escolhas são gravados; as barras são
 recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas
 ignoram o detalhamento e o peso próprio.
 
@@ -77,8 +78,9 @@ Um projeto com lajes ou com pilares detalhados é gravado como 6.0, para que
 versões anteriores o recusem em vez de perder as cargas ou os dados.
 
 - `footings[]` (0.24.0): `{id, node, material, a, b, h, depth, soil, soilWeight,
-  friction, cover, phi, group}`, em SI. Uma por nó de apoio; a sapata não entra na
-  análise. Versões anteriores ignoram o campo e o preservam ao salvar.
+  friction, cover, phi, group, subgrade}`, em SI. `subgrade` (0.26.0) é o coeficiente
+  de reação do solo (N/m³); 0 ou ausente = apoio que não cede, e a sapata não entra na
+  análise. Uma por nó de apoio. Versões anteriores ignoram o campo e o preservam ao salvar.
 - `slabs[]`: `{id, group (0 = padrão), nodes: [4 ids dos cantos], material, thickness (m),
   finishes (N/m²), live (N/m²), cover (m), psi2, phi (m; 0 = automática)}`.
   Só os dados são gravados; cargas nas vigas, esforços e armaduras são

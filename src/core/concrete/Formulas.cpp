@@ -7,7 +7,7 @@
 namespace viga::concrete {
 namespace {
 constexpr double kLambda = 0.8, kAlphaC = 0.85, kMaxNeutral = 0.45;
-constexpr double kSteelDensity = 7850;
+constexpr double kSteelDensity = 7850, kSteelModulus = 210e9, kCrushing = 0.0035;
 
 double mpa(double pascal) { return pascal / 1e6; }
 }
@@ -109,6 +109,49 @@ double resistingMoment(const Params& p, double bw, double d, double area, Flange
     if (area <= 0) return 0;
     const double y = std::min(blockDepth(p, bw, area, flange), kLambda * kMaxNeutral * d);
     return blockMoment(p, bw, d, y, flange);
+}
+
+double compressedStress(const Params& p, double x, double dc) {
+    if (x <= dc) return 0;
+    return std::min(fyd(p), kSteelModulus * kCrushing * (x - dc) / x);
+}
+
+DoubleSteel requiredDouble(const Params& p, double bw, double d, double dc, double md, Flange flange) {
+    if (const double single = requiredSteel(p, bw, d, md, flange); single >= 0) return {single, 0};
+    const double x = kMaxNeutral * d, y = kLambda * x, stress = blockStress(p);
+    const double most = blockMoment(p, bw, d, y, flange);
+    // Resultante do concreto no limite.
+    const double force = !flanged(bw, flange) ? stress * bw * y
+                         : y <= flange.hf     ? stress * flange.bf * y
+                                              : stress * ((flange.bf - bw) * flange.hf + bw * y);
+    const double pressed = compressedStress(p, x, dc);
+    if (!(pressed > 0) || d - dc < 0.05) return {-1, 0};  // baixa demais para um binário de aço
+    const double extra = (md - most) / (d - dc);
+    return {(force + extra) / fyd(p), extra / pressed};
+}
+
+double resistingDouble(const Params& p, double bw, double d, double area, double dc, double compressed,
+                       Flange flange) {
+    if (area <= 0) return 0;
+    const double single = resistingMoment(p, bw, d, area, flange);
+    if (compressed <= 0 || dc >= d) return single;
+    const double stress = blockStress(p), limit = kMaxNeutral * d;
+    const auto concrete = [&](double x) {
+        const double y = kLambda * x;
+        if (!flanged(bw, flange)) return stress * bw * y;
+        return y <= flange.hf ? stress * flange.bf * y : stress * ((flange.bf - bw) * flange.hf + bw * y);
+    };
+    const auto pushed = [&](double x) { return concrete(x) + compressed * compressedStress(p, x, dc); };
+    double x = limit;
+    if (const double pull = area * fyd(p); pushed(limit) > pull) {
+        double lo = 0, hi = limit;
+        for (int i = 0; i < 60; ++i) {
+            x = (lo + hi) / 2;
+            (pushed(x) < pull ? lo : hi) = x;
+        }
+    }
+    return std::max(single, blockMoment(p, bw, d, kLambda * x, flange) +
+                                compressed * compressedStress(p, x, dc) * (d - dc));
 }
 
 Tube torsionTube(double bw, double h, double c1) {

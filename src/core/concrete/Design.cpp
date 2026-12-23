@@ -222,6 +222,7 @@ struct Layout {
     std::vector<double> required;  // m² por estação
     Option option;
     double d = 0;                  // altura útil no ponto mais armado
+    std::vector<double> pressed;   // m² comprimidos que pede à outra face, por estação
 };
 
 int ceilCount(double area, double bar) { return static_cast<int>(std::ceil(area / bar - 1e-9)); }
@@ -261,6 +262,10 @@ struct Context {
     double noise;       // momento desprezível (N·m)
     bool combined;      // normal alta ou momento lateral: flexão composta
     std::array<double, 2> extra;  // aço a mais, embaixo e em cima, pelas fissuras
+    // Armadura dupla: o que a outra face pede de aço comprimido em cada estação, e a
+    // distância do centro das barras de cada face à borda.
+    std::array<std::vector<double>, 2> pressed;
+    std::array<double, 2> edge;
 };
 
 Layout layout(const Context& c, Face face, double phi) {
@@ -274,7 +279,12 @@ Layout layout(const Context& c, Face face, double phi) {
     const Flange compressed =
         c.g.flanged() && bottom == c.g.flangeTop ? Flange{c.g.beff, c.g.hf} : Flange{};
     const bool spread = p.flangeBars && c.g.flanged() && bottom != c.g.flangeTop;
-    const double area = barArea(phi), hangerDiameter = std::min(kHanger, phi), hanger = barArea(hangerDiameter);
+    const std::size_t own = bottom ? 0 : 1, other = 1 - own;
+    const auto& pressed = c.pressed[own];
+    const bool carries = std::any_of(pressed.begin(), pressed.end(), [](double a) { return a > 0; });
+    // Em cima, as barras comprimidas vão nos cantos e servem também de porta-estribos.
+    const double area = barArea(phi), hangerDiameter = carries ? phi : std::min(kHanger, phi),
+                 hanger = barArea(hangerDiameter);
     const double gap = std::max({0.02, phi, 1.2 * p.aggregate});
     const double rowGap = std::max({0.02, phi, 0.5 * p.aggregate});
     const int inWeb = static_cast<int>(std::floor((bw - 2 * p.cover - 2 * c.phiStirrup + gap) / (phi + gap) + 1e-9));
@@ -288,6 +298,10 @@ Layout layout(const Context& c, Face face, double phi) {
         return out;
     }
 
+    if (carries && phi > 4 * c.phiStirrup + 1e-9) {
+        out.option.reason = "barra comprimida pede estribo de pelo menos φ/4";
+        return out;
+    }
     const auto moments = shifted(c.samples, c.shift, bottom);
     double minimum = minimumRatio(p.fck) * bw * h;
     if (c.g.flanged()) {
@@ -304,6 +318,7 @@ Layout layout(const Context& c, Face face, double phi) {
     std::vector<int> need;
     for (int iteration = 0; iteration < 8; ++iteration) {
         out.required.assign(c.samples.size(), 0);
+        out.pressed.assign(c.samples.size(), 0);
         double largest = 0;
         for (std::size_t i = 0; i < moments.size(); ++i) {
             double moment = moments[i], tension = 0, lateral = 0;
@@ -319,7 +334,11 @@ Layout layout(const Context& c, Face face, double phi) {
                 }
             }
             if (moment > c.noise) {
-                const double steel = requiredSteel(p, bw, d, moment, compressed);
+                double steel = requiredSteel(p, bw, d, moment, compressed);
+                if (steel < 0 && p.doubleSteel && !c.combined) {
+                    const auto both = requiredDouble(p, bw, d, c.edge[other], moment, compressed);
+                    steel = both.tension, out.pressed[i] = both.compression;
+                }
                 if (steel < 0) {
                     out.option.reason = "seção insuficiente para o momento (x/d > 0,45): aumente h ou fck";
                     return out;
@@ -331,7 +350,8 @@ Layout layout(const Context& c, Face face, double phi) {
                 const double couple = bothFaces ? moments[i] / (fyd(p) * std::max(2 * d - h, 0.5 * h)) : 0;
                 out.required[i] = std::max(tension / (2 * fyd(p)) + couple + lateral, minimum);
             }
-            out.required[i] *= c.extra[bottom ? 0 : 1];
+            out.required[i] *= c.extra[own];
+            if (carries) out.required[i] = std::max(out.required[i], pressed[i]);
             out.required[i] += c.torsion[i];  // a parcela da torção soma-se à da flexão
             largest = std::max(largest, out.required[i]);
         }
@@ -388,7 +408,7 @@ Layout layout(const Context& c, Face face, double phi) {
         bar.face = face;
         bar.diameter = diameter;
         bar.layer = index / perLayer + 1;
-        bar.hanger = !bottom && index < 2;
+        bar.hanger = !bottom && index < 2 && !carries;
         bar.across = across[index];
         const double offset = p.cover + c.phiStirrup + diameter / 2 + (bar.layer - 1) * (phi + rowGap);
         bar.height = bottom ? offset : h - offset;
@@ -464,11 +484,12 @@ struct Stirrups {
     std::vector<StirrupZone> zones;
     Option option;
     int legs = 2, count = 0;
-    double mass = 0;
+    double mass = 0, length = 0;
 };
 
 Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geometry& g,
-                  const std::vector<Twist>& twist, double d, double phi) {
+                  const std::vector<Twist>& twist, double d, double phi,
+                  const std::vector<double>& most = {}) {  // maior espaçamento por estação
     Stirrups out;
     out.option.diameter = phi;
     if (phi > g.bw / 10 + 1e-9) {
@@ -485,7 +506,8 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
     std::vector<double> spacing;
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const double vd = std::abs(samples[i].v);
-        const double limit = vd <= 0.67 * vrd2 ? std::min(0.6 * d, 0.3) : std::min(0.3 * d, 0.2);
+        double limit = vd <= 0.67 * vrd2 ? std::min(0.6 * d, 0.3) : std::min(0.3 * d, 0.2);
+        if (!most.empty()) limit = std::min(limit, most[i]);
         // Aço por ramo: cortante dividido entre os ramos, mais a torção no ramo externo.
         const double shear = std::max(vd - shearConcrete(p, g.bw, d), 0.0) / (0.9 * d * fywd(p)) / out.legs;
         const double perLeg = std::max(shear + twist[i].leg, minimumStirrups(p, g.bw) / out.legs);
@@ -539,6 +561,7 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
     ++out.count;
     const double hook = std::max(10 * phi, 0.07);
     const double length = 2 * (g.bw - 2 * p.cover + g.h - 2 * p.cover) + 2 * hook;
+    out.length = length;
     out.mass = out.count * (out.legs / 2) * length * barMass(phi);
     out.option.mass = out.mass;
     out.option.bars = out.count;
@@ -648,6 +671,7 @@ struct BeamInput {
     std::array<double, 2> extra{1, 1};
     std::vector<ServiceSpan> spans;
     bool service = false;
+    std::vector<Hanging> hangings;  // só o cruzamento e a força
 };
 
 // Largura colaborante (NBR 6118, 14.6.2.2): 10% da distância entre pontos de
@@ -936,67 +960,141 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     const bool lateral = largestLateral > 1000 && lateralStress > 0.1 * mainStress;
     const bool axial = largestAxial > 0.1 * g.area * fcd(p);
     const bool combined = lateral || axial;
-    const Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
-                          std::max(1.0, 1e-3 * largestMoment), combined, in.extra};
+    const double edge = p.cover + out.phiStirrup + 0.010;
+    Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
+                    std::max(1.0, 1e-3 * largestMoment), combined, in.extra, {}, {edge, edge}};
     Layout faces[2];
-    for (const Face face : {Face::Bottom, Face::Top}) {
-        auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
-        const double chosen = face == Face::Bottom ? p.phiBottom : p.phiTop;
-        const Flange compressed =
-            g.flanged() && (face == Face::Bottom) == g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
-        std::optional<Layout> best;
-        std::string reason;
-        for (double phi : barDiameters()) {
-            Layout candidate = layout(context, face, phi);
-            options.push_back(candidate.option);
-            if (!candidate.option.feasible) {
-                reason = candidate.option.reason;
-                if (chosen != phi) continue;
+    std::vector<std::string> refused;
+    const auto arrange = [&] {
+        refused.clear();
+        faces[0] = faces[1] = {};
+        for (const Face face : {Face::Bottom, Face::Top}) {
+            auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
+            options.clear();
+            const double chosen = face == Face::Bottom ? p.phiBottom : p.phiTop;
+            const Flange compressed =
+                g.flanged() && (face == Face::Bottom) == g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
+            const bool carries = !context.pressed[static_cast<std::size_t>(face)].empty();
+            std::optional<Layout> best;
+            std::string reason;
+            for (double phi : barDiameters()) {
+                Layout candidate = layout(context, face, phi);
+                options.push_back(candidate.option);
+                if (!candidate.option.feasible) {
+                    reason = candidate.option.reason;
+                    if (chosen != phi) continue;
+                }
+                // Aço comprimido longe da borda trabalha pouco: menos camadas valem mais aço.
+                const auto value = [&](const Option& o) { return score(o) * (carries ? 1 + 0.2 * (o.layers - 1) : 1); };
+                if (chosen == phi || (chosen == 0 && (!best || value(candidate.option) < value(best->option))))
+                    best = std::move(candidate);
             }
-            if (chosen == phi || (chosen == 0 && (!best || score(candidate.option) < score(best->option))))
-                best = std::move(candidate);
-        }
-        const char* const name = face == Face::Bottom ? "inferior" : "superior";
-        if (!best || !best->option.feasible) {
-            // Passando do limite da seção, diz quanto falta e o que mudar.
-            const double sign = face == Face::Bottom ? 1 : -1;
-            double acting = 0;
-            for (const auto& s : samples) acting = std::max(acting, sign > 0 ? s.high : -s.low);
-            const double limit = resistingMoment(p, g.bw, guess, 1.0, compressed);  // área sobrando: trava em x/d = 0,45
-            std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
-                                   : reason + ".";
-            if (acting > limit) {
-                why = "o momento de cálculo (" + fixed(acting / 1000, 0) +
-                      " kN·m) passa do que esta seção aguenta sem armadura dupla (cerca de " +
-                      fixed(limit / 1000, 0) + " kN·m). ";
-                double needed = std::ceil(g.h * 20 + 1e-6) / 20;
-                while (needed < 3 &&
-                       resistingMoment(p, g.bw, needed - p.cover - 0.0063 - 0.02, 1.0, compressed) < 1.05 * acting)
-                    needed += 0.05;
-                why += needed < 3 ? "Aumente a altura para uns " + fixed(needed * 100, 0) + " cm ou mais, ou o fck."
-                                  : std::string("Aumente a seção.");
-                why += " O programa não calcula armadura dupla.";
+            const char* const name = face == Face::Bottom ? "inferior" : "superior";
+            if (!best || !best->option.feasible) {
+                // Passando do limite da seção, diz quanto falta e o que mudar.
+                const double sign = face == Face::Bottom ? 1 : -1;
+                double acting = 0;
+                for (const auto& s : samples) acting = std::max(acting, sign > 0 ? s.high : -s.low);
+                const double limit = resistingMoment(p, g.bw, guess, 1.0, compressed);  // área sobrando: trava em x/d = 0,45
+                std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
+                                       : reason + ".";
+                if (acting > limit) {
+                    const bool allowed = p.doubleSteel && !combined;
+                    why = "o momento de cálculo (" + fixed(acting / 1000, 0) +
+                          " kN·m) passa do que esta seção aguenta com armadura simples (cerca de " +
+                          fixed(limit / 1000, 0) + " kN·m)" +
+                          (allowed ? ", e a armadura dupla também não serve (" +
+                                         (best ? best->option.reason : reason) + "). "
+                                   : std::string(". "));
+                    double needed = std::ceil(g.h * 20 + 1e-6) / 20;
+                    while (needed < 3 &&
+                           resistingMoment(p, g.bw, needed - p.cover - 0.0063 - 0.02, 1.0, compressed) < 1.05 * acting)
+                        needed += 0.05;
+                    why += needed < 3 ? "Aumente a altura para uns " + fixed(needed * 100, 0) + " cm ou mais, ou o fck."
+                                      : std::string("Aumente a seção.");
+                    if (!p.doubleSteel) why += " Ou permita armadura dupla.";
+                    else if (combined) why += " Em flexão composta o programa não usa armadura dupla.";
+                }
+                else if (carries) {
+                    why = "as barras comprimidas da armadura dupla não cabem (" + (best ? best->option.reason : reason) +
+                          "). Aumente a altura ou a largura.";
+                }
+                refused.push_back(std::string("Armadura ") + name + ": " + why);
+                continue;
             }
-            out.failures.push_back(std::string("Armadura ") + name + ": " + why);
-            continue;
+            faces[static_cast<int>(face)] = std::move(*best);
         }
-        faces[static_cast<int>(face)] = std::move(*best);
+    };
+    arrange();
+    // Armadura dupla: cada face pede aço comprimido à outra, o que pode mudar as camadas
+    // e as alturas úteis. Poucas voltas bastam.
+    for (int pass = 0; pass < 10; ++pass) {
+        std::array<std::vector<double>, 2> wanted;
+        for (std::size_t face = 0; face < 2; ++face) {
+            const auto& from = faces[1 - face].pressed;
+            if (std::any_of(from.begin(), from.end(), [](double a) { return a > 0; })) wanted[face] = from;
+        }
+        if (wanted[0].empty() && wanted[1].empty() && context.pressed[0].empty() && context.pressed[1].empty()) break;
+        const auto edges = std::array{faces[0].d > 0 ? g.h - faces[0].d : edge, faces[1].d > 0 ? g.h - faces[1].d : edge};
+        const bool settled = wanted == context.pressed && edges == context.edge;
+        if (settled) break;
+        // Nas últimas voltas só cresce, para não ficar oscilando entre duas bitolas.
+        if (pass >= 3)
+            for (std::size_t face = 0; face < 2; ++face) {
+                if (wanted[face].empty()) wanted[face] = context.pressed[face];
+                for (std::size_t i = 0; i < context.pressed[face].size(); ++i)
+                    wanted[face][i] = std::max(wanted[face][i], context.pressed[face][i]);
+            }
+        context.pressed = std::move(wanted);
+        context.edge = edges;
+        arrange();
+    }
+    out.failures.insert(out.failures.end(), refused.begin(), refused.end());
+    const auto pressedAt = [&](std::size_t face, std::size_t i) {
+        return context.pressed[face].empty() ? 0.0 : context.pressed[face][i];
+    };
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        out.pressedBottom = std::max(out.pressedBottom, pressedAt(0, i));
+        out.pressedTop = std::max(out.pressedTop, pressedAt(1, i));
     }
     const Layout& bottom = faces[0];
     const Layout& top = faces[1];
     out.phiBottom = bottom.option.feasible ? bottom.option.diameter : 0;
     out.phiTop = top.option.feasible ? top.option.diameter : 0;
-    out.phiHanger = top.option.feasible ? std::min(kHanger, out.phiTop) : 0;
+    out.phiHanger = !top.option.feasible ? 0 : out.pressedTop > 0 ? out.phiTop : std::min(kHanger, out.phiTop);
     out.d = bottom.option.feasible ? bottom.d : guess;
     out.dTop = top.option.feasible ? top.d : guess;
 
     const double d = std::min(out.d, out.dTop);
-    const Stirrups web = stirrups(p, samples, g, twist, d, out.phiStirrup);
+    // Barras comprimidas: estribos a no máximo 12φ (e 20 cm), para não flambarem.
+    std::vector<double> closest;
+    if (out.doubled())
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            closest.push_back(std::min({pressedAt(0, i) > 0 ? std::min(12 * out.phiBottom, 0.2) : 1.0,
+                                        pressedAt(1, i) > 0 ? std::min(12 * out.phiTop, 0.2) : 1.0}));
+    const Stirrups web = stirrups(p, samples, g, twist, d, out.phiStirrup, closest);
     if (web.option.feasible) {
         out.zones = web.zones;
         out.legs = web.legs;
         out.stirrupCount = web.count;
         out.stirrupMass = web.mass;
+        for (Hanging hanging : in.hangings) {
+            hanging.x0 = std::max(0.0, hanging.x - g.h / 2), hanging.x1 = std::min(g.length, hanging.x + g.h / 2);
+            hanging.area = hanging.force * hanging.ratio / fywd(p);
+            // Metade de cada lado do cruzamento.
+            const int sides = (hanging.x - hanging.x0 > 0.05) + (hanging.x1 - hanging.x > 0.05);
+            const int each = ceilCount(hanging.area / std::max(sides, 1), web.legs * barArea(out.phiStirrup));
+            hanging.count = std::max(1, each) * std::max(sides, 1);
+            double spacing = 1;
+            for (const auto& z : web.zones)
+                if (z.x1 > hanging.x0 + 1e-9 && z.x0 < hanging.x1 - 1e-9) spacing = std::min(spacing, z.spacing);
+            const double room = hanging.x1 - hanging.x0;
+            if (room / (room / spacing + hanging.count) < 0.05 - 1e-9)
+                out.failures.push_back("Armadura de suspensão em x = " + fixed(hanging.x, 2) +
+                                       " m: os estribos não cabem no cruzamento. Use estribos de bitola maior.");
+            out.stirrupMass += hanging.count * (web.legs / 2) * web.length * barMass(out.phiStirrup);
+            out.hangings.push_back(std::move(hanging));
+        }
     } else {
         out.failures.push_back("Estribos φ" + millimetres(out.phiStirrup) + " não servem (" + web.option.reason + ").");
     }
@@ -1126,15 +1224,22 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         // Só o que sobra da torção resiste à flexão.
         const Flange above = g.flanged() && g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
         const Flange below = g.flanged() && !g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
+        st.pressedBottom = pressedAt(0, i), st.pressedTop = pressedAt(1, i);
+        const double edgeBottom = st.steelBottom > 0 ? firstBottom / st.steelBottom : 0;
+        const double edgeTop = st.steelTop > 0 ? firstTop / st.steelTop : 0;
         if (st.steelBottom > 0) {
-            const double depth = g.h - firstBottom / st.steelBottom, free = st.steelBottom - faceShare[i];
-            st.mrdPositive = resistingMoment(p, g.bw, depth, free, above);
-            if (st.mdMax > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, free, above) > 0.45 + 1e-6)
+            const double depth = g.h - edgeBottom, free = st.steelBottom - faceShare[i];
+            st.mrdPositive = st.pressedTop > 0 ? resistingDouble(p, g.bw, depth, free, edgeTop,
+                                                                 st.steelTop - faceShare[i], above)
+                                               : resistingMoment(p, g.bw, depth, free, above);
+            if (st.pressedTop <= 0 && st.mdMax > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, free, above) > 0.45 + 1e-6)
                 ductility = true;
         }
         if (st.steelTop > 0)
-            st.mrdNegative =
-                resistingMoment(p, g.bw, g.h - firstTop / st.steelTop, st.steelTop - faceShare[i], below);
+            st.mrdNegative = st.pressedBottom > 0
+                                 ? resistingDouble(p, g.bw, g.h - edgeTop, st.steelTop - faceShare[i], edgeBottom,
+                                                   st.steelBottom - faceShare[i], below)
+                                 : resistingMoment(p, g.bw, g.h - edgeTop, st.steelTop - faceShare[i], below);
         if (faceShare[i] > 0 && (st.steelBottom < faceShare[i] - 1e-9 || st.steelTop < faceShare[i] - 1e-9))
             shortTorsion = true;
         double total = st.steelBottom + st.steelTop;
@@ -1178,6 +1283,21 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     if (out.torsionRatio > 1 + 1e-6) out.failures.push_back("Há ponto com torção acima da resistente.");
     if (shortTorsion) out.failures.push_back("Falta armadura longitudinal para a torção em parte da viga.");
     if (excess) out.failures.push_back("A armadura passa de 4% da seção: aumente a seção.");
+    for (const bool top_ : {true, false}) {
+        const double area = top_ ? out.pressedTop : out.pressedBottom;
+        if (!(area > 0)) continue;
+        double from = g.length, to = 0;
+        for (const auto& st : out.stations)
+            if ((top_ ? st.pressedTop : st.pressedBottom) > 0) from = std::min(from, st.x), to = std::max(to, st.x);
+        out.notes.push_back(std::string("Armadura dupla: o momento que traciona ") + (top_ ? "embaixo" : "em cima") +
+                            " passa do limite de x/d = 0,45 entre x = " + fixed(from, 2) + " e " + fixed(to, 2) +
+                            " m. Até " + fixed(area * 1e4, 2) + " cm² " + (top_ ? "em cima" : "embaixo") +
+                            " trabalham comprimidos, com estribos a no máximo 12φ. Uma seção mais alta costuma sair "
+                            "mais barata.");
+    }
+    if (!out.hangings.empty())
+        out.notes.push_back("Armadura de suspensão (NBR 6118, 18.3.6) somada aos estribos onde outra viga se apoia "
+                            "nesta, supondo os topos das duas no mesmo nível.");
     if (ductility) out.notes.push_back("O arredondamento das barras leva x/d acima de 0,45: prefira outra bitola.");
 
     if (combined) {
@@ -1237,6 +1357,46 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     return out;
 }
 
+// Vigas que se apoiam nesta: num nó sem apoio nem pilar, com viga transversal, o cortante
+// cai o que ela descarrega. Se sobe, é esta que se apoia na outra.
+std::vector<Hanging> hangingsOf(const StructuralModel& m, const Design& beam, const BeamInput& in,
+                                const std::vector<std::size_t>& firsts) {
+    std::vector<Hanging> out;
+    const auto depthOf = [&](ElementId id) {
+        const auto section = m.sections().find(m.elements().at(id).section);
+        if (section == m.sections().end() || section->second.dimensions.empty()) return 0.0;
+        const auto& s = section->second;
+        return s.shape == "rectangle" && s.dimensions.size() > 1 ? s.dimensions[1] : s.dimensions[0];
+    };
+    const double height = depthOf(beam.elements.front());
+    for (std::size_t k = 0; k <= beam.elements.size(); ++k) {
+        const auto& e = m.elements().at(beam.elements[std::min(k, beam.elements.size() - 1)]);
+        const auto node = k < beam.elements.size() ? e.start : e.end;
+        if (m.supports().count(node)) continue;
+        Hanging hanging;
+        bool held = false;
+        for (ElementId id : m.elementsOf(node)) {
+            if (std::find(beam.elements.begin(), beam.elements.end(), id) != beam.elements.end()) continue;
+            if (!m.level(id)) held = true;
+            else hanging.carried.push_back(id);
+        }
+        if (held || hanging.carried.empty()) continue;
+        const Sample* before = k > 0 ? &in.samples[k < firsts.size() ? firsts[k] - 1 : in.samples.size() - 1] : nullptr;
+        const Sample* after = k < firsts.size() ? &in.samples[firsts[k]] : nullptr;
+        for (std::size_t c = 0; c < beam.cases.size(); ++c) {
+            const double drop = (before ? before->cases[c].v : 0) - (after ? after->cases[c].v : 0);
+            if (drop > hanging.force) hanging.force = drop, hanging.name = beam.cases[c];
+        }
+        if (hanging.force < 1000) continue;
+        double deepest = 0;
+        for (ElementId id : hanging.carried) deepest = std::max(deepest, depthOf(id));
+        if (deepest > 0 && height > 0) hanging.ratio = std::min(1.0, deepest / height);
+        hanging.x = k < in.starts.size() ? in.starts[k] : in.length;
+        out.push_back(std::move(hanging));
+    }
+    return out;
+}
+
 // Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
 template <class R, class Sampler, class Holds>
 Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
@@ -1252,8 +1412,10 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
         return out;
     }
     BeamInput in;
+    std::vector<std::size_t> firsts;  // primeira amostra de cada elemento
     for (ElementId id : out.elements) {
         in.starts.push_back(in.length);
+        firsts.push_back(in.samples.size());
         // Os trechos são os mesmos em todas as combinações.
         std::vector<std::vector<const typename decltype(R::pieces)::value_type*>> own(cases.size());
         for (std::size_t c = 0; c < cases.size(); ++c)
@@ -1306,12 +1468,13 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
         if (holds(m, i < out.elements.size() ? e.start : e.end, id))
             in.supports.push_back(i < out.elements.size() ? in.starts[i] : in.length);
     }
+    in.hangings = hangingsOf(m, out, in, firsts);
     in.service = service.quasi != nullptr;
     if (service.quasi)
         for (const auto& w : service.quasi->spans) {
             ServiceSpan span;
             span.elements = w.elements, span.cantilever = w.cantilever, span.limit = w.limit;
-            span.elastic = w.elastic > 0 ? w.elastic : w.deflection;
+            span.elastic = (w.elastic > 0 ? w.elastic : w.deflection) * service.stretch;
             span.x0 = HUGE_VAL;
             bool inside = true;
             for (int id : w.elements) {

@@ -7,6 +7,7 @@
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
 #include "ui/FootingDialog.h"
+#include "ui/SizingDialog.h"
 #include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
@@ -459,6 +460,8 @@ void MainWindow::buildActions() {
     auto* footings = action(tr("Sapatas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
     footings->setIconText(tr("Sapatas (B)"));
     analyzeMenu->addAction(footings);
+    analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
+                                  {QKeySequence(Qt::CTRL | Qt::Key_D)}, [this] { openSizing(); }));
     auto* wind = action(tr("Vento (NBR 6123)..."), "actionWind", {}, [this] {
         auto* dialog = new WindDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -789,6 +792,12 @@ void MainWindow::openDetail() {
 
 void MainWindow::openSlabs() {
     auto* dialog = new SlabDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
+void MainWindow::openSizing() {
+    auto* dialog = new SizingDialog(document_, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }

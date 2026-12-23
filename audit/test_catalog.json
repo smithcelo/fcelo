@@ -4250,6 +4250,246 @@
       "gtest": null,
       "criterion": "Momentos nos vãos maiores, como esperado.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SOL-001-03",
+      "name": "Recalque e giro da base",
+      "objective": "Recalque e giro da base",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Soil.SettlementAndRockingOfAColumnMatchTheClosedForms",
+      "criterion": "Iguais a N/(kv·A) e PL³/3EI + PL²/kθ, nas duas direções; reações em equilíbrio.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SOL-001-04",
+      "name": "Flambagem com base que gira",
+      "objective": "Flambagem com base que gira",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Soil.RockingBaseLowersTheCriticalLoad",
+      "criterion": "Carga crítica igual à da equação kL·tan(kL) = kθL/EI, em 2D e 3D.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SOL-001-05",
+      "name": "Redistribuição entre pilares",
+      "objective": "Redistribuição entre pilares",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Soil.SettlementMovesLoadToTheNeighbours",
+      "criterion": "A que cede perde carga; solo muito rígido devolve o apoio fixo; P-Delta e grandes deslocamentos usam a mola.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SOL-001-06",
+      "name": "Recalque diferencial",
+      "objective": "Recalque diferencial",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Soil.SettlementsAndDistortionAreReported",
+      "criterion": "Pior par e valor corretos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SOL-001-07",
+      "name": "kv no arquivo",
+      "objective": "kv no arquivo",
+      "type": "unitario",
+      "featureId": "SOL-001",
+      "gtest": "Soil.SubgradeIsSavedAndInvalidatesTheAnalysis",
+      "criterion": "Gravado; mudar a sapata refaz a análise só com solo elástico.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SOL-001-08",
+      "name": "Janela de sapatas com kv",
+      "objective": "Janela de sapatas com kv",
+      "type": "interface",
+      "featureId": "SOL-001",
+      "gtest": "SizingUi.ElasticSoilKeepsTheAnalysisAndShowsSettlements",
+      "criterion": "Recalcula sozinha e mostra os recalques.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-01",
+      "name": "Fórmulas",
+      "objective": "Fórmulas",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.MatchesTheClosedFormOfTheNorm",
+      "criterion": "Iguais à conta fechada, em seção retangular e T, com aço que não escoa.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-02",
+      "name": "Comparação com a seção por deformações",
+      "objective": "Comparação com a seção por deformações",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.AgreesWithTheFibreSection",
+      "criterion": "Mesmo momento, com 3%.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-03",
+      "name": "Viga além do limite",
+      "objective": "Viga além do limite",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.BeamBeyondTheLimitGetsSteelOnBothSides",
+      "criterion": "Aço nos dois lados, cobre o momento, estribos a 12φ.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-04",
+      "name": "Momento negativo",
+      "objective": "Momento negativo",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.NegativeMomentPressesTheBottomFace",
+      "criterion": "Aço comprimido embaixo; viga folgada não muda.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-05",
+      "name": "Varredura de cargas",
+      "objective": "Varredura de cargas",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.EveryLoadUpToTheRefusalIsCovered",
+      "criterion": "Nenhum ponto descoberto até a recusa.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-06",
+      "name": "Opção no arquivo",
+      "objective": "Opção no arquivo",
+      "type": "unitario",
+      "featureId": "DUP-001",
+      "gtest": "DoubleSteel.ChoiceIsSavedInTheProject",
+      "criterion": "Gravada e lida.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DUP-001-07",
+      "name": "Janela de detalhamento",
+      "objective": "Janela de detalhamento",
+      "type": "interface",
+      "featureId": "DUP-001",
+      "gtest": "SizingUi.DoubleAndSuspensionSteelAreShown",
+      "criterion": "Mostra a dupla e a suspensão; desligar reprova.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SUS-001-01",
+      "name": "Viga apoiada em viga",
+      "objective": "Viga apoiada em viga",
+      "type": "unitario",
+      "featureId": "SUS-001",
+      "gtest": "Suspension.CarriedBeamHangsFromTheMainOne",
+      "criterion": "Força, área e número de estribos iguais à conta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-SUS-001-02",
+      "name": "Sobre pilar não há",
+      "objective": "Sobre pilar não há",
+      "type": "unitario",
+      "featureId": "SUS-001",
+      "gtest": "Suspension.NoneOverAColumnAndTheSteelIsCounted",
+      "criterion": "Sem suspensão no pilar; massa somada; excesso recusado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-01",
+      "name": "Menor custo",
+      "objective": "Menor custo",
+      "type": "unitario",
+      "featureId": "DIM-001",
+      "gtest": "Sizing.ChoosesTheCheapestThatPassesByTheGivenPrices",
+      "criterion": "Escolhe pelo preço dado e nunca a que não atende.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-02",
+      "name": "Poucos tipos",
+      "objective": "Poucos tipos",
+      "type": "unitario",
+      "featureId": "DIM-001",
+      "gtest": "Sizing.FewTypesCostTheLeastTogether",
+      "criterion": "Menor custo total com 1, 2 e 3 tipos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-03",
+      "name": "Peças inteiras",
+      "objective": "Peças inteiras",
+      "type": "unitario",
+      "featureId": "DIM-001",
+      "gtest": "Sizing.FindsWholeBeamsAndColumnsAndReusesSections",
+      "criterion": "Junta as barras, reaproveita seções e diz o que ficou fora.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-04",
+      "name": "Sapatas padronizadas",
+      "objective": "Sapatas padronizadas",
+      "type": "unitario",
+      "featureId": "DIM-001",
+      "gtest": "Sizing.FootingsShareTheMeasuresOfTheLargestOfTheGroup",
+      "criterion": "Todas atendem; giradas contam como o mesmo tipo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-05",
+      "name": "Janela: vigas",
+      "objective": "Janela: vigas",
+      "type": "interface",
+      "featureId": "DIM-001",
+      "gtest": "SizingUi.SuggestsAppliesAndRecalculates",
+      "criterion": "Sugerir não altera; aplicar recalcula; um desfazer volta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-DIM-001-06",
+      "name": "Janela: pilares e sapatas",
+      "objective": "Janela: pilares e sapatas",
+      "type": "interface",
+      "featureId": "DIM-001",
+      "gtest": "SizingUi.ColumnsAndFootingsInFewTypes",
+      "criterion": "No máximo os tipos pedidos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-VAL-017-01",
+      "name": "Recalque com kv conhecido",
+      "objective": "Recalque com kv conhecido",
+      "type": "manual",
+      "featureId": "VAL-017",
+      "gtest": null,
+      "criterion": "Esforços e recalques coerentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-VAL-017-02",
+      "name": "Armadura dupla conferida com conta própria",
+      "objective": "Armadura dupla conferida com conta própria",
+      "type": "manual",
+      "featureId": "VAL-017",
+      "gtest": null,
+      "criterion": "As e As' coerentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
+    },
+    {
+      "id": "T-VAL-017-03",
+      "name": "Sugestão de seções em um projeto real",
+      "objective": "Sugestão de seções em um projeto real",
+      "type": "manual",
+      "featureId": "VAL-017",
+      "gtest": null,
+      "criterion": "Seções e custos fazem sentido.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.26.0)"
     }
   ]
 }

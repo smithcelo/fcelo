@@ -169,7 +169,7 @@ QString beamSections(const Document& doc) {
             out += "<p>Estribos φ" + trimmed(d.phiStirrup * 1000) + " mm, " + QString::number(d.legs) +
                    " ramos: " + zones.join("; ") + ".</p>";
         }
-        out += serviceHtml(m, d);
+        out += hangingsHtml(m, d) + serviceHtml(m, d);
         for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     }
     return out;
@@ -504,7 +504,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
-           "verificação de recalque das fundações, ligações, escadas, sismo, fogo nem fissuração dos pilares. As lajes "
+           "ligações, escadas, sismo, fogo nem fissuração dos pilares. As lajes "
            "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. A flecha das vigas "
            "detalhadas inclui fissuração e fluência; a das outras é a da seção bruta. " +
            QString(options.combinations.enabled
@@ -675,6 +675,9 @@ QString resultsCsv(const Document& doc) {
             for (const auto& z : d.zones)
                 line({beam, "estribos c/ " + num(z.spacing * 100, 1) + " cm", "", trimmed(d.phiStirrup * 1000),
                       num(z.x0, 2), num(z.x1, 2), "", ""});
+            for (const auto& h : d.hangings)
+                line({beam, "suspensão", QString::number(h.count), trimmed(d.phiStirrup * 1000), num(h.x0, 2),
+                      num(h.x1, 2), "", ""});
         }
     }
     if (!doc.columnDesigns().empty()) {
@@ -706,7 +709,7 @@ QString resultsCsv(const Document& doc) {
         title("SAPATAS");
         line({"Sapata", "Pilar", "Lado X (cm)", "Lado Y (cm)", "h (cm)", "Tensão (kPa)", "Admissível (kPa)", "Direção",
               "Md (kN.m)", "As (cm2)", "Barras", "Bitola (mm)", "Espaçamento (cm)", "Comprimento (m)", "Massa (kg)",
-              "Situação"});
+              "Situação", "Recalque (mm)"});
         for (const auto& [id, d] : doc.footingDesigns()) {
             const auto& f = m.footings().at(id);
             for (int k = 0; k < 2; ++k) {
@@ -715,7 +718,8 @@ QString resultsCsv(const Document& doc) {
                       num(f.b * 100, 0), num(f.h * 100, 0), num(d.peak / 1000, 1), num(f.soil / 1000, 1),
                       k ? "Y" : "X", num(bars.md / 1000, 2), num(bars.required * 1e4, 2), QString::number(bars.bars),
                       trimmed(bars.diameter * 1000), num(bars.spacing * 100, 1), num(bars.length, 2),
-                      num(bars.mass, 2), d.ok() ? "atende" : "não atende"});
+                      num(bars.mass, 2), d.ok() ? "atende" : "não atende",
+                      d.settlements.empty() ? QString() : num(d.settlement * 1000, 2)});
             }
         }
     }

@@ -1,4 +1,4 @@
-SIGMA 0.25.0
+SIGMA 0.26.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -405,7 +405,7 @@ AÇÕES E COMBINAÇÕES (F7)
   pelos eixos dos pilares. A NBR 6118 (14.6.6.3) dispensa quando a sobrecarga é de
   até 5 kN/m² e no máximo metade da carga total; acima disso, os Resultados avisam.
   Vale para vigas, pilares e sapatas; as lajes são calculadas com tudo carregado.
-  Não entram: ações excepcionais, de construção, temperatura e recalque.
+  Não entram: ações excepcionais, de construção e temperatura.
 
 VENTO (Analisar > Vento, NBR 6123:2023)
   Informe a velocidade básica V0 (mapa da norma), o terreno, o uso e o relevo. A
@@ -476,7 +476,15 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   Porta-estribos: duas barras de até 8 mm em cima, de ponta a ponta, sempre
   presentes; onde há momento negativo, entram na conta da armadura de cima.
   Sem armadura que atenda, o trecho fica vermelho e o motivo aparece embaixo.
-  O programa não calcula armadura dupla: nesse caso, aumente a seção ou o fck.
+  Armadura dupla ("Se precisar" ou "Não usar"): onde o momento passa do que a
+  armadura simples aguenta (x/d = 0,45), entra aço também no lado comprimido, com
+  estribos a no máximo 12φ e de bitola φ/4 ou mais. Vale na flexão simples; em
+  flexão composta, aumente a seção. Costuma sair mais cara que uma viga mais alta, e
+  a flecha pode reprovar antes.
+  Armadura de suspensão (NBR 6118, 18.3.6): onde outra viga se apoia nesta (nó sem
+  pilar nem apoio), entram estribos a mais, em roxo na elevação: As = Rd·(h1/h2)/fywd,
+  com h1 a altura da viga apoiada e h2 a desta, em h/2 para cada lado. Supõe os topos
+  das duas no mesmo nível. Só em estruturas 3D, onde o programa vê o cruzamento.
   "Salvar detalhamento" grava no projeto (Ctrl+Z desfaz). Fechar sem salvar
   não muda nada. Se a viga mudar, o detalhamento é refeito no próximo cálculo.
   As cargas informadas são as características: o programa aplica os coeficientes
@@ -496,7 +504,7 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
     barras vai para fora da alma, com menos camadas (desligada).
   O programa calcula a ligação entre a mesa e a alma (barras retas transversais
   na mesa e uma barra em cada ponta dela). No T invertido, se houver laje ou
-  peça apoiada na aba, a armadura de suspensão NÃO é calculada.
+  peça apoiada na aba, a armadura de suspensão da aba NÃO é calculada.
 
   Torção (vigas no 3D): quando há torção, os estribos recebem o aço da torção
   no ramo externo, entram barras nas laterais (no máximo 35 cm entre elas) e
@@ -586,10 +594,35 @@ SAPATAS (tecla B)
   pilar detalhado, ou 12,5 mm); momento na seção S1, a 0,15 do lado do pilar para
   dentro da face; As = Md / (0,85·d·fyd), com barras de 10 a 25 mm a cada 10 a 20 cm,
   de face a face e com ganchos; compressão diagonal no contorno do pilar.
-  Não faz: recalque, sapata flexível, associada, corrida ou de divisa, blocos e
-  estacas, vigas baldrames, capacidade de carga do solo, lençol freático e
-  interação solo-estrutura (o apoio continua rígido na análise). Copiar um trecho
-  não leva as sapatas.
+  Recalque: informe o coeficiente de reação do solo, kv (kN/m³), do relatório
+  geotécnico. Com ele o apoio deixa de ser rígido: a vertical vira uma mola kv·A e,
+  onde o apoio é engastado, os giros viram molas kv·I. Os esforços da estrutura são
+  recalculados com isso, em toda análise. kv = 0 mantém o apoio que não cede.
+  - "Estimar kv" usa kv = 120·σadm (Bowles), só para sentir o efeito.
+  - O recalque mostrado é a carga do pilar / (kv·área), na pior combinação de serviço;
+    o maior recalque diferencial, dividido pela distância, aparece nos Resultados.
+    Referência usual: até 1/500 para não fissurar paredes.
+  - Mudar as medidas muda as molas: o programa recalcula e, ao criar ou redimensionar,
+    aumenta as que deixarem de atender.
+  Não faz: sapata flexível, associada, corrida ou de divisa, blocos e estacas, vigas
+  baldrames, capacidade de carga do solo, lençol freático, adensamento ao longo do
+  tempo e influência de uma sapata na outra. Copiar um trecho não leva as sapatas.
+
+SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)
+  Analisar > Sugerir seções e padronizar. Nada muda até você aplicar.
+  - Vigas e pilares: experimenta seções usuais em cada peça, com os esforços do último
+    cálculo, e dimensiona cada uma por completo (nas vigas, também flecha e fissuras).
+    Mostra concreto, aço, fôrma e custo de agora e da mais barata que atende. Em
+    "Sugerida" dá para escolher outra; "não atende" mostra o motivo ao passar o mouse.
+  - Os preços são valores de partida: troque pelos da sua obra. Só a proporção entre
+    concreto, aço e fôrma muda a escolha.
+  - "Manter a largura" muda só a altura das vigas.
+  - "Padronizar": no máximo 1 a 4 seções diferentes, com o menor custo total.
+  - Sapatas: no máximo 1 a 4 tamanhos; cada tipo fica com as medidas da maior do grupo.
+  - "Aplicar as marcadas" troca, recalcula e diz se alguma deixou de atender, porque
+    seções novas mudam os esforços. Se disser, sugira de novo. Um Ctrl+Z desfaz tudo.
+  Só concreto C20 a C50, de seção retangular ou quadrada. A sugestão não olha
+  arquitetura, vento no topo nem γz: confira os Resultados depois de aplicar.
 
 O QUE O DETALHAMENTO FAZ E NÃO FAZ
   Vigas. Base: NBR 6118:2023, flexão simples e composta, cortante (modelo I),
@@ -607,8 +640,7 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   - Sem detalhamento, a flecha de uma viga de concreto é a da seção bruta, MENOR
     que a real: não serve para aprovar a viga. Os Resultados avisam.
   - Projetos sem combinações usam o carregamento lançado inteiro nas duas contas.
-  Não faz: armadura dupla, fck acima de 50 MPa, armadura de suspensão, emendas,
-  comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
+  Não faz: fck acima de 50 MPa, emendas, comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 

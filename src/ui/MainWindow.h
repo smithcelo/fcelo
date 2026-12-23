@@ -61,6 +61,7 @@ private:
     void openDetail();
     void openSlabs();
     void openFootings();
+    void openSizing();
     void openWalls();
     void updateShown();  // lista do que mostrar: característico, envoltória, combinações
     void chooseAnalysis(solver::AnalysisType type);

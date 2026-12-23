@@ -394,6 +394,8 @@ struct Mesh {
     std::vector<Spring> springs;
     std::set<NodeId> loose;        // nós do modelo em que nenhuma barra segura o giro
     std::set<int> spinning;        // nós só do cálculo de barras sem torção
+    // Sapatas sobre solo elástico: grau do nó -> grau do chão (fixo) e rigidez.
+    std::map<int, std::pair<int, double>> ground;
     int dofs = 0;
 };
 
@@ -465,6 +467,13 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
                                             e.spring[side]});
             }
         }
+    for (const auto& [node, soil] : m.soilSprings()) {
+        const auto at = mesh.index.find(node);
+        if (at == mesh.index.end() || !m.supports().count(node)) continue;
+        const auto s = held(m.supports().at(node));
+        for (const auto& [k, stiffness] : {std::pair{2, soil.vertical}, std::pair{3, soil.aboutX}, std::pair{4, soil.aboutY}})
+            if (s[static_cast<std::size_t>(k)]) mesh.ground[6 * at->second + k] = {mesh.dofs++, stiffness};
+    }
     return mesh;
 }
 
@@ -500,6 +509,12 @@ Sparse assemble(const Mesh& mesh, const Matrix& of, bool springs) {
                     for (const auto& b : row[j]) entries.emplace_back(a.dof, b.dof, a.weight * k(i, j) * b.weight);
             }
     }
+    if (springs)
+        for (const auto& [dof, soil] : mesh.ground) {
+            const auto& [floor, k] = soil;
+            entries.emplace_back(dof, dof, k), entries.emplace_back(floor, floor, k);
+            entries.emplace_back(dof, floor, -k), entries.emplace_back(floor, dof, -k);
+        }
     if (springs)
         for (const auto& s : mesh.springs) {
             // Mola entre o giro do nó, projetado no eixo local, e o giro da ponta.
@@ -602,11 +617,13 @@ std::shared_ptr<const Frame> frameOf(const StructuralModel& m, const Mesh& mesh,
         const NodeId node = mesh.ids[i];
         if (node && m.supports().count(node)) {
             const auto s = held(m.supports().at(node));
-            for (std::size_t k = 0; k < 6; ++k) out.fixed[6 * i + k] = s[k];
+            for (std::size_t k = 0; k < 6; ++k)
+                out.fixed[6 * i + k] = s[k] && !mesh.ground.count(static_cast<int>(6 * i + k));
         }
         if (settings.planar)
             for (std::size_t k : {1, 3, 5}) out.fixed[6 * i + k] = true;
     }
+    for (const auto& [dof, soil] : mesh.ground) out.fixed[static_cast<std::size_t>(soil.first)] = true;
     // O giro que nenhuma barra segura é arbitrário: uma rigidez ínfima só impede
     // que o sistema fique singular.
     std::vector<Eigen::Triplet<double>> tiny;
@@ -1094,9 +1111,11 @@ void complete(Results3d& r, const StructuralModel& m, const Mesh& mesh, const Sp
         r.displacements.push_back(moved);
         if (!m.supports().count(node)) continue;
         Reaction3d reaction{node, held(m.supports().at(node)), {}};
-        for (int i = 0; i < 6; ++i)
-            if (reaction.restrained[i] && std::abs(residual(base + i)) >= zero)
-                reaction.value[i] = shown(i, residual(base + i));
+        for (int i = 0; i < 6; ++i) {
+            const auto soil = mesh.ground.find(base + i);
+            const double value = residual(soil == mesh.ground.end() ? base + i : soil->second.first);
+            if (reaction.restrained[i] && std::abs(value) >= zero) reaction.value[i] = shown(i, value);
+        }
         r.reactions.push_back(reaction);
     }
     summarize(r, scale);

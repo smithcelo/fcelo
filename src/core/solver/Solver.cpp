@@ -341,9 +341,13 @@ void complete(Results& r, const StructuralModel& m, const Mesh& mesh, const Eige
         if (!m.supports().count(node)) continue;
         const auto s = m.supports().at(node);
         Reaction reaction{node, s.uy, s.rz, 0, 0, s.ux, 0};
-        if (s.ux) reaction.forceX = clean(residual(i));
-        if (s.uy) reaction.force = clean(residual(i + 1));
-        if (s.rz) reaction.moment = clean(residual(i + 2));
+        const auto held = [&](int dof) {
+            const auto soil = mesh.ground.find(dof);
+            return clean(residual(soil == mesh.ground.end() ? dof : soil->second));
+        };
+        if (s.ux) reaction.forceX = held(i);
+        if (s.uy) reaction.force = held(i + 1);
+        if (s.rz) reaction.moment = held(i + 2);
         if (s.ux || s.uy || s.rz) r.reactions.push_back(reaction);
     }
     storeys(r, m, mesh);
@@ -799,6 +803,9 @@ std::string kilonewtons(double force) {
 template <class R>
 void describe(const Expanded& e, R& r) {
     r.selfWeight = e.barWeight + e.slabWeight;
+    if (const auto soil = e.model.soilSprings().size())
+        r.notes.push_back("Solo elástico em " + std::to_string(soil) +
+                          " sapata(s): o recalque e o giro delas entram nos esforços da estrutura.");
     if (!e.withoutWeight.empty())
         r.notes.push_back("Peso próprio não incluído em " + e.withoutWeight +
                           ": o material não tem peso específico.");

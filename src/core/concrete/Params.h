@@ -18,6 +18,7 @@ struct LoadCase {
 template <class R>
 struct ServiceLoads {
     const R* quasi = nullptr;         // quase permanente: flecha (com os vãos verificados)
+    double stretch = 1;               // multiplica a flecha elástica (seção em estudo, com outra inércia)
     std::vector<LoadCase<R>> crack;   // frequentes: fissuras
 };
 
@@ -40,6 +41,8 @@ struct Params {
     // Abertura de fissura permitida (tabela 13.4: 0,4 mm na classe I, 0,3 na II e
     // III, 0,2 na IV); 0 = não verificar.
     double crackLimit = 0.0003;
+    // Armadura dupla onde o momento passa do limite x/d = 0,45; falso: aumente a seção.
+    bool doubleSteel = true;
     double camber = 0;  // contraflecha (m), até vão/350 em cada vão que precisar
     bool operator==(const Params&) const = default;
 };

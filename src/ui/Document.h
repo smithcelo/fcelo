@@ -7,6 +7,7 @@
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
 #include "core/foundations/FootingDesign.h"
+#include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
@@ -171,6 +172,16 @@ public:
     const std::map<int, concrete::ColumnDesign>& columnDesigns() const { return columns_; }
     concrete::ColumnDesign columnFor(const concrete::BeamDetail& detail) const;
     bool removeDetail(int id);
+    // Experimenta seções usuais em cada viga ou pilar com os esforços do último cálculo.
+    // Não altera o projeto. progress devolve falso para parar (a lista vem vazia).
+    std::vector<sizing::Member> trySections(bool columns, const QSet<int>& bars, bool keepWidth,
+                                            const std::function<bool(int done, int total)>& progress = {});
+    // Troca as seções num passo só de desfazer e recalcula; detail grava também o
+    // detalhamento das peças que não têm.
+    bool applySections(const std::vector<std::pair<concrete::BeamDetail, sizing::Shape>>& chosen, bool detail);
+    // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), sem alterar o projeto.
+    std::map<int, model::Footing> standardFootings(const QSet<int>& ids, int types);
+    bool putFootings(const std::map<int, model::Footing>& footings);
     // Lajes: cria nos vãos fechados (das barras ou nós escolhidos; vazios = todos),
     // altera ou exclui. Cada operação é um passo só de desfazer.
     bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
@@ -249,6 +260,9 @@ private:
     bool refuse(const std::string& reason);
     template <class R> std::vector<concrete::LoadCase<R>> designCases() const;
     template <class R> concrete::ServiceLoads<R> serviceLoads() const;
+    concrete::Design designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail,
+                                double stretch = 1) const;
+    concrete::ColumnDesign columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const;
     void mergeBeamDeflections();  // a flecha das vigas detalhadas passa a ser a do detalhamento
     // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não
     // mudam, então os outros detalhamentos são reaproveitados.
@@ -271,6 +285,9 @@ private:
     std::map<int, concrete::ColumnDesign> columns_;
     mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
     foundations::Loads footingLoads(int node, int column) const;
+    // Solo elástico: as medidas mudam as reações. Recalcula e aumenta as que deixarem de
+    // atender, até estabilizar.
+    void settleFootings(const QSet<int>& ids);
     mutable std::optional<std::map<int, foundations::FootingDesign>> footingDesigns_;
     QSet<int> hiddenGroups_, hiddenKinds_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto

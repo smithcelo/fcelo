@@ -57,6 +57,7 @@ struct Mesh {
     std::vector<Bar> bars;                 // na ordem das barras e de s
     std::vector<Spring> springs;
     std::vector<bool> fixed;               // por grau de liberdade
+    std::map<int, int> ground;             // grau apoiado em mola -> grau do chão, fixo
     int dofs = 0;
 };
 

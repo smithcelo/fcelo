@@ -203,6 +203,7 @@ Project fromJson(const std::string& text) {
             f.depth = s.value("depth", f.depth), f.soil = s.value("soil", f.soil);
             f.soilWeight = s.value("soilWeight", f.soilWeight), f.friction = s.value("friction", f.friction);
             f.cover = s.value("cover", f.cover), f.phi = s.value("phi", 0.0);
+            f.subgrade = s.value("subgrade", 0.0);
             if (p.model.groups().count(s.value("group", 0))) f.group = s.value("group", 0);
             if (!p.model.insertFooting(f)) throw std::runtime_error("Sapata inválida ou repetida.");
         }
@@ -238,6 +239,7 @@ Project fromJson(const std::string& text) {
             params.flangeBars = d.value("flangeBars", false);
             params.crackLimit = d.value("crackLimit", params.crackLimit);
             params.camber = d.value("camber", 0.0);
+            params.doubleSteel = d.value("doubleSteel", true);
             if (!(params.camber >= 0 && params.camber <= 0.2)) throw std::runtime_error("Contraflecha inválida.");
             if (!(params.crackLimit >= 0 && params.crackLimit <= 0.001))
                 throw std::runtime_error("Detalhamento com valor inválido.");
@@ -411,7 +413,7 @@ std::string toJson(const Project& p) {
                            {"uniformStirrups", d.params.uniformStirrups},
                            {"effectiveFlange", d.params.effectiveFlange},
                            {"flangeBars", d.params.flangeBars}, {"crackLimit", d.params.crackLimit},
-                           {"camber", d.params.camber}});
+                           {"camber", d.params.camber}, {"doubleSteel", d.params.doubleSteel}});
     for (auto& item : details) {
         const auto& d = p.model.details().at(item.at("id").get<int>());
         if (!d.column) continue;
@@ -434,7 +436,8 @@ std::string toJson(const Project& p) {
     for (const auto& [id, f] : p.model.footings())
         j["footings"].push_back({{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
                                  {"h", f.h}, {"depth", f.depth}, {"soil", f.soil}, {"soilWeight", f.soilWeight},
-                                 {"friction", f.friction}, {"cover", f.cover}, {"phi", f.phi}, {"group", f.group}});
+                                 {"friction", f.friction}, {"cover", f.cover}, {"phi", f.phi}, {"group", f.group},
+                                 {"subgrade", f.subgrade}});
     return j.dump(2) + "\n";
 }
 

@@ -53,7 +53,7 @@ private:
     int current_ = 0;
     bool filling_ = false;
     QComboBox *material_, *phi_;
-    QLineEdit *soil_, *depth_, *friction_, *backfill_, *cover_, *a_, *b_, *h_;
+    QLineEdit *soil_, *depth_, *friction_, *backfill_, *cover_, *subgrade_, *a_, *b_, *h_;
     QTableWidget* table_;
     FootingDrawing* drawing_;
     QTextEdit* report_;

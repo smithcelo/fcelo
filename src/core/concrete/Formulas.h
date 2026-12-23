@@ -36,6 +36,18 @@ struct Flange {
 double requiredSteel(const Params& p, double bw, double d, double md, Flange flange = {});
 // Momento resistente com a área dada, limitado a x/d = 0,45.
 double resistingMoment(const Params& p, double bw, double d, double area, Flange flange = {});
+// Armadura dupla: a seção trabalha em x/d = 0,45 e o que passa do momento desse limite
+// vai para o aço dos dois lados. dc é a distância da armadura comprimida à face
+// comprimida. Quando a simples basta, compression = 0.
+struct DoubleSteel {
+    double tension = 0, compression = 0;  // m²
+};
+DoubleSteel requiredDouble(const Params& p, double bw, double d, double dc, double md, Flange flange = {});
+// Tensão na armadura comprimida com a linha neutra em x (0 se ela estiver acima do aço).
+double compressedStress(const Params& p, double x, double dc);
+// Momento resistente contando a armadura comprimida, limitado a x/d = 0,45.
+double resistingDouble(const Params& p, double bw, double d, double area, double dc, double compressed,
+                       Flange flange = {});
 double neutralAxisRatio(const Params& p, double bw, double d, double area, Flange flange = {});  // x/d
 
 // Torção (NBR 6118, 17.5): seção vazada equivalente ao retângulo bw × h.

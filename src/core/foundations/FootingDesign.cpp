@@ -303,6 +303,12 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
     bool tipped = false;
     out.sliding = 0;
     double least = 1e300;
+    if (f.subgrade > 0)
+        for (const Case& c : loads.soil) {
+            const double moved = std::max(c.reaction[2], 0.0) / (f.subgrade * f.a * f.b);
+            out.settlements.push_back(moved);
+            if (moved > out.settlement) out.settlement = moved, out.settlementCase = c.name;
+        }
     for (const Case& c : loads.soil) {
         const double weight = std::max(out.self + out.backfill, 0.05 * std::max(c.reaction[2], 0.0));
         // O mínimo de 5% só aumenta a tensão; na estabilidade vale o peso real.
@@ -417,6 +423,25 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
         out.notes.push_back("Parte da base descola em alguma combinação; a tensão considera só a área comprimida.");
     if (!m.spatial())
         out.notes.push_back("Estrutura plana: a sapata não recebe força nem momento fora do plano do desenho.");
+    return out;
+}
+
+double estimatedSubgrade(double soil) { return 120 * soil; }
+
+std::map<int, Distortion> distortions(const StructuralModel& m, const std::map<int, FootingDesign>& designs) {
+    std::map<int, Distortion> out;
+    for (auto a = designs.begin(); a != designs.end(); ++a)
+        for (auto b = std::next(a); b != designs.end(); ++b) {
+            const auto &p = a->second, &q = b->second;
+            if (p.settlements.empty() || p.settlements.size() != q.settlements.size()) continue;
+            const auto u = m.point3d(p.node), v = m.point3d(q.node);
+            Distortion pair{a->first, b->first, 0, std::hypot(u.x - v.x, u.y - v.y)};
+            if (!(pair.distance > 0.1)) continue;
+            for (std::size_t i = 0; i < p.settlements.size(); ++i)
+                pair.difference = std::max(pair.difference, std::abs(p.settlements[i] - q.settlements[i]));
+            for (int id : {a->first, b->first})
+                if (!out.count(id) || pair.value() > out.at(id).value()) out[id] = pair;
+        }
     return out;
 }
 

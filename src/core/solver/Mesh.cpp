@@ -401,6 +401,19 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
         if (s.uy) mesh.fixed[i + 1] = true;
         if (s.rz) mesh.fixed[i + 2] = true;
     }
+    // Sapata sobre solo elástico: a trava vira uma mola até um grau fixo, o chão.
+    for (const auto& [node, soil] : m.soilSprings()) {
+        const auto at = mesh.index.find(node);
+        if (at == mesh.index.end()) continue;
+        for (const auto& [k, stiffness] : {std::pair{1, soil.vertical}, std::pair{2, soil.aboutY}}) {
+            const int dof = 3 * at->second + k;
+            if (!mesh.fixed[dof]) continue;
+            mesh.fixed[dof] = false;
+            mesh.fixed.push_back(true);
+            mesh.springs.push_back({dof, mesh.dofs, stiffness});
+            mesh.ground[dof] = mesh.dofs++;
+        }
+    }
     return mesh;
 }
 

@@ -13,7 +13,7 @@
 namespace viga::ui {
 namespace {
 using concrete::Face;
-const QColor kBottomBar(20, 90, 170), kTopBar(170, 60, 30), kSkinBar(100, 100, 100), kStirrup(70, 70, 70),
+const QColor kBottomBar(20, 90, 170), kTopBar(170, 60, 30), kSkinBar(100, 100, 100), kStirrup(70, 70, 70), kHanging(120, 40, 150),
     kFlangeBar(40, 130, 90),
     kConcrete(228, 228, 222), kCursor(230, 120, 0);
 constexpr double kMargin = 36, kLine = 19;
@@ -159,6 +159,18 @@ void BeamElevation::paintEvent(QPaintEvent*) {
             p.setPen(Qt::black);
             p.drawText(box, Qt::AlignCenter, text);
         }
+    }
+    // Suspensão: estribos a mais no cruzamento com a viga que se apoia nesta.
+    for (const auto& hanging : design_.hangings) {
+        p.setPen(QPen(kHanging, 1.4));
+        for (int i = 0; i < hanging.count; ++i) {
+            const double s = hanging.x0 + (hanging.x1 - hanging.x0) * (i + 0.5) / hanging.count;
+            p.drawLine(QPointF(screenX(s), y + 3), QPointF(screenX(s), y + depth - 3));
+        }
+        const QString text = tr("+%1 %2").arg(hanging.count * std::max(1, design_.legs / 2)).arg(phi(design_.phiStirrup));
+        const double w = p.fontMetrics().horizontalAdvance(text);
+        p.setPen(kHanging);
+        p.drawText(QPointF(std::clamp(screenX(hanging.x) - w / 2, 2.0, width() - w - 2.0), y + depth + 12), text);
     }
     p.setPen(QPen(Qt::black, 1.5));
     p.setBrush(Qt::white);

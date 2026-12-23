@@ -99,6 +99,11 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
            &concrete::Params::straightBars);
     choice(spacing_, "detailStirrups", tr("Estribos"), {tr("Por trecho"), tr("Espaçamento único")},
            &concrete::Params::uniformStirrups);
+    QComboBox* doubled = nullptr;
+    choice(doubled, "detailDouble", tr("Armadura dupla"), {tr("Não usar"), tr("Se precisar")},
+           &concrete::Params::doubleSteel);
+    doubled->setToolTip(tr("Onde o momento passa do que a armadura simples aguenta (x/d = 0,45), o programa põe aço "
+                           "também no lado comprimido. Sem isso, a viga não atende e é preciso aumentar a seção."));
     field(camber_, "detailCamber", tr("Contraflecha (cm)"), p.camber * 100);
     camber_->setToolTip(tr("Descontada da flecha nos vãos que passam do limite, até vão/350 (NBR 6118, 13.3)."));
     auto* exposure = new QComboBox;
@@ -354,11 +359,11 @@ void DetailDialog::showReport() {
     html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
                         .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),
                              decimal(design_.shift * 100, 1)) + "</p>";
-    html += serviceHtml(document_->model(), design_);
+    html += hangingsHtml(document_->model(), design_) + serviceHtml(document_->model(), design_);
     for (const auto& note : design_.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     html += "<p><i>" +
             tr("Baseado na NBR 6118:2023 (flexão simples, cortante pelo modelo I e torção). A Emenda 1:2026 "
-               "não foi incorporada. Não verifica suspensão nem emendas. Confira antes de executar.") +
+               "não foi incorporada. Não verifica emendas. Confira antes de executar.") +
             "</i></p>";
     report_->setHtml(html);
 }

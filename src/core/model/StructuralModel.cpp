@@ -127,7 +127,7 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
         std::erase_if(m.sections_, [&m](const auto& item) { return m.sectionUse(item.first) == 0; });
         return m;
     };
-    return plain(*this) == plain(other);
+    return soilSprings() == other.soilSprings() && plain(*this) == plain(other);
 }
 
 std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, ElementId* created) {
@@ -434,6 +434,15 @@ int StructuralModel::footingAt(NodeId node) const {
     return 0;
 }
 
+std::map<NodeId, SoilSpring> StructuralModel::soilSprings() const {
+    std::map<NodeId, SoilSpring> out;
+    for (const auto& [id, f] : footings_)
+        if (f.subgrade > 0)
+            out[f.node] = {f.subgrade * f.a * f.b, f.subgrade * f.a * f.b * f.b * f.b / 12,
+                           f.subgrade * f.b * f.a * f.a * f.a / 12};
+    return out;
+}
+
 std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) {
     if (!nodes_.count(f.node)) return "Nó inexistente.";
     if (!supports_.count(f.node)) return "A sapata precisa de um apoio no nó N" + std::to_string(f.node) + ".";
@@ -448,6 +457,8 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     if (!(f.friction >= 0 && f.friction <= 1)) return "O atrito com o solo deve ficar entre 0 e 1.";
     if (!(f.cover >= 0.02 && f.cover <= 0.15)) return "O cobrimento da sapata deve ficar entre 2 e 15 cm.";
     if (!(f.phi >= 0 && f.phi <= 0.04)) return "Bitola inválida.";
+    if (!(f.subgrade == 0 || (f.subgrade >= 1e6 && f.subgrade <= 1e10)))
+        return "O coeficiente de reação do solo deve ficar entre 1000 e 10 000 000 kN/m³ (0 = apoio sem recalque).";
     if (f.id && !footings_.count(f.id)) return "Sapata inexistente.";
     const int there = footingAt(f.node);
     if (!f.id) f.id = there ? there : footings_.empty() ? 1 : footings_.rbegin()->first + 1;

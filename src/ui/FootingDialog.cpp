@@ -218,6 +218,19 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     field(backfill_, "footingBackfill", tr("Peso do aterro (kN/m³)"), standard.soilWeight / 1000,
           tr("Do solo sobre a sapata."));
     field(cover_, "footingCover", tr("Cobrimento (cm)"), standard.cover * 100, tr("Contra o solo, use 4 cm ou mais."));
+    field(subgrade_, "footingSubgrade", tr("Reação do solo kv (kN/m³)"), 0,
+          tr("Do relatório geotécnico. Com ele, a sapata cede (recalque) e a estrutura redistribui os esforços. "
+             "0 = apoio que não cede. 1 kgf/cm³ ≈ 9807 kN/m³."));
+    auto* estimate = new QPushButton(tr("Estimar kv"));
+    estimate->setObjectName("footingEstimate");
+    estimate->setAutoDefault(false);
+    estimate->setToolTip(tr("kv = 120 × tensão admissível (Bowles). É uma estimativa grosseira, só para sentir o "
+                            "efeito: o valor de projeto vem do geotécnico."));
+    connect(estimate, &QPushButton::clicked, this, [this] {
+        if (const auto soil = units::parseDecimal(soil_->text().toStdString()))
+            subgrade_->setText(plain(std::round(foundations::estimatedSubgrade(*soil * 1000) / 1000)));
+    });
+    form->addRow(QString(), estimate);
     phi_ = new QComboBox;
     phi_->setObjectName("footingPhi");
     phi_->addItem(tr("Automática"), 0.0);
@@ -302,7 +315,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     leftLayout->addWidget(apply);
     leftLayout->addWidget(erase);
     auto* hint = new QLabel(tr("Sapata isolada, rígida, retangular e centrada no pilar. As cargas são as reações de "
-                               "todas as combinações. Recalque, sapata associada e de divisa não são calculados."));
+                               "todas as combinações. Sapata associada e de divisa não são calculadas."));
     hint->setWordWrap(true);
     leftLayout->addWidget(hint);
     leftLayout->addStretch(1);
@@ -313,10 +326,10 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFixedWidth(312);
 
-    table_ = new QTableWidget(0, 8);
+    table_ = new QTableWidget(0, 9);
     table_->setObjectName("footingTable");
     table_->setHorizontalHeaderLabels({tr("Sapata"), tr("Pilar"), tr("N serviço (kN)"), tr("X × Y × h (cm)"),
-                                       tr("Solo / admissível (kPa)"), tr("Diagonal (%)"), tr("Aço (kg)"),
+                                       tr("Solo / admissível (kPa)"), tr("Diagonal (%)"), tr("Aço (kg)"), tr("Recalque (mm)"),
                                        tr("Situação")});
     table_->verticalHeader()->hide();
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -380,7 +393,7 @@ bool FootingDialog::readForm(model::Footing& f, bool sizes) {
     f.material = material_->currentData().toInt();
     std::vector<std::tuple<QLineEdit*, double*, double>> fields{
         {soil_, &f.soil, 1e3}, {depth_, &f.depth, 1e-2}, {friction_, &f.friction, 1},
-        {backfill_, &f.soilWeight, 1e3}, {cover_, &f.cover, 1e-2}};
+        {backfill_, &f.soilWeight, 1e3}, {cover_, &f.cover, 1e-2}, {subgrade_, &f.subgrade, 1e3}};
     if (sizes) fields.insert(fields.end(), {{a_, &f.a, 1e-2}, {b_, &f.b, 1e-2}, {h_, &f.h, 1e-2}});
     for (const auto& [edit, target, factor] : fields) {
         const auto value = units::parseDecimal(edit->text().toStdString());
@@ -402,6 +415,7 @@ void FootingDialog::loadForm(const model::Footing& f) {
     friction_->setText(plain(f.friction));
     backfill_->setText(plain(f.soilWeight / 1000));
     cover_->setText(centimetres(f.cover));
+    subgrade_->setText(plain(std::round(f.subgrade / 1000)));
     a_->setText(centimetres(f.a));
     b_->setText(centimetres(f.b));
     h_->setText(centimetres(f.h));
@@ -452,11 +466,12 @@ void FootingDialog::refresh() {
             solved ? decimal(d.peak / 1000, 0) + " / " + decimal(f.soil / 1000, 0) : QString("—"),
             solved && d.tauLimit > 0 ? decimal(100 * d.tau / d.tauLimit, 0) : QString("—"),
             solved ? decimal(d.steelMass, 1) : QString("—"),
+            d.settlements.empty() ? QString("—") : decimal(d.settlement * 1000, 1),
             situation};
         for (int c = 0; c < cells.size(); ++c) {
             auto* item = new QTableWidgetItem(cells[c]);
             item->setData(Qt::UserRole, id);
-            if (c == 7) {
+            if (c == 8) {
                 item->setToolTip(situation);
                 item->setForeground(d.ok() ? QColor(40, 140, 70) : QColor(200, 30, 30));
             }
