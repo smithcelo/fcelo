@@ -166,6 +166,7 @@ Layout layout(const Context& c, Face face, double phi) {
         bar.face = face;
         bar.diameter = diameter;
         bar.layer = index / perLayer + 1;
+        bar.hanger = !bottom && index < 2;
         bar.across = across[index];
         const double offset = p.cover + c.phiStirrup + diameter / 2 + (bar.layer - 1) * (phi + rowGap);
         bar.height = bottom ? offset : h - offset;
@@ -177,6 +178,7 @@ Layout layout(const Context& c, Face face, double phi) {
         bar.effective1 = bar.hook1 ? length : e1;
         out.bars.push_back(bar);
     };
+    if (p.straightBars) continuous = total;
     for (int i = 0; i < std::min(continuous, total); ++i)
         place(i, !bottom && i < 2 ? hangerDiameter : phi, p.cover, length - p.cover, 0, length);
 
@@ -274,6 +276,7 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
         }
         spacing.push_back(chosen);
     }
+    if (p.uniformStirrups) std::fill(spacing.begin(), spacing.end(), *std::min_element(spacing.begin(), spacing.end()));
 
     for (std::size_t i = 0; i < samples.size(); ++i) {
         if (out.zones.empty()) out.zones.push_back({samples[i].x, samples[i].x, spacing[i]});
@@ -344,6 +347,10 @@ std::string paramError(const Params& p) {
 double Bar::length() const {
     const double hook = 15 * diameter;  // gancho a 90°, aproximado
     return x1 - x0 + (hook0 ? hook : 0) + (hook1 ? hook : 0);
+}
+
+bool Station::momentUnresisted() const {
+    return (md >= 0 ? mrdPositive : mrdNegative) <= 0 && std::abs(md) > 500;
 }
 
 double Station::momentRatio() const {
@@ -456,7 +463,8 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
 
     const double guess = g.h - p.cover - 0.0063 - 0.008;
     if (guess <= 0.05) {
-        out.errors.push_back("A seção é baixa demais para o cobrimento escolhido.");
+        out.errors.push_back("A seção é baixa demais para o cobrimento escolhido (b = " + fixed(g.bw * 100, 1) +
+                             " cm, h = " + fixed(g.h * 100, 1) + " cm: confira as medidas e a unidade).");
         return out;
     }
     if (largestShear > shearCrushing(p, g.bw, guess))
@@ -494,9 +502,26 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
         }
         const char* const name = face == Face::Bottom ? "inferior" : "superior";
         if (!best || !best->option.feasible) {
-            out.failures.push_back(std::string("Armadura ") + name + ": " +
-                                   (best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
-                                         : reason + "."));
+            // Passando do limite da seção, diz quanto falta e o que mudar.
+            const double sign = face == Face::Bottom ? 1 : -1;
+            double acting = 0;
+            for (const auto& s : samples) acting = std::max(acting, sign * p.gammaF * s.m);
+            const double limit = resistingMoment(p, g.bw, guess, 1.0);  // área sobrando: trava em x/d = 0,45
+            std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
+                                   : reason + ".";
+            if (acting > limit) {
+                why = "o momento de cálculo (" + fixed(acting / 1000, 0) +
+                      " kN·m) passa do que esta seção aguenta sem armadura dupla (cerca de " +
+                      fixed(limit / 1000, 0) + " kN·m). ";
+                double needed = std::ceil(g.h * 20 + 1e-6) / 20;
+                while (needed < 3 &&
+                       resistingMoment(p, g.bw, needed - p.cover - 0.0063 - 0.02, 1.0) < 1.05 * acting)
+                    needed += 0.05;
+                why += needed < 3 ? "Aumente a altura para uns " + fixed(needed * 100, 0) + " cm ou mais, ou o fck."
+                                  : std::string("Aumente a seção.");
+                why += " O programa não calcula armadura dupla.";
+            }
+            out.failures.push_back(std::string("Armadura ") + name + ": " + why);
             continue;
         }
         faces[static_cast<int>(face)] = std::move(*best);
@@ -545,11 +570,11 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
     for (auto& bar : out.bars) {
         auto same = std::find_if(out.positions.begin(), out.positions.end(), [&](const Position& o) {
             return o.face == bar.face && std::abs(o.diameter - bar.diameter) < 1e-9 && std::abs(o.x0 - bar.x0) < 1e-6 &&
-                   std::abs(o.x1 - bar.x1) < 1e-6;
+                   std::abs(o.x1 - bar.x1) < 1e-6 && o.hanger == bar.hanger;
         });
         if (same == out.positions.end()) {
             out.positions.push_back({static_cast<int>(out.positions.size()) + 1, bar.face, bar.diameter, 0, bar.x0,
-                                     bar.x1, bar.length(), 0});
+                                     bar.x1, bar.length(), 0, bar.hanger});
             same = std::prev(out.positions.end());
         }
         ++same->quantity;
@@ -597,6 +622,8 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
                               shearConcrete(p, g.bw, d) +
                                   out.legs * barArea(out.phiStirrup) / st.spacing * 0.9 * d * fywd(p));
         }
+        out.momentUnresisted = out.momentUnresisted || st.momentUnresisted();
+        out.shearUnresisted = out.shearUnresisted || st.shearUnresisted();
         out.momentRatio = std::max(out.momentRatio, st.momentRatio());
         out.shearRatio = std::max(out.shearRatio, st.shearRatio());
         out.stations.push_back(st);

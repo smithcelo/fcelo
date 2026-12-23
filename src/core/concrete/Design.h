@@ -25,6 +25,7 @@ struct Bar {
     int layer = 1;
     bool hook0 = false, hook1 = false;
     int position = 0;                   // N1, N2... na relação de barras
+    bool hanger = false;                // porta-estribo
     double length() const;              // comprimento de corte, com os ganchos
 };
 
@@ -36,6 +37,7 @@ struct Position {
     int quantity = 0;
     double x0 = 0, x1 = 0, length = 0;  // comprimento de cada barra, com ganchos
     double mass = 0;                    // kg, todas as barras
+    bool hanger = false;                // porta-estribos
 };
 
 struct StirrupZone {
@@ -52,6 +54,10 @@ struct Station {
     double vrd = 0;
     double spacing = 0;                          // estribos
     double momentRatio() const;
+    // Há esforço e nenhuma armadura que o resista: a razão não existe e o ponto
+    // nunca pode aparecer como seguro.
+    bool momentUnresisted() const;
+    bool shearUnresisted() const { return vrd <= 0 && (vd > 500 || vd < -500); }
     double shearRatio() const { return vrd > 0 ? (vd < 0 ? -vd : vd) / vrd : 0; }
 };
 
@@ -85,6 +91,7 @@ struct Design {
     double steelMass = 0, stirrupMass = 0;  // kg
     int stirrupCount = 0;
     double momentRatio = 0, shearRatio = 0;
+    bool momentUnresisted = false, shearUnresisted = false;
 
     bool ok() const { return errors.empty() && failures.empty(); }
     const Station& at(double x) const;  // a estação mais próxima

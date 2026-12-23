@@ -1156,13 +1156,14 @@
       "description": "Flexão simples, cortante modelo I e ancoragem. Sem a Emenda 1:2026.",
       "category": "Concreto",
       "introducedIn": "0.14.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DET-001-01",
         "T-DET-001-02",
         "T-DET-001-03",
         "T-DET-001-04",
-        "T-DET-001-05"
+        "T-DET-001-05",
+        "T-DET-001-06"
       ],
       "lastRun": "2026-12-23T00:03:08Z",
       "testedCommit": "b988443329c76b7fd8c0a53439d2ca644c064193",
@@ -1174,14 +1175,15 @@
       "description": "Barras cortadas conforme o diagrama, estribos por trechos, relação de aço.",
       "category": "Concreto",
       "introducedIn": "0.14.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DET-002-01",
         "T-DET-002-02",
         "T-DET-002-03",
         "T-DET-002-04",
         "T-DET-002-05",
-        "T-DET-002-06"
+        "T-DET-002-06",
+        "T-DET-002-07"
       ],
       "lastRun": "2026-12-23T00:03:08Z",
       "testedCommit": "b988443329c76b7fd8c0a53439d2ca644c064193",
@@ -1239,13 +1241,14 @@
       "description": "Diagramas de vigas detalhadas coloridos pelo aproveitamento.",
       "category": "Diagramas",
       "introducedIn": "0.14.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
-        "T-DET-006-01"
+        "T-DET-006-01",
+        "T-DET-006-02"
       ],
       "lastRun": "2026-12-23T00:03:09Z",
       "testedCommit": "b988443329c76b7fd8c0a53439d2ca644c064193",
-      "notes": ""
+      "notes": "A 0.14.0 pintava de verde o trecho sem armadura definida; corrigido na 0.15.0."
     },
     {
       "id": "VAL-007",
@@ -1257,6 +1260,23 @@
       "testIds": [
         "T-VAL-007-01",
         "T-VAL-007-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-007",
+      "name": "Barras corridas ou escalonadas",
+      "description": "Escolha do corte das barras e do espaçamento dos estribos.",
+      "category": "Concreto",
+      "introducedIn": "0.15.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-007-01",
+        "T-DET-007-02",
+        "T-DET-007-03",
+        "T-DET-007-04"
       ],
       "lastRun": null,
       "testedCommit": null,

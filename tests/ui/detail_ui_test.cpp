@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -238,4 +239,46 @@ TEST(DetailUi, PanelButtonOpensTheDetail) {
     button->click();
     QTest::qWait(50);
     EXPECT_NE(s.w.findChild<DetailDialog*>("detailDialog"), nullptr);
+}
+
+TEST(DetailUi, ChoosesStraightBarsAndSingleStirrupSpacing) {
+    Screen s;
+    s.beam();
+    s.doc().select({}, {1, 2});
+    auto* dialog = s.open();
+    ASSERT_NE(dialog, nullptr);
+    const double staggered = dialog->design().steelMass;
+    dialog->findChild<QComboBox*>("detailBars")->setCurrentIndex(1);
+    dialog->findChild<QComboBox*>("detailStirrups")->setCurrentIndex(1);
+    EXPECT_GT(dialog->design().steelMass, staggered);
+    EXPECT_EQ(dialog->design().zones.size(), 1u);
+    const QString report = dialog->findChild<QTextEdit*>("detailReport")->toPlainText();
+    EXPECT_TRUE(report.contains("Comparação do aço total"));
+    EXPECT_TRUE(report.contains("porta-estribo"));
+    shot(dialog, "detalhe-corrido");
+    dialog->findChild<QPushButton*>("detailSave")->click();
+    const auto& saved = s.doc().model().details().begin()->second.params;
+    EXPECT_TRUE(saved.straightBars);
+    EXPECT_TRUE(saved.uniformStirrups);
+}
+
+TEST(DetailUi, FailingBeamIsRedNotGreen) {
+    Screen s;
+    s.beam(60e3);  // muito acima do que a 20x50 aguenta
+    s.doc().select({}, {1, 2});
+    auto* dialog = s.open();
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_FALSE(dialog->design().ok());
+    dialog->findChild<QPushButton*>("detailSave")->click();
+    dialog->close();
+    s.doc().clearSelection();
+    s.action("plotMoment");
+    bool refused = false;
+    for (const auto& label : s.w.canvas()->capacityLabels())
+        if (label.text.contains("sem armadura definida")) {
+            refused = true;
+            EXPECT_GT(label.ratio, 1);
+        }
+    EXPECT_TRUE(refused);
+    shot(&s.w, "dmf-nao-atende");
 }

@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versão 3.1
+# Formato de projeto (.viga), versão 3.2
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -37,8 +37,10 @@ ao regravar podem perder esses campos.
 ## Detalhamento (3.1)
 
 `details`: lista de `{id, elements, fck, fyk, fywk, cover, gammaF, gammaC,
-gammaS, aggregate, phiBottom, phiTop, phiStirrup}`, em SI (Pa, m). Bitola 0 =
-escolha automática. Só os dados e as escolhas são gravados; as barras são
+gammaS, aggregate, phiBottom, phiTop, phiStirrup, straightBars,
+uniformStirrups}`, em SI (Pa, m). Bitola 0 = escolha automática.
+`straightBars` e `uniformStirrups` (3.2; ausentes = falso): barras corridas e
+espaçamento único de estribos. Só os dados e as escolhas são gravados; as barras são
 recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas
 ignoram o detalhamento e o peso próprio.
 

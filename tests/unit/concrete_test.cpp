@@ -306,3 +306,73 @@ TEST(Detailing, ExampleProjectIsDetailed) {
     const Results r = solve(p.model, p.analysis);
     expectCovered(rc::design(p.model, r, p.model.details().begin()->second));
 }
+
+TEST(Detailing, StraightBarsRunTheWholeBeam) {
+    auto m = twoSpans();
+    const auto staggered = detail(m);
+    rc::Params params;
+    params.straightBars = true;
+    const auto straight = detail(m, params);
+    expectCovered(straight);
+    for (const auto& bar : straight.bars) {
+        EXPECT_NEAR(bar.x0, params.cover, 1e-9);
+        EXPECT_NEAR(bar.x1, straight.length - params.cover, 1e-9);
+    }
+    EXPECT_GT(straight.steelMass, staggered.steelMass);
+}
+
+TEST(Detailing, UniformStirrupsUseTheTightestSpacing) {
+    auto m = twoSpans();
+    const auto varying = detail(m);
+    ASSERT_GT(varying.zones.size(), 1u);
+    rc::Params params;
+    params.uniformStirrups = true;
+    params.phiStirrup = varying.phiStirrup;
+    const auto uniform = detail(m, params);
+    expectCovered(uniform);
+    ASSERT_EQ(uniform.zones.size(), 1u);
+    double tightest = 1;
+    for (const auto& zone : varying.zones) tightest = std::min(tightest, zone.spacing);
+    EXPECT_NEAR(uniform.zones[0].spacing, tightest, 1e-9);
+    EXPECT_GT(uniform.stirrupCount, varying.stirrupCount);
+}
+
+TEST(Detailing, HangerBarsAreAlwaysThereAndMarked) {
+    for (const bool straight : {false, true}) {
+        auto m = simple();
+        rc::Params params;
+        params.straightBars = straight;
+        const auto d = detail(m, params);
+        for (double x : {0.1, 3.0, 5.9}) {
+            int hangers = 0;
+            for (const auto* bar : d.barsAt(x)) hangers += bar->hanger;
+            EXPECT_EQ(hangers, 2) << x;
+        }
+        EXPECT_EQ(std::count_if(d.positions.begin(), d.positions.end(), [](const auto& p) { return p.hanger; }), 1);
+    }
+}
+
+TEST(Detailing, MissingSteelIsNeverShownAsSafe) {
+    auto m = beam({0, 6}, 0.2, 0.4);
+    EXPECT_FALSE(m.setSupport(1, kPinned));
+    EXPECT_FALSE(m.setSupport(2, kRoller));
+    uniform(m, 0, 6, 30e3);
+    const auto d = detail(m);
+    ASSERT_FALSE(d.ok());
+    EXPECT_TRUE(d.momentUnresisted);
+    EXPECT_TRUE(d.at(3).momentUnresisted());
+    ASSERT_FALSE(d.failures.empty());
+    EXPECT_NE(d.failures.front().find("armadura dupla"), std::string::npos) << d.failures.front();
+    EXPECT_NE(d.failures.front().find("Aumente a altura"), std::string::npos);
+}
+
+TEST(Detailing, CuttingChoicesAreSavedInTheProject) {
+    viga::persistence::Project p;
+    p.model = simple();
+    rc::Params params;
+    params.straightBars = true;
+    params.uniformStirrups = true;
+    ASSERT_FALSE(p.model.setDetail({0, {1}, params}));
+    const auto back = viga::persistence::fromJson(viga::persistence::toJson(p));
+    EXPECT_EQ(back.model.details(), p.model.details());
+}

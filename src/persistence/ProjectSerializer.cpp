@@ -138,6 +138,8 @@ Project fromJson(const std::string& text) {
                 *field = d.value(name, *field);
                 if (!(*field >= 0)) throw std::runtime_error("Detalhamento com valor inválido.");
             }
+            params.straightBars = d.value("straightBars", false);
+            params.uniformStirrups = d.value("uniformStirrups", false);
             if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
         }
     } catch (const nlohmann::json::exception& e) {
@@ -252,7 +254,9 @@ std::string toJson(const Project& p) {
                            {"fywk", d.params.fywk}, {"cover", d.params.cover}, {"gammaF", d.params.gammaF},
                            {"gammaC", d.params.gammaC}, {"gammaS", d.params.gammaS},
                            {"aggregate", d.params.aggregate}, {"phiBottom", d.params.phiBottom},
-                           {"phiTop", d.params.phiTop}, {"phiStirrup", d.params.phiStirrup}});
+                           {"phiTop", d.params.phiTop}, {"phiStirrup", d.params.phiStirrup},
+                           {"straightBars", d.params.straightBars},
+                           {"uniformStirrups", d.params.uniformStirrups}});
     j["details"] = details;
     return j.dump(2) + "\n";
 }

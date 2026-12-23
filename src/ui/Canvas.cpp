@@ -419,7 +419,7 @@ void Canvas::drawCapacity(QPainter& p, double pixels) const {
     const auto& m = document_->model();
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
-        if (design.stations.empty() || design.zones.empty()) continue;
+        if (design.stations.empty()) continue;
         const double gamma = m.details().at(id).params.gammaF;
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         const auto at = [&](double x, double value) {  // momento positivo para baixo
@@ -430,8 +430,11 @@ void Canvas::drawCapacity(QPainter& p, double pixels) const {
             const auto& a = design.stations[i - 1];
             const auto& b = design.stations[i];
             if (b.x - a.x < 1e-9) continue;
-            QColor color = utilizationColor(moment ? std::max(a.momentRatio(), b.momentRatio())
-                                                   : std::max(a.shearRatio(), b.shearRatio()));
+            const bool unresisted = moment ? a.momentUnresisted() || b.momentUnresisted()
+                                           : a.shearUnresisted() || b.shearUnresisted();
+            QColor color = utilizationColor(unresisted ? 2.0
+                                            : moment   ? std::max(a.momentRatio(), b.momentRatio())
+                                                       : std::max(a.shearRatio(), b.shearRatio()));
             color.setAlpha(170);
             p.setBrush(color);
             const double va = (moment ? a.md : a.vd) / gamma, vb = (moment ? b.md : b.vd) / gamma;
@@ -461,7 +464,7 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
     const auto& m = document_->model();
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
-        if (design.stations.empty() || design.zones.empty()) continue;
+        if (design.stations.empty()) continue;
         const double gamma = m.details().at(id).params.gammaF;
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         // Um rótulo no ponto crítico de cada vão: momento positivo, negativo ou cortante.
@@ -497,10 +500,13 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
                     continue;
                 marked.emplace_back(worst->x, sign);
                 const double limit = !moment ? worst->vrd : sign > 0 ? worst->mrdPositive : worst->mrdNegative;
-                const double ratio = limit > 0 ? value / limit : 0;
-                const QString text = (moment ? tr("Msd %1 / MRd %2 kN·m (%3%)") : tr("Vsd %1 / VRd %2 kN (%3%)"))
-                                         .arg(whole(units::toKilo(value)), whole(units::toKilo(limit)),
-                                              whole(100 * ratio));
+                const double ratio = limit > 0 ? value / limit : 2.0;  // sem armadura: vermelho
+                const QString text =
+                    limit > 0 ? (moment ? tr("Msd %1 / MRd %2 kN·m (%3%)") : tr("Vsd %1 / VRd %2 kN (%3%)"))
+                                    .arg(whole(units::toKilo(value)), whole(units::toKilo(limit)), whole(100 * ratio))
+                              : (moment ? tr("Msd %1 kN·m: sem armadura definida")
+                                        : tr("Vsd %1 kN: sem estribo definido"))
+                                    .arg(whole(units::toKilo(value)));
                 // Fora do diagrama e do limite, do lado em que o valor está.
                 const double side = moment ? sign : (worst->vd >= 0 ? -1 : 1);
                 const QPointF base = camera_.toScreen({origin.x + worst->x, origin.y});

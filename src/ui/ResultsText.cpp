@@ -209,7 +209,8 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
         out += row({QString("V%1").arg(id), bars.join(", "),
                     design.ok() ? "<span style='color:#288c46'>atende</span>"
                                 : "<b style='color:#c81e1e'>não atende</b>",
-                    percent(design.momentRatio), percent(design.shearRatio),
+                    design.momentUnresisted ? QString("—") : percent(design.momentRatio),
+                    design.shearUnresisted ? QString("—") : percent(design.shearRatio),
                     number(std::round(10 * (design.steelMass + design.stirrupMass)) / 10)});
     }
     return out + "</table><p><i>Momento e cortante: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "

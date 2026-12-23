@@ -13,6 +13,8 @@ struct Params {
     double aggregate = 0.019;  // diâmetro máximo do agregado (m)
     // Bitolas escolhidas (m); 0 = o programa escolhe.
     double phiBottom = 0, phiTop = 0, phiStirrup = 0;
+    bool straightBars = false;     // todas as barras de ponta a ponta, sem escalonar
+    bool uniformStirrups = false;  // um só espaçamento na viga toda
     bool operator==(const Params&) const = default;
 };
 

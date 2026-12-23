@@ -4,6 +4,7 @@
 
 #include <QDialog>
 
+class QComboBox;
 class QLineEdit;
 class QTableWidget;
 class QTextEdit;
@@ -40,6 +41,7 @@ private:
     concrete::Design design_;
     bool stored_ = false;
     QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_;
+    QComboBox *bars_, *spacing_;
     QTableWidget *bottom_, *top_, *stirrups_;
     BeamElevation* elevation_;
     SectionDrawing* section_;

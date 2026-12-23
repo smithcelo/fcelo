@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 #include "ui/DetailViews.h"
 
+#include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -74,6 +75,24 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     field(gammaC_, "detailGammaC", tr("γc (concreto)"), p.gammaC);
     field(gammaS_, "detailGammaS", tr("γs (aço)"), p.gammaS);
     field(aggregate_, "detailAggregate", tr("Agregado máximo (mm)"), units::toMilli(p.aggregate));
+
+    // Como cortar as barras e os estribos.
+    const auto choice = [&](QComboBox*& box, const char* name, const QString& label, const QStringList& items,
+                            bool concrete::Params::* target) {
+        box = new QComboBox;
+        box->setObjectName(name);
+        box->addItems(items);
+        box->setCurrentIndex(draft_.params.*target ? 1 : 0);
+        form->addRow(label, box);
+        connect(box, &QComboBox::currentIndexChanged, this, [this, target](int index) {
+            draft_.params.*target = index == 1;
+            recompute();
+        });
+    };
+    choice(bars_, "detailBars", tr("Barras"), {tr("Escalonadas"), tr("Corridas (viga toda)")},
+           &concrete::Params::straightBars);
+    choice(spacing_, "detailStirrups", tr("Estribos"), {tr("Por trecho"), tr("Espaçamento único")},
+           &concrete::Params::uniformStirrups);
 
     auto* tabs = new QTabWidget;
     const auto table = [&](QTableWidget*& out, const char* name, const QString& title, const QStringList& head,
@@ -233,7 +252,8 @@ void DetailDialog::showReport() {
         html += "<th align='left'>" + head + "</th>";
     html += "</tr>";
     for (const auto& pos : design_.positions) {
-        const QString face = pos.face == concrete::Face::Bottom ? tr("baixo")
+        const QString face = pos.hanger                          ? tr("porta-estribo")
+                             : pos.face == concrete::Face::Bottom ? tr("baixo")
                              : pos.face == concrete::Face::Top  ? tr("cima")
                                                                 : tr("pele");
         html += QString("<tr><td>N%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
@@ -248,6 +268,22 @@ void DetailDialog::showReport() {
                         .arg(design_.stirrupCount * std::max(1, design_.legs / 2))
                         .arg(phi(design_.phiStirrup), decimal(design_.stirrupMass, 1),
                              decimal(design_.steelMass + design_.stirrupMass, 1)) + "</p>";
+    // Quanto custa a outra forma de cortar, para decidir.
+    if (design_.ok() && document_->results()) {
+        const auto total = [&](bool straight) {
+            auto other = draft_;
+            other.params.straightBars = other.params.uniformStirrups = straight;
+            const auto d = concrete::design(document_->model(), *document_->results(), other);
+            return d.ok() ? d.steelMass + d.stirrupMass : 0.0;
+        };
+        const double staggered = total(false), straight = total(true);
+        if (staggered > 0 && straight > 0)
+            html += "<p>" +
+                    tr("Comparação do aço total: escalonado e por trecho %1 kg; tudo corrido e com um só "
+                       "espaçamento %2 kg.")
+                        .arg(decimal(staggered, 1), decimal(straight, 1)) +
+                    "</p>";
+    }
     html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
                         .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),
                              decimal(design_.shift * 100, 1)) + "</p>";

@@ -1950,6 +1950,76 @@
       "gtest": null,
       "criterion": "As áreas de aço e estribos conferem com uma referência independente.",
       "reference": "Referência a escolher pelo usuário"
+    },
+    {
+      "id": "T-DET-007-01",
+      "name": "Barras corridas vão de ponta a ponta",
+      "objective": "Barras corridas vão de ponta a ponta",
+      "type": "unitario",
+      "featureId": "DET-007",
+      "gtest": "Detailing.StraightBarsRunTheWholeBeam",
+      "criterion": "Todas as barras no comprimento total; cobertura mantida.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-007-02",
+      "name": "Estribo com um só espaçamento",
+      "objective": "Estribo com um só espaçamento",
+      "type": "unitario",
+      "featureId": "DET-007",
+      "gtest": "Detailing.UniformStirrupsUseTheTightestSpacing",
+      "criterion": "Uma zona, com o menor espaçamento necessário.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-007-03",
+      "name": "Escolhas gravadas no projeto",
+      "objective": "Escolhas gravadas no projeto",
+      "type": "unitario",
+      "featureId": "DET-007",
+      "gtest": "Detailing.CuttingChoicesAreSavedInTheProject",
+      "criterion": "Salvar e reabrir mantém as escolhas.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-007-04",
+      "name": "Escolha na janela com comparação de peso",
+      "objective": "Escolha na janela com comparação de peso",
+      "type": "interface",
+      "featureId": "DET-007",
+      "gtest": "DetailUi.ChoosesStraightBarsAndSingleStirrupSpacing",
+      "criterion": "As caixas recalculam, comparam o peso e gravam.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-002-07",
+      "name": "Porta-estribos presentes e identificados",
+      "objective": "Porta-estribos presentes e identificados",
+      "type": "unitario",
+      "featureId": "DET-002",
+      "gtest": "Detailing.HangerBarsAreAlwaysThereAndMarked",
+      "criterion": "Duas barras em cima em qualquer ponto, marcadas.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-001-06",
+      "name": "Viga sem solução não aparece como segura",
+      "objective": "Viga sem solução não aparece como segura",
+      "type": "unitario",
+      "featureId": "DET-001",
+      "gtest": "Detailing.MissingSteelIsNeverShownAsSafe",
+      "criterion": "Marca o trecho sem armadura e diz o limite e a altura sugerida.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-DET-006-02",
+      "name": "Viga que não atende fica vermelha",
+      "objective": "Viga que não atende fica vermelha",
+      "type": "interface",
+      "featureId": "DET-006",
+      "gtest": "DetailUi.FailingBeamIsRedNotGreen",
+      "criterion": "Diagrama vermelho e aviso de armadura não definida.",
+      "reference": "Pedido do usuário de 22/12/2026"
     }
   ]
 }

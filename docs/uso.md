@@ -1,4 +1,4 @@
-Análise de Vigas 0.14.0
+Análise de Vigas 0.15.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -148,12 +148,19 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
     bitola de baixo, de cima e dos estribos (clique numa linha para usar; a
     linha "Auto" devolve a escolha ao programa; "não" indica bitola que não
     serve, e o motivo aparece ao parar o mouse em cima);
+  - também à esquerda, "Barras" (escalonadas ou corridas, de ponta a ponta) e
+    "Estribos" (espaçamento por trecho ou um só na viga toda). O relatório
+    mostra o peso das duas formas;
   - no meio, a viga em elevação, com as barras escalonadas por posição (N1,
     N2...), os trechos de estribos e o momento atuante e resistente;
   - à direita, a seção no ponto clicado na elevação: barras, área de aço,
     estribos e momento e cortante atuantes e permitidos. Barra vazada no
     desenho: ainda em ancoragem, não conta na resistência;
   - embaixo, a relação de aço, o peso e as observações.
+  Porta-estribos: duas barras de até 8 mm em cima, de ponta a ponta, sempre
+  presentes; onde há momento negativo, entram na conta da armadura de cima.
+  Sem armadura que atenda, o trecho fica vermelho e o motivo aparece embaixo.
+  O programa não calcula armadura dupla: nesse caso, aumente a seção ou o fck.
   "Salvar detalhamento" grava no projeto (Ctrl+Z desfaz). Fechar sem salvar
   não muda nada. Se a viga mudar, o detalhamento é refeito no próximo cálculo.
   As cargas informadas são as características: o programa multiplica por γf.

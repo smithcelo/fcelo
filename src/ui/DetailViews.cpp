@@ -113,10 +113,11 @@ void BeamElevation::paintEvent(QPaintEvent*) {
                 if (bar.hook1) p.drawLine(QPointF(b, at), QPointF(b, at + (up ? -6 : 6)));
                 break;
             }
-            const QString text = QString("N%1: %2 %3  c=%4 cm")
-                                     .arg(position->number)
-                                     .arg(position->quantity)
-                                     .arg(phi(position->diameter), centimetres(position->length));
+            QString text = QString("N%1: %2 %3  c=%4 cm")
+                               .arg(position->number)
+                               .arg(position->quantity)
+                               .arg(phi(position->diameter), centimetres(position->length));
+            if (position->hanger) text += tr("  (porta-estribos)");
             const double w = p.fontMetrics().horizontalAdvance(text);
             p.drawText(QPointF(std::clamp((a + b - w) / 2, 2.0, std::max(2.0, width() - w - 2.0)), at - 5), text);
             y += kLine;
@@ -182,7 +183,9 @@ void BeamElevation::paintEvent(QPaintEvent*) {
     for (std::size_t i = 1; i < design_.stations.size(); ++i) {
         const auto& a = design_.stations[i - 1];
         const auto& b = design_.stations[i];
-        QColor color = utilizationColor(std::max(a.momentRatio(), b.momentRatio()));
+        QColor color = utilizationColor(a.momentUnresisted() || b.momentUnresisted()
+                                            ? 2.0
+                                            : std::max(a.momentRatio(), b.momentRatio()));
         color.setAlpha(150);
         p.setPen(Qt::NoPen);
         p.setBrush(color);  // positivo para baixo, do lado tracionado
@@ -231,6 +234,14 @@ QStringList SectionDrawing::lines() const {
     out << tr("Baixo: %1  (%2 cm²)")
                .arg(barDescription(design_, x_, Face::Bottom), decimal(s.steelBottom * 1e4, 2));
     out << tr("Cima: %1  (%2 cm²)").arg(barDescription(design_, x_, Face::Top), decimal(s.steelTop * 1e4, 2));
+    int hangers = 0;
+    double hangerDiameter = 0;
+    for (const auto* bar : design_.barsAt(x_))
+        if (bar->hanger) {
+            ++hangers;
+            hangerDiameter = bar->diameter;
+        }
+    if (hangers) out << tr("Porta-estribos: %1 %2 (já contados em cima)").arg(hangers).arg(phi(hangerDiameter));
     if (design_.height > 0.6) out << tr("Pele: %1").arg(barDescription(design_, x_, Face::Skin));
     if (s.spacing > 0)
         out << tr("Estribos: %1 c/ %2 cm, %3 ramos")
@@ -239,11 +250,15 @@ QStringList SectionDrawing::lines() const {
     const double resisting = s.md >= 0 ? s.mrdPositive : s.mrdNegative;
     out << tr("M atuante %1 kN·m (traciona %2)")
                .arg(decimal(units::toKilo(std::abs(s.md)), 1), s.md >= 0 ? tr("embaixo") : tr("em cima"));
-    out << tr("M permitido %1 kN·m (%2% usado)")
-               .arg(decimal(units::toKilo(resisting), 1), decimal(100 * s.momentRatio(), 0));
+    if (s.momentUnresisted()) out << tr("M: SEM ARMADURA DEFINIDA (não atende)");
+    else
+        out << tr("M permitido %1 kN·m (%2% usado)")
+                   .arg(decimal(units::toKilo(resisting), 1), decimal(100 * s.momentRatio(), 0));
     out << tr("V atuante %1 kN").arg(decimal(units::toKilo(std::abs(s.vd)), 1));
-    out << tr("V permitido %1 kN (%2% usado)")
-               .arg(decimal(units::toKilo(s.vrd), 1), decimal(100 * s.shearRatio(), 0));
+    if (s.shearUnresisted()) out << tr("V: SEM ESTRIBO DEFINIDO (não atende)");
+    else
+        out << tr("V permitido %1 kN (%2% usado)")
+                   .arg(decimal(units::toKilo(s.vrd), 1), decimal(100 * s.shearRatio(), 0));
     return out;
 }
 
