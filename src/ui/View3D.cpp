@@ -66,6 +66,14 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     connect(loads, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowLoads(on); });
     top->addSpacing(12);
     top->addWidget(loads);
+    auto* snap = new QCheckBox(tr("Snap em objetos (F3)"));
+    snap->setObjectName("view3dObjectSnap");
+    snap->setFocusPolicy(Qt::NoFocus);
+    snap->setChecked(true);
+    snap->setShortcut(Qt::Key_F3);
+    snap->setToolTip(tr("Apontar para um nó ou barra vale mais que a cota Z. As outras travas continuam valendo."));
+    connect(snap, &QCheckBox::toggled, this, [this](bool on) { canvas_->setObjectSnap(on); });
+    top->addWidget(snap);
     top->addStretch();
     layout->addLayout(top);
     layout->addWidget(canvas_, 1);

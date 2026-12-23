@@ -122,16 +122,54 @@ TEST(View3dUi, TypingOverTheDrawingGoesToTheCoordinatesNotToTheShortcuts) {
     EXPECT_TRUE(s.view().lock(Canvas3D::Z));
 }
 
-TEST(View3dUi, ALockWinsOverSnappingToANodeAtAnotherHeight) {
+TEST(View3dUi, WithoutObjectSnapTheHeightLockWins) {
     Screen s;
     s.open3d("toolNode");
     s.doc().addNode3d({0, 0, 0});
     s.doc().addNode3d({4, 0, 0});
     s.view().fit();
+    s.view().setObjectSnap(false);
     s.view().setLock(Canvas3D::Z, 3);
     s.click({0, 0, 0});  // em cima do nó N1 na tela
     ASSERT_EQ(s.doc().model().nodes().size(), 3u);
     EXPECT_DOUBLE_EQ(s.last().z, 3);
+}
+
+TEST(View3dUi, ObjectSnapCatchesNodesAndBarsAtAnyHeight) {
+    Screen s;
+    s.open3d("toolElement");
+    // Um pilar e um nó em cima, fora da cota Z = 0.
+    ASSERT_TRUE(s.doc().addBar({0, 0, 0}, {0, 0, 4}));
+    ASSERT_TRUE(s.doc().addNode3d({5, 0, 3}));
+    s.view().fit();
+    ASSERT_TRUE(s.view().objectSnap());
+    s.click({0, 0, 2});  // no meio do pilar
+    ASSERT_TRUE(s.view().start());
+    expectNear(*s.view().start(), {0, 0, 2});
+    // A cota inicial acompanha o ponto pego.
+    EXPECT_DOUBLE_EQ(*s.view().lock(Canvas3D::Z), 2);
+    QTest::mouseMove(&s.view(), s.view().screenOf({5, 0, 3}).toPoint());
+    const auto at = s.view().current();
+    ASSERT_TRUE(at && at->ok);
+    EXPECT_EQ(at->node, 3);
+    shot(&s.w, "3d-snap");
+    s.click({5, 0, 3});  // até o outro nó, sem mexer nos campos
+    ASSERT_EQ(s.doc().model().elements().size(), 3u);  // o pilar foi dividido
+    ASSERT_EQ(s.doc().model().nodes().size(), 4u);
+    expectNear(*s.view().start(), {5, 0, 3});
+}
+
+TEST(View3dUi, ATypedHeightStaysAfterSnappingElsewhere) {
+    Screen s;
+    s.open3d("toolElement");
+    ASSERT_TRUE(s.doc().addNode3d({0, 0, 0}));
+    ASSERT_TRUE(s.doc().addNode3d({6, 0, 0}));
+    s.view().fit();
+    s.view().setLock(Canvas3D::Z, 3);
+    s.click({0, 0, 0});
+    ASSERT_TRUE(s.view().start());
+    expectNear(*s.view().start(), {0, 0, 0});
+    EXPECT_DOUBLE_EQ(*s.view().lock(Canvas3D::Z), 3);
 }
 
 TEST(View3dUi, BarWithTypedLengthAndAngle) {

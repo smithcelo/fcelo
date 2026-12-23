@@ -16,6 +16,7 @@ using model::Point3;
 using view::Camera3D;
 constexpr double kNodePx = 10, kElementPx = 7;
 const QColor kInk(35, 40, 50), kSelected(230, 126, 34), kAccent(41, 98, 200), kGrid(226, 229, 234);
+const QColor kSnap(0, 150, 90);
 const QColor kAxisX(200, 50, 50), kAxisY(40, 150, 70), kAxisZ(40, 90, 200);
 
 QString decimal(double v, int digits = 2) {
@@ -123,6 +124,11 @@ void Canvas3D::setLock(Field field, std::optional<double> value, bool keep) {
     changed();
 }
 
+// O Z inicial segue o último ponto: quem começa numa barra a 3 m continua a 3 m.
+void Canvas3D::follow(Point3 at) {
+    if (automaticZ_ && locks_[Z] && !relative_) locks_[Z] = at.z;
+}
+
 void Canvas3D::releaseTyped() {
     for (int i = 0; i < kFields; ++i)
         if (once_[i]) locks_[i].reset(), once_[i] = false;
@@ -162,30 +168,19 @@ model::Point3 Canvas3D::through() const {
     return p;
 }
 
-view::Placed Canvas3D::placeAt(QPointF screen) const {
+std::optional<view::Placed> Canvas3D::onBar(QPointF screen, const view::Locks& locks) const {
     const auto& m = document_->model();
-    const auto locks = absoluteLocks();
     const std::optional<Point3> ref = start_;
-    const view::Ray ray = camera_.ray(screen);
-    view::Placed out = view::place(ray, locks, ref, through());
-
-    // 1. Nó sob o mouse, desde que respeite as travas (a trava vence o snap).
-    std::optional<Point3> best;
-    double bestScore = 0;
-    for (const auto& [id, n] : m.nodes()) {
-        const Point3 p = m.point3d(id);
-        if (!visibleNode(id) || !view::satisfies(p, locks, ref)) continue;
-        const QPointF d = camera_.toScreen(p) - screen;
-        const double distance = std::hypot(d.x(), d.y());
-        // Nós sobrepostos na tela: vale o mais próximo do observador.
-        const double score = distance + camera_.depth(p) * 1e-6;
-        if (distance <= kNodePx && (!best || score < bestScore)) best = p, bestScore = score;
-    }
-    if (best) return {*best, true, {}};
-
     const auto& snap = document_->snap();
-    // 2. Sobre uma barra: o ponto dela que respeita as travas.
+    std::optional<view::Placed> best;
     double radius = kElementPx;
+    // Na planta, o quadrado do pilar que atravessa a cota também captura.
+    for (const auto& [id, at] : columnMarks()) {
+        const QPointF off = camera_.toScreen(at) - screen;
+        const double distance = std::hypot(off.x(), off.y());
+        if (distance <= std::max(radius, kNodePx) && view::satisfies(at, locks, ref))
+            best = view::Placed{at, true, {}, 0, id}, radius = distance;
+    }
     for (const auto& [id, e] : m.elements()) {
         if (!visibleElement(id)) continue;
         const Point3 a = m.point3d(e.start), b = m.point3d(e.end), d = b - a;
@@ -213,10 +208,45 @@ view::Placed Canvas3D::placeAt(QPointF screen) const {
         if (!view::satisfies(p, locks, ref)) continue;
         const QPointF off = camera_.toScreen(p) - screen;
         const double distance = std::hypot(off.x(), off.y());
-        if (distance <= radius) best = p, radius = distance;
+        if (distance <= radius) best = view::Placed{p, true, {}, 0, id}, radius = distance;
     }
-    if (best) return {*best, true, {}};
+    return best;
+}
 
+view::Placed Canvas3D::placeAt(QPointF screen) const {
+    const auto& m = document_->model();
+    const auto locks = absoluteLocks();
+    const std::optional<Point3> ref = start_;
+    const view::Ray ray = camera_.ray(screen);
+    view::Placed out = view::place(ray, locks, ref, through());
+
+    // Com o snap em objetos, a cota Z não impede de pegar um nó ou uma barra de
+    // outra altura; as demais travas continuam valendo.
+    view::Locks loose = locks;
+    if (objectSnap_) loose.z.reset();
+    // Primeiro o que está na cota de trabalho, depois o que está fora dela.
+    for (const view::Locks* rule : {&locks, static_cast<const view::Locks*>(&loose)}) {
+        // 1. Nó sob o mouse.
+        view::Placed best;
+        bool found = false;
+        double bestScore = 0;
+        for (const auto& [id, n] : m.nodes()) {
+            const Point3 p = m.point3d(id);
+            if (!visibleNode(id) || !view::satisfies(p, *rule, ref)) continue;
+            const QPointF d = camera_.toScreen(p) - screen;
+            const double distance = std::hypot(d.x(), d.y());
+            // Nós sobrepostos na tela: vale o mais próximo do observador.
+            const double score = distance + camera_.depth(p) * 1e-6;
+            if (distance <= kNodePx && (!found || score < bestScore))
+                best = {p, true, {}, id, 0}, found = true, bestScore = score;
+        }
+        if (found) return best;
+        // 2. Ponto de uma barra.
+        if (const auto on = onBar(screen, *rule)) return *on;
+        if (!objectSnap_) break;
+    }
+
+    const auto& snap = document_->snap();
     // 3. Grade, sem desrespeitar as travas.
     if (!snap.enabled || !out.ok) return out;
     if (!ref || !locks.polar()) {
@@ -240,6 +270,10 @@ view::Placed Canvas3D::placeAt(QPointF screen) const {
 }
 
 std::optional<view::Placed> Canvas3D::current() const {
+    // Apontando para um objeto, é ele.
+    std::optional<view::Placed> pointed;
+    if (cursor_) pointed = placeAt(*cursor_);
+    if (hovering_ && pointed && (pointed->node || pointed->element)) return pointed;
     // Se as travas já definem o ponto, o mouse não importa.
     const auto locks = absoluteLocks();
     const std::optional<Point3> ref = start_;
@@ -247,8 +281,7 @@ std::optional<view::Placed> Canvas3D::current() const {
     const view::Placed a = view::place(camera_.ray(middle), locks, ref, through());
     const view::Placed b = view::place(camera_.ray(middle + QPointF(137, 89)), locks, ref, through());
     if (a.ok && b.ok && view::norm(a.point - b.point) <= model::kCoincidence) return a;
-    if (!cursor_) return std::nullopt;
-    return placeAt(*cursor_);
+    return pointed;
 }
 
 std::optional<double> Canvas3D::shown(Field field) const {
@@ -273,11 +306,12 @@ void Canvas3D::act(Point3 at) {
     bool done = false;
     if (tool_ == Canvas::Tool::AddNode) {
         done = document_->addNode3d(at);
-        if (done) last_ = at, releaseTyped();
+        if (done) last_ = at, releaseTyped(), follow(at);
     } else if (tool_ == Canvas::Tool::AddElement) {
         if (!start_) {
             start_ = at;
             releaseTyped();
+            follow(at);
             emit document_->message(tr("Início da barra marcado. Indique o fim (Esc cancela)."));
         } else if (view::norm(at - *start_) <= model::kCoincidence) {
             emit document_->message(tr("O fim da barra coincide com o início."));
@@ -285,6 +319,7 @@ void Canvas3D::act(Point3 at) {
             // A próxima barra parte do fim desta, como no AutoCAD.
             start_ = last_ = at;
             releaseTyped();
+            follow(at);
             done = true;
         }
     }
@@ -418,6 +453,15 @@ void Canvas3D::setPreset(view::Preset preset) {
     changed();
 }
 
+void Canvas3D::setObjectSnap(bool on) {
+    objectSnap_ = on;
+    changed();
+}
+
+void Canvas3D::leaveEvent(QEvent*) {
+    hovering_ = false;
+}
+
 void Canvas3D::setShowLoads(bool on) {
     showLoads_ = on;
     update();
@@ -508,6 +552,7 @@ bool Canvas3D::event(QEvent* event) {
 }
 
 void Canvas3D::keyPressEvent(QKeyEvent* event) {
+    hovering_ = false;  // quem digita não está apontando
     const int key = event->key();
     const QString text = event->text();
     if (key == Qt::Key_Escape) cancel();
@@ -552,6 +597,7 @@ void Canvas3D::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     cursor_ = pos;
+    hovering_ = true;
     if (const auto at = current(); at && at->ok) emit cursorMoved(at->point.x, at->point.y, at->point.z);
     changed();
 }
@@ -794,10 +840,21 @@ void Canvas3D::drawCursor(QPainter& p) const {
         p.setPen(QPen(kAccent, 2, Qt::DashLine));
         p.drawLine(camera_.toScreen(*start_), c);
     }
-    p.setPen(QPen(kAccent, 1.5));
-    p.drawLine(c - QPointF(9, 0), c + QPointF(9, 0));
-    p.drawLine(c - QPointF(0, 9), c + QPointF(0, 9));
     QString text = QString("X %1  Y %2  Z %3").arg(decimal(at->point.x), decimal(at->point.y), decimal(at->point.z));
+    p.setBrush(Qt::NoBrush);
+    if (at->node) {  // quadrado no nó, como no AutoCAD
+        p.setPen(QPen(kSnap, 2.5));
+        p.drawRect(QRectF(c - QPointF(8, 8), QSizeF(16, 16)));
+        text = tr("nó N%1\n").arg(at->node) + text;
+    } else if (at->element) {  // triângulo sobre a barra
+        p.setPen(QPen(kSnap, 2.5));
+        p.drawPolygon(QPolygonF{c + QPointF(0, -10), c + QPointF(9, 7), c + QPointF(-9, 7)});
+        text = tr("sobre E%1\n").arg(at->element) + text;
+    } else {
+        p.setPen(QPen(kAccent, 1.5));
+        p.drawLine(c - QPointF(9, 0), c + QPointF(9, 0));
+        p.drawLine(c - QPointF(0, 9), c + QPointF(0, 9));
+    }
     if (start_) {
         const Point3 v = at->point - *start_;
         text += QString("\nL %1 m  ∠ %2°  incl. %3°")

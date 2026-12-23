@@ -21,6 +21,7 @@ struct Placed {
     model::Point3 point;
     bool ok = true;
     std::string problem;  // preenchido quando as travas se contradizem
+    int node = 0, element = 0;  // objeto em que o ponto foi capturado
 };
 
 // through: ponto por onde passa o plano de trabalho quando nada o define.

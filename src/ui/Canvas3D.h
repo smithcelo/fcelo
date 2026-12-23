@@ -35,6 +35,8 @@ public:
     std::optional<double> shown(Field field) const;
     std::optional<model::Point3> start() const { return start_; }  // início da barra em desenho
     std::optional<view::Placed> current() const;                   // onde o próximo clique cairia
+    bool objectSnap() const { return objectSnap_; }
+    void setObjectSnap(bool on);
     bool confirm();                                                // Enter
     void cancel();                                                 // Esc
 
@@ -67,6 +69,7 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
     void wheelEvent(QWheelEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
 
@@ -82,6 +85,8 @@ private:
     std::vector<model::Point3> visiblePoints() const;
     void changed();  // redesenha e atualiza os campos
     void releaseTyped();
+    void follow(model::Point3 at);
+    std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks) const;
 
     void drawGrid(QPainter& p) const;
     void drawStructure(QPainter& p) const;
@@ -103,6 +108,8 @@ private:
     std::optional<QPointF> cursor_, pan_, orbit_;
     QPointF pressed_;
     bool fitted_ = true;
+    bool objectSnap_ = true;  // apontar para um nó ou barra vale mais que a cota Z
+    bool hovering_ = false;
     bool showLoads_ = true;
 };
 }
