@@ -3,6 +3,10 @@
 #include "ui/MainWindow.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -136,8 +140,9 @@ TEST(View3dUi, BarWithTypedLengthAndAngle) {
     s.type("coordX", "0");
     s.type("coordY", "0", Qt::Key_Return);  // início na origem
     ASSERT_TRUE(s.view().start());
-    s.view().setLock(Canvas3D::X, std::nullopt);
-    s.view().setLock(Canvas3D::Y, std::nullopt);
+    // O X e o Y do início não prendem o fim.
+    EXPECT_FALSE(s.view().lock(Canvas3D::X));
+    EXPECT_FALSE(s.view().lock(Canvas3D::Y));
     s.type("coordLength", "4");
     s.type("coordAngle", "90", Qt::Key_Return);
     ASSERT_EQ(s.doc().model().elements().size(), 1u);
@@ -159,8 +164,6 @@ TEST(View3dUi, SlopeReleasesTheStartingPlaneAndDrawsAColumn) {
     s.type("coordLength", "3");
     s.type("coordSlope", "90");
     EXPECT_FALSE(s.view().lock(Canvas3D::Z));
-    s.view().setLock(Canvas3D::X, std::nullopt);
-    s.view().setLock(Canvas3D::Y, std::nullopt);
     EXPECT_TRUE(s.view().confirm());
     ASSERT_EQ(s.doc().model().elements().size(), 1u);
     expectNear(s.last(), {2, 1, 3});
@@ -194,8 +197,27 @@ TEST(View3dUi, RelativeCoordinatesCountFromTheLastNode) {
     ASSERT_EQ(s.doc().model().nodes().size(), 2u);
     expectNear(s.last(), {5, 1, 0});
     // Desligar o modo mantém os campos apontando para o mesmo lugar.
+    s.view().setLock(Canvas3D::X, 3);
     s.view().setRelative(false);
     EXPECT_DOUBLE_EQ(*s.view().lock(Canvas3D::X), 8);
+}
+
+TEST(View3dUi, TypedValuesServeOnePointWhileTheHeightAndBoxedOnesStay) {
+    Screen s;
+    s.open3d("toolNode");
+    s.type("coordZ", "3");
+    s.w.findChild<QCheckBox*>("coordLockY")->click();  // Y fixo no valor atual
+    s.type("coordY", "2");
+    s.type("coordX", "4", Qt::Key_Return);
+    ASSERT_EQ(s.doc().model().nodes().size(), 1u);
+    expectNear(s.last(), {4, 2, 3});
+    EXPECT_FALSE(s.view().lock(Canvas3D::X)) << "só digitado: valeu para um ponto";
+    EXPECT_TRUE(s.view().kept(Canvas3D::Y));
+    EXPECT_TRUE(s.view().kept(Canvas3D::Z));
+    // Com Y e Z fixos, basta o X do próximo.
+    s.type("coordX", "9", Qt::Key_Return);
+    ASSERT_EQ(s.doc().model().nodes().size(), 2u);
+    expectNear(s.last(), {9, 2, 3});
 }
 
 TEST(View3dUi, PlanShowsTheFloorAndColumnsAsSquares) {
@@ -259,6 +281,40 @@ TEST(View3dUi, ClickSelectsABarAndThePanelShowsThreeCoordinates) {
     s.action("actionSelectColumns");
     EXPECT_EQ(s.doc().selectedElements().size(), 12);
     EXPECT_TRUE(s.w.spatialView());
+}
+
+TEST(View3dUi, RightDragTurnsMiddleDragMovesAndTheWheelZooms) {
+    Screen s;
+    ASSERT_TRUE(s.example());
+    auto& view = s.view();
+    const auto send = [&view](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons held) {
+        QMouseEvent event(type, at, view.mapToGlobal(at), button, held, Qt::NoModifier);
+        QApplication::sendEvent(&view, &event);
+    };
+    const auto drag = [&send](Qt::MouseButton button, QPointF from, QPointF to) {
+        send(QEvent::MouseButtonPress, from, button, button);
+        send(QEvent::MouseMove, to, Qt::NoButton, button);
+        send(QEvent::MouseButtonRelease, to, button, Qt::NoButton);
+    };
+    const double azimuth = view.camera().azimuth();
+    drag(Qt::RightButton, {100, 100}, {160, 120});
+    EXPECT_GT(view.camera().azimuth(), azimuth);
+    const QPointF before = view.screenOf({0, 0, 0});
+    drag(Qt::MiddleButton, {100, 100}, {130, 90});
+    EXPECT_NEAR(view.screenOf({0, 0, 0}).x(), before.x() + 30, 1e-6);
+    EXPECT_NEAR(view.screenOf({0, 0, 0}).y(), before.y() - 10, 1e-6);
+    const double scale = view.camera().scale();
+    QWheelEvent wheel({200, 200}, view.mapToGlobal(QPointF(200, 200)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QApplication::sendEvent(&view, &wheel);
+    EXPECT_GT(view.camera().scale(), scale);
+    // Clique direito sem arrastar encerra a sequência de barras.
+    s.action("toolElement");
+    view.setShow(Canvas3D::Show::All);
+    s.click({0, 0, 0});
+    ASSERT_TRUE(view.start());
+    drag(Qt::RightButton, {50, 50}, {50, 50});
+    EXPECT_FALSE(view.start());
 }
 
 TEST(View3dUi, NewProjectReturnsToTheFlatDrawing) {

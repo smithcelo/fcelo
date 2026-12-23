@@ -2330,6 +2330,26 @@
       "gtest": null,
       "criterion": "Giro, planta e elevação utilizáveis no PC do usuário.",
       "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-005-05",
+      "name": "Digitado vale um ponto; travado fica",
+      "objective": "Digitado vale um ponto; travado fica",
+      "type": "interface",
+      "featureId": "G3D-005",
+      "gtest": "View3dUi.TypedValuesServeOnePointWhileTheHeightAndBoxedOnesStay",
+      "criterion": "X digitado é liberado após o ponto; cota Z e campos marcados continuam.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-06",
+      "name": "Girar, mover e ampliar com o mouse",
+      "objective": "Girar, mover e ampliar com o mouse",
+      "type": "interface",
+      "featureId": "G3D-004",
+      "gtest": "View3dUi.RightDragTurnsMiddleDragMovesAndTheWheelZooms",
+      "criterion": "Eventos de mouse simulados giram, movem, ampliam e encerram a barra.",
+      "reference": "Pedido do usuário de 22/12/2026"
     }
   ]
 }

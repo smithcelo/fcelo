@@ -58,8 +58,10 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     plano; com duas, numa linha; com três, o ponto está definido.
   - Começa com Z travado em 0. Para desenhar no primeiro pavimento, digite a
     cota em Z (por exemplo 3).
-  - Digite o valor, Tab trava e passa ao próximo campo, Enter cria o nó ou a
+  - Digite o valor, Tab passa ao próximo campo, Enter cria o nó ou o ponto da
     barra. Campo vazio destrava. Basta começar a digitar sobre o desenho.
+  - X, Y, L e ângulos apenas digitados valem só para o próximo ponto. A cota Z
+    digitada e o que estiver marcado em "travar" ficam até você destravar.
   - Relativo (@): X, Y e Z passam a contar a partir do início da barra ou do
     último nó. "@3" num campo faz o mesmo.
   - A trava vence o snap: com Z travado em 3, o mouse não pula para um nó que

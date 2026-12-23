@@ -25,7 +25,9 @@ public:
 
     // Valores como digitados: m ou graus; X, Y e Z viram deslocamentos se relativo.
     std::optional<double> lock(Field field) const { return locks_[field]; }
-    void setLock(Field field, std::optional<double> value);
+    // keep = false: o valor digitado vale só para o próximo ponto.
+    void setLock(Field field, std::optional<double> value, bool keep = true);
+    bool kept(Field field) const { return locks_[field] && !once_[field]; }  // fixo até destravar
     void toggleLock(Field field);  // trava no valor atual ou destrava
     bool relative() const { return relative_; }
     void setRelative(bool on);
@@ -79,6 +81,7 @@ private:
     std::optional<int> elementUnder(QPointF screen, double radius) const;
     std::vector<model::Point3> visiblePoints() const;
     void changed();  // redesenha e atualiza os campos
+    void releaseTyped();
 
     void drawGrid(QPainter& p) const;
     void drawStructure(QPainter& p) const;
@@ -90,6 +93,7 @@ private:
     view::Camera3D camera_;
     Canvas::Tool tool_ = Canvas::Tool::Select;
     std::array<std::optional<double>, kFields> locks_;
+    std::array<bool, kFields> once_{};
     bool automaticZ_ = true;  // o Z = 0 inicial, que o usuário não digitou
     bool relative_ = false;
     std::optional<model::Point3> start_, last_;

@@ -84,6 +84,7 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
         edits_[i]->setMaximumWidth(90);
         edits_[i]->installEventFilter(this);
         checks_[i] = new QCheckBox(tr("travar"));
+        checks_[i]->setToolTip(tr("Marcado: o valor fica até você destravar. Só digitado: vale para o próximo ponto."));
         checks_[i]->setObjectName(QString("coordLock%1").arg(names[i]));
         checks_[i]->setFocusPolicy(Qt::NoFocus);
         bar->addWidget(label, i / 3, (i % 3) * 3);
@@ -99,9 +100,13 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
         });
         connect(checks_[i], &QCheckBox::clicked, this, [this, i](bool on) {
             const auto field = static_cast<Canvas3D::Field>(i);
-            if (!on) canvas_->setLock(field, std::nullopt);
-            else if (edits_[i]->property("dirty").toBool()) commit(i);
-            else canvas_->toggleLock(field);
+            if (!on) {
+                canvas_->setLock(field, std::nullopt);
+            } else {
+                if (edits_[i]->property("dirty").toBool()) commit(i);
+                if (const auto value = canvas_->lock(field)) canvas_->setLock(field, value);
+                else canvas_->toggleLock(field);
+            }
             refresh();
         });
     }
@@ -145,7 +150,7 @@ void View3D::refresh() {
         edits_[i]->setEnabled(!polar || drawing);
         checks_[i]->setEnabled(!polar || drawing);
         const QSignalBlocker block(checks_[i]);
-        checks_[i]->setChecked(lock.has_value());
+        checks_[i]->setChecked(canvas_->kept(field));
         const QString style = lock ? "QLineEdit { background: #fff3c4; font-weight: bold; }" : "";
         if (edits_[i]->styleSheet() != style) edits_[i]->setStyleSheet(style);
         // Não atropela o que está sendo digitado.
@@ -187,7 +192,8 @@ bool View3D::commit(int i) {
         refresh();
         return false;
     }
-    canvas_->setLock(field, *value);
+    // A cota digitada fica; o resto vale para um ponto, salvo se marcado "travar".
+    canvas_->setLock(field, *value, field == Canvas3D::Z || canvas_->kept(field));
     return true;
 }
 

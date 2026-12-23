@@ -65,6 +65,7 @@ void Canvas3D::changed() {
 
 void Canvas3D::reset() {
     locks_ = {};
+    once_ = {};
     locks_[Z] = 0;
     automaticZ_ = true;
     relative_ = false;
@@ -108,10 +109,11 @@ view::Locks Canvas3D::absoluteLocks() const {
     return out;
 }
 
-void Canvas3D::setLock(Field field, std::optional<double> value) {
+void Canvas3D::setLock(Field field, std::optional<double> value, bool keep) {
     if (value && field == Length && !(*value > 0)) return;
     if (value && field == Slope && std::abs(*value) > 90) return;
     locks_[field] = value;
+    once_[field] = value && !keep;
     if (field == Z) automaticZ_ = false;
     // Quem pede uma barra subindo não quer continuar preso ao plano Z = 0 inicial.
     if (field == Slope && value && *value != 0 && automaticZ_) {
@@ -119,6 +121,11 @@ void Canvas3D::setLock(Field field, std::optional<double> value) {
         automaticZ_ = false;
     }
     changed();
+}
+
+void Canvas3D::releaseTyped() {
+    for (int i = 0; i < kFields; ++i)
+        if (once_[i]) locks_[i].reset(), once_[i] = false;
 }
 
 void Canvas3D::toggleLock(Field field) {
@@ -266,16 +273,18 @@ void Canvas3D::act(Point3 at) {
     bool done = false;
     if (tool_ == Canvas::Tool::AddNode) {
         done = document_->addNode3d(at);
-        if (done) last_ = at;
+        if (done) last_ = at, releaseTyped();
     } else if (tool_ == Canvas::Tool::AddElement) {
         if (!start_) {
             start_ = at;
+            releaseTyped();
             emit document_->message(tr("Início da barra marcado. Indique o fim (Esc cancela)."));
         } else if (view::norm(at - *start_) <= model::kCoincidence) {
             emit document_->message(tr("O fim da barra coincide com o início."));
         } else if (document_->addBar(*start_, at)) {
             // A próxima barra parte do fim desta, como no AutoCAD.
             start_ = last_ = at;
+            releaseTyped();
             done = true;
         }
     }
@@ -309,6 +318,7 @@ bool Canvas3D::confirm() {
 }
 
 void Canvas3D::cancel() {
+    releaseTyped();
     if (start_) {
         start_.reset();
     } else if (locks_[Length] || locks_[Angle] || locks_[Slope]) {
@@ -347,6 +357,7 @@ void Canvas3D::setShow(Show show, double level) {
         locks_[X].reset();
         locks_[Y].reset();
         locks_[Z].reset();
+        once_[X] = once_[Y] = once_[Z] = false;
         relative_ = false;
         start_.reset();
         const Field field = show == Show::ElevationX ? X : show == Show::ElevationY ? Y : Z;
