@@ -165,6 +165,11 @@ Project fromJson(const std::string& text) {
             params.uniformStirrups = d.value("uniformStirrups", false);
             params.effectiveFlange = d.value("effectiveFlange", true);
             params.flangeBars = d.value("flangeBars", false);
+            detail.column = d.value("column", false);
+            detail.barsB = d.value("barsB", 0);
+            detail.barsH = d.value("barsH", 0);
+            if (detail.barsB < 0 || detail.barsB > 12 || detail.barsH < 0 || detail.barsH > 12)
+                throw std::runtime_error("Detalhamento com valor inválido.");
             if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
         }
     } catch (const nlohmann::json::exception& e) {
@@ -306,6 +311,13 @@ std::string toJson(const Project& p) {
                            {"uniformStirrups", d.params.uniformStirrups},
                            {"effectiveFlange", d.params.effectiveFlange},
                            {"flangeBars", d.params.flangeBars}});
+    for (auto& item : details) {
+        const auto& d = p.model.details().at(item.at("id").get<int>());
+        if (!d.column) continue;
+        item["column"] = true;
+        item["barsB"] = d.barsB;
+        item["barsH"] = d.barsH;
+    }
     j["details"] = details;
     return j.dump(2) + "\n";
 }

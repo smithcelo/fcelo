@@ -12,6 +12,18 @@ constexpr double kSteelDensity = 7850;
 double mpa(double pascal) { return pascal / 1e6; }
 }
 
+std::string paramError(const Params& p) {
+    if (!(p.fck >= 20e6 && p.fck <= kMaxFck)) return "O fck deve estar entre 20 e 50 MPa.";
+    if (!(p.fyk >= 250e6 && p.fyk <= 600e6) || !(p.fywk >= 250e6 && p.fywk <= 600e6))
+        return "O fyk do aço deve estar entre 250 e 600 MPa.";
+    if (!(p.cover >= 0.015 && p.cover <= 0.1)) return "O cobrimento deve estar entre 1,5 e 10 cm.";
+    if (!(p.gammaF >= 1) || !(p.gammaC >= 1) || !(p.gammaS >= 1) || !(p.gammaF <= 3) || !(p.gammaC <= 3) ||
+        !(p.gammaS <= 3))
+        return "Os coeficientes de segurança devem estar entre 1 e 3.";
+    if (!(p.aggregate >= 0.005 && p.aggregate <= 0.05)) return "Diâmetro do agregado inválido.";
+    return {};
+}
+
 const std::vector<double>& barDiameters() {
     static const std::vector<double> all = {0.008, 0.010, 0.0125, 0.016, 0.020, 0.025, 0.032};
     return all;

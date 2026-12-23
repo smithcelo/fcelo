@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 
 #include <map>
@@ -6,7 +7,7 @@
 #include <vector>
 
 // Quantitativo de materiais: volume das barras por material e aço das armaduras
-// por bitola, este só das vigas detalhadas que atendem. Unidades SI; massa em kg.
+// por bitola, este só das vigas e pilares detalhados que atendem. Unidades SI; massa em kg.
 namespace viga::concrete {
 
 struct MaterialVolume {
@@ -34,8 +35,9 @@ struct Takeoff {
     std::vector<int> pending;          // detalhados, mas ainda sem cálculo
     std::vector<int> otherConcrete;    // fck do detalhamento difere do material
     int undetailedBeams = 0;           // elementos horizontais sem detalhamento
-    int columns = 0;                   // verticais ou inclinados (sem aço)
+    int columns = 0;                   // verticais ou inclinados sem detalhamento
 };
 
-Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs);
+Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
+                const std::map<int, ColumnDesign>& columns = {});
 }

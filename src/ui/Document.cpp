@@ -49,7 +49,16 @@ void Document::discardResults() {
     spatial_.reset();
     overload_.reset();
     designs_.clear();
+    columns_.clear();
     emit resultsChanged();
+}
+
+concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) const {
+    if (results_) return concrete::designColumn(project_.model, *results_, detail);
+    if (spatial_) return concrete::designColumn(project_.model, *spatial_, detail);
+    concrete::ColumnDesign none;
+    none.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
+    return none;
 }
 
 concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
@@ -66,8 +75,11 @@ bool Document::analyze() {
     spatial_ = std::move(analysis.spatial);
     overload_ = std::move(analysis.overload);
     designs_.clear();
+    columns_.clear();
     if (solved())
-        for (const auto& [id, detail] : project_.model.details()) designs_[id] = designFor(detail);
+        for (const auto& [id, detail] : project_.model.details())
+            if (detail.column) columns_[id] = columnFor(detail);
+            else designs_[id] = designFor(detail);
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -429,18 +441,18 @@ bool Document::setRelease(const QSet<int>& elements, bool atStart, unsigned bit,
 bool Document::setDetail(const concrete::BeamDetail& detail) {
     auto next = project_.model;
     if (const auto error = next.setDetail(detail)) return refuse(*error);
-    const bool had = results_.has_value();
+    const bool had = solved();
     if (!commit(next, tr("Detalhamento"))) return false;
-    if (had && !results_) analyze();
+    if (had && !solved()) analyze();
     return true;
 }
 
 bool Document::removeDetail(int id) {
     auto next = project_.model;
     next.removeDetail(id);
-    const bool had = results_.has_value();
+    const bool had = solved();
     if (!commit(next, tr("Remover detalhamento"))) return false;
-    if (had && !results_) analyze();
+    if (had && !solved()) analyze();
     return true;
 }
 

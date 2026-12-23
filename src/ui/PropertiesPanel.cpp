@@ -137,20 +137,21 @@ void PropertiesPanel::refresh() {
     const auto propertyRows = [&] {
         form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
         form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
-        // Viga de concreto: de qual detalhamento faz parte e o botão para abrir.
+        // Concreto armado: de qual detalhamento faz parte e o botão para abrir.
         QSet<int> details;
-        bool horizontal = true;
+        bool horizontal = true, upright = true;
         for (int id : document_->selectedElements()) {
             horizontal = horizontal && m.level(id);
+            upright = upright && m.vertical(id);
             details.insert(m.detailOf(id));
         }
-        if (!horizontal || m.spatial()) return;
+        if (!horizontal && !upright) return;
         QString state = tr("Sem detalhamento");
         if (details.size() == 1 && *details.begin())
             state = QString::fromStdString(m.elementNames(m.details().at(*details.begin()).elements));
         else if (details.size() > 1) state = tr("Valores variados");
         form->addRow(tr("Detalhamento"), value(state, "elementDetail"));
-        auto* open = new QPushButton(tr("Detalhar viga (D)"));
+        auto* open = new QPushButton(upright ? tr("Detalhar pilar (D)") : tr("Detalhar viga (D)"));
         open->setObjectName("elementDetailButton");
         connect(open, &QPushButton::clicked, this, [this] { emit detailRequested(); });
         form->addRow(open);

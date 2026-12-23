@@ -3,6 +3,7 @@
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
+#include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
@@ -361,9 +362,9 @@ void MainWindow::buildActions() {
     calculate->setIconText(tr("Calcular (F5)"));
     auto* analyzeMenu = menuBar()->addMenu(tr("A&nalisar"));
     analyzeMenu->addAction(calculate);
-    auto* detail = action(tr("Detalhar viga..."), "actionDetail", {QKeySequence(Qt::Key_D)},
+    auto* detail = action(tr("Detalhar viga ou pilar..."), "actionDetail", {QKeySequence(Qt::Key_D)},
                           [this] { openDetail(); });
-    detail->setIconText(tr("Detalhar viga (D)"));
+    detail->setIconText(tr("Detalhar (D)"));
     analyzeMenu->addAction(detail);
     analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F6},
                                   [this] { askVibration(); }));
@@ -619,7 +620,7 @@ void MainWindow::setSelfWeight(bool on) {
 void MainWindow::openDetail() {
     const auto& m = document_->model();
     std::vector<int> elements(document_->selectedElements().begin(), document_->selectedElements().end());
-    // Uma barra só, já detalhada, abre a viga inteira.
+    // Uma barra só, já detalhada, abre a viga (ou o pilar) inteira.
     if (elements.size() == 1 && m.detailOf(elements.front()))
         elements = m.details().at(m.detailOf(elements.front())).elements;
     const auto refuse = [this](const QString& why) {
@@ -629,12 +630,25 @@ void MainWindow::openDetail() {
         box->setAttribute(Qt::WA_DeleteOnClose);
         box->open();
     };
-    if (const std::string error = concrete::checkBeam(m, elements); !error.empty())
-        return refuse(QString::fromStdString(error));
+    const auto upright = std::count_if(elements.begin(), elements.end(), [&](int id) { return m.vertical(id); });
+    const bool column = upright > 0;
+    if (column && upright != static_cast<long>(elements.size()))
+        return refuse(tr("Selecione só vigas ou só pilares: cada um tem o seu detalhamento."));
+    // Um pilar escolhido por uma barra só vem inteiro, da base ao topo.
+    if (column && elements.size() == 1 && !m.detailOf(elements.front()))
+        elements = concrete::columnThrough(m, elements.front());
+    const std::string error = column ? concrete::checkColumn(m, elements) : concrete::checkBeam(m, elements);
+    if (!error.empty()) return refuse(QString::fromStdString(error));
     if (!document_->solved() && !document_->analyze())
         return refuse(tr("A estrutura precisa calcular antes de detalhar. Veja a aba Mensagens."));
-    auto* dialog = new DetailDialog(document_, elements, this);
-    dialog->setObjectName("detailDialog");
+    QDialog* dialog = nullptr;
+    if (column) {
+        dialog = new ColumnDialog(document_, elements, this);
+        dialog->setObjectName("columnDialog");
+    } else {
+        dialog = new DetailDialog(document_, elements, this);
+        dialog->setObjectName("detailDialog");
+    }
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -926,7 +940,7 @@ bool MainWindow::showPlot(Plot plot) {
 }
 
 void MainWindow::showTakeoff() {
-    const QString html = takeoffHtml(document_->model(), document_->designs());
+    const QString html = takeoffHtml(document_->model(), document_->designs(), document_->columnDesigns());
     if (takeoff_->property("source").toString() == html) return;  // mantém a rolagem
     takeoff_->setProperty("source", html);
     takeoff_->setHtml(html);
@@ -964,11 +978,14 @@ void MainWindow::showResults() {
     showBanners();
     const QString warning = overload ? overloadHtml(document_->model(), *overload) : QString();
     if (const auto& results = document_->results()) {
-        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(document_->model(), *results));
+        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
+                          columnsHtml(document_->model(), document_->columnDesigns()) +
+                          resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
+                          columnsHtml(document_->model(), document_->columnDesigns()) +
                           spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {

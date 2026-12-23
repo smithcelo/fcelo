@@ -1,6 +1,7 @@
 #include "core/concrete/Design.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/concrete/Section.h"
 #include "core/results/Checks.h"
 #include "core/sections/Shapes.h"
 
@@ -57,6 +58,103 @@ struct Twist {
     double asl = 0;   // armadura longitudinal total (m²)
 };
 
+// Flexão composta: confere cada estação com as barras ali ancoradas. Calcula a
+// cada poucos pontos, nos picos e onde as barras mudam; entre eles vale o maior.
+// Onde a compressão é alta somam-se o momento mínimo e a 2ª ordem local, como
+// em pilar, com o vão como comprimento de flambagem. Devolve a maior esbeltez
+// desses trechos.
+double checkCombined(const Params& p, const Geometry& g, Design& out) {
+    double slenderest = 0;
+    const auto spanAt = [&](double x) {
+        double from = 0, to = g.length;
+        for (double s : out.supports) {
+            if (s <= x + 1e-6) from = std::max(from, s);
+            if (s >= x - 1e-6) to = std::min(to, s);
+        }
+        if (to - from < 1e-6) to = g.length, from = 0;
+        return out.supports.size() < 2 ? 2 * g.length : to - from;
+    };
+    Section2d section;
+    const double yc = g.yBottom, bw = g.bw / 2, be = g.beff / 2;
+    if (!g.flanged()) {
+        section.outline = {{-bw, -yc}, {bw, -yc}, {bw, g.h - yc}, {-bw, g.h - yc}};
+    } else if (g.flangeTop) {
+        const double under = g.h - g.hf - yc;
+        section.outline = {{-bw, -yc},      {bw, -yc},   {bw, under},  {be, under},
+                           {be, g.h - yc}, {-be, g.h - yc}, {-be, under}, {-bw, under}};
+    } else {
+        const double over = g.hf - yc;
+        section.outline = {{-be, -yc},      {be, -yc},      {be, over},  {bw, over},
+                           {bw, g.h - yc}, {-bw, g.h - yc}, {-bw, over}, {-be, over}};
+    }
+    auto& stations = out.stations;
+    std::vector<std::vector<const Bar*>> present(stations.size());
+    for (std::size_t i = 0; i < stations.size(); ++i)
+        for (const auto& bar : out.bars)
+            if (stations[i].x >= bar.effective0 - 1e-9 && stations[i].x <= bar.effective1 + 1e-9)
+                present[i].push_back(&bar);
+    const auto peak = [&](std::size_t i, double Station::* value) {
+        const double here = std::abs(stations[i].*value);
+        return here > std::abs(stations[i - 1].*value) + 1e-9 && here >= std::abs(stations[i + 1].*value);
+    };
+    std::vector<double> ratio(stations.size(), -1);
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const bool edge = i == 0 || i + 1 == stations.size();
+        const bool wanted = edge || i % 5 == 0 || present[i] != present[i - 1] || present[i] != present[i + 1] ||
+                            peak(i, &Station::md) || peak(i, &Station::nd) || peak(i, &Station::myd);
+        if (!wanted) continue;
+        Station& st = stations[i];
+        section.bars.clear();
+        for (const Bar* bar : present[i]) {
+            double area = barArea(bar->diameter);
+            // A parte reservada à torção não conta para a flexão.
+            if (bar->face == Face::Bottom && st.steelBottom > 0)
+                area *= std::max(0.0, st.steelBottom - st.torsionBottom) / st.steelBottom;
+            if (bar->face == Face::Top && st.steelTop > 0)
+                area *= std::max(0.0, st.steelTop - st.torsionTop) / st.steelTop;
+            section.bars.push_back({bar->across - g.box() / 2, bar->height - yc, area});
+        }
+        const double n = -st.nd;  // compressão positiva
+        const auto limits = interaction(p, section, n, 2);
+        st.mrdPositive = limits.empty() ? 0 : std::max(limits[0][0], 0.0);
+        st.mrdNegative = limits.empty() ? 0 : std::max(-limits[1][0], 0.0);
+        if (n <= 0.1 * g.area * fcd(p)) {
+            ratio[i] = capacityRatio(p, section, n, st.md, st.myd, 72);
+            continue;
+        }
+        const double length = spanAt(st.x), nu = n / (g.area * fcd(p));
+        const auto eccentricity = [&](double side) {
+            const double slenderness = length * std::sqrt(12.0) / side;
+            slenderest = std::max(slenderest, slenderness);
+            const double second =
+                slenderness > 35 ? length * length / 10 * 0.005 / (side * std::max(nu + 0.5, 1.0)) : 0;
+            return std::pair{n * (0.015 + 0.03 * side), n * second};
+        };
+        // Um mínimo de cada vez, como no pilar.
+        const auto [minimumH, secondH] = eccentricity(g.h);
+        const auto [minimumB, secondB] = eccentricity(g.bw);
+        const double sign = st.md < 0 ? -1 : 1;
+        ratio[i] = std::max(
+            capacityRatio(p, section, n, sign * (std::max(std::abs(st.md), minimumH) + secondH), st.myd, 72),
+            capacityRatio(p, section, n, st.md, std::max(std::abs(st.myd), minimumB) + secondB, 72));
+    }
+    double before = 0;
+    std::vector<double> previous(stations.size(), 0);
+    for (std::size_t i = 0; i < stations.size(); ++i) previous[i] = before = ratio[i] >= 0 ? ratio[i] : before;
+    double after = 0;
+    std::size_t next = stations.size();
+    for (std::size_t i = stations.size(); i-- > 0;) {
+        if (ratio[i] >= 0) after = ratio[i], next = i;
+        stations[i].combined = ratio[i] >= 0 ? ratio[i] : std::max(previous[i], after);
+        // Os momentos resistentes traçados acompanham o ponto calculado mais próximo.
+        if (ratio[i] < 0 && next < stations.size()) {
+            stations[i].mrdPositive = stations[next].mrdPositive;
+            stations[i].mrdNegative = stations[next].mrdNegative;
+        }
+    }
+    return slenderest;
+}
+
 // Uma face (inferior ou superior) armada com uma bitola.
 struct Layout {
     std::vector<Bar> bars;
@@ -100,6 +198,7 @@ struct Context {
     double shift;       // al
     double endShear;    // maior Vd nas extremidades apoiadas
     double noise;       // momento desprezível (N·m)
+    bool combined;      // normal alta ou momento lateral: flexão composta
 };
 
 Layout layout(const Context& c, Face face, double phi) {
@@ -145,13 +244,30 @@ Layout layout(const Context& c, Face face, double phi) {
         out.required.assign(c.samples.size(), 0);
         double largest = 0;
         for (std::size_t i = 0; i < moments.size(); ++i) {
-            if (moments[i] > c.noise) {
-                const double steel = requiredSteel(p, bw, d, moments[i], compressed);
+            double moment = moments[i], tension = 0, lateral = 0;
+            bool bothFaces = false;  // tração com pequena excentricidade
+            if (c.combined) {
+                // Tração: momento em relação à armadura tracionada, mais N/fyd. A
+                // compressão fica a favor da segurança aqui e é conferida depois.
+                tension = std::max(0.0, p.gammaF * c.samples[i].n);
+                lateral = p.gammaF * std::abs(c.samples[i].my) / (0.8 * bw * fyd(p));
+                if (moment > c.noise) {
+                    moment -= tension * (d - (bottom ? c.g.yTop : c.g.yBottom));
+                    bothFaces = moment <= c.noise;
+                }
+            }
+            if (moment > c.noise) {
+                const double steel = requiredSteel(p, bw, d, moment, compressed);
                 if (steel < 0) {
                     out.option.reason = "seção insuficiente para o momento (x/d > 0,45): aumente h ou fck";
                     return out;
                 }
-                out.required[i] = std::max(steel, minimum);
+                out.required[i] = std::max(steel + tension / fyd(p) + lateral, minimum);
+            } else if (c.combined && (tension > 1000 || lateral > 0.2 * minimum)) {
+                // As duas faces tracionadas: a normal se reparte pela distância
+                // entre as armaduras e o momento puxa mais a sua face.
+                const double couple = bothFaces ? moments[i] / (fyd(p) * std::max(2 * d - h, 0.5 * h)) : 0;
+                out.required[i] = std::max(tension / (2 * fyd(p)) + couple + lateral, minimum);
             }
             out.required[i] += c.torsion[i];  // a parcela da torção soma-se à da flexão
             largest = std::max(largest, out.required[i]);
@@ -378,17 +494,6 @@ const Option* bestStirrup(const std::vector<Option>& options) {
     return best;
 }
 
-std::string paramError(const Params& p) {
-    if (!(p.fck >= 20e6 && p.fck <= kMaxFck)) return "O fck deve estar entre 20 e 50 MPa.";
-    if (!(p.fyk >= 250e6 && p.fyk <= 600e6) || !(p.fywk >= 250e6 && p.fywk <= 600e6))
-        return "O fyk do aço deve estar entre 250 e 600 MPa.";
-    if (!(p.cover >= 0.015 && p.cover <= 0.1)) return "O cobrimento deve estar entre 1,5 e 10 cm.";
-    if (!(p.gammaF >= 1) || !(p.gammaC >= 1) || !(p.gammaS >= 1) || !(p.gammaF <= 3) || !(p.gammaC <= 3) ||
-        !(p.gammaS <= 3))
-        return "Os coeficientes de segurança devem estar entre 1 e 3.";
-    if (!(p.aggregate >= 0.005 && p.aggregate <= 0.05)) return "Diâmetro do agregado inválido.";
-    return {};
-}
 }
 
 double Bar::length() const {
@@ -397,10 +502,12 @@ double Bar::length() const {
 }
 
 bool Station::momentUnresisted() const {
+    if (combined >= 0) return combined >= kBeyond;
     return (md >= 0 ? mrdPositive : mrdNegative) <= 0 && std::abs(md) > 500;
 }
 
 double Station::momentRatio() const {
+    if (combined >= 0) return combined;
     const double resisting = md >= 0 ? mrdPositive : mrdNegative;
     return resisting > 0 ? std::abs(md) / resisting : 0;
 }
@@ -620,8 +727,15 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     out.shift = largestShear > vc ? std::clamp(guess * largestShear / (2 * (largestShear - vc)), 0.5 * guess, guess)
                                   : guess;
 
+    // Normal ou momento lateral que mudam a conta: dimensiona e confere em
+    // flexão composta.
+    const double lateralStress = largestLateral / (properties->inertiaWeak / (g.box() / 2));
+    const double mainStress = largestMoment / (g.inertia / std::max(g.yTop, g.yBottom));
+    const bool lateral = largestLateral > 1000 && lateralStress > 0.1 * mainStress;
+    const bool axial = largestAxial > 0.1 * g.area * fcd(p);
+    const bool combined = lateral || axial;
     const Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
-                          std::max(1.0, 1e-3 * largestMoment)};
+                          std::max(1.0, 1e-3 * largestMoment), combined};
     Layout faces[2];
     for (const Face face : {Face::Bottom, Face::Top}) {
         auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
@@ -838,30 +952,41 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                                   2 * tube.area * fywd(p) * std::max(0.0, leg - shear));
             }
         }
+        st.myd = p.gammaF * s.my;
+        out.stations.push_back(st);
+    }
+    const double slenderness = combined ? checkCombined(p, g, out) : 0;
+    for (const auto& st : out.stations) {
         out.momentUnresisted = out.momentUnresisted || st.momentUnresisted();
         out.shearUnresisted = out.shearUnresisted || st.shearUnresisted();
         out.torsionUnresisted = out.torsionUnresisted || st.torsionUnresisted();
         out.momentRatio = std::max(out.momentRatio, st.momentRatio());
         out.shearRatio = std::max(out.shearRatio, st.shearRatio());
         out.torsionRatio = std::max(out.torsionRatio, st.torsionRatio());
-        out.stations.push_back(st);
     }
-    if (out.momentRatio > 1 + 1e-6) out.failures.push_back("Há ponto com momento acima do resistente.");
+    if (out.momentRatio > 1 + 1e-6 && !combined)
+        out.failures.push_back("Há ponto com momento acima do resistente.");
     if (out.torsionRatio > 1 + 1e-6) out.failures.push_back("Há ponto com torção acima da resistente.");
     if (shortTorsion) out.failures.push_back("Falta armadura longitudinal para a torção em parte da viga.");
     if (excess) out.failures.push_back("A armadura passa de 4% da seção: aumente a seção.");
     if (ductility) out.notes.push_back("O arredondamento das barras leva x/d acima de 0,45: prefira outra bitola.");
 
-    // Esforços que o detalhamento não dimensiona: a viga não pode aparecer aprovada.
-    const double lateralStress = largestLateral / (properties->inertiaWeak / (g.box() / 2));
-    const double mainStress = largestMoment / (g.inertia / std::max(g.yTop, g.yBottom));
-    if (largestLateral > 1000 && lateralStress > 0.1 * mainStress)
-        out.failures.push_back("Há momento lateral (My até " + fixed(largestLateral / 1000, 1) +
-                               " kN·m, de cálculo), que o detalhamento não verifica.");
-    if (largestAxial > 0.1 * g.area * fcd(p))
-        out.failures.push_back("Há força normal relevante (" + fixed(largestAxial / 1000, 0) +
-                               " kN, de cálculo), que o detalhamento não verifica (flexão composta).");
-    else if (largestAxial > 1000)
+    if (combined) {
+        const std::string what = "N até " + fixed(largestAxial / 1000, 0) + " kN e My até " +
+                                 fixed(largestLateral / 1000, 1) + " kN·m, de cálculo";
+        if (out.momentRatio > 1 + 1e-6)
+            out.failures.push_back("Há ponto em flexão composta acima do resistente (" + what +
+                                   "): aumente a seção, o fck ou a bitola.");
+        if (slenderness > 90)
+            out.failures.push_back("Viga comprimida e esbelta (λ = " + fixed(slenderness, 0) +
+                                   "): a força normal pede um cálculo de 2ª ordem que este detalhamento não faz.");
+        out.notes.push_back("Verificada em flexão composta" + std::string(lateral ? " oblíqua" : "") + " (" + what +
+                            ") com as barras desenhadas." +
+                            (slenderness > 0 ? " Onde há compressão alta foram somados o momento mínimo e a 2ª ordem "
+                                               "local, com o vão como comprimento de flambagem."
+                                             : ""));
+    }
+    if (!axial && largestAxial > 1000 && !combined)
         out.notes.push_back("A força normal da viga é pequena e foi desprezada.");
 
     // Recados sobre ancoragem, emendas e o que não é verificado.

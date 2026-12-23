@@ -22,11 +22,15 @@ struct Params {
     bool operator==(const Params&) const = default;
 };
 
-// Uma viga detalhada: elementos alinhados e contíguos.
+// Uma viga ou pilar detalhado: elementos alinhados e contíguos.
 struct BeamDetail {
     int id = 0;
     std::vector<int> elements;
     Params params;
+    // Pilar (barras verticais): params.phiBottom é a bitola longitudinal, e
+    // barsB × barsH as barras por face (0 = o programa escolhe).
+    bool column = false;
+    int barsB = 0, barsH = 0;
     bool operator==(const BeamDetail&) const = default;
 };
 }

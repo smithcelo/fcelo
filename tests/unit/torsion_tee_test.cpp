@@ -240,7 +240,7 @@ TEST(Detailing, InvertedTeeContinuousBeamSpreadsTensionBarsWhenAsked) {
     EXPECT_TRUE(outside);
 }
 
-TEST(Detailing, LargeAxialForceIsNeverApproved) {
+TEST(Detailing, CompressedAndSlenderBeamIsNeverApproved) {
     auto m = chain({{0, 0, 0}, {6, 0, 0}}, "rectangle", {0.2, 0.5});
     ASSERT_FALSE(m.setSupport(1, kPinned));
     ASSERT_FALSE(m.setSupport(2, kRoller));
@@ -252,6 +252,31 @@ TEST(Detailing, LargeAxialForceIsNeverApproved) {
     const auto a = viga::solver::analyze(m, {});
     ASSERT_TRUE(a.results);
     const auto d = rc::design(m, *a.results, {0, {1}, {}});
-    ASSERT_FALSE(d.ok());
+    ASSERT_FALSE(d.ok());  // λ = 104 na largura
     EXPECT_NE(d.failures.back().find("força normal"), std::string::npos);
+}
+
+TEST(Detailing, BeamWithHighAxialForceIsDesignedInCombinedBending) {
+    for (const double force : {300e3, -250e3}) {  // compressão e tração
+        auto m = chain({{0, 0, 0}, {4, 0, 0}}, "rectangle", {0.25, 0.5});
+        ASSERT_FALSE(m.setSupport(1, kPinned));
+        ASSERT_FALSE(m.setSupport(2, kRoller));
+        load(m, 1, -15e3);
+        Load n{2, LoadType::PointForce, -force};
+        n.node = 2;
+        n.direction = LoadDirection::X;
+        ASSERT_TRUE(m.insertLoad(n));
+        const auto a = viga::solver::analyze(m, {});
+        ASSERT_TRUE(a.results);
+        const auto d = rc::design(m, *a.results, {0, {1}, {}});
+        ASSERT_TRUE(d.ok()) << force << " " << (d.errors.empty() ? d.failures.front() : d.errors.front());
+        const auto& middle = d.at(2);
+        EXPECT_GE(middle.combined, 0);
+        EXPECT_GT(middle.momentRatio(), 0.05);
+        EXPECT_LE(d.momentRatio, 1 + 1e-6);
+        if (force < 0) {
+            // Tração: a armadura precisa levar também N/fyd.
+            EXPECT_GE(middle.steelBottom + middle.steelTop, 250e3 * 1.4 / (500e6 / 1.15));
+        }
+    }
 }

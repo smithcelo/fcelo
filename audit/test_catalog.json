@@ -2833,11 +2833,11 @@
     },
     {
       "id": "T-DET-010-01",
-      "name": "Viga com compressão alta",
-      "objective": "Viga com compressão alta",
+      "name": "Viga comprimida e esbelta",
+      "objective": "Viga comprimida e esbelta",
       "type": "unitario",
       "featureId": "DET-010",
-      "gtest": "Detailing.LargeAxialForceIsNeverApproved",
+      "gtest": "Detailing.CompressedAndSlenderBeamIsNeverApproved",
       "criterion": "Falha com o motivo.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
     },
@@ -3099,6 +3099,176 @@
       "featureId": "EDIT-003",
       "gtest": "Stability3dUi.DeletingTheSelectionAfterCalculatingKeepsTheWindowAlive",
       "criterion": "Sem exceção; a barra é removida.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-012-01",
+      "name": "Limites de força normal",
+      "objective": "Limites de força normal",
+      "type": "unitario",
+      "featureId": "DET-012",
+      "gtest": "Section.AxialLimitsAndCentredCompression",
+      "criterion": "Confere com a conta à mão (erro < 0,1%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-012-02",
+      "name": "Esforços para uma linha neutra dada",
+      "objective": "Esforços para uma linha neutra dada",
+      "type": "unitario",
+      "featureId": "DET-012",
+      "gtest": "Section.ResultantAtAGivenNeutralAxisMatchesHandCalculation",
+      "criterion": "N e M iguais aos da conta à mão.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-012-03",
+      "name": "Flexão simples",
+      "objective": "Flexão simples",
+      "type": "unitario",
+      "featureId": "DET-012",
+      "gtest": "Section.PureBendingMatchesTheRectangularBlockFormula",
+      "criterion": "Momento resistente igual ao do bloco retangular (erro < 0,2%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-012-04",
+      "name": "Flexão oblíqua",
+      "objective": "Flexão oblíqua",
+      "type": "unitario",
+      "featureId": "DET-012",
+      "gtest": "Section.ObliqueBendingIsSymmetricAndLosesToUniaxial",
+      "criterion": "Simetria entre direções e oblíqua mais desfavorável.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-01",
+      "name": "Momento mínimo e 2ª ordem",
+      "objective": "Momento mínimo e 2ª ordem",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.SlenderColumnGetsMinimumAndSecondOrderMoments",
+      "criterion": "λ, λ1, momento mínimo e M2 iguais aos da conta à mão.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-02",
+      "name": "Coeficiente αb",
+      "objective": "Coeficiente αb",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.AlphaBFollowsTheEndMoments",
+      "criterion": "αb = 0,4 no caso de engaste com momento no apoio.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-03",
+      "name": "Balanço e momentos nas duas direções",
+      "objective": "Balanço e momentos nas duas direções",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.CantileverUsesTwiceTheLengthAndSpatialMomentsMapToTheRightSides",
+      "criterion": "le = 2L; momentos em h e b nas direções certas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-04",
+      "name": "Armadura por pavimento",
+      "objective": "Armadura por pavimento",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.EachStoreyGetsItsOwnReinforcementAndLaps",
+      "criterion": "Dois lances, traspasse só no inferior.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-05",
+      "name": "Recusas e reprovações",
+      "objective": "Recusas e reprovações",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.RefusesWhatIsNotAColumnAndReportsWhatDoesNotPass",
+      "criterion": "Recusa viga; reprova seção insuficiente e lado < 14 cm; aplica γn.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-06",
+      "name": "Opções de bitola",
+      "objective": "Opções de bitola",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.OffersOneOptionPerDiameterAndRespectsTheChoice",
+      "criterion": "A automática é a mais leve e a escolha do usuário é respeitada.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-001-07",
+      "name": "Gravação e quantitativo",
+      "objective": "Gravação e quantitativo",
+      "type": "unitario",
+      "featureId": "PIL-001",
+      "gtest": "Column.DetailIsSavedInTheProjectAndItsSteelEntersTheTakeoff",
+      "criterion": "Reabre igual e o aço soma no quantitativo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-002-01",
+      "name": "Abrir e salvar um pilar 3D",
+      "objective": "Abrir e salvar um pilar 3D",
+      "type": "interface",
+      "featureId": "PIL-002",
+      "gtest": "ColumnUi.OneBarOpensTheWholeColumnAndSavingKeepsTheResults",
+      "criterion": "Uma barra abre o pilar inteiro; salvar mantém o cálculo e mostra o resumo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-002-02",
+      "name": "Escolher bitola e barras por face",
+      "objective": "Escolher bitola e barras por face",
+      "type": "interface",
+      "featureId": "PIL-002",
+      "gtest": "ColumnUi.ForcingABarSizeChangesTheDesign",
+      "criterion": "O desenho segue a escolha.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-002-03",
+      "name": "Seleção misturada",
+      "objective": "Seleção misturada",
+      "type": "interface",
+      "featureId": "PIL-002",
+      "gtest": "ColumnUi.ColumnsAndBeamsTogetherAreRefused",
+      "criterion": "Mensagem pedindo só vigas ou só pilares.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-PIL-002-04",
+      "name": "Pilar em estrutura 2D",
+      "objective": "Pilar em estrutura 2D",
+      "type": "interface",
+      "featureId": "PIL-002",
+      "gtest": "ColumnUi.PlaneFrameColumnAlsoDetails",
+      "criterion": "Abre com um lance.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-013-01",
+      "name": "Viga com compressão e com tração",
+      "objective": "Viga com compressão e com tração",
+      "type": "unitario",
+      "featureId": "DET-013",
+      "gtest": "Detailing.BeamWithHighAxialForceIsDesignedInCombinedBending",
+      "criterion": "Atende, com armadura para N/fyd na tração.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DET-014-01",
+      "name": "Salvar e remover em 3D",
+      "objective": "Salvar e remover em 3D",
+      "type": "interface",
+      "featureId": "DET-014",
+      "gtest": "ColumnUi.SavingABeamDetailIn3dKeepsTheResults",
+      "criterion": "Os resultados continuam na tela.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
     }
   ]

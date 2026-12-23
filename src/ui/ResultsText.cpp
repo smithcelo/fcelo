@@ -287,13 +287,42 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
                  "incorporada). Abra a viga com D para ver as barras.</i></p>";
 }
 
-QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
-    const auto t = concrete::takeoff(model, designs);
+QString columnsHtml(const model::StructuralModel& model, const std::map<int, concrete::ColumnDesign>& designs) {
+    if (designs.empty()) return {};
+    QString out = "<h3>Detalhamento dos pilares</h3><table cellspacing='0'>";
+    out += row({"Pilar (barras)", "Situação", "Aproveitamento", "Armadura (de baixo para cima)", "Aço (kg)"}, "th");
+    for (const auto& [id, design] : designs) {
+        const auto detail = model.details().find(id);
+        QStringList bars, steel;
+        if (detail != model.details().end())
+            for (int element : detail->second.elements) bars << bar(model, element);
+        for (const auto& l : design.lances)
+            if (l.bars())
+                steel << QString::fromUtf8("%1 φ%2").arg(l.bars()).arg(number(std::round(l.phi * 1e4) / 10));
+        out += row({bars.join(", "),
+                    design.ok() ? "<span style='color:#288c46'>atende</span>"
+                                : "<b style='color:#c81e1e'>não atende</b>",
+                    design.lances.empty() ? QString("—")
+                    : design.worst >= concrete::kBeyond ? QString("&gt; 999%")
+                                                        : number(std::round(100 * design.worst)) + "%",
+                    steel.isEmpty() ? QString("—") : steel.join(" · "),
+                    number(std::round(10 * (design.steelMass + design.stirrupMass)) / 10)});
+    }
+    return out + "</table><p><i>Aproveitamento: momento de cálculo / resistente na normal de cálculo, o maior entre "
+                 "base, topo e meio de cada lance (NBR 6118:2023; Emenda 1:2026 não incorporada). Abra o pilar com D "
+                 "para ver a seção.</i></p>";
+}
+
+QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs,
+                    const std::map<int, concrete::ColumnDesign>& columns) {
+    const auto t = concrete::takeoff(model, designs, columns);
     const auto fixed = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
-    const auto names = [](const std::vector<int>& ids) {
+    // Cada detalhamento pelos nomes das suas barras: "V1, V2; P3".
+    const auto names = [&](const std::vector<int>& ids) {
         QStringList out;
-        for (int id : ids) out << QString("V%1").arg(id);
-        return out.join(", ");
+        for (int id : ids)
+            out << QString::fromStdString(model.elementNames(model.details().at(id).elements));
+        return out.join("; ");
     };
     if (model.elements().empty()) return "<p>Desenhe a estrutura para ver o quantitativo.</p>";
 
@@ -307,7 +336,7 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
 
     out += "<h3>Aço das armaduras, por bitola</h3>";
     if (t.steel.empty()) {
-        out += "<p>Nenhuma armadura somada: detalhe as vigas (D) e calcule (F5).</p>";
+        out += "<p>Nenhuma armadura somada: detalhe as vigas e os pilares (D) e calcule (F5).</p>";
     } else {
         out += "<table cellspacing='0'>" + row({"Bitola", "Comprimento total (m)", "Massa (kg)"}, "th");
         for (const auto& item : t.steel)
@@ -322,7 +351,8 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
     if (!t.failing.empty()) notes << "<b style='color:#c81e1e'>Não atende, aço NÃO somado: " + names(t.failing) + ".</b>";
     if (!t.pending.empty()) notes << "<b>Calcule (F5) para somar o aço de: " + names(t.pending) + ".</b>";
     if (t.undetailedBeams) notes << QString("<b>Barras horizontais sem detalhamento (sem aço aqui): %1.</b>").arg(t.undetailedBeams);
-    if (t.columns) notes << QString("Pilares e barras inclinadas (sem aço aqui): %1.").arg(t.columns);
+    if (t.columns)
+        notes << QString("<b>Pilares e barras inclinadas sem detalhamento (sem aço aqui): %1.</b>").arg(t.columns);
     if (t.incomplete) notes << QString("<b>Barras sem material ou seção, fora do volume: %1.</b>").arg(t.incomplete);
     if (!t.otherConcrete.empty())
         notes << "<b>" + names(t.otherConcrete) + ": o fck usado no detalhamento é diferente do material das barras.</b>";

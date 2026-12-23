@@ -57,6 +57,9 @@ struct Station {
     double vrd = 0;
     double spacing = 0;                          // estribos
     double td = 0, trd = 0;                      // torção (0 = não dimensionada aqui)
+    // Flexão composta (normal alta ou momento lateral): atuante/resistente para
+    // (nd, md, myd) juntos; -1 quando vale a flexão simples.
+    double myd = 0, combined = -1;
     double torsionBottom = 0, torsionTop = 0;    // m² das faces reservados à torção
     double torsionRatio() const { return trd > 0 ? (td < 0 ? -td : td) / trd : 0; }
     bool torsionUnresisted() const { return trd <= 0 && (td > 500 || td < -500); }

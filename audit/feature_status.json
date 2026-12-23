@@ -1742,8 +1742,8 @@
     },
     {
       "id": "DET-010",
-      "name": "Força normal relevante não é aprovada",
-      "description": "Acima de 0,1 Ac fcd a viga não aparece como atendida.",
+      "name": "Viga comprimida e esbelta não é aprovada",
+      "description": "Desde a 0.21.0 a força normal alta é verificada (flexão composta); com λ acima de 90 a viga continua sem aprovação.",
       "category": "Concreto",
       "introducedIn": "0.20.0",
       "status": "PASS",
@@ -1752,7 +1752,7 @@
       ],
       "lastRun": "2026-12-23T07:28:48Z",
       "testedCommit": "06eea660d74b7e2d594969adf5208376bc416305",
-      "notes": ""
+      "notes": "Comportamento alterado na 0.21.0: antes, toda viga acima de 0,1 Ac fcd era reprovada."
     },
     {
       "id": "SOL-006",
@@ -1944,6 +1944,88 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-EDIT-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-012",
+      "name": "Flexo-compressão reta e oblíqua",
+      "description": "Equilíbrio de deformações da NBR 6118 para seção retangular ou T com barras, em qualquer direção de momento.",
+      "category": "Concreto",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-012-01",
+        "T-DET-012-02",
+        "T-DET-012-03",
+        "T-DET-012-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-001",
+      "name": "Detalhamento de pilares",
+      "description": "Pilar retangular ou quadrado por lance: momentos mínimos, 2ª ordem local, armadura, estribos, ganchos e traspasse.",
+      "category": "Concreto",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-001-01",
+        "T-PIL-001-02",
+        "T-PIL-001-03",
+        "T-PIL-001-04",
+        "T-PIL-001-05",
+        "T-PIL-001-06",
+        "T-PIL-001-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-002",
+      "name": "Janela de detalhamento de pilar",
+      "description": "D no pilar: lances, seção, diagrama de interação, opções e resumo nos resultados.",
+      "category": "Interface",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-002-01",
+        "T-PIL-002-02",
+        "T-PIL-002-03",
+        "T-PIL-002-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-013",
+      "name": "Vigas em flexão composta",
+      "description": "Vigas com força normal alta ou momento lateral dimensionadas e verificadas com N, Mz e My juntos.",
+      "category": "Concreto",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-013-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-014",
+      "name": "Salvar detalhamento em 3D mantém o cálculo",
+      "description": "Correção: em 3D, salvar ou remover um detalhamento apagava os resultados.",
+      "category": "Interface",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-014-01"
       ],
       "lastRun": null,
       "testedCommit": null,

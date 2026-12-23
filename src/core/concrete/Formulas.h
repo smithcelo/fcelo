@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Params.h"
 
+#include <string>
 #include <vector>
 
 // Fórmulas de concreto armado da ABNT NBR 6118:2023 para seção retangular em
@@ -10,6 +11,8 @@
 namespace viga::concrete {
 
 inline constexpr double kMaxFck = 50e6;
+// Dados fora dos limites cobertos; vazio se estiver tudo certo.
+std::string paramError(const Params& p);
 // Bitolas de barras longitudinais e de estribos (m).
 const std::vector<double>& barDiameters();
 const std::vector<double>& stirrupDiameters();

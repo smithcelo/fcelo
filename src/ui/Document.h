@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
@@ -134,6 +135,9 @@ public:
     bool setDetail(const concrete::BeamDetail& detail);
     // Detalha com os resultados atuais (2D ou 3D); sem resultados, só o erro.
     concrete::Design designFor(const concrete::BeamDetail& detail) const;
+    // O mesmo para pilares (detail.column).
+    const std::map<int, concrete::ColumnDesign>& columnDesigns() const { return columns_; }
+    concrete::ColumnDesign columnFor(const concrete::BeamDetail& detail) const;
     bool removeDetail(int id);
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
     const std::optional<solver::Stability>& overload() const { return overload_; }
@@ -168,6 +172,7 @@ private:
     std::optional<solver::Stability> overload_;
     std::optional<solver::Vibration> vibration_;
     std::map<int, concrete::Design> designs_;
+    std::map<int, concrete::ColumnDesign> columns_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

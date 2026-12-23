@@ -1,0 +1,49 @@
+#pragma once
+#include "core/concrete/Params.h"
+
+#include <array>
+#include <optional>
+#include <vector>
+
+// Seção de concreto armado em flexão composta oblíqua, pelo equilíbrio de
+// deformações da NBR 6118 (17.2.2): domínios de deformação, bloco retangular de
+// compressão e aço elastoplástico. z é a largura e y a altura, com a origem no
+// centro de gravidade do concreto. Mz positivo comprime o lado +y; My, o +z.
+// Unidades SI; força normal positiva é compressão.
+namespace viga::concrete {
+
+struct SteelBar {
+    double z = 0, y = 0, area = 0;
+};
+
+struct Section2d {
+    std::vector<std::array<double, 2>> outline;  // contorno (z, y), em sequência
+    std::vector<SteelBar> bars;
+};
+
+Section2d rectangleSection(double b, double h);
+
+struct Resultant {
+    double n = 0, mz = 0, my = 0;
+};
+
+// Esforços resistentes com a linha neutra a uma profundidade x da borda mais
+// comprimida; angle vai de +y (0) para +z (π/2) e indica o lado comprimido.
+Resultant resultant(const Params& p, const Section2d& section, double angle, double depth);
+
+// Normal máxima (compressão) e mínima (tração, negativa) que a seção resiste.
+std::array<double, 2> axialLimits(const Params& p, const Section2d& section);
+
+// Contorno de interação Mz × My na normal dada. Vazio se a normal não cabe.
+std::vector<std::array<double, 2>> interaction(const Params& p, const Section2d& section, double n,
+                                               int points = 72);
+
+// Atuante / resistente para (Nd, Mz, My): 1 é o limite. Valores grandes quando
+// nem a normal cabe.
+double capacityRatio(const Params& p, const Section2d& section, double n, double mz, double my,
+                     int points = 144);
+// O mesmo, mais rápido, para seção e armadura simétricas nos dois eixos.
+double symmetricRatio(const Params& p, const Section2d& section, double n, double mz, double my);
+
+inline constexpr double kBeyond = 9.99;  // razão informada quando não há equilíbrio
+}
