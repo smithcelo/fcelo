@@ -9,6 +9,8 @@
 #include <optional>
 #include <utility>
 
+class QTimer;
+
 namespace viga::ui {
 // Desenho em 3D: vistas, seleção e criação de nós e barras com coordenadas travadas.
 class Canvas3D : public QWidget {
@@ -66,6 +68,14 @@ public:
         redraw();
     }
     int sceneRenders() const { return renders_; }  // quantas vezes a imagem guardada foi refeita
+    // Forma de um modo (flambagem ou vibração) no lugar dos resultados; vazia:
+    // volta ao normal. Com animação, a forma vai e volta.
+    void setShape(std::vector<solver::Piece3d> shape, const QString& title = {});
+    bool showingShape() const { return !shape_.empty(); }
+    QString shapeTitle() const { return title_; }
+    void setAnimated(bool on);
+    bool animated() const;
+    double phase() const { return phase_; }
     int hiddenLabels() const { return hidden_; }  // valores sem espaço no último desenho
     QStringList shownLabels() const { return labels_; }  // valores escritos no último desenho
     QStringList readout() const { return readout_; }     // esforços no ponto sob o mouse
@@ -143,6 +153,7 @@ private:
     void drawCursor(QPainter& p) const;
     void drawSupports(QPainter& p) const;
     void drawResults(QPainter& p) const;    // deformada
+    void drawShape(QPainter& p) const;      // modo de flambagem ou de vibração
     void drawReactions(QPainter& p) const;
     void drawDiagrams(QPainter& p) const;      // as formas, atrás da estrutura
     void drawDiagramValues(QPainter& p) const;
@@ -208,6 +219,10 @@ private:
     double diagramFactor_ = 1;
     bool stressColors_ = true;
     bool showValues_ = true, showAlerts_ = true;
+    std::vector<solver::Piece3d> shape_;
+    QString title_;
+    QTimer* animation_ = nullptr;
+    double phase_ = 0;
     QPixmap scene_;
     bool sceneStale_ = true;
     int renders_ = 0;

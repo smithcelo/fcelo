@@ -57,6 +57,12 @@ private:
     void askTorsionStiffness();
     void syncAnalysis();
     void updateModes();
+    // Modos de flambagem e de vibração, desenhados na vista 3D.
+    void showMode(int index);
+    void hideShape();
+    void askVibration();
+    void showVibration(const solver::VibrationSettings& settings);
+    Plot currentPlot() const;
     void startPaste();
     void focusDrawing();
     // Projeto novo ou aberto, e modelo que ganhou ou perdeu a terceira dimensão.
@@ -93,6 +99,10 @@ private:
     QList<QAction*> analysisActions_;
     QComboBox* modeBox_ = nullptr;
     QList<QAction*> modeOptions_;
+    QCheckBox* animateBox_ = nullptr;
+    QAction* animateOption_ = nullptr;
+    bool showingVibration_ = false;
+    solver::VibrationSettings vibration_;
     QList<QAction*> scaleOptions_;
 };
 }

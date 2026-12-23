@@ -3,6 +3,7 @@
 #include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Solver.h"
+#include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
 
 #include <QObject>
@@ -115,6 +116,9 @@ public:
     // Estrutura 3D: os resultados vêm aqui.
     const std::optional<solver::Results3d>& spatialResults() const { return spatial_; }
     bool solved() const { return results_ || spatial_; }
+    // Frequências naturais: à parte do cálculo estático; mudar o modelo descarta.
+    bool vibrate(solver::VibrationSettings settings);
+    const std::optional<solver::Vibration>& vibration() const { return vibration_; }
     // Avisos de limite do último cálculo (vazios sem resultados).
     const std::vector<solver::StressWarning>& stressWarnings() const {
         static const std::vector<solver::StressWarning> none;
@@ -162,6 +166,7 @@ private:
     std::optional<solver::Results> results_;
     std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;
+    std::optional<solver::Vibration> vibration_;
     std::map<int, concrete::Design> designs_;
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;

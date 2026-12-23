@@ -56,6 +56,11 @@ Project fromJson(const std::string& text) {
             p.analysis.cantileverDouble = a.value("cantileverDouble", false);
             p.analysis.selfWeight = a.value("selfWeight", false);
             p.analysis.torsionStiffness = a.value("torsionStiffness", 1.0);
+            p.analysis.plumbAxis = a.value("plumbAxis", 0) == 1 ? 1 : 0;
+            p.analysis.physicalNonlinearity = a.value("physicalNonlinearity", false);
+            p.analysis.gammaF = a.value("gammaF", 1.4);
+            if (!(p.analysis.gammaF >= 1 && p.analysis.gammaF <= 3))
+                throw std::runtime_error("Coeficiente das cargas inválido.");
             if (!(p.analysis.torsionStiffness > 0 && p.analysis.torsionStiffness <= 1))
                 throw std::runtime_error("Rigidez à torção inválida.");
             if (!(p.analysis.deflectionRatio >= 0)) throw std::runtime_error("Limite de flecha inválido.");
@@ -199,6 +204,9 @@ std::string toJson(const Project& p) {
     analysis["cantileverDouble"] = p.analysis.cantileverDouble;
     analysis["selfWeight"] = p.analysis.selfWeight;
     analysis["torsionStiffness"] = p.analysis.torsionStiffness;
+    analysis["plumbAxis"] = p.analysis.plumbAxis;
+    analysis["physicalNonlinearity"] = p.analysis.physicalNonlinearity;
+    analysis["gammaF"] = p.analysis.gammaF;
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);

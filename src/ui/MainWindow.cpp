@@ -14,6 +14,11 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCheckBox>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QDialog>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDockWidget>
@@ -86,8 +91,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     hiddenBanner_->setStyleSheet("color:#6b4a80; padding:1px;");
     hiddenBanner_->hide();
     stack->addWidget(hiddenBanner_);
-    spatialBanner_ = new QLabel(tr("Estrutura 3D: cálculo linear. Depois de calcular, marque N, V, T ou M para ver "
-                                   "os diagramas e passe o mouse numa barra para ler os esforços no ponto."));
+    spatialBanner_ = new QLabel(tr("Estrutura 3D. Depois de calcular, marque N, V, T ou M para ver os diagramas e "
+                                   "passe o mouse numa barra para ler os esforços no ponto."));
     spatialBanner_->setObjectName("spatialBanner");
     spatialBanner_->setWordWrap(true);
     spatialBanner_->setAlignment(Qt::AlignCenter);
@@ -179,6 +184,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(document_, &Document::changed, this, [this] { adaptToModel(false); });
     // Os botões DEC, DMF e DEN acompanham o que está marcado na vista 3D.
     connect(view3d_->canvas(), &Canvas3D::diagramsChanged, this, [this] {
+        if (view3d_->canvas()->diagrams()) hideShape();  // diagramas e modo não se misturam
         if (!document_->model().spatial()) return;
         const unsigned shown = view3d_->canvas()->diagrams();
         const Plot plot = shown == Canvas3D::ShearForce      ? Plot::Shear
@@ -359,6 +365,8 @@ void MainWindow::buildActions() {
                           [this] { openDetail(); });
     detail->setIconText(tr("Detalhar viga (D)"));
     analyzeMenu->addAction(detail);
+    analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F6},
+                                  [this] { askVibration(); }));
     analyzeMenu->addSeparator();
     const std::tuple<QString, const char*, solver::AnalysisType> types[] = {
         {tr("Linear"), "analysisLinear", solver::AnalysisType::Linear},
@@ -504,8 +512,14 @@ void MainWindow::buildActions() {
     modeBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     modeOptions_ = {toolbar->addSeparator(), toolbar->addWidget(modeBox_)};
     for (auto* a : modeOptions_) a->setVisible(false);
-    connect(modeBox_, &QComboBox::currentIndexChanged, this,
-            [this](int index) { canvas_->setBucklingMode(std::max(index, 0)); });
+    connect(modeBox_, &QComboBox::currentIndexChanged, this, [this](int index) { showMode(index); });
+    animateBox_ = new QCheckBox(tr("Animar"));
+    animateBox_->setObjectName("animateMode");
+    animateBox_->setChecked(true);
+    animateOption_ = toolbar->addWidget(animateBox_);
+    animateOption_->setVisible(false);
+    connect(animateBox_, &QCheckBox::toggled, this,
+            [this](bool on) { view3d_->canvas()->setAnimated(on); });
     loadOptions_ = {toolbar->addSeparator()};
     loadEdit_ = new QLineEdit("10");
     loadEdit_->setObjectName("newLoadValue");
@@ -565,8 +579,9 @@ void MainWindow::buildActions() {
 
 void MainWindow::calculate() {
     if (!document_->analyze()) return;
-    if (document_->spatialResults()) {
+    if (const auto& spatial = document_->spatialResults()) {
         setSpatialView(true);
+        if (!spatial->modes.empty()) showSpatialPlot(Plot::Buckling);
         return;
     }
     // Na análise de flambagem, o que se quer ver é o modo.
@@ -584,7 +599,7 @@ void MainWindow::applyDeflectionLimit() {
     auto options = document_->analysisOptions();
     if (options.deflectionRatio == *value) return;
     const bool had = document_->solved() || document_->overload().has_value();
-    const Plot plot = canvas_->plot();
+    const Plot plot = currentPlot();
     options.deflectionRatio = *value;
     document_->setAnalysisOptions(options);
     // Quem já tinha calculado vê o efeito na hora.
@@ -595,7 +610,7 @@ void MainWindow::setSelfWeight(bool on) {
     auto options = document_->analysisOptions();
     if (options.selfWeight == on) return;
     const bool had = document_->solved() || document_->overload().has_value();
-    const Plot plot = canvas_->plot();
+    const Plot plot = currentPlot();
     options.selfWeight = on;
     document_->setAnalysisOptions(options);
     if (had && document_->analyze()) showPlot(plot);
@@ -624,15 +639,22 @@ void MainWindow::openDetail() {
     dialog->open();
 }
 
+Plot MainWindow::currentPlot() const {
+    for (int i = 0; i < 8; ++i)
+        if (plotActions_[i] && plotActions_[i]->isChecked()) return static_cast<Plot>(i);
+    return canvas_->plot();
+}
+
 void MainWindow::chooseAnalysis(solver::AnalysisType type) {
-    const Plot plot = canvas_->plot();
+    const Plot plot = currentPlot();
     const bool had = document_->solved();
     auto options = document_->analysisOptions();
     if (options.type == type) return;
     options.type = type;
     document_->setAnalysisOptions(options);
-    if (!had || !document_->analyze() || !document_->results()) return;
-    const bool modes = !document_->results()->modes.empty();
+    if (!had || !document_->analyze()) return;
+    const bool modes = (document_->results() && !document_->results()->modes.empty()) ||
+                       (document_->spatialResults() && !document_->spatialResults()->modes.empty());
     showPlot(modes ? Plot::Buckling : plot == Plot::Buckling ? Plot::Structure : plot);
 }
 
@@ -675,13 +697,106 @@ void MainWindow::syncAnalysis() {
 
 void MainWindow::updateModes() {
     const QSignalBlocker block(modeBox_);
-    const auto& results = document_->results();
-    const int count = results ? static_cast<int>(results->modes.size()) : 0;
+    const auto comma = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
     modeBox_->clear();
-    for (int i = 0; i < count; ++i)
-        modeBox_->addItem(tr("Modo %1: λ = %2").arg(i + 1).arg(
-            QString::number(results->modes[i].factor, 'f', 3).replace('.', ',')));
+    if (showingVibration_ && document_->vibration()) {
+        const auto& modes = document_->vibration()->modes;
+        for (std::size_t i = 0; i < modes.size(); ++i)
+            modeBox_->addItem(tr("Modo %1: f = %2 Hz").arg(i + 1).arg(comma(modes[i].frequency, 2)));
+    } else {
+        std::vector<double> factors;
+        if (const auto& results = document_->results())
+            for (const auto& mode : results->modes) factors.push_back(mode.factor);
+        if (const auto& spatial = document_->spatialResults())
+            for (const auto& mode : spatial->modes) factors.push_back(mode.factor);
+        for (std::size_t i = 0; i < factors.size(); ++i)
+            modeBox_->addItem(tr("Modo %1: λ = %2").arg(i + 1).arg(comma(factors[i], 3)));
+    }
     canvas_->setBucklingMode(0);
+}
+
+void MainWindow::showMode(int index) {
+    index = std::max(index, 0);
+    const auto comma = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
+    Canvas3D* view = view3d_->canvas();
+    const auto at = static_cast<std::size_t>(index);
+    const auto& vibration = document_->vibration();
+    const auto& spatial = document_->spatialResults();
+    if (showingVibration_ && vibration && at < vibration->modes.size()) {
+        const auto& mode = vibration->modes[at];
+        view->setShape(mode.pieces, tr("Vibração, modo %1: f = %2 Hz (a forma não tem escala)")
+                                        .arg(index + 1).arg(comma(mode.frequency, 2)));
+    } else if (spatial && at < spatial->modes.size() && currentPlot() == Plot::Buckling) {
+        const auto& mode = spatial->modes[at];
+        view->setShape(mode.pieces, tr("Flambagem, modo %1: λ = %2 (a forma não tem escala)")
+                                        .arg(index + 1).arg(comma(mode.factor, 3)));
+    } else {
+        canvas_->setBucklingMode(index);
+        return;
+    }
+    view->setAnimated(animateBox_->isChecked());
+}
+
+void MainWindow::hideShape() {
+    if (!showingVibration_ && !view3d_->canvas()->showingShape()) return;
+    showingVibration_ = false;
+    view3d_->canvas()->setShape({});
+    animateOption_->setVisible(false);
+    for (auto* a : modeOptions_) a->setVisible(false);
+}
+
+void MainWindow::askVibration() {
+    auto* dialog = new QDialog(this);
+    dialog->setObjectName("vibrationDialog");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Frequências naturais"));
+    auto* layout = new QVBoxLayout(dialog);
+    auto* hint = new QLabel(tr("Vibração livre, sem amortecimento. O peso próprio das barras sempre conta como "
+                               "massa; das cargas, só as verticais para baixo."));
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    auto* form = new QFormLayout;
+    layout->addLayout(form);
+    auto* modes = new QSpinBox;
+    modes->setObjectName("vibrationModes");
+    modes->setRange(1, 30);
+    modes->setValue(vibration_.modes);
+    auto* share = new QSpinBox;
+    share->setObjectName("vibrationLoadShare");
+    share->setRange(0, 100);
+    share->setSuffix(" %");
+    share->setValue(static_cast<int>(std::lround(100 * vibration_.loadsAsMass)));
+    form->addRow(tr("Número de modos"), modes);
+    form->addRow(tr("Parte das cargas que vira massa"), share);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancelar"));
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this, dialog, modes, share] {
+        vibration_.modes = modes->value();
+        vibration_.loadsAsMass = share->value() / 100.0;
+        dialog->accept();
+        showVibration(vibration_);
+    });
+    dialog->resize(420, dialog->sizeHint().height());
+    dialog->open();
+}
+
+void MainWindow::showVibration(const solver::VibrationSettings& settings) {
+    hideShape();
+    if (!document_->vibrate(settings)) return;
+    showPlot(Plot::Structure);
+    setSpatialView(true);
+    Canvas3D* view = view3d_->canvas();
+    view->setDiagrams(0);
+    // Estrutura plana: vista de frente, como no desenho 2D.
+    if (!document_->model().spatial()) view->setPreset(view::Preset::Front);
+    showingVibration_ = true;
+    updateModes();
+    for (auto* a : modeOptions_) a->setVisible(true);
+    animateOption_->setVisible(true);
+    showMode(0);
+    bottom_->setCurrentWidget(results_);
 }
 
 bool MainWindow::spatialView() const { return views_->currentWidget() == view3d_; }
@@ -697,6 +812,7 @@ bool MainWindow::setSpatialView(bool on) {
         return false;
     }
     check(on);
+    if (!on) hideShape();
     if (on == spatialView()) return true;
     if (on) {
         // Diagramas são do desenho 2D.
@@ -732,17 +848,36 @@ void MainWindow::adaptToModel(bool loaded) {
 
 bool MainWindow::showSpatialPlot(Plot plot) {
     const auto keep = [this](Plot value) { plotActions_[static_cast<int>(value)]->setChecked(true); };
-    if (plot == Plot::Rotation || plot == Plot::Buckling || plot == Plot::Detailing) {
+    if (plot == Plot::Rotation || plot == Plot::Detailing) {
         emit document_->message(plot == Plot::Rotation
                                     ? tr("Em 3D, os giros dos nós estão na aba Resultados.")
-                                : plot == Plot::Buckling
-                                    ? tr("Flambagem ainda não existe em 3D.")
                                     : tr("Em 3D, o detalhamento aparece nas cores das vigas: selecione a viga e "
                                          "tecle D para detalhar."));
         keep(Plot::Structure);
         return false;
     }
     setSpatialView(true);
+    if (plot == Plot::Buckling) {
+        if (!document_->spatialResults() || document_->spatialResults()->modes.empty()) {
+            // Os modos só existem na análise de flambagem.
+            const auto previous = document_->analysisOptions();
+            auto options = previous;
+            options.type = solver::AnalysisType::Buckling;
+            document_->setAnalysisOptions(options);
+            if (!document_->spatialResults() && !document_->analyze()) {
+                document_->setAnalysisOptions(previous);
+                keep(Plot::Structure);
+                return false;
+            }
+        }
+        view3d_->canvas()->setDiagrams(0);
+        keep(Plot::Buckling);
+        updateModes();
+        for (auto* a : modeOptions_) a->setVisible(true);
+        animateOption_->setVisible(true);
+        showMode(0);
+        return true;
+    }
     const unsigned diagrams = plot == Plot::Shear    ? Canvas3D::ShearForce
                               : plot == Plot::Moment ? Canvas3D::BendingMoment
                               : plot == Plot::Axial  ? Canvas3D::AxialForce
@@ -759,6 +894,7 @@ bool MainWindow::showSpatialPlot(Plot plot) {
 }
 
 bool MainWindow::showPlot(Plot plot) {
+    hideShape();
     // Estrutura 3D: os resultados aparecem na própria vista 3D.
     if (document_->model().spatial()) return showSpatialPlot(plot);
     if (spatialView() && plot != Plot::Structure) setSpatialView(false);
@@ -813,6 +949,17 @@ void MainWindow::showResults() {
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure && canvas_->plot() != Plot::Detailing)
         showPlot(Plot::Structure);
+    // Um novo cálculo troca os modos desenhados; uma edição os apaga.
+    if (view3d_->canvas()->showingShape()) {
+        const bool kept = showingVibration_ ? document_->vibration().has_value()
+                                            : document_->spatialResults() &&
+                                                  !document_->spatialResults()->modes.empty();
+        if (kept) showMode(0);
+        else {
+            hideShape();
+            if (currentPlot() == Plot::Buckling) plotActions_[0]->setChecked(true);
+        }
+    }
     const auto& overload = document_->overload();
     showBanners();
     const QString warning = overload ? overloadHtml(document_->model(), *overload) : QString();
@@ -821,7 +968,7 @@ void MainWindow::showResults() {
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
-        results_->setHtml(detailsHtml(document_->model(), document_->designs()) +
+        results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
@@ -830,6 +977,10 @@ void MainWindow::showResults() {
         bottom_->setCurrentWidget(results_);
     } else if (!results_->toPlainText().isEmpty()) {
         results_->setPlainText(tr("O modelo mudou ou não pôde ser calculado. Use Calcular (F5)."));
+    }
+    if (const auto& vibration = document_->vibration()) {
+        const QString table = vibrationHtml(*vibration);
+        results_->setHtml(document_->solved() ? table + results_->toHtml() : table);
     }
 }
 

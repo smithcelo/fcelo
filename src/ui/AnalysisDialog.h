@@ -5,6 +5,7 @@
 
 class QLabel;
 class QCheckBox;
+class QComboBox;
 class QLineEdit;
 class QSpinBox;
 
@@ -19,7 +20,9 @@ private:
     void apply();
 
     Document* document_;
-    QLineEdit *plumb_, *bow_;
+    QLineEdit *plumb_, *bow_, *gammaF_ = nullptr;
+    QComboBox* plumbAxis_ = nullptr;
+    QCheckBox* physical_ = nullptr;
     QSpinBox* steps_;
     QCheckBox* cantilever_ = nullptr;
     QLabel* error_;

@@ -13,9 +13,11 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTimer>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace viga::ui {
 namespace {
@@ -818,6 +820,16 @@ void Canvas3D::drawScene(QPainter& p) {
     queued_.clear();
     labels_.clear();
     hidden_ = 0;
+    if (!shape_.empty()) {
+        colors_.clear();
+        barShares_.clear();
+        loadAreas_.clear();
+        drawGrid(p);
+        drawStructure(p);
+        drawShape(p);
+        drawAxes(p);
+        return;
+    }
     prepareColors();
     prepareDiagrams();
     drawGrid(p);
@@ -840,6 +852,65 @@ void Canvas3D::drawScene(QPainter& p) {
     drawLabels(p);
     drawLegend(p);
     drawAxes(p);
+}
+
+void Canvas3D::setShape(std::vector<solver::Piece3d> shape, const QString& title) {
+    if (shape.empty() && shape_.empty()) return;
+    shape_ = std::move(shape);
+    title_ = title;
+    phase_ = 0;
+    if (shape_.empty()) setAnimated(false);
+    redraw();
+}
+
+void Canvas3D::setAnimated(bool on) {
+    if (!animation_) {
+        if (!on) return;
+        animation_ = new QTimer(this);
+        animation_->setInterval(40);
+        connect(animation_, &QTimer::timeout, this, [this] {
+            if (!isVisible()) return;
+            phase_ = std::fmod(phase_ + 2 * std::numbers::pi / 40, 2 * std::numbers::pi);
+            redraw();
+        });
+    }
+    if (on && !shape_.empty()) {
+        animation_->start();
+    } else {
+        animation_->stop();
+        if (phase_ != 0) phase_ = 0, redraw();
+    }
+}
+
+bool Canvas3D::animated() const { return animation_ && animation_->isActive(); }
+
+void Canvas3D::drawShape(QPainter& p) const {
+    const auto& m = document_->model();
+    if (m.nodes().empty()) return;
+    // O maior deslocamento da forma (igual a 1) aparece com 8% da estrutura.
+    double size = 1;
+    const auto first = m.nodes().begin()->first;
+    for (const auto& [id, n] : m.nodes()) size = std::max(size, view::norm(m.point3d(id) - m.point3d(first)));
+    const double scale = 0.08 * size * std::cos(phase_);
+    p.setPen(QPen(QColor(205, 70, 20), 2.5));
+    p.setBrush(Qt::NoBrush);
+    std::map<int, solver::LocalAxes> axes;
+    for (const auto& piece : shape_) {
+        if (!m.elements().count(piece.element) || !visibleElement(piece.element)) continue;
+        auto found = axes.find(piece.element);
+        if (found == axes.end()) found = axes.emplace(piece.element, solver::localAxes(m, piece.element)).first;
+        const auto& frame = found->second;
+        QPolygonF line;
+        for (int i = 0; i <= 8; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 8;
+            const auto u = piece.moved(s);
+            line << camera_.toScreen(m.pointOn3d(piece.element, s) +
+                                     (frame.x * u[0] + frame.y * u[1] + frame.z * u[2]) * scale);
+        }
+        p.drawPolyline(line);
+    }
+    p.setPen(kInk);
+    p.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignTop | Qt::AlignHCenter | Qt::TextWordWrap, title_);
 }
 
 void Canvas3D::drawGrid(QPainter& p) const {

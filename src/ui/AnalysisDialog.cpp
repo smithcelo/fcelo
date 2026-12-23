@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -37,9 +38,26 @@ AnalysisDialog::AnalysisDialog(Document* document, QWidget* parent) : QDialog(pa
     steps_->setRange(1, 1000);
     steps_->setValue(options.steps);
 
+    plumbAxis_ = new QComboBox;
+    plumbAxis_->setObjectName("plumbAxis");
+    plumbAxis_->addItems({tr("X"), tr("Y")});
+    plumbAxis_->setCurrentIndex(options.plumbAxis);
+    plumbAxis_->setEnabled(document_->model().spatial());
+    gammaF_ = new QLineEdit(QString::fromStdString(units::formatDecimal(options.gammaF)));
+    gammaF_->setObjectName("gammaF");
+
     form->addRow(tr("Desaprumo global, 1 /"), plumb_);
+    form->addRow(tr("Direção do desaprumo (3D)"), plumbAxis_);
     form->addRow(tr("Imperfeição com a forma do 1º modo (mm)"), bow_);
     form->addRow(tr("Incrementos de carga (grandes deslocamentos)"), steps_);
+    form->addRow(tr("Coeficiente das cargas no γz"), gammaF_);
+
+    physical_ = new QCheckBox(tr("Não linearidade física (NBR 6118): reduzir o EI do concreto"));
+    physical_->setObjectName("physicalNonlinearity");
+    physical_->setToolTip(tr("Aproximação do item 15.7.3: EI × 0,8 nos pilares e × 0,4 nas demais barras de "
+                             "concreto, na análise toda."));
+    physical_->setChecked(options.physicalNonlinearity);
+    layout->addWidget(physical_);
 
     cantilever_ = new QCheckBox(tr("Flecha em balanço: usar o dobro do comprimento como vão (NBR 6118)"));
     cantilever_->setObjectName("cantileverDouble");
@@ -73,7 +91,15 @@ void AnalysisDialog::apply() {
         error_->setText(tr("A imperfeição em mm não pode ser negativa."));
         return;
     }
+    const auto gammaF = units::parseDecimal(gammaF_->text().trimmed().toStdString());
+    if (!gammaF || *gammaF < 1 || *gammaF > 3) {
+        error_->setText(tr("No coeficiente do γz, informe um número de 1 a 3 (o usual é 1,4)."));
+        return;
+    }
     auto options = document_->analysisOptions();
+    options.plumbAxis = plumbAxis_->currentIndex();
+    options.physicalNonlinearity = physical_->isChecked();
+    options.gammaF = *gammaF;
     options.plumb = *plumb > 0 ? 1 / *plumb : 0;
     options.bow = units::fromMilli(*bow);
     options.steps = steps_->value();

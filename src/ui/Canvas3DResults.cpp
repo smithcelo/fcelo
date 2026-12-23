@@ -515,7 +515,7 @@ void Canvas3D::drawLegend(QPainter& p) const {
 // Todos os esforços no ponto da barra sob o mouse.
 void Canvas3D::drawReadout(QPainter& p) const {
     const auto& r = document_->spatialResults();
-    if (!r || tool_ != Canvas::Tool::Select || !cursor_ || !hovering_ || pan_ || orbit_) return;
+    if (!r || !shape_.empty() || tool_ != Canvas::Tool::Select || !cursor_ || !hovering_ || pan_ || orbit_) return;
     const auto& m = document_->model();
     if (nodeUnder(*cursor_, kNodePx)) return;
     const auto element = elementUnder(*cursor_, 10);

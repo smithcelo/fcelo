@@ -43,7 +43,8 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 }
 
 void Document::discardResults() {
-    if (!results_ && !overload_ && !spatial_) return;
+    if (!results_ && !overload_ && !spatial_ && !vibration_) return;
+    vibration_.reset();
     results_.reset();
     spatial_.reset();
     overload_.reset();
@@ -73,13 +74,28 @@ bool Document::analyze() {
     return solved();
 }
 
+bool Document::vibrate(solver::VibrationSettings settings) {
+    settings.planar = !project_.model.spatial();
+    settings.torsionStiffness = project_.analysis.torsionStiffness;
+    settings.physicalNonlinearity = project_.analysis.physicalNonlinearity;
+    auto result = solver::vibrate(project_.model, settings);
+    for (const auto& error : result.errors)
+        emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
+    if (result.errors.empty()) vibration_ = std::move(result);
+    else vibration_.reset();
+    emit resultsChanged();
+    return vibration_.has_value();
+}
+
 void Document::restore(const model::StructuralModel& m) {
     project_.model = m;
-    discardResults();
+    // A seleção é limpa antes de qualquer aviso: quem escuta não pode encontrar
+    // um item que já não existe.
     nodes_.removeIf([&](int id) { return !m.nodes().count(id); });
     elements_.removeIf([&](int id) { return !m.elements().count(id); });
     loads_.removeIf([&](int id) { return !m.loads().count(id); });
     supports_.removeIf([&](int id) { return !m.supports().count(id); });
+    discardResults();
     emit changed();
     emit selectionChanged();
 }

@@ -68,6 +68,43 @@ QString storeyTable(const solver::Results& r) {
     return html + "</table><p>Deslocamento: média dos nós do nível. Nenhum limite de norma é verificado.</p>";
 }
 
+// γz: um valor por direção horizontal em que há carga.
+QString gammaZTable(const std::array<std::optional<solver::GammaZ>, 2>& gamma, std::size_t storeys, bool spatial) {
+    if (!gamma[0] && !gamma[1]) return {};
+    QString html = "<b>Coeficiente γz (NBR 6118, 15.5.3)</b><table>" +
+                   row({"Direção", "γz", "M1,tot,d (kN·m)", "ΔMtot,d (kN·m)", "Situação"}, "th");
+    for (int axis = 0; axis < 2; ++axis) {
+        const auto& g = gamma[static_cast<std::size_t>(axis)];
+        if (!g) continue;
+        const QString state = g->value <= 1.1 ? "nós fixos: a 2ª ordem global pode ser desprezada"
+                              : g->value <= 1.3
+                                  ? "nós móveis: majore os esforços horizontais por 0,95·γz = " + number(0.95 * g->value)
+                                  : "<b style='color:#b02020'>acima de 1,3: o γz não vale; use a análise P-Delta</b>";
+        html += row({!spatial || axis == 0 ? "X" : "Y", g->value < 10 ? number(g->value) : QString("10 ou mais"),
+                     number(units::toKilo(g->moment)), number(units::toKilo(g->increment)), state});
+    }
+    html += "</table><p>Com as cargas multiplicadas pelo coeficiente escolhido em Analisar → Imperfeições e opções "
+            "e o EI do concreto reduzido (0,8 nos pilares, 0,4 nas demais barras).";
+    if (storeys < 4)
+        html += QString(" <b>A norma só admite o γz em estruturas de pelo menos quatro andares (aqui: %1): use o "
+                        "valor apenas como indicação.</b>").arg(storeys);
+    return html + "</p>";
+}
+
+QString storeyTable3d(const solver::Results3d& r) {
+    QString html = "<b>Deslocamento lateral por pavimento</b><table>" +
+                   row({"Nível Z (m)", "h (m)", "UX (mm)", "UY (mm)", "ΔX (mm)", "ΔY (mm)", "h/ΔX", "h/ΔY"}, "th");
+    for (const auto& s : r.storeys) {
+        const auto ratio = [&](double drift) {
+            return std::abs(drift) > 1e-9 ? number(std::round(s.height / std::abs(drift))) : QString("—");
+        };
+        html += row({number(s.z), number(s.height), number(units::toMilli(s.ux)), number(units::toMilli(s.uy)),
+                     number(units::toMilli(s.driftX)), number(units::toMilli(s.driftY)), ratio(s.driftX),
+                     ratio(s.driftY)});
+    }
+    return html + "</table><p>Média dos nós do nível. Nenhum limite de norma é verificado.</p>";
+}
+
 QString secondOrderTable(const solver::Results& r) {
     const double moment = std::max(std::abs(r.maxMoment.value), std::abs(r.minMoment.value));
     double sway = 0;
@@ -133,6 +170,7 @@ QString resultsHtml(const model::StructuralModel& m, const solver::Results& r) {
     html += checksHtml(m, r);
     if (r.firstOrder) html += secondOrderTable(r);
     if (!r.storeys.empty()) html += storeyTable(r) + "<br>";
+    html += gammaZTable(r.gammaZ, r.storeys.size(), false);
     html += "<b>Reações de apoio</b><table>" +
                    row({"Nó", "Força vertical (kN)", "", "Força horizontal (kN)", "", "Momento (kN·m)", ""}, "th");
     for (const auto& x : r.reactions)
@@ -198,6 +236,32 @@ QString resultsHtml(const model::StructuralModel& m, const solver::Results& r) {
                                             : QString("Não inclui peso próprio.");
     html += QString("</table><p>%1 %2 Não inclui deformação por cortante.</p>").arg(scope, weight);
     for (const auto& note : r.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
+    return html;
+}
+
+QString vibrationHtml(const solver::Vibration& v) {
+    QString html = "<h3>Frequências naturais</h3><p>Massa considerada: " + number(v.totalMass / 1000) +
+                   " t (peso das barras e a parcela escolhida das cargas verticais).</p><table>" +
+                   row({"Modo", "f (Hz)", "Período T (s)", "Massa em X (%)", "Massa em Y (%)", "Massa em Z (%)"},
+                       "th");
+    std::array<double, 3> sum{};
+    for (std::size_t i = 0; i < v.modes.size(); ++i) {
+        const auto& mode = v.modes[i];
+        QStringList cells{QString::number(i + 1), number(mode.frequency), number(1 / mode.frequency)};
+        for (std::size_t k = 0; k < 3; ++k) {
+            cells << number(std::round(1000 * mode.massShare[k]) / 10);
+            sum[k] += mode.massShare[k];
+        }
+        html += row(cells);
+    }
+    QStringList total{"<b>Soma</b>", "", ""};
+    for (double value : sum) total << number(std::round(1000 * value) / 10);
+    html += row(total) + "</table><p>Massa: parte da massa total que o modo mobiliza em cada direção (X e Y "
+            "horizontais, Z vertical).</p><p>Vibração vertical causada por pessoas (NBR 6118, 23.3): a frequência "
+            "deve passar de 1,2 × a crítica do uso: ginásio 8,0 Hz; dança ou concerto sem cadeiras fixas 7,0 Hz; "
+            "passarela 4,5 Hz; escritório 4,0 Hz; concerto com cadeiras fixas 3,5 Hz. Compare com o primeiro modo "
+            "que mobiliza massa em Z; o programa não faz essa verificação.</p>";
+    for (const auto& note : v.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     return html;
 }
 
@@ -270,10 +334,47 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
 
 QString spatialResultsHtml(const model::StructuralModel& model, const solver::Results3d& r) {
     const auto kilo = [](double v) { return number(units::toKilo(v)); };
-    QString html = "<b>Análise 3D linear</b>";
+    QString html = "<p>Análise 3D: <b>" + analysisName(r.type) + "</b></p>";
+    if (r.type == solver::AnalysisType::Buckling && !r.modes.empty()) {
+        html += "<b>Cargas críticas de flambagem</b><table>" +
+                row({"Modo", "Fator λ (carga crítica = λ × cargas atuais)"}, "th");
+        for (std::size_t i = 0; i < r.modes.size(); ++i)
+            html += row({QString::number(i + 1), number(r.modes[i].factor)});
+        html += "</table>";
+        if (r.modes.front().factor < 1)
+            html += "<p style='color:#b02020'><b>λ menor que 1: as cargas atuais já passam da carga crítica.</b></p>";
+        html += "<br><b>Barras comprimidas, no 1º modo</b><table>" +
+                row({"Barra", "N atual (kN)", "N crítico (kN)", "Comprimento de flambagem (m)", "K"}, "th");
+        for (const auto& item : r.compressed)
+            html += row({bar(model, item.element), kilo(item.axial), kilo(item.critical),
+                         number(item.effectiveLength), number(item.k)});
+        html += "</table><p>K é o comprimento de flambagem (no plano de menor inércia) dividido pelo comprimento da "
+                "barra. Em barras pouco comprimidas, K sai alto e não serve para dimensionar. Os esforços e "
+                "deslocamentos abaixo são os da análise linear.</p>";
+    }
     for (const auto& note : r.notes) html += "<p>" + QString::fromStdString(note).toHtmlEscaped() + "</p>";
     if (r.selfWeight > 0) html += "<p>Peso próprio incluído: " + kilo(r.selfWeight) + " kN.</p>";
     html += "<br>" + checksHtml(model, r);
+    if (r.firstOrder) {
+        double moment = 0, sway = 0;
+        for (const auto& member : r.members)
+            for (auto effort : {solver::Effort::MomentY, solver::Effort::MomentZ}) {
+                const auto& span = member.effort[static_cast<std::size_t>(effort)];
+                moment = std::max({moment, std::abs(span.max), std::abs(span.min)});
+            }
+        for (const auto& d : r.displacements) sway = std::max(sway, std::hypot(d.value[0], d.value[1]));
+        const auto ratio = [](double now, double before) {
+            return before > 1e-9 ? number(now / before) : QString("—");
+        };
+        html += "<br><b>Comparação com a análise linear</b><table>" + row({"", "Linear", "P-Delta", "Razão"}, "th") +
+                row({"Maior momento (kN·m)", kilo(r.firstOrder->moment), kilo(moment),
+                     ratio(moment, r.firstOrder->moment)}) +
+                row({"Maior deslocamento horizontal de nó (mm)", number(units::toMilli(r.firstOrder->sway)),
+                     number(units::toMilli(sway)), ratio(sway, r.firstOrder->sway)}) +
+                "</table>";
+    }
+    if (!r.storeys.empty()) html += "<br>" + storeyTable3d(r);
+    if (r.gammaZ[0] || r.gammaZ[1]) html += "<br>" + gammaZTable(r.gammaZ, r.storeys.size(), true);
 
     html += "<br><b>Reações de apoio</b><table>" +
             row({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN·m)", "MY (kN·m)", "MZ (kN·m)"}, "th");
