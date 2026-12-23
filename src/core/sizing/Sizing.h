@@ -41,7 +41,9 @@ struct Trial {
 // Uma viga ou um pilar inteiro: o detalhamento gravado ou as barras em sequência.
 struct Member {
     concrete::BeamDetail detail;
-    Shape current;
+    Shape current;     // a do primeiro trecho
+    bool mixed = false;  // pilar que muda de seção ao longo da altura
+    Consumption now;   // concreto e fôrma de hoje, trecho a trecho
     double length = 0;
     std::vector<Trial> trials;  // a primeira é a seção atual
 };

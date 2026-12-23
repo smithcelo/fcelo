@@ -263,7 +263,7 @@ void SizingDialog::arrange() {
             return item;
         };
         cell(Piece, QString::fromStdString(m.elementNames(member.detail.elements)));
-        cell(Current, shapeText(member.current));
+        cell(Current, member.mixed ? tr("varia (%1 na base)").arg(shapeText(member.current)) : shapeText(member.current));
         auto* state = cell(State, now.ok ? tr("atende") : tr("não atende"));
         state->setForeground(now.ok ? QColor(40, 140, 70) : QColor(200, 30, 30));
         state->setToolTip(QString::fromStdString(now.reason));
@@ -282,7 +282,7 @@ void SizingDialog::arrange() {
         });
         for (int t : passing) {
             const auto& trial = member.trials[static_cast<std::size_t>(t)];
-            box->addItem(shapeText(trial.shape) + " · R$ " + decimal(trial.use.cost(prices_), 0), t);
+            box->addItem((t == 0 && member.mixed ? tr("como está") : shapeText(trial.shape)) + " · R$ " + decimal(trial.use.cost(prices_), 0), t);
         }
         if (passing.empty()) box->addItem(tr("nenhuma atende"), -1), box->setEnabled(false), ++without;
         else if (chosen[i] >= 0) box->setCurrentIndex(box->findData(chosen[i]));
@@ -417,7 +417,14 @@ void SizingDialog::apply() {
         if (table_->item(r, Apply)->checkState() != Qt::Checked) continue;
         const auto& member = members_[static_cast<std::size_t>(r)];
         const int pick = qobject_cast<QComboBox*>(table_->cellWidget(r, Chosen))->currentData().toInt();
+        // Sem mudar de seção só há o que fazer se for para gravar o detalhamento; um pilar
+        // que varia fica como está.
+        if (pick == 0 && (member.mixed || !detail_->isChecked())) continue;
         if (pick >= 0) chosen.emplace_back(member.detail, member.trials[static_cast<std::size_t>(pick)].shape);
+    }
+    if (chosen.empty()) {
+        status_->setText(tr("As marcadas já estão com a seção escolhida: não há o que trocar."));
+        return;
     }
     const bool columns = kind() == Columns, detail = detail_->isChecked();
     if (!document_->applySections(chosen, detail)) {

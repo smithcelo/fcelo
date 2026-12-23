@@ -75,7 +75,21 @@ std::vector<Member> members(const StructuralModel& m, bool columns, const std::s
         }
         if (!member.detail.id) member.detail.params.fck = m.materials().at(e.material).strengthCompression;
         member.detail.column = columns;
-        for (int own : elements) member.length += m.length(own);
+        bool known = true;
+        for (int own : elements) {
+            Shape shape;
+            known = known && shapeOf(m, own, shape);
+            member.mixed = member.mixed || shape != member.current;
+            Member part;
+            part.length = m.length(own);
+            const auto use = consumption(part, shape, columns, 0);
+            member.now.concrete += use.concrete, member.now.form += use.form;
+            member.length += part.length;
+        }
+        if (!known) {
+            if (skipped) skipped->insert(skipped->end(), elements.begin(), elements.end());
+            continue;
+        }
         out.push_back(std::move(member));
     }
     return out;

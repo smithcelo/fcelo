@@ -239,7 +239,7 @@ std::vector<sizing::Member> Document::trySections(bool columns, const QSet<int>&
     for (auto& member : out) {
         member.trials.push_back({member.current, false, {}, {}});
         for (const auto& shape : sizing::usualShapes(columns, keepWidth ? member.current.b : 0))
-            if (shape != member.current) member.trials.push_back({shape, false, {}, {}});
+            if (shape != member.current || member.mixed) member.trials.push_back({shape, false, {}, {}});
         for (std::size_t t = 0; t < member.trials.size(); ++t) jobs.push_back({&member, t});
     }
     const auto run = [&](const Job& job) {
@@ -256,7 +256,9 @@ std::vector<sizing::Member> Document::trySections(bool columns, const QSet<int>&
             trial.ok = design.ok();
             if (!design.errors.empty()) trial.reason = design.errors.front();
             else if (!design.failures.empty()) trial.reason = design.failures.front();
-            trial.use = sizing::consumption(member, trial.shape, columns, design.steelMass + design.stirrupMass);
+            const double steel = design.steelMass + design.stirrupMass;
+            trial.use = sizing::consumption(member, trial.shape, columns, steel);
+            if (!job.trial) trial.use = member.now, trial.use.steel = steel;
         };
         const auto inertia = [](const sizing::Shape& s) { return s.b * s.h * s.h * s.h; };
         if (columns) keep(columnWith(changed, detail));
@@ -282,7 +284,8 @@ bool Document::applySections(const std::vector<std::pair<concrete::BeamDetail, s
     if (chosen.empty()) return false;
     auto next = project_.model;
     for (const auto& [wanted, shape] : chosen) {
-        if (!sizing::hasShape(next, wanted.elements.front(), shape)) {
+        if (std::any_of(wanted.elements.begin(), wanted.elements.end(),
+                        [&, &shape = shape](int bar) { return !sizing::hasShape(next, bar, shape); })) {
             const int section = sizing::sectionFor(next, shape);
             if (!section) return refuse("Não foi possível criar a seção sugerida.");
             if (const auto error = next.assign(wanted.elements, std::nullopt, section)) return refuse(*error);

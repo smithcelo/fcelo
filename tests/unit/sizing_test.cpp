@@ -131,6 +131,15 @@ TEST(Sizing, FindsWholeBeamsAndColumnsAndReusesSections) {
     EXPECT_NEAR(use.concrete, 0.6, 1e-9);
     EXPECT_NEAR(use.form, 9.5, 1e-9);
     EXPECT_NEAR(sizing::consumption(found[0], {0.20, 0.40}, true, 0).form, 7.2, 1e-9);
+    // Pilar que afina: o consumo de hoje é o de cada trecho, e a janela sabe que varia.
+    auto tapered = m;
+    ASSERT_FALSE(tapered.assign({pillars[1]}, std::nullopt, sizing::sectionFor(tapered, {0.20, 0.30})));
+    const auto varied = sizing::members(tapered, true, {pillars[0]});
+    ASSERT_EQ(varied.size(), 1u);
+    EXPECT_EQ(varied[0].detail.elements.size(), 2u);
+    EXPECT_TRUE(varied[0].mixed);
+    EXPECT_NEAR(varied[0].now.concrete, 0.20 * 0.40 * 3 + 0.20 * 0.30 * 3, 1e-9);
+    EXPECT_FALSE(found[0].mixed);
     // Trocar a seção não mexe no modelo de origem.
     const auto next = sizing::withShape(m, {beams[0]}, {0.15, 0.55});
     EXPECT_TRUE(sizing::hasShape(next, beams[0], {0.15, 0.55}));
