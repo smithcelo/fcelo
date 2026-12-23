@@ -94,6 +94,10 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     results_->setReadOnly(true);
     bottom_->addTab(log, tr("Mensagens"));
     bottom_->addTab(results_, tr("Resultados"));
+    takeoff_ = new QTextEdit;
+    takeoff_->setObjectName("takeoff");
+    takeoff_->setReadOnly(true);
+    bottom_->addTab(takeoff_, tr("Quantitativo de materiais"));
     messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
     resizeDocks({messages}, {170}, Qt::Vertical);
@@ -115,7 +119,11 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(document_, &Document::analysisChanged, this, &MainWindow::syncAnalysis);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
     connect(document_, &Document::changed, this, &MainWindow::reportProblems);
+    connect(document_, &Document::changed, this, &MainWindow::showTakeoff);
+    connect(document_, &Document::resultsChanged, this, &MainWindow::showTakeoff);
+    connect(bottom_, &QTabWidget::currentChanged, this, &MainWindow::showTakeoff);
 
+    showTakeoff();
     buildActions();
 
     auto* position = new QLabel;
@@ -542,6 +550,13 @@ bool MainWindow::showPlot(Plot plot) {
     return available;
 }
 
+void MainWindow::showTakeoff() {
+    const QString html = takeoffHtml(document_->model(), document_->designs());
+    if (takeoff_->property("source").toString() == html) return;  // mantém a rolagem
+    takeoff_->setProperty("source", html);
+    takeoff_->setHtml(html);
+}
+
 void MainWindow::showResults() {
     updateModes();
     // Sem resultados não há diagrama.
@@ -556,7 +571,8 @@ void MainWindow::showResults() {
     const QString warning = overload ? overloadHtml(*overload) : QString();
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(*results));
-        bottom_->setCurrentWidget(results_);
+        // Quem está conferindo o quantitativo continua nele.
+        if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.
         results_->setHtml(warning);

@@ -2020,6 +2020,46 @@
       "gtest": "DetailUi.FailingBeamIsRedNotGreen",
       "criterion": "Diagrama vermelho e aviso de armadura não definida.",
       "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-QT-001-01",
+      "name": "Volume por material confere à mão",
+      "objective": "Volume por material confere à mão",
+      "type": "unitario",
+      "featureId": "QT-001",
+      "gtest": "Takeoff.VolumesPerMaterialMatchHandCalculation",
+      "criterion": "Volumes e massa iguais à conta à mão.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-QT-001-02",
+      "name": "Aço por bitola fecha com o detalhamento",
+      "objective": "Aço por bitola fecha com o detalhamento",
+      "type": "unitario",
+      "featureId": "QT-001",
+      "gtest": "Takeoff.SteelByDiameterAddsUpToTheDetail",
+      "criterion": "Soma por bitola igual ao aço da viga, com estribos.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-QT-001-03",
+      "name": "Não soma aço pendente ou que não atende",
+      "objective": "Não soma aço pendente ou que não atende",
+      "type": "unitario",
+      "featureId": "QT-001",
+      "gtest": "Takeoff.LeavesOutWhatIsNotReliableAndSaysSo",
+      "criterion": "Vigas sem cálculo ou reprovadas ficam fora e são listadas.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-QT-001-04",
+      "name": "Aba mostra volume e aço",
+      "objective": "Aba mostra volume e aço",
+      "type": "interface",
+      "featureId": "QT-001",
+      "gtest": "Takeoff.TabShowsVolumesAndSteelAndStaysOpen",
+      "criterion": "Aba com volume, bitolas e total; calcular não muda de aba.",
+      "reference": "Pedido do usuário de 22/12/2026"
     }
   ]
 }

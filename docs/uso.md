@@ -1,4 +1,4 @@
-Análise de Vigas 0.15.0
+Análise de Vigas 0.16.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -187,6 +187,16 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   serve para aprovar a flecha de uma viga de concreto.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
+
+QUANTITATIVO DE MATERIAIS
+  Aba "Quantitativo de materiais", ao lado de Resultados (arraste a borda para
+  ampliar).
+  - Volume e massa por material (por exemplo, cada classe de concreto). Para
+    separar C20 de C50, use um material para cada um nas barras.
+  - Aço das armaduras: comprimento total e massa por bitola e a massa total,
+    com estribos, porta-estribos e ganchos.
+  O aço vem só das vigas detalhadas que atendem. Pilares e vigas sem
+  detalhamento entram no volume, mas não no aço; a aba avisa. Não inclui perdas.
 
 DIAGRAMAS
   DEC (2): cortante, positivo acima da viga (lado +y de cada barra).

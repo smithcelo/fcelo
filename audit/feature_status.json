@@ -1281,6 +1281,23 @@
       "lastRun": "2026-12-23T00:44:56Z",
       "testedCommit": "a1654ec80b56d2c98e8959273223a8ed08e9516f",
       "notes": ""
+    },
+    {
+      "id": "QT-001",
+      "name": "Quantitativo de materiais",
+      "description": "Volume por material e aço por bitola com massa total.",
+      "category": "Resultados",
+      "introducedIn": "0.16.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QT-001-01",
+        "T-QT-001-02",
+        "T-QT-001-03",
+        "T-QT-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": "Aço só das vigas detalhadas que atendem; sem perdas."
     }
   ]
 }

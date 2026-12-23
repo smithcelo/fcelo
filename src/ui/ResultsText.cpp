@@ -216,4 +216,49 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
     return out + "</table><p><i>Momento e cortante: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "
                  "incorporada). Abra a viga com D para ver as barras.</i></p>";
 }
+
+QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
+    const auto t = concrete::takeoff(model, designs);
+    const auto fixed = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
+    const auto names = [](const std::vector<int>& ids) {
+        QStringList out;
+        for (int id : ids) out << QString("V%1").arg(id);
+        return out.join(", ");
+    };
+    if (model.elements().empty()) return "<p>Desenhe a estrutura para ver o quantitativo.</p>";
+
+    QString out = "<h3>Volume por material</h3><table cellspacing='0'>";
+    out += row({"Material", "Barras", "Volume (m³)", "Massa (t)"}, "th");
+    for (const auto& item : t.materials)
+        out += row({QString::fromStdString(item.name).toHtmlEscaped(), QString::number(item.bars),
+                    fixed(item.volume, 3), item.mass > 0 ? fixed(item.mass / 1000, 2) : QString("—")});
+    out += row({"<b>Total</b>", "", "<b>" + fixed(t.volume, 3) + "</b>", ""});
+    out += "</table>";
+
+    out += "<h3>Aço das armaduras, por bitola</h3>";
+    if (t.steel.empty()) {
+        out += "<p>Nenhuma armadura somada: detalhe as vigas (D) e calcule (F5).</p>";
+    } else {
+        out += "<table cellspacing='0'>" + row({"Bitola", "Comprimento total (m)", "Massa (kg)"}, "th");
+        for (const auto& item : t.steel)
+            out += row({QString::fromUtf8("φ") + number(std::round(item.diameter * 1e4) / 10),
+                        fixed(item.length, 1), fixed(item.mass, 1)});
+        out += row({"<b>Total de aço</b>", fixed(t.steelLength, 1), "<b>" + fixed(t.steelMass, 1) + " kg</b>"});
+        out += "</table>";
+    }
+
+    QStringList notes;
+    if (!t.counted.empty()) notes << "Aço somado de: " + names(t.counted) + " (inclui estribos, porta-estribos e ganchos).";
+    if (!t.failing.empty()) notes << "<b style='color:#c81e1e'>Não atende, aço NÃO somado: " + names(t.failing) + ".</b>";
+    if (!t.pending.empty()) notes << "<b>Calcule (F5) para somar o aço de: " + names(t.pending) + ".</b>";
+    if (t.undetailedBeams) notes << QString("<b>Barras horizontais sem detalhamento (sem aço aqui): %1.</b>").arg(t.undetailedBeams);
+    if (t.columns) notes << QString("Pilares e barras inclinadas (sem aço aqui): %1.").arg(t.columns);
+    if (t.incomplete) notes << QString("<b>Barras sem material ou seção, fora do volume: %1.</b>").arg(t.incomplete);
+    if (!t.otherConcrete.empty())
+        notes << "<b>" + names(t.otherConcrete) + ": o fck usado no detalhamento é diferente do material das barras.</b>";
+    notes << "Sem perdas de corte nem sobras. Volume pelo comprimento entre nós (os encontros contam em cada barra), "
+             "sem descontar o aço.";
+    for (const auto& note : notes) out += "<p><i>" + note + "</i></p>";
+    return out;
+}
 }

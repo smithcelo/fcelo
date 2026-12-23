@@ -38,6 +38,7 @@ private:
     void updateToolOptions();
     void reportProblems();
     void showResults();
+    void showTakeoff();
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
     void applyDeflectionLimit();
@@ -66,6 +67,7 @@ private:
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
     QTextEdit* results_ = nullptr;
+    QTextEdit* takeoff_ = nullptr;
     QAction* plotActions_[8] = {};
     QComboBox* analysisBox_ = nullptr;
     QList<QAction*> analysisActions_;

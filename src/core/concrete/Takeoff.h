@@ -1,0 +1,41 @@
+#pragma once
+#include "core/concrete/Design.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+// Quantitativo de materiais: volume das barras por material e aço das armaduras
+// por bitola, este só das vigas detalhadas que atendem. Unidades SI; massa em kg.
+namespace viga::concrete {
+
+struct MaterialVolume {
+    int material = 0;
+    std::string name;
+    int bars = 0;       // elementos com este material
+    double volume = 0;  // m³ (área x comprimento entre nós)
+    double mass = 0;    // kg; 0 se o material não tem peso específico
+};
+
+struct SteelByDiameter {
+    double diameter = 0;
+    double length = 0;  // m, somando todas as barras e estribos
+    double mass = 0;    // kg
+};
+
+struct Takeoff {
+    std::vector<MaterialVolume> materials;
+    double volume = 0;
+    std::vector<SteelByDiameter> steel;  // da menor para a maior bitola
+    double steelLength = 0, steelMass = 0;
+    int incomplete = 0;                // elementos sem material ou sem seção
+    std::vector<int> counted;          // detalhamentos somados no aço
+    std::vector<int> failing;          // não atendem: aço não somado
+    std::vector<int> pending;          // detalhados, mas ainda sem cálculo
+    std::vector<int> otherConcrete;    // fck do detalhamento difere do material
+    int undetailedBeams = 0;           // elementos horizontais sem detalhamento
+    int columns = 0;                   // verticais ou inclinados (sem aço)
+};
+
+Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs);
+}

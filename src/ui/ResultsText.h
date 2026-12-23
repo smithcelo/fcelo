@@ -1,5 +1,6 @@
 #pragma once
 #include "core/concrete/Design.h"
+#include "core/concrete/Takeoff.h"
 #include "core/solver/Solver.h"
 
 #include <QString>
@@ -10,6 +11,8 @@ namespace viga::ui {
 QString resultsHtml(const solver::Results& results);
 // Resumo das vigas detalhadas (vazio se não houver nenhuma).
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
+// Aba de quantitativo: volume por material e aço por bitola.
+QString takeoffHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
 // Aviso em vermelho para cargas acima da crítica de flambagem.
 QString overloadHtml(const solver::Stability& overload);
 }

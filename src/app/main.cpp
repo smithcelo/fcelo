@@ -1,6 +1,9 @@
 #include "ui/DetailDialog.h"
 #include "ui/MainWindow.h"
 
+#include <QDockWidget>
+#include <QTabWidget>
+
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -55,6 +58,14 @@ int main(int argc, char** argv) {
                     dialog.show();
                     QCoreApplication::processEvents();
                     ok = ok && dialog.design().ok() && dialog.grab().save(base + "-detalhe.png");
+                    dialog.close();
+                    // A aba do quantitativo, ampliada.
+                    auto* tabs = window.findChild<QTabWidget*>("bottomTabs");
+                    auto* dock = window.findChild<QDockWidget*>("messagesDock");
+                    tabs->setCurrentWidget(window.findChild<QWidget*>("takeoff"));
+                    window.resizeDocks({dock}, {420}, Qt::Vertical);
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + "-quantitativo.png");
                 }
             }
             QCoreApplication::exit(ok ? 0 : 1);
