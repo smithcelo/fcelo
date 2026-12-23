@@ -854,8 +854,8 @@
     },
     {
       "id": "APP-004",
-      "name": "Ícone do programa",
-      "description": "Ícone próprio no executável, na janela e na barra de tarefas.",
+      "name": "Nome SIGMA e ícone do programa",
+      "description": "Ícone do SVG do usuário no .exe, na janela e na barra de tarefas; programa chamado SIGMA.",
       "category": "Interface",
       "introducedIn": "0.11.0",
       "status": "PASS",
@@ -1625,6 +1625,191 @@
       "testIds": [
         "T-VAL-010-01",
         "T-VAL-010-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SEL-003",
+      "name": "Seleção por clique e por janela",
+      "description": "Barras, nós, apoios e cargas; janela contida (esquerda para direita) ou cruzada.",
+      "category": "Edição",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SEL-003-01",
+        "T-SEL-003-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "EDIT-002",
+      "name": "Copiar e colar com prévia",
+      "description": "Ctrl+C e Ctrl+V; nada é gravado antes do clique ou Enter; eixo travável, distância e várias cópias.",
+      "category": "Edição",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-EDIT-002-01",
+        "T-EDIT-002-02",
+        "T-EDIT-002-03",
+        "T-EDIT-002-04",
+        "T-EDIT-002-05",
+        "T-EDIT-002-06",
+        "T-EDIT-002-07",
+        "T-EDIT-002-08",
+        "T-EDIT-002-09",
+        "T-EDIT-002-10"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-002",
+      "name": "Escala de cores antes do detalhamento (2D)",
+      "description": "DEC, DMF e DEN hachurados pela tensão relativa à barra mais solicitada.",
+      "category": "Visualização",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-002-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-003",
+      "name": "Escala de cores na vista 3D",
+      "description": "Barras e diagramas pela tensão relativa; chave para desligar.",
+      "category": "Visualização",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "CHK-004",
+      "name": "Avisos de tensão e flecha em 3D",
+      "description": "Tensão com N, Mz e My nos cantos; flecha em relação à corda entre apoios.",
+      "category": "Verificações",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CHK-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-008",
+      "name": "Detalhamento de vigas no 3D",
+      "description": "Vigas horizontais retas em qualquer direção em planta; cores de aproveitamento na vista.",
+      "category": "Concreto",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-008-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-009",
+      "name": "Torção no detalhamento (NBR 6118, 17.5)",
+      "description": "Estribos, barras laterais e faces; biela com cortante.",
+      "category": "Concreto",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-009-01",
+        "T-DET-009-02",
+        "T-DET-009-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-010",
+      "name": "Força normal relevante não é aprovada",
+      "description": "Acima de 0,1 Ac fcd a viga não aparece como atendida.",
+      "category": "Concreto",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-010-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-006",
+      "name": "Redução da rigidez à torção",
+      "description": "Opção de análise 3D gravada no projeto, com aviso de uso.",
+      "category": "Solver",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SOL-006-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SEC-003",
+      "name": "Seções T e T invertido",
+      "description": "A, I, torção e desenho calculados das medidas.",
+      "category": "Seções",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SEC-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DET-011",
+      "name": "Detalhamento de vigas T e T invertido",
+      "description": "Mesa comprimida, largura colaborante, barras na mesa e ligação mesa-alma.",
+      "category": "Concreto",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-011-01",
+        "T-DET-011-02",
+        "T-DET-011-03",
+        "T-DET-011-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-011",
+      "name": "Conferência da 0.20.0 pelo usuário",
+      "description": "Uso no PC do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.20.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-011-01",
+        "T-VAL-011-02",
+        "T-VAL-011-03"
       ],
       "lastRun": null,
       "testedCommit": null,

@@ -46,26 +46,79 @@ double minimumRatio(double fck) {
     return 0.00208;
 }
 
-double requiredSteel(const Params& p, double bw, double d, double md) {
+namespace {
+bool flanged(double bw, const Flange& f) { return f.bf > bw * (1 + 1e-9) && f.hf > 0; }
+
+// Altura do bloco comprimido que equilibra a área de aço, sem limite.
+double blockDepth(const Params& p, double bw, double area, const Flange& flange) {
+    const double stress = blockStress(p), force = area * fyd(p);
+    if (!flanged(bw, flange)) return force / (stress * bw);
+    if (force <= stress * flange.bf * flange.hf) return force / (stress * flange.bf);
+    return (force - stress * (flange.bf - bw) * flange.hf) / (stress * bw);
+}
+
+double blockMoment(const Params& p, double bw, double d, double y, const Flange& flange) {
+    const double stress = blockStress(p);
+    if (!flanged(bw, flange)) return stress * bw * y * (d - y / 2);
+    if (y <= flange.hf) return stress * flange.bf * y * (d - y / 2);
+    return stress * (flange.bf - bw) * flange.hf * (d - flange.hf / 2) + stress * bw * y * (d - y / 2);
+}
+}
+
+double requiredSteel(const Params& p, double bw, double d, double md, Flange flange) {
     if (md <= 0) return 0;
-    const double stress = blockStress(p);
-    const double k = md / (bw * d * d * stress);
-    if (k >= 0.5) return -1;
-    const double y = d * (1 - std::sqrt(1 - 2 * k));
-    if (y / kLambda > kMaxNeutral * d * (1 + 1e-9)) return -1;
-    return stress * bw * y / fyd(p);
+    const double stress = blockStress(p), limit = kLambda * kMaxNeutral * d;
+    double width = flanged(bw, flange) ? flange.bf : bw;
+    double web = md, extra = 0;  // momento da alma e área comprimida das abas
+    double k = web / (width * d * d * stress);
+    double y = k < 0.5 ? d * (1 - std::sqrt(1 - 2 * k)) : d;
+    if (flanged(bw, flange) && y > flange.hf) {
+        // A linha neutra passa da mesa: abas com hf inteira, o resto na alma.
+        extra = (flange.bf - bw) * flange.hf;
+        web = md - stress * extra * (d - flange.hf / 2);
+        width = bw;
+        k = web / (width * d * d * stress);
+        if (k >= 0.5) return -1;
+        y = d * (1 - std::sqrt(1 - 2 * k));
+    } else if (k >= 0.5) {
+        return -1;
+    }
+    if (y > limit * (1 + 1e-9)) return -1;
+    return stress * (width * y + extra) / fyd(p);
 }
 
-double neutralAxisRatio(const Params& p, double bw, double d, double area) {
-    return area * fyd(p) / (blockStress(p) * bw * kLambda * d);
+double neutralAxisRatio(const Params& p, double bw, double d, double area, Flange flange) {
+    return blockDepth(p, bw, area, flange) / (kLambda * d);
 }
 
-double resistingMoment(const Params& p, double bw, double d, double area) {
+double resistingMoment(const Params& p, double bw, double d, double area, Flange flange) {
     if (area <= 0) return 0;
-    const double stress = blockStress(p);
-    const double y = std::min(area * fyd(p) / (stress * bw), kLambda * kMaxNeutral * d);
-    return stress * bw * y * (d - y / 2);
+    const double y = std::min(blockDepth(p, bw, area, flange), kLambda * kMaxNeutral * d);
+    return blockMoment(p, bw, d, y, flange);
 }
+
+Tube torsionTube(double bw, double h, double c1) {
+    Tube tube;
+    const double wall = bw * h / (2 * (bw + h));  // A/u
+    if (wall >= 2 * c1) {
+        tube.he = wall;
+        tube.width = bw - wall;
+        tube.height = h - wall;
+    } else {
+        // A/u menor que 2c1: parede A/u e linha média nos eixos das barras de canto.
+        tube.he = std::min(wall, bw - 2 * c1);
+        tube.width = bw - 2 * c1;
+        tube.height = h - 2 * c1;
+    }
+    tube.area = tube.width * tube.height;
+    return tube;
+}
+
+double torsionCrushing(const Params& p, const Tube& tube) {
+    return 0.50 * (1 - mpa(p.fck) / 250) * fcd(p) * tube.area * tube.he;
+}
+
+double torsionRatioMinimum(const Params& p) { return 0.2 * fctm(p.fck) / std::min(p.fywk, 500e6); }
 
 double shearConcrete(const Params& p, double bw, double d) { return 0.6 * fctd(p) * bw * d; }
 

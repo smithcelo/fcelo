@@ -46,8 +46,8 @@ jobs:
 
       - name: Montar o pacote
         run: |
-          cmake --install build --config Release --prefix dist/AnaliseDeVigas
-          windeployqt --release --no-compiler-runtime --no-translations dist/AnaliseDeVigas/AnaliseDeVigas.exe
+          cmake --install build --config Release --prefix dist/SIGMA
+          windeployqt --release --no-compiler-runtime --no-translations dist/SIGMA/SIGMA.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Abrir o pacote sem o Qt no PATH
@@ -58,31 +58,31 @@ jobs:
           $original = $env:PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:QT_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:Qt6_DIR -ErrorAction SilentlyContinue
-          $p = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_cargas.viga', '--smoke-test', "`"$png`"" -PassThru
+          $p = Start-Process dist/SIGMA/SIGMA.exe -ArgumentList 'tests/integration/exemplo_cargas.viga', '--smoke-test', "`"$png`"" -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); $code = -1 } else { $code = $p.ExitCode }
           # Segundo exemplo: um pórtico, com todas as vistas.
           $portico = "$pwd/audit/evidence/windows-portico.png"
-          $q = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_portico.viga', '--smoke-test', "`"$portico`"" -PassThru
+          $q = Start-Process dist/SIGMA/SIGMA.exe -ArgumentList 'tests/integration/exemplo_portico.viga', '--smoke-test', "`"$portico`"" -PassThru
           if (-not $q.WaitForExit(60000)) { $q.Kill(); $code = -1 } elseif ($q.ExitCode -ne 0) { $code = $q.ExitCode }
           # Terceiro exemplo: o prédio, com flambagem.
           $predio = "$pwd/audit/evidence/windows-predio.png"
-          $r = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_predio.viga', '--smoke-test', "`"$predio`"" -PassThru
+          $r = Start-Process dist/SIGMA/SIGMA.exe -ArgumentList 'tests/integration/exemplo_predio.viga', '--smoke-test', "`"$predio`"" -PassThru
           if (-not $r.WaitForExit(60000)) { $r.Kill(); $code = -1 } elseif ($r.ExitCode -ne 0) { $code = $r.ExitCode }
           if (-not (Test-Path ($predio -replace '\.png$', '-flambagem.png'))) { $code = -2 }
           # Quarto exemplo: viga de concreto detalhada, com a janela de detalhamento.
           $concreto = "$pwd/audit/evidence/windows-concreto.png"
-          $s = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_viga_concreto.viga', '--smoke-test', "`"$concreto`"" -PassThru
+          $s = Start-Process dist/SIGMA/SIGMA.exe -ArgumentList 'tests/integration/exemplo_viga_concreto.viga', '--smoke-test', "`"$concreto`"" -PassThru
           if (-not $s.WaitForExit(60000)) { $s.Kill(); $code = -1 } elseif ($s.ExitCode -ne 0) { $code = $s.ExitCode }
           if (-not (Test-Path ($concreto -replace '\.png$', '-detalhe.png'))) { $code = -3 }
           # Quinto exemplo: estrutura 3D, com isométrica, planta e elevação.
           $espacial = "$pwd/audit/evidence/windows-3d.png"
-          $t = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_3d.viga', '--smoke-test', "`"$espacial`"" -PassThru
+          $t = Start-Process dist/SIGMA/SIGMA.exe -ArgumentList 'tests/integration/exemplo_3d.viga', '--smoke-test', "`"$espacial`"" -PassThru
           if (-not $t.WaitForExit(60000)) { $t.Kill(); $code = -1 } elseif ($t.ExitCode -ne 0) { $code = $t.ExitCode }
           if (-not (Test-Path ($espacial -replace '\.png$', '-planta.png'))) { $code = -4 }
           $env:PATH = $original
           # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.
           $faltam = 'Qt6Widgets.dll','platforms/qwindows.dll','msvcp140.dll','vcruntime140.dll' |
-            Where-Object { -not (Test-Path "dist/AnaliseDeVigas/$_") }
+            Where-Object { -not (Test-Path "dist/SIGMA/$_") }
           $result = if ($code -eq 0 -and (Test-Path $png) -and -not $faltam) { 'PASS' } else { 'FAIL' }
           build/Release/audit_tool.exe record audit T-DIST-001 $result "GitHub Actions windows-2022" "$env:RUN_URL" "codigo de saida $code; arquivos ausentes: $($faltam -join ', ')"
           if ($result -ne 'PASS') { exit 1 }
@@ -92,13 +92,14 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           Add-Type -AssemblyName System.Drawing
-          $exe = (Resolve-Path dist/AnaliseDeVigas/AnaliseDeVigas.exe).Path
+          $exe = (Resolve-Path dist/SIGMA/SIGMA.exe).Path
           $bitmap = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
           $bitmap.Save("$pwd/audit/evidence/windows-icone.png")
-          # Centro do diagrama de momento: laranja. O ícone padrão do Windows não é.
-          $c = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height * 6 / 10))
-          $result = if ($c.R -gt 200 -and $c.B -lt 90) { 'PASS' } else { 'FAIL' }
-          build/Release/audit_tool.exe record audit T-APP-004-02 $result "GitHub Actions windows-2022" "$env:RUN_URL" "pixel central R=$($c.R) G=$($c.G) B=$($c.B)"
+          # Ícone SIGMA: barra de baixo do sigma em ciano sobre fundo azul-marinho.
+          $c = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height * 0.72))
+          $f = $bitmap.GetPixel([int]($bitmap.Width / 5), [int]($bitmap.Height / 2))
+          $result = if ($c.R -lt 120 -and $c.G -gt 140 -and $c.B -gt 180 -and $f.R -lt 60 -and $f.B -gt $f.R) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-APP-004-02 $result "GitHub Actions windows-2022" "$env:RUN_URL" "sigma R=$($c.R) G=$($c.G) B=$($c.B); fundo R=$($f.R) G=$($f.G) B=$($f.B)"
           if ($result -ne 'PASS') { exit 1 }
 
       - name: Atualizar e conferir a auditoria
@@ -108,7 +109,7 @@ jobs:
           build/Release/audit_tool.exe update audit
           build/Release/audit_tool.exe check audit "$env:RUNNER_TEMP/anterior.jsonl"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (Test-Path dist/AnaliseDeVigas) { Copy-Item -Recurse audit dist/AnaliseDeVigas/audit }
+          if (Test-Path dist/SIGMA) { Copy-Item -Recurse audit dist/SIGMA/audit }
 
       - name: Verificar o pacote com o Microsoft Defender
         id: defender
@@ -116,7 +117,7 @@ jobs:
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
           try { Update-MpSignature -ErrorAction Stop } catch { Write-Output "Assinaturas nao atualizadas: $_" }
           Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
-          Get-FileHash dist/AnaliseDeVigas/AnaliseDeVigas.exe -Algorithm SHA256 | Format-List Hash
+          Get-FileHash dist/SIGMA/SIGMA.exe -Algorithm SHA256 | Format-List Hash
           & $mp -Scan -ScanType 3 -File "$pwd\dist" -DisableRemediation
           $code = $LASTEXITCODE
           Write-Output "DEFENDER_EXIT=$code"
@@ -125,7 +126,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.defender.outcome != 'failure'   # pacote reprovado não é publicado
         with:
-          name: AnaliseDeVigas-windows
+          name: SIGMA-windows
           path: dist/
 
       - name: Gravar a auditoria no repositório

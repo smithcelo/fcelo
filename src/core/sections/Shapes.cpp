@@ -17,6 +17,9 @@ const std::vector<Shape>& shapes() {
         {"h", "Perfil H", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"u", "Perfil U (alma vertical)", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"l", "Perfil L (cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
+        {"t", "T (mesa em cima)", {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
+        {"t_inverted", "T invertido (mesa embaixo)",
+         {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
     };
     return all;
 }
@@ -46,27 +49,29 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
     constexpr double pi = std::numbers::pi;
     const auto cube = [](double v) { return v * v * v; };
     const auto solid = [&](double b, double h) {
-        return Properties{b * h, b * cube(h) / 12, h / 2, h / 2, h * cube(b) / 12, rectangleTorsion(b, h)};
+        return Properties{b * h, b * cube(h) / 12, h / 2, h / 2, h * cube(b) / 12, rectangleTorsion(b, h),
+                          b, std::min(b, h)};
     };
     if (id == "rectangle") return solid(d[0], d[1]);
     if (id == "square") return solid(d[0], d[0]);
     if (id == "circle") {
         const double I = pi * d[0] * cube(d[0]) / 64;
-        return Properties{pi * d[0] * d[0] / 4, I, d[0] / 2, d[0] / 2, I, 2 * I};
+        return Properties{pi * d[0] * d[0] / 4, I, d[0] / 2, d[0] / 2, I, 2 * I, d[0], d[0] / 2};
     }
     if (id == "circular_tube") {
         const double D = d[0], di = D - 2 * d[1];
         if (di <= 0) return fail("A espessura deve ser menor que metade do diâmetro.");
         const double I = pi * (D * cube(D) - di * cube(di)) / 64;
-        return Properties{pi * (D * D - di * di) / 4, I, D / 2, D / 2, I, 2 * I};
+        return Properties{pi * (D * D - di * di) / 4, I, D / 2, D / 2, I, 2 * I, D, D / 2};
     }
     if (id == "rectangular_tube") {
         const double b = d[0], h = d[1], t = d[2], bi = b - 2 * t, hi = h - 2 * t;
         if (bi <= 0 || hi <= 0) return fail("A espessura é grande demais para o tubo.");
         // Torção de parede fina (Bredt), com a linha média das paredes.
         const double bm = b - t, hm = h - t;
+        const double J = 2 * t * bm * bm * hm * hm / (bm + hm);
         return Properties{b * h - bi * hi, (b * cube(h) - bi * cube(hi)) / 12, h / 2, h / 2,
-                          (h * cube(b) - hi * cube(bi)) / 12, 2 * t * bm * bm * hm * hm / (bm + hm)};
+                          (h * cube(b) - hi * cube(bi)) / 12, J, b, J / (2 * bm * hm * t)};
     }
     if (id == "i" || id == "h" || id == "u") {
         // Sobre o eixo horizontal, o U tem as mesmas expressões do I.
@@ -80,7 +85,22 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
             weak = 2 * tf * cube(bf) / 3 + web * cube(tw) / 3 - area * centre * centre;
         }
         return Properties{area, (bf * cube(h) - (bf - tw) * cube(web)) / 12, h / 2, h / 2, weak,
-                          (2 * bf * cube(tf) + web * cube(tw)) / 3};
+                          (2 * bf * cube(tf) + web * cube(tw)) / 3, bf, std::max(tf, tw)};
+    }
+    if (id == "t" || id == "t_inverted") {
+        const double h = d[0], bf = d[1], bw = d[2], hf = d[3], web = h - hf;
+        if (web <= 0) return fail("A mesa deve ser mais baixa que a altura total.");
+        if (bw >= bf) return fail("A alma deve ser mais fina que a mesa.");
+        const double area = bf * hf + bw * web;
+        // Com a mesa em cima; o T invertido é o espelho.
+        const double centre = (bf * hf * (h - hf / 2) + bw * web * web / 2) / area;
+        const double arm = h - hf / 2 - centre, stem = web / 2 - centre;
+        const double I = bf * cube(hf) / 12 + bf * hf * arm * arm + bw * cube(web) / 12 + bw * web * stem * stem;
+        Properties p{area, I, h - centre, centre, (hf * cube(bf) + web * cube(bw)) / 12,
+                     rectangleTorsion(bf, hf) + rectangleTorsion(bw, web), bf,
+                     std::max(std::min(bf, hf), std::min(bw, web))};
+        if (id == "t_inverted") std::swap(p.top, p.bottom);
+        return p;
     }
     // Cantoneira: momentos em relação à base (ou à aba) e depois ao centro de gravidade.
     const double h = d[0], b = d[1], t = d[2];
@@ -95,6 +115,35 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
                       h - first / area,
                       first / area,
                       sideways - side * side / area,
-                      (h + b - t) * cube(t) / 3};
+                      (h + b - t) * cube(t) / 3,
+                      b,
+                      t};
+}
+
+std::vector<std::pair<double, double>> corners(const std::string& id, const std::vector<double>& d) {
+    const auto p = compute(id, d);
+    if (!p || id == "circle" || id == "circular_tube" || id == "l") return {};
+    std::vector<std::pair<double, double>> out;
+    const auto both = [&](double y, double left, double right) {
+        out.emplace_back(y, left);
+        out.emplace_back(y, right);
+    };
+    const double half = p->width / 2;
+    if (id == "t" || id == "t_inverted") {
+        const double bw = d[2] / 2, hf = d[3], side = id == "t" ? 1 : -1;
+        const double flange = id == "t" ? p->top : p->bottom, stem = id == "t" ? p->bottom : p->top;
+        both(side * flange, -half, half);
+        both(side * (flange - hf), -half, half);
+        both(-side * stem, -bw, bw);
+    } else if (id == "u") {
+        const double bf = d[1], tw = d[2], tf = d[3], web = d[0] - 2 * tf;
+        const double centre = (tf * bf * bf + web * tw * tw / 2) / p->area;
+        both(p->top, -centre, bf - centre);
+        both(-p->bottom, -centre, bf - centre);
+    } else {
+        both(p->top, -half, half);
+        both(-p->bottom, -half, half);
+    }
+    return out;
 }
 }

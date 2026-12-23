@@ -16,6 +16,7 @@ class QLineEdit;
 
 namespace viga::ui {
 class PropertiesPanel;
+class PasteBar;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -52,8 +53,11 @@ private:
     void setSelfWeight(bool on);
     void openDetail();
     void chooseAnalysis(solver::AnalysisType type);
+    void askTorsionStiffness();
     void syncAnalysis();
     void updateModes();
+    void startPaste();
+    void focusDrawing();
     // Projeto novo ou aberto, e modelo que ganhou ou perdeu a terceira dimensão.
     void adaptToModel(bool loaded);
 
@@ -63,6 +67,7 @@ private:
     View3D* view3d_;
     QStackedWidget* views_ = nullptr;
     QLabel* spatialBanner_ = nullptr;
+    PasteBar* pasteBar_ = nullptr;
     QAction* spatialAction_ = nullptr;
     QLabel* banners_[3] = {};  // flambagem, tensão, flecha
     QLineEdit* deflectionEdit_ = nullptr;

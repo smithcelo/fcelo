@@ -1,6 +1,6 @@
-Análise de Vigas 0.19.0
+SIGMA 0.20.0
 
-Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
+Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
 "Executar assim mesmo". Só faça isso se o arquivo veio do repositório do projeto.
 
@@ -15,7 +15,12 @@ PASSO A PASSO
   6. Viga de concreto: selecione as barras e tecle D para detalhar.
 
 DESENHAR E EDITAR
-  S                 selecionar (Shift+clique adiciona ou remove)
+  S                 selecionar: clique em barra, nó, apoio ou carga
+                    (Shift+clique adiciona ou remove)
+  Arrastando        janela de seleção a partir de um ponto vazio. Da esquerda
+                    para a direita: só o que está inteiro dentro. Da direita
+                    para a esquerda (tracejado verde): tudo o que a janela toca.
+  Ctrl+C / Ctrl+V   copiar e colar (abaixo)
   Esc               limpa a seleção
   Delete            exclui o que está selecionado
   Ctrl+Z / Ctrl+Y   desfazer / refazer
@@ -23,8 +28,28 @@ DESENHAR E EDITAR
   ponto decimal. Z é a cota; Y é a profundidade (0 no desenho 2D).
   Snap e espaçamento da grade ficam na segunda barra.
 
+COPIAR E COLAR
+  Selecione o que quer copiar e tecle Ctrl+C. Ctrl+V mostra a cópia em azul
+  tracejado, ainda sem gravar nada: mova o mouse e confirme com o clique
+  esquerdo ou Enter. Esc cancela.
+  A cópia anda em UM eixo só, escolhido pelo movimento do mouse (sobe/desce,
+  direita/esquerda ou, no 3D, frente/trás). Na barra que aparece no alto:
+  - "Eixo": trave X, Y ou Z, ou escolha "Livre" para mover em qualquer direção.
+    No desenho, as teclas X, Y e Z travam; no 2D a vertical é Z (ou Y).
+  - "Distância": digite o valor exato (negativo: sentido contrário). Sem
+    distância digitada, vale o ponto do mouse, preso à grade e aos nós.
+  - "Cópias": várias cópias com o mesmo passo (por exemplo, 3 pavimentos).
+  - "Levar cargas" e "Levar apoios".
+  Vão junto material, seção, liberações, rótulas, cargas e o detalhamento das
+  vigas copiadas por inteiro. Onde a cópia cai sobre um nó que já existe, os
+  dois se unem; barra repetida não é duplicada; apoio não é colado sobre nó que
+  já fazia parte da estrutura (é o caso dos apoios ao copiar um pavimento).
+  Ctrl+Z desfaz a colagem inteira.
+  Duplicar um pavimento: Topo ou janela para selecionar, Ctrl+C, Ctrl+V, eixo Z
+  e a altura do andar em "Distância".
+
 SELECIONAR EM GRUPO
-  Ctrl+A            todas as barras
+  Ctrl+A            todas as barras, nós e apoios
   Ctrl+Shift+V      só as vigas (barras horizontais)
   Ctrl+Shift+P      só os pilares (barras verticais)
   Útil para trocar material ou seção de várias barras de uma vez.
@@ -138,8 +163,21 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - Nas seções por medidas, a inércia lateral e a constante de torção J são
     calculadas. Na "Personalizada", informe as duas em Propriedades > Seções.
 
-  Ainda não existem em 3D: segunda ordem e flambagem, avisos de tensão e de
-  flecha e detalhamento de concreto.
+  Cores, avisos e detalhamento no 3D
+  - "Escala de cores" (ligada): cada barra é colorida pela tensão que o esforço
+    causa, em comparação com a barra mais solicitada: azul < 20%, ciano 20 a
+    40%, verde 40 a 60%, laranja 60 a 80%, vermelho > 80%. Usa o momento (ou o
+    primeiro diagrama marcado). Os diagramas são preenchidos com a mesma escala.
+  - Tensão acima da resistência (roxo) e flecha acima do limite (marrom):
+    barra engrossada, faixa no alto e, sem diagramas na tela, caixas com o
+    permitido e o atuante. A tensão soma N, Mz e My nos cantos da seção. A
+    flecha é o maior afastamento da barra em relação à corda entre os apoios,
+    em qualquer direção. Uma viga apoiada em outra viga (que chega a pilares
+    dos dois lados) é tratada como apoiada nesse ponto.
+  - Detalhamento: selecione a viga e tecle D. A viga detalhada passa a ser
+    colorida pelo aproveitamento (como no DEC e DMF do 2D).
+
+  Ainda não existem em 3D: segunda ordem e flambagem.
 
 
   Barras (ferramenta Elemento)
@@ -215,6 +253,15 @@ CÁLCULO
   Qualquer alteração no modelo descarta o resultado.
   V mostra ou esconde as reações no desenho, sem perder o cálculo.
 
+ESCALA DE CORES ANTES DO DETALHAMENTO
+  No DEC (2), DMF (3) e DEN (4), a área do diagrama das barras ainda sem
+  detalhamento vem HACHURADA e colorida pela tensão (M/W, V/A ou N/A) em
+  comparação com a barra mais solicitada: azul < 20%, ciano 20 a 40%, verde 40
+  a 60%, laranja 60 a 80%, vermelho > 80%. A barra recebe a cor do seu pior
+  ponto. Serve para ver de cara onde está o maior esforço; não é verificação:
+  vermelho quer dizer "a mais solicitada", não "reprovada". Se alguma seção não
+  tiver as medidas, a comparação é pelo próprio esforço (a legenda diz).
+
 AVISOS NA TELA
   Aparecem depois de calcular, na vista Estrutura. Cada aviso tem sua cor, uma
   faixa no alto, a barra engrossada e uma caixa com o nome da barra, o valor
@@ -261,8 +308,9 @@ PESO PRÓPRIO
   programa avisa).
 
 DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
-  Selecione as barras de uma viga (horizontal, contínua, mesma seção
-  retangular ou quadrada) e tecle D, ou use o botão no painel da direita.
+  Selecione as barras de uma viga (horizontal, reta, contínua, mesma seção
+  retangular, quadrada, T ou T invertido), no 2D ou no 3D, e tecle D, ou use o
+  botão no painel da direita.
   Com uma barra só de uma viga já detalhada, abre a viga inteira.
   Na janela:
   - à esquerda, fck, fyk, cobrimento, γf, γc, γs e agregado, e as opções de
@@ -292,17 +340,41 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   cortante e flecha em porcentagem do permitido. Clicar em uma barra detalhada
   seleciona a viga inteira.
 
+  Seções T e T invertido (em Propriedades > Seções: altura h, mesa bf, alma bw
+  e altura da mesa hf). Na janela do detalhamento, duas opções a mais:
+  - "Largura colaborante (NBR 6118)": limita a mesa que ajuda na compressão a
+    10% da distância entre momentos nulos para cada lado da alma (ligada).
+  - "Barras tracionadas também na mesa": onde a mesa está tracionada, parte das
+    barras vai para fora da alma, com menos camadas (desligada).
+  O programa calcula a ligação entre a mesa e a alma (barras retas transversais
+  na mesa e uma barra em cada ponta dela). No T invertido, se houver laje ou
+  peça apoiada na aba, a armadura de suspensão NÃO é calculada.
+
+  Torção (vigas no 3D): quando há torção, os estribos recebem o aço da torção
+  no ramo externo, entram barras nas laterais (no máximo 35 cm entre elas) e
+  uma parcela nas faces de cima e de baixo; a janela mostra T atuante e
+  permitido, e a biela é verificada com o cortante (VSd/VRd2 + TSd/TRd2 ≤ 1).
+  Nas seções T, toda a torção fica no retângulo da alma, a favor da segurança.
+  Se a torção for só de compatibilidade (não é necessária para o equilíbrio),
+  Analisar > Rigidez à torção permite calcular com menos rigidez (por exemplo,
+  15%). Confira esse item na NBR 6118 antes de usar, e nunca reduza quando o
+  equilíbrio depende da torção (sacada, marquise).
+
+  A viga NÃO é aprovada quando há força normal relevante (acima de 10% de
+  Ac·fcd) ou momento lateral que o detalhamento não verifica.
+
   DEC e DMF de vigas detalhadas: a área é colorida pelo aproveitamento (verde
   até 60%, verde-amarelado de 60 a 80%, amarelo de 80 a 100%, vermelho acima
   de 100%), a linha tracejada é o permitido (dividido por γf, para comparar
   com o diagrama) e as caixas mostram "atuante / permitido" já com γf.
 
 O QUE O DETALHAMENTO FAZ E NÃO FAZ
-  Base: NBR 6118:2023, flexão simples e cortante (modelo I), armadura mínima,
-  decalagem do diagrama, ancoragem e armadura de pele. A Emenda 1:2026 da norma
+  Base: NBR 6118:2023, flexão simples, cortante (modelo I), torção, armadura
+  mínima, decalagem do diagrama, ancoragem, armadura de pele e ligação
+  mesa-alma. A Emenda 1:2026 da norma
   NÃO foi incorporada (ela altera o cortante do modelo I e a armadura junto
   aos apoios, entre outros pontos).
-  Não faz: torção, força normal, armadura dupla, seção T, fck acima de 50 MPa,
+  Não faz: flexão composta, flexão lateral, armadura dupla, fck acima de 50 MPa,
   fissuração, flecha com seção fissurada e fluência, armadura de suspensão,
   emendas e comprimento de apoio. A flecha mostrada usa a seção bruta: não
   serve para aprovar a flecha de uma viga de concreto.

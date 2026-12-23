@@ -2,12 +2,14 @@
 
 #include "core/concrete/Formulas.h"
 #include "core/results/Checks.h"
+#include "core/sections/Shapes.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <optional>
 
 namespace viga::concrete {
@@ -35,10 +37,24 @@ std::string millimetres(double diameter) {
 
 struct Sample {
     double x = 0, m = 0, v = 0, n = 0;  // característicos
+    double t = 0, my = 0;               // torção e momento lateral (3D)
 };
 
 struct Geometry {
     double length = 0, bw = 0, h = 0;
+    double bf = 0, hf = 0;   // mesa (bf = bw em seção retangular)
+    bool flangeTop = true;
+    double beff = 0;         // largura colaborante
+    double area = 0, inertia = 0, yBottom = 0, yTop = 0;
+    bool flanged() const { return bf > bw * (1 + 1e-9); }
+    double box() const { return std::max(bf, bw); }
+};
+
+// Torção em cada estação (valores de cálculo).
+struct Twist {
+    double td = 0;
+    double leg = 0;   // A90/s por ramo externo (m²/m)
+    double asl = 0;   // armadura longitudinal total (m²)
 };
 
 // Uma face (inferior ou superior) armada com uma bitola.
@@ -79,6 +95,7 @@ struct Context {
     const Params& p;
     const std::vector<Sample>& samples;
     const Geometry& g;
+    const std::vector<double>& torsion;  // m² por estação, em cada face (inferior e superior)
     double phiStirrup;
     double shift;       // al
     double endShear;    // maior Vd nas extremidades apoiadas
@@ -91,17 +108,34 @@ Layout layout(const Context& c, Face face, double phi) {
     const Params& p = c.p;
     const double bw = c.g.bw, h = c.g.h, length = c.g.length;
     const bool bottom = face == Face::Bottom;
+    // A mesa comprime quando está do lado oposto à face armada; quando está do
+    // mesmo lado, as barras podem se espalhar por ela.
+    const Flange compressed =
+        c.g.flanged() && bottom == c.g.flangeTop ? Flange{c.g.beff, c.g.hf} : Flange{};
+    const bool spread = p.flangeBars && c.g.flanged() && bottom != c.g.flangeTop;
     const double area = barArea(phi), hangerDiameter = std::min(kHanger, phi), hanger = barArea(hangerDiameter);
     const double gap = std::max({0.02, phi, 1.2 * p.aggregate});
     const double rowGap = std::max({0.02, phi, 0.5 * p.aggregate});
-    const int perLayer = static_cast<int>(std::floor((bw - 2 * p.cover - 2 * c.phiStirrup + gap) / (phi + gap) + 1e-9));
-    if (perLayer < 2) {
+    const int inWeb = static_cast<int>(std::floor((bw - 2 * p.cover - 2 * c.phiStirrup + gap) / (phi + gap) + 1e-9));
+    // Fora da alma, em cada lado da mesa, cabem mais algumas.
+    const double outstand = spread ? (c.g.beff - bw) / 2 : 0;
+    const int perSide =
+        spread ? std::max(0, static_cast<int>(std::floor((outstand - p.cover + c.phiStirrup) / (phi + gap) + 1e-9))) : 0;
+    const int perLayer = inWeb + 2 * perSide;
+    if (inWeb < 2) {
         out.option.reason = "não cabem duas barras na largura";
         return out;
     }
 
     const auto moments = shifted(c.samples, c.shift, bottom ? 1 : -1, p.gammaF);
-    const double minimum = minimumRatio(p.fck) * bw * h;
+    double minimum = minimumRatio(p.fck) * bw * h;
+    if (c.g.flanged()) {
+        // NBR 6118, 17.3.5.2: Md,mín = 0,8 W0 fctk,sup, e não menos que 0,15% Ac.
+        const double w0 = c.g.inertia / (bottom ? c.g.yBottom : c.g.yTop);
+        const double steel = requiredSteel(p, bw, h - p.cover - c.phiStirrup - phi / 2,
+                                           0.8 * w0 * 1.3 * fctm(p.fck), compressed);
+        minimum = std::max(steel, 0.0015 * c.g.area);
+    }
     // Altura útil a partir do número de barras; começa com uma camada.
     const double face0 = p.cover + c.phiStirrup + phi / 2;
     double d = h - face0;
@@ -111,13 +145,15 @@ Layout layout(const Context& c, Face face, double phi) {
         out.required.assign(c.samples.size(), 0);
         double largest = 0;
         for (std::size_t i = 0; i < moments.size(); ++i) {
-            if (moments[i] <= c.noise) continue;
-            const double steel = requiredSteel(p, bw, d, moments[i]);
-            if (steel < 0) {
-                out.option.reason = "seção insuficiente para o momento (x/d > 0,45): aumente h ou fck";
-                return out;
+            if (moments[i] > c.noise) {
+                const double steel = requiredSteel(p, bw, d, moments[i], compressed);
+                if (steel < 0) {
+                    out.option.reason = "seção insuficiente para o momento (x/d > 0,45): aumente h ou fck";
+                    return out;
+                }
+                out.required[i] = std::max(steel, minimum);
             }
-            out.required[i] = std::max(steel, minimum);
+            out.required[i] += c.torsion[i];  // a parcela da torção soma-se à da flexão
             largest = std::max(largest, out.required[i]);
         }
         // Barras que seguem até as pontas: pelo menos 1/3 da armadura do vão
@@ -153,11 +189,18 @@ Layout layout(const Context& c, Face face, double phi) {
     out.d = d;
     const int layers = (total + perLayer - 1) / perLayer;
 
+    // Posições: primeiro dentro da alma (cantos do estribo), depois na mesa.
     std::vector<double> across;
+    const double webLeft = (c.g.box() - bw) / 2;
     for (int layer = 0; layer < layers; ++layer) {
         const int count = std::min(perLayer, total - layer * perLayer);
-        const auto row = acrossPositions(count, p.cover + c.phiStirrup + phi / 2, bw);
-        across.insert(across.end(), row.begin(), row.end());
+        const int web = std::min(count, inWeb), outside = count - web;
+        for (double x : acrossPositions(web, p.cover + c.phiStirrup + phi / 2, bw)) across.push_back(webLeft + x);
+        const int sides = (outside + 1) / 2;
+        for (int i = 0; i < outside; ++i) {
+            const double out_ = (i / 2 + 1) * (outstand - p.cover + c.phiStirrup) / (sides + 0.5);
+            across.push_back(i % 2 == 0 ? webLeft - out_ : webLeft + bw + out_);
+        }
     }
 
     const bool good = bottom;  // barras de cima: má aderência (a favor da segurança)
@@ -245,7 +288,8 @@ struct Stirrups {
     double mass = 0;
 };
 
-Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geometry& g, double d, double phi) {
+Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geometry& g,
+                  const std::vector<Twist>& twist, double d, double phi) {
     Stirrups out;
     out.option.diameter = phi;
     if (phi > g.bw / 10 + 1e-9) {
@@ -260,10 +304,13 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
     out.legs = legGap > maximumLegGap ? 4 : 2;
 
     std::vector<double> spacing;
-    for (const auto& s : samples) {
-        const double vd = p.gammaF * std::abs(s.v);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        const double vd = p.gammaF * std::abs(samples[i].v);
         const double limit = vd <= 0.67 * vrd2 ? std::min(0.6 * d, 0.3) : std::min(0.3 * d, 0.2);
-        const double wanted = std::min(limit, out.legs * barArea(phi) / requiredStirrups(p, g.bw, d, vd));
+        // Aço por ramo: cortante dividido entre os ramos, mais a torção no ramo externo.
+        const double shear = std::max(vd - shearConcrete(p, g.bw, d), 0.0) / (0.9 * d * fywd(p)) / out.legs;
+        const double perLeg = std::max(shear + twist[i].leg, minimumStirrups(p, g.bw) / out.legs);
+        const double wanted = std::min(limit, barArea(phi) / perLeg);
         double chosen = 0;
         for (double option : kSpacings)
             if (option <= wanted + 1e-9) {
@@ -368,6 +415,11 @@ const Station& Design::at(double x) const {
 
 std::vector<const Bar*> Design::barsAt(double x) const {
     std::vector<const Bar*> out;
+    if (bars.empty()) return out;
+    // Nas extremidades, dentro do cobrimento, vale a primeira (ou última) seção armada.
+    double first = bars.front().x0, last = bars.front().x1;
+    for (const auto& bar : bars) first = std::min(first, bar.x0), last = std::max(last, bar.x1);
+    x = std::clamp(x, first, last);
     for (const auto& bar : bars)
         if (x >= bar.x0 - 1e-9 && x <= bar.x1 + 1e-9) out.push_back(&bar);
     return out;
@@ -375,84 +427,120 @@ std::vector<const Bar*> Design::barsAt(double x) const {
 
 std::string checkBeam(const StructuralModel& m, std::vector<ElementId>& elements) {
     if (elements.empty()) return "Selecione as barras da viga.";
-    if (m.spatial()) return "Em estruturas 3D o detalhamento ainda não está disponível.";
     for (ElementId id : elements) {
         if (!m.elements().count(id)) return "Uma barra do detalhamento não existe mais.";
-        if (std::abs(m.direction(id).y) > 1e-6) return "Só vigas horizontais são detalhadas (há barra inclinada ou pilar).";
+        if (!m.level(id)) return "Só vigas horizontais são detalhadas (há barra inclinada ou pilar).";
     }
-    std::sort(elements.begin(), elements.end(), [&](ElementId a, ElementId b) {
-        return m.position(m.elements().at(a).start).x < m.position(m.elements().at(b).start).x;
-    });
+    // Direção da primeira barra, em planta.
+    const auto span = [&](ElementId id) {
+        const auto& e = m.elements().at(id);
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        return std::pair{b.x - a.x, b.y - a.y};
+    };
+    const auto [dx, dy] = span(elements.front());
+    const double n = std::hypot(dx, dy);
+    const double ux = dx / n, uy = dy / n;
+    for (ElementId id : elements) {
+        const auto [ex, ey] = span(id);
+        if (std::abs(ux * ey - uy * ex) > 1e-6 * std::hypot(ex, ey))
+            return "As barras selecionadas não estão alinhadas: cada viga reta é detalhada separadamente.";
+    }
+    const auto along = [&](ElementId id) {
+        const auto a = m.point3d(m.elements().at(id).start);
+        return a.x * ux + a.y * uy;
+    };
+    std::sort(elements.begin(), elements.end(), [&](ElementId a, ElementId b) { return along(a) < along(b); });
     elements.erase(std::unique(elements.begin(), elements.end()), elements.end());
     for (std::size_t i = 1; i < elements.size(); ++i)
         if (m.elements().at(elements[i - 1]).end != m.elements().at(elements[i]).start)
             return "As barras selecionadas não formam uma viga contínua: selecione barras emendadas em linha.";
     const int section = m.elements().at(elements.front()).section;
-    for (ElementId id : elements)
+    for (ElementId id : elements) {
         if (m.elements().at(id).section != section) return "Todas as barras da viga precisam ter a mesma seção.";
+        if (std::abs(std::remainder(m.elements().at(id).roll, 2 * std::numbers::pi)) > 1e-6)
+            return "Viga com a seção girada em torno do eixo não é detalhada.";
+    }
     if (!section) return "Defina a seção das barras antes de detalhar.";
     const auto& s = m.sections().at(section);
-    if (s.shape != "rectangle" && s.shape != "square")
-        return "O detalhamento exige seção do tipo Retangular ou Quadrada, com as medidas.";
+    if (s.shape != "rectangle" && s.shape != "square" && s.shape != "t" && s.shape != "t_inverted")
+        return "O detalhamento exige seção Retangular, Quadrada, T ou T invertido, com as medidas.";
+    if (!sections::compute(s.shape, s.dimensions)) return "A seção está sem as medidas.";
     return {};
 }
 
-Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
-    Design out;
+namespace {
+// O que o detalhamento precisa do cálculo, igual para 2D e 3D.
+struct BeamInput {
+    std::vector<Sample> samples;
+    std::vector<double> starts;    // x do início de cada elemento
+    std::vector<double> supports;  // x de cada apoio
+    double length = 0;
+};
+
+// Largura colaborante (NBR 6118, 14.6.2.2): 10% da distância entre pontos de
+// momento nulo para cada lado; vale o vão mais curto, a favor da segurança.
+double effectiveWidth(const Geometry& g, const BeamInput& in, double gamma, double largestMoment) {
+    std::vector<double> at = in.supports;
+    double a = g.length;
+    const auto held = [&](double x) {
+        return std::any_of(at.begin(), at.end(), [x](double s) { return std::abs(s - x) < 1e-6; });
+    };
+    // Engaste numa ponta também reduz a distância entre momentos nulos.
+    const auto fixedEnd = [&](const Sample& s) { return gamma * std::abs(s.m) > 0.05 * largestMoment; };
+    if (!at.empty()) {
+        if (at.front() > 0.01) a = std::min(a, 2 * at.front());
+        if (g.length - at.back() > 0.01) a = std::min(a, 2 * (g.length - at.back()));
+        for (std::size_t i = 1; i < at.size(); ++i) {
+            const bool left = i > 1 || !held(0) || fixedEnd(in.samples.front());
+            const bool right = i + 1 < at.size() || !held(g.length) || fixedEnd(in.samples.back());
+            const double share = left && right ? 0.6 : left || right ? 0.75 : 1.0;
+            a = std::min(a, share * (at[i] - at[i - 1]));
+        }
+    }
+    return std::min(g.bf, g.bw + 2 * 0.1 * a);
+}
+
+Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out, BeamInput in) {
     const Params& p = detail.params;
-    out.elements.assign(detail.elements.begin(), detail.elements.end());
-    if (auto error = checkBeam(m, out.elements); !error.empty()) {
-        out.errors.push_back(error);
-        return out;
-    }
-    if (auto error = paramError(p); !error.empty()) {
-        out.errors.push_back(error);
-        return out;
-    }
     const auto& section = m.sections().at(m.elements().at(out.elements.front()).section);
+    const auto properties = sections::compute(section.shape, section.dimensions);
+    const auto& dims = section.dimensions;
     Geometry g;
-    g.bw = section.dimensions.at(0);
-    g.h = section.shape == "square" ? g.bw : section.dimensions.at(1);
+    const bool tee = section.shape == "t" || section.shape == "t_inverted";
+    if (tee) {
+        g.h = dims[0], g.bf = dims[1], g.bw = dims[2], g.hf = dims[3];
+        g.flangeTop = section.shape == "t";
+    } else {
+        g.bw = dims[0];
+        g.h = section.shape == "square" ? g.bw : dims[1];
+        g.bf = g.bw;
+    }
+    g.length = in.length;
+    g.area = properties->area, g.inertia = properties->inertia;
+    g.yBottom = properties->bottom, g.yTop = properties->top;
     if (g.bw < 0.12 - 1e-9) out.notes.push_back("Largura menor que 12 cm, o mínimo para vigas.");
 
-    // Esforços ao longo da viga.
-    std::vector<Sample> samples;
-    std::vector<double> starts;
-    for (ElementId id : out.elements) {
-        starts.push_back(g.length);
-        for (const auto& piece : results.pieces) {
-            if (piece.element != id) continue;
-            const int steps = std::max(2, static_cast<int>(std::ceil((piece.s1 - piece.s0) / kStep - 1e-9)));
-            for (int i = 0; i <= steps; ++i) {
-                const double s = piece.s0 + (piece.s1 - piece.s0) * i / steps;
-                samples.push_back({g.length + s, piece.moment(s), piece.shear(s), piece.axial(s)});
-            }
-        }
-        g.length += m.length(id);
-    }
+    std::vector<Sample>& samples = in.samples;
     if (samples.empty()) {
         out.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
         return out;
     }
     std::stable_sort(samples.begin(), samples.end(), [](const Sample& a, const Sample& b) { return a.x < b.x; });
+    std::sort(in.supports.begin(), in.supports.end());
     out.length = g.length;
     out.width = g.bw;
     out.height = g.h;
-    out.joints.assign(starts.begin() + 1, starts.end());
+    out.joints.assign(in.starts.begin() + 1, in.starts.end());
+    out.supports = in.supports;
 
-    // Apoios: nós da viga seguros por apoio ou pilar.
-    for (std::size_t i = 0; i <= out.elements.size(); ++i) {
-        const ElementId id = out.elements[std::min(i, out.elements.size() - 1)];
-        const auto& e = m.elements().at(id);
-        if (solver::holds(m, i < out.elements.size() ? e.start : e.end, id))
-            out.supports.push_back(i < out.elements.size() ? starts[i] : g.length);
-    }
-
-    double largestMoment = 0, largestShear = 0, largestAxial = 0, endShear = 0;
+    double largestMoment = 0, largestShear = 0, largestAxial = 0, largestTorsion = 0, largestLateral = 0,
+           endShear = 0;
     for (const auto& s : samples) {
         largestMoment = std::max(largestMoment, p.gammaF * std::abs(s.m));
         largestShear = std::max(largestShear, p.gammaF * std::abs(s.v));
         largestAxial = std::max(largestAxial, p.gammaF * std::abs(s.n));
+        largestTorsion = std::max(largestTorsion, p.gammaF * std::abs(s.t));
+        largestLateral = std::max(largestLateral, p.gammaF * std::abs(s.my));
     }
     for (double x : out.supports) {
         const bool first = x < 1e-6, last = x > g.length - 1e-6;
@@ -468,11 +556,59 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
                              " cm, h = " + fixed(g.h * 100, 1) + " cm: confira as medidas e a unidade).");
         return out;
     }
+    if (g.flanged()) {
+        if (g.hf < 2 * p.cover + 0.02 - 1e-9) {
+            out.errors.push_back("A mesa (hf = " + fixed(g.hf * 100, 1) +
+                                 " cm) é fina demais para o cobrimento escolhido: não cabem as barras.");
+            return out;
+        }
+        g.beff = p.effectiveFlange ? effectiveWidth(g, in, p.gammaF, largestMoment) : g.bf;
+        out.flangeWidth = g.bf;
+        out.flangeThickness = g.hf;
+        out.flangeTop = g.flangeTop;
+        out.effectiveWidth = g.beff;
+    } else {
+        g.beff = g.bw;
+    }
     if (largestShear > shearCrushing(p, g.bw, guess))
         out.failures.push_back("Cortante acima de VRd2 (esmagamento do concreto): aumente a seção ou o fck.");
 
+    // Torção (NBR 6118, 17.5): só no retângulo da alma, com bielas a 45°.
+    const bool twisted = largestTorsion > 500;
+    Tube tube;
+    double trd2 = 0;
+    std::vector<Twist> twist(samples.size());
+    std::vector<double> faceShare(samples.size(), 0);
+    if (twisted) {
+        const double c1 = p.cover + 0.0063 + (p.phiBottom > 0 ? p.phiBottom : 0.0125) / 2;
+        if (g.bw - 2 * c1 < 0.03 || g.h - 2 * c1 < 0.03) {
+            out.failures.push_back("Seção estreita demais para resistir à torção com este cobrimento.");
+        } else {
+            tube = torsionTube(g.bw, g.h, c1);
+            trd2 = torsionCrushing(p, tube);
+            bool crushed = false;
+            const double minimum = torsionRatioMinimum(p);
+            for (std::size_t i = 0; i < samples.size(); ++i) {
+                Twist& w = twist[i];
+                w.td = p.gammaF * std::abs(samples[i].t);
+                if (w.td <= 500) continue;
+                const double steel = w.td / (2 * tube.area * fywd(p));
+                w.leg = std::max(steel, minimum * g.bw);
+                w.asl = std::max(steel, minimum * tube.he) * tube.perimeter();
+                faceShare[i] = w.asl * tube.width / tube.perimeter();
+                out.torsionSteel = std::max(out.torsionSteel, w.asl);
+                if (w.td / trd2 + p.gammaF * std::abs(samples[i].v) / shearCrushing(p, g.bw, guess) > 1 + 1e-9)
+                    crushed = true;
+            }
+            if (crushed)
+                out.failures.push_back("Torção com cortante esmaga a biela (VSd/VRd2 + TSd/TRd2 > 1): aumente a "
+                                       "largura, a altura ou o fck.");
+        }
+    }
+
     // Estribos: primeiro a bitola, porque ela muda a largura útil.
-    for (double phi : stirrupDiameters()) out.stirrupOptions.push_back(stirrups(p, samples, g, guess, phi).option);
+    for (double phi : stirrupDiameters())
+        out.stirrupOptions.push_back(stirrups(p, samples, g, twist, guess, phi).option);
     out.phiStirrup = p.phiStirrup;
     if (out.phiStirrup == 0) {
         const Option* best = bestStirrup(out.stirrupOptions);
@@ -484,11 +620,14 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
     out.shift = largestShear > vc ? std::clamp(guess * largestShear / (2 * (largestShear - vc)), 0.5 * guess, guess)
                                   : guess;
 
-    const Context context{p, samples, g, out.phiStirrup, out.shift, endShear, std::max(1.0, 1e-3 * largestMoment)};
+    const Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
+                          std::max(1.0, 1e-3 * largestMoment)};
     Layout faces[2];
     for (const Face face : {Face::Bottom, Face::Top}) {
         auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
         const double chosen = face == Face::Bottom ? p.phiBottom : p.phiTop;
+        const Flange compressed =
+            g.flanged() && (face == Face::Bottom) == g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
         std::optional<Layout> best;
         std::string reason;
         for (double phi : barDiameters()) {
@@ -507,7 +646,7 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
             const double sign = face == Face::Bottom ? 1 : -1;
             double acting = 0;
             for (const auto& s : samples) acting = std::max(acting, sign * p.gammaF * s.m);
-            const double limit = resistingMoment(p, g.bw, guess, 1.0);  // área sobrando: trava em x/d = 0,45
+            const double limit = resistingMoment(p, g.bw, guess, 1.0, compressed);  // área sobrando: trava em x/d = 0,45
             std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
                                    : reason + ".";
             if (acting > limit) {
@@ -516,7 +655,7 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
                       fixed(limit / 1000, 0) + " kN·m). ";
                 double needed = std::ceil(g.h * 20 + 1e-6) / 20;
                 while (needed < 3 &&
-                       resistingMoment(p, g.bw, needed - p.cover - 0.0063 - 0.02, 1.0) < 1.05 * acting)
+                       resistingMoment(p, g.bw, needed - p.cover - 0.0063 - 0.02, 1.0, compressed) < 1.05 * acting)
                     needed += 0.05;
                 why += needed < 3 ? "Aumente a altura para uns " + fixed(needed * 100, 0) + " cm ou mais, ou o fck."
                                   : std::string("Aumente a seção.");
@@ -536,7 +675,7 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
     out.dTop = top.option.feasible ? top.d : guess;
 
     const double d = std::min(out.d, out.dTop);
-    const Stirrups web = stirrups(p, samples, g, d, out.phiStirrup);
+    const Stirrups web = stirrups(p, samples, g, twist, d, out.phiStirrup);
     if (web.option.feasible) {
         out.zones = web.zones;
         out.legs = web.legs;
@@ -548,23 +687,77 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
 
     for (const Layout* face : {&bottom, &top}) out.bars.insert(out.bars.end(), face->bars.begin(), face->bars.end());
 
-    // Armadura de pele em vigas com mais de 60 cm.
-    if (g.h > 0.6 + 1e-9) {
-        const double phi = 0.008;
-        const double between = std::min(d / 3, 0.2);
-        const int count = std::max(ceilCount(0.001 * g.bw * g.h, barArea(phi)),
-                                   static_cast<int>(std::ceil((g.h - 2 * p.cover) / between)) - 1);
+    // Barras nas laterais da alma: armadura de pele (vigas com mais de 60 cm) e
+    // a parcela lateral da torção, com no máximo 35 cm entre barras.
+    const double webLeft = (g.box() - g.bw) / 2;
+    const bool deep = g.h > 0.6 + 1e-9;
+    const double sideTorsion = out.torsionSteel > 0 ? out.torsionSteel * tube.height / tube.perimeter() : 0;
+    if (deep || sideTorsion > 0) {
+        const double area = std::max(sideTorsion, deep ? 0.001 * g.bw * g.h : 0.0);
+        int least = 1;
+        if (deep)
+            least = std::max(least, static_cast<int>(std::ceil((g.h - 2 * p.cover) / std::min(d / 3, 0.2))) - 1);
+        if (sideTorsion > 0)
+            least = std::max(least, static_cast<int>(std::ceil((g.h - 2 * p.cover) / 0.35 - 1e-9)) - 1);
+        double phi = 0.008;
+        for (double option : {0.008, 0.010, 0.0125, 0.016}) {
+            phi = option;
+            if (ceilCount(area, barArea(option)) <= std::max(least, 4)) break;
+        }
+        const int count = std::max(least, ceilCount(area, barArea(phi)));
         for (int i = 1; i <= count; ++i)
             for (const bool right : {false, true}) {
                 Bar bar;
                 bar.face = Face::Skin;
                 bar.diameter = phi;
-                bar.x0 = bar.effective0 = p.cover;
-                bar.x1 = bar.effective1 = g.length - p.cover;
-                bar.across = right ? g.bw - p.cover - out.phiStirrup - phi / 2 : p.cover + out.phiStirrup + phi / 2;
+                bar.x0 = p.cover;
+                bar.x1 = g.length - p.cover;
+                bar.effective1 = g.length;
+                const double inset = p.cover + out.phiStirrup + phi / 2;
+                bar.across = webLeft + (right ? g.bw - inset : inset);
                 bar.height = p.cover + (g.h - 2 * p.cover) * i / (count + 1);
                 out.bars.push_back(bar);
             }
+    }
+
+    // Ligação entre a mesa e a alma (NBR 6118, 18.3.7).
+    if (g.flanged()) {
+        const double b1 = (g.beff - g.bw) / 2;
+        const double flow = largestShear / (0.9 * d) * b1 / g.beff;  // N/m em cada lado
+        const double required = std::max(flow / fywd(p), 1.5e-4);
+        const double strut = 0.5 * 0.6 * (1 - p.fck / 1e6 / 250) * fcd(p) * g.hf;
+        if (flow > strut)
+            out.failures.push_back("Ligação mesa-alma: a biela da mesa não resiste; aumente hf ou o fck.");
+        for (double phi : {0.0063, 0.008, 0.010, 0.0125}) {
+            double spacing = 0;
+            for (double option : kSpacings)
+                if (option <= 0.20 + 1e-9 && barArea(phi) / option >= required - 1e-12) {
+                    spacing = option;
+                    break;
+                }
+            if (spacing < 0.08 - 1e-9) continue;
+            FlangeSteel& f = out.flange;
+            f.diameter = phi, f.spacing = spacing, f.required = required;
+            f.count = static_cast<int>(std::floor((g.length - 2 * p.cover) / spacing + 1e-9)) + 1;
+            f.length = g.bf - 2 * p.cover + 2 * std::max(g.hf - 2 * p.cover, 0.05);
+            f.mass = f.count * f.length * barMass(phi);
+            break;
+        }
+        if (!out.flange.count) out.failures.push_back("Ligação mesa-alma: a armadura transversal não cabe na mesa.");
+        // Barras construtivas nas pontas da mesa, para amarrar as transversais.
+        for (const bool right : {false, true}) {
+            Bar bar;
+            bar.face = Face::Flange;
+            bar.diameter = 0.008;
+            bar.x0 = p.cover;
+            bar.x1 = g.length - p.cover;
+            bar.effective1 = g.length;
+            const double inset = p.cover + bar.diameter / 2;
+            bar.across = right ? g.box() - inset : inset;
+            const double depth = p.cover + 0.0063 + bar.diameter / 2;
+            bar.height = g.flangeTop ? g.h - depth : depth;
+            out.bars.push_back(bar);
+        }
     }
 
     // Relação de aço: barras iguais recebem o mesmo número.
@@ -583,10 +776,11 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
         bar.position = same->number;
         out.steelMass += bar.length() * barMass(bar.diameter);
     }
+    out.steelMass += out.flange.mass;
 
     // Estações: o que a viga aguenta em cada ponto.
     std::size_t zone = 0;
-    bool excess = false, ductility = false;
+    bool excess = false, ductility = false, shortTorsion = false;
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const auto& s = samples[i];
         Station st;
@@ -594,11 +788,15 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
         st.md = p.gammaF * s.m;
         st.vd = p.gammaF * s.v;
         st.nd = p.gammaF * s.n;
+        st.td = p.gammaF * s.t;
+        st.torsionBottom = st.torsionTop = faceShare[i];
         if (bottom.option.feasible) st.requiredBottom = bottom.required[i];
         if (top.option.feasible) st.requiredTop = top.required[i];
         double firstBottom = 0, firstTop = 0;  // área × distância à face
         for (const auto& bar : out.bars) {
-            if (bar.face == Face::Skin || s.x < bar.effective0 - 1e-9 || s.x > bar.effective1 + 1e-9) continue;
+            if (bar.face == Face::Skin || bar.face == Face::Flange || s.x < bar.effective0 - 1e-9 ||
+                s.x > bar.effective1 + 1e-9)
+                continue;
             const double a = barArea(bar.diameter);
             if (bar.face == Face::Bottom) {
                 st.steelBottom += a;
@@ -608,32 +806,81 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
                 firstTop += a * (g.h - bar.height);
             }
         }
+        // Só o que sobra da torção resiste à flexão.
+        const Flange above = g.flanged() && g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
+        const Flange below = g.flanged() && !g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
         if (st.steelBottom > 0) {
-            const double depth = g.h - firstBottom / st.steelBottom;
-            st.mrdPositive = resistingMoment(p, g.bw, depth, st.steelBottom);
-            if (st.md > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, st.steelBottom) > 0.45 + 1e-6)
+            const double depth = g.h - firstBottom / st.steelBottom, free = st.steelBottom - faceShare[i];
+            st.mrdPositive = resistingMoment(p, g.bw, depth, free, above);
+            if (st.md > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, free, above) > 0.45 + 1e-6)
                 ductility = true;
         }
-        if (st.steelTop > 0) st.mrdNegative = resistingMoment(p, g.bw, g.h - firstTop / st.steelTop, st.steelTop);
-        if (st.steelBottom + st.steelTop > 0.04 * g.bw * g.h) excess = true;
+        if (st.steelTop > 0)
+            st.mrdNegative =
+                resistingMoment(p, g.bw, g.h - firstTop / st.steelTop, st.steelTop - faceShare[i], below);
+        if (faceShare[i] > 0 && (st.steelBottom < faceShare[i] - 1e-9 || st.steelTop < faceShare[i] - 1e-9))
+            shortTorsion = true;
+        double total = st.steelBottom + st.steelTop;
+        if (total > 0.04 * g.area) excess = true;
         while (zone + 1 < out.zones.size() && s.x > out.zones[zone].x1 + 1e-9) ++zone;
         if (!out.zones.empty()) {
             st.spacing = out.zones[zone].spacing;
-            st.vrd = std::min(shearCrushing(p, g.bw, d),
-                              shearConcrete(p, g.bw, d) +
-                                  out.legs * barArea(out.phiStirrup) / st.spacing * 0.9 * d * fywd(p));
+            const double leg = barArea(out.phiStirrup) / st.spacing;  // m²/m por ramo
+            const double twisting = twist[i].asl > 0 ? twist[i].td / (2 * tube.area * fywd(p)) : 0;
+            const double free = std::max(0.0, out.legs * leg - 2 * twisting);
+            const double crushing = shearCrushing(p, g.bw, d);
+            const double share = trd2 > 0 ? std::max(0.0, 1 - twist[i].td / trd2) : 1;
+            st.vrd = std::min(crushing * share, shearConcrete(p, g.bw, d) + free * 0.9 * d * fywd(p));
+            if (twist[i].asl > 0) {
+                const double shear = std::max(std::abs(st.vd) - shearConcrete(p, g.bw, d), 0.0) /
+                                     (0.9 * d * fywd(p)) / out.legs;
+                st.trd = std::min(trd2 * std::max(0.0, 1 - std::abs(st.vd) / crushing),
+                                  2 * tube.area * fywd(p) * std::max(0.0, leg - shear));
+            }
         }
         out.momentUnresisted = out.momentUnresisted || st.momentUnresisted();
         out.shearUnresisted = out.shearUnresisted || st.shearUnresisted();
+        out.torsionUnresisted = out.torsionUnresisted || st.torsionUnresisted();
         out.momentRatio = std::max(out.momentRatio, st.momentRatio());
         out.shearRatio = std::max(out.shearRatio, st.shearRatio());
+        out.torsionRatio = std::max(out.torsionRatio, st.torsionRatio());
         out.stations.push_back(st);
     }
     if (out.momentRatio > 1 + 1e-6) out.failures.push_back("Há ponto com momento acima do resistente.");
+    if (out.torsionRatio > 1 + 1e-6) out.failures.push_back("Há ponto com torção acima da resistente.");
+    if (shortTorsion) out.failures.push_back("Falta armadura longitudinal para a torção em parte da viga.");
     if (excess) out.failures.push_back("A armadura passa de 4% da seção: aumente a seção.");
     if (ductility) out.notes.push_back("O arredondamento das barras leva x/d acima de 0,45: prefira outra bitola.");
 
+    // Esforços que o detalhamento não dimensiona: a viga não pode aparecer aprovada.
+    const double lateralStress = largestLateral / (properties->inertiaWeak / (g.box() / 2));
+    const double mainStress = largestMoment / (g.inertia / std::max(g.yTop, g.yBottom));
+    if (largestLateral > 1000 && lateralStress > 0.1 * mainStress)
+        out.failures.push_back("Há momento lateral (My até " + fixed(largestLateral / 1000, 1) +
+                               " kN·m, de cálculo), que o detalhamento não verifica.");
+    if (largestAxial > 0.1 * g.area * fcd(p))
+        out.failures.push_back("Há força normal relevante (" + fixed(largestAxial / 1000, 0) +
+                               " kN, de cálculo), que o detalhamento não verifica (flexão composta).");
+    else if (largestAxial > 1000)
+        out.notes.push_back("A força normal da viga é pequena e foi desprezada.");
+
     // Recados sobre ancoragem, emendas e o que não é verificado.
+    if (twisted && trd2 > 0) {
+        out.notes.push_back("Torção dimensionada pela NBR 6118 (17.5), bielas a 45°: estribos fechados, barras nos "
+                            "cantos e nas faces. A ancoragem delas nos apoios não está desenhada.");
+        if (g.flanged())
+            out.notes.push_back("Em seção T a torção foi toda atribuída ao retângulo da alma (a favor da segurança).");
+        out.notes.push_back("Se a torção for só de compatibilidade, a norma permite reduzir a rigidez à torção no "
+                            "cálculo (menu Analisar). Confira o item na norma antes de usar.");
+    }
+    if (g.flanged()) {
+        if (g.beff < g.bf - 1e-9)
+            out.notes.push_back("Largura colaborante da mesa: " + fixed(g.beff * 100, 0) + " cm de " +
+                                fixed(g.bf * 100, 0) + " cm (NBR 6118, 14.6.2.2).");
+        if (!g.flangeTop)
+            out.notes.push_back("T invertido: se lajes ou peças se apoiam na aba, a armadura de suspensão é "
+                                "necessária e não é calculada aqui.");
+    }
     if (endShear > 0 && bottom.option.feasible) {
         double end = 0;
         for (const auto& bar : bottom.bars)
@@ -652,10 +899,66 @@ Design design(const StructuralModel& m, const solver::Results& results, const Be
                             " cm, comprimento que não está desenhado.");
     if (std::any_of(out.bars.begin(), out.bars.end(), [](const Bar& b) { return b.length() > kStock; }))
         out.notes.push_back("Há barras com mais de 12 m: preveja emendas, que não são detalhadas.");
-    if (largestAxial > 0.1 * g.bw * g.h * fcd(p))
-        out.notes.push_back("A viga tem força normal relevante, que não é considerada (flexão composta).");
-    else if (largestAxial > 1000)
-        out.notes.push_back("A força normal da viga é pequena e foi desprezada.");
     return out;
+}
+
+// Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
+template <class Results, class Sampler, class Holds>
+Design designFrom(const StructuralModel& m, const Results& results, const BeamDetail& detail, Sampler sample,
+                  Holds holds) {
+    Design out;
+    out.elements.assign(detail.elements.begin(), detail.elements.end());
+    if (auto error = checkBeam(m, out.elements); !error.empty()) {
+        out.errors.push_back(error);
+        return out;
+    }
+    if (auto error = paramError(detail.params); !error.empty()) {
+        out.errors.push_back(error);
+        return out;
+    }
+    BeamInput in;
+    for (ElementId id : out.elements) {
+        in.starts.push_back(in.length);
+        for (const auto& piece : results.pieces) {
+            if (piece.element != id) continue;
+            const int steps = std::max(2, static_cast<int>(std::ceil((piece.s1 - piece.s0) / kStep - 1e-9)));
+            for (int i = 0; i <= steps; ++i) {
+                const double s = piece.s0 + (piece.s1 - piece.s0) * i / steps;
+                Sample value = sample(piece, s);
+                value.x = in.length + s;
+                in.samples.push_back(value);
+            }
+        }
+        in.length += m.length(id);
+    }
+    // Apoios: nós da viga seguros por apoio, pilar ou (no 3D) viga principal.
+    for (std::size_t i = 0; i <= out.elements.size(); ++i) {
+        const ElementId id = out.elements[std::min(i, out.elements.size() - 1)];
+        const auto& e = m.elements().at(id);
+        if (holds(m, i < out.elements.size() ? e.start : e.end, id))
+            in.supports.push_back(i < out.elements.size() ? in.starts[i] : in.length);
+    }
+    return designBeam(m, detail, std::move(out), std::move(in));
+}
+}
+
+Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
+    return designFrom(
+        m, results, detail,
+        [](const solver::Piece& piece, double s) {
+            return Sample{0, piece.moment(s), piece.shear(s), piece.axial(s)};
+        },
+        solver::holds);
+}
+
+Design design(const StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail) {
+    using solver::Effort;
+    return designFrom(
+        m, results, detail,
+        [](const solver::Piece3d& piece, double s) {
+            return Sample{0, piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
+                          piece.at(Effort::Torsion, s), piece.at(Effort::MomentY, s)};
+        },
+        solver::holdsInSpace);
 }
 }

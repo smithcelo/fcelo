@@ -1,5 +1,6 @@
 #pragma once
 #include "core/concrete/Design.h"
+#include "core/model/Fragment.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Solver.h"
 #include "persistence/ProjectSerializer.h"
@@ -10,6 +11,18 @@
 #include <functional>
 
 namespace viga::ui {
+// Colagem em andamento: o trecho copiado segue o mouse e só entra no projeto
+// quando confirmado. Os eixos são os da tela: Z é a cota.
+struct Pasting {
+    enum class Axis { Auto, X, Y, Z, Free };
+    Axis axis = Axis::Auto;          // Auto: um eixo só, o que o mouse indicar
+    std::optional<double> distance;  // digitada (m); vazia: a do mouse
+    int copies = 1;
+    model::PasteOptions options;
+    model::Point3 pointed;           // deslocamento indicado pelo mouse
+    model::Point3 offset() const;    // o que será aplicado
+};
+
 // Projeto aberto, seleção e histórico de desfazer. Toda edição passa por aqui.
 class Document : public QObject {
     Q_OBJECT
@@ -84,16 +97,39 @@ public:
     // Vigas (horizontais) ou pilares (verticais); sem argumento, todas as barras.
     void selectElements(std::optional<bool> vertical = {});
 
+    // Copiar (Ctrl+C) guarda o que está selecionado; colar (Ctrl+V) abre a
+    // prévia, e nada muda até confirmar.
+    bool copySelection();
+    bool hasClipboard() const { return clipboard_ && !clipboard_->empty(); }
+    const model::Fragment* clipboard() const { return clipboard_ ? &*clipboard_ : nullptr; }
+    bool startPaste();
+    void cancelPaste();
+    bool confirmPaste();
+    const std::optional<Pasting>& pasting() const { return pasting_; }
+    // Alteram a colagem em andamento (sem ela, não fazem nada).
+    void editPaste(const std::function<void(Pasting&)>& change);
+
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
     const std::optional<solver::Results>& results() const { return results_; }
     // Estrutura 3D: os resultados vêm aqui.
     const std::optional<solver::Results3d>& spatialResults() const { return spatial_; }
     bool solved() const { return results_ || spatial_; }
+    // Avisos de limite do último cálculo (vazios sem resultados).
+    const std::vector<solver::StressWarning>& stressWarnings() const {
+        static const std::vector<solver::StressWarning> none;
+        return results_ ? results_->stressWarnings : spatial_ ? spatial_->stressWarnings : none;
+    }
+    const std::vector<solver::DeflectionWarning>& deflectionWarnings() const {
+        static const std::vector<solver::DeflectionWarning> none;
+        return results_ ? results_->deflectionWarnings : spatial_ ? spatial_->deflectionWarnings : none;
+    }
     // Detalhamento de cada viga gravada, refeito a cada cálculo (por id).
     const std::map<int, concrete::Design>& designs() const { return designs_; }
     // Grava o detalhamento e, se havia resultados, recalcula.
     bool setDetail(const concrete::BeamDetail& detail);
+    // Detalha com os resultados atuais (2D ou 3D); sem resultados, só o erro.
+    concrete::Design designFor(const concrete::BeamDetail& detail) const;
     bool removeDetail(int id);
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
     const std::optional<solver::Stability>& overload() const { return overload_; }
@@ -112,6 +148,7 @@ signals:
     void selectionChanged();
     void resultsChanged();
     void analysisChanged();
+    void pasteChanged();
     void message(const QString& text);
 
 private:
@@ -120,6 +157,8 @@ private:
     void discardResults();
 
     persistence::Project project_;
+    std::optional<model::Fragment> clipboard_;
+    std::optional<Pasting> pasting_;
     std::optional<solver::Results> results_;
     std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;

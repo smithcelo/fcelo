@@ -7,7 +7,7 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1) |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada), `unitWeight` (N/m³; 0 = não informado) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y` (vertical: a cota, "Z" na tela), `z` (profundidade, "Y" na tela; 0 nos projetos planos) |
@@ -60,6 +60,9 @@ ao regravar podem perder esses campos.
 `details`: lista de `{id, elements, fck, fyk, fywk, cover, gammaF, gammaC,
 gammaS, aggregate, phiBottom, phiTop, phiStirrup, straightBars,
 uniformStirrups}`, em SI (Pa, m). Bitola 0 = escolha automática.
+`effectiveFlange` (ausente = verdadeiro) e `flangeBars` (ausente = falso): opções
+das seções T. Seções T: `shape` `t` ou `t_inverted`, `dimensions` = [h, bf, bw, hf];
+versões anteriores à 0.20.0 não as desenham.
 `straightBars` e `uniformStirrups` (3.2; ausentes = falso): barras corridas e
 espaçamento único de estribos. Só os dados e as escolhas são gravados; as barras são
 recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas

@@ -53,6 +53,7 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         out.counted.push_back(id);
         for (const auto& bar : design.bars) add(bar.diameter, bar.length());
         if (design.stirrupMass > 0) add(design.phiStirrup, design.stirrupMass / barMass(design.phiStirrup));
+        if (design.flange.count) add(design.flange.diameter, design.flange.count * design.flange.length);
         for (int element : detail.elements) {
             const auto& material = m.materials().find(m.elements().at(element).material);
             if (material == m.materials().end()) continue;

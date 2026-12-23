@@ -121,7 +121,7 @@ TEST(Model3d, ExampleBuildingOpens) {
     EXPECT_FALSE(p.model.planar());
 }
 
-TEST(Model3d, SpatialStructuresUseTheSpatialResultsAndCannotBeDetailedYet) {
+TEST(Model3d, SpatialStructuresUseTheSpatialResults) {
     auto m = corner();
     ASSERT_FALSE(m.setSupport(1, model::kFixed));  // só as travas do plano: gira para fora dele
     auto analysis = viga::solver::analyze(m, {});
@@ -133,8 +133,7 @@ TEST(Model3d, SpatialStructuresUseTheSpatialResultsAndCannotBeDetailedYet) {
     analysis = viga::solver::analyze(m, {});
     EXPECT_FALSE(analysis.results);
     EXPECT_TRUE(analysis.spatial);
-    std::vector<int> beam{2};
-    EXPECT_NE(viga::concrete::checkBeam(m, beam).find("3D"), std::string::npos);
+
 }
 
 TEST(Model3d, SpatialSupportsAndLoadsUseFormat5AndComeBackEqual) {

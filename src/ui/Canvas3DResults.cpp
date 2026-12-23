@@ -5,6 +5,7 @@
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "ui/Canvas3DDraw.h"
+#include "ui/DetailViews.h"
 
 #include <cmath>
 #include <map>
@@ -41,6 +42,97 @@ int index(Effort e) { return static_cast<int>(e); }
 constexpr double kNothing = 5;
 
 QString unit(Effort e) { return index(e) >= index(Effort::Torsion) ? "kN·m" : "kN"; }
+}
+
+solver::Stressor Canvas3D::barStressor() const {
+    if (!diagrams_ || (diagrams_ & BendingMoment)) return solver::Stressor::Moment;
+    if (diagrams_ & ShearForce) return solver::Stressor::Shear;
+    if (diagrams_ & AxialForce) return solver::Stressor::Axial;
+    return solver::Stressor::Torsion;
+}
+
+double Canvas3D::shareAt(solver::Stressor what, const solver::Piece3d& piece, double s) const {
+    for (const auto& scale : colors_) {
+        if (scale.what != what || !(scale.largest > 0)) continue;
+        double a = 0, b = 0;
+        switch (what) {
+        case solver::Stressor::Axial: a = piece.at(Effort::Axial, s); break;
+        case solver::Stressor::Shear: a = piece.at(Effort::ShearY, s), b = piece.at(Effort::ShearZ, s); break;
+        case solver::Stressor::Moment: a = piece.at(Effort::MomentZ, s), b = piece.at(Effort::MomentY, s); break;
+        case solver::Stressor::Torsion: a = piece.at(Effort::Torsion, s); break;
+        }
+        return scale.intensity.of(piece.element, a, b) / scale.largest;
+    }
+    return 0;
+}
+
+void Canvas3D::prepareColors() {
+    colors_.clear();
+    barShares_.clear();
+    const auto& r = document_->spatialResults();
+    if (!r || !stressColors_) return;
+    for (const auto what : {solver::Stressor::Axial, solver::Stressor::Shear, solver::Stressor::Moment,
+                            solver::Stressor::Torsion}) {
+        ColorScale scale{solver::Intensity(document_->model(), what), what, 0};
+        for (const auto& piece : r->pieces)
+            for (int i = 0; i <= 16; ++i) {
+                const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+                double a = 0, b = 0;
+                if (what == solver::Stressor::Axial) a = piece.at(Effort::Axial, s);
+                if (what == solver::Stressor::Shear) a = piece.at(Effort::ShearY, s), b = piece.at(Effort::ShearZ, s);
+                if (what == solver::Stressor::Moment) a = piece.at(Effort::MomentZ, s), b = piece.at(Effort::MomentY, s);
+                if (what == solver::Stressor::Torsion) a = piece.at(Effort::Torsion, s);
+                // Ruído numérico não vira cor.
+                if (std::hypot(a, b) >= kNothing)
+                    scale.largest = std::max(scale.largest, scale.intensity.of(piece.element, a, b));
+            }
+        colors_.push_back(std::move(scale));
+    }
+    for (const auto& piece : r->pieces)
+        for (int i = 0; i <= 16; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+            barShares_[piece.element] = std::max(barShares_[piece.element], shareAt(barStressor(), piece, s));
+        }
+}
+
+// Junto a cada barra com aviso: o permitido e o atuante.
+void Canvas3D::drawAlerts(QPainter& p) const {
+    if (!document_->spatialResults() || diagrams_) return;
+    const auto& m = document_->model();
+    for (const auto& w : document_->stressWarnings()) {
+        if (!visibleElement(w.element)) continue;
+        p.setPen(Canvas::alertColor(Canvas::Alert::Stress));
+        label(p, camera_.toScreen(m.pointOn3d(w.element, m.length(w.element) * 0.35)),
+              tr("E%1: tensão permitida %2 MPa\ntensão atuante %3 MPa (%4)")
+                  .arg(w.element)
+                  .arg(decimal(units::toMega(w.limit), 1), decimal(units::toMega(w.stress), 1),
+                       w.tension ? tr("tração") : tr("compressão")),
+              document_->selectedElements().contains(w.element));
+    }
+    for (const auto& w : document_->deflectionWarnings()) {
+        const int element = w.elements[w.elements.size() / 2];
+        if (!visibleElement(element)) continue;
+        p.setPen(Canvas::alertColor(Canvas::Alert::Deflection));
+        label(p, camera_.toScreen(m.pointOn3d(element, m.length(element) * 0.5)),
+              tr("E%1: flecha máxima permitida %2 mm\nflecha atuante %3 mm")
+                  .arg(element)
+                  .arg(decimal(units::toMilli(w.limit), 1), decimal(units::toMilli(w.deflection), 1)),
+              std::any_of(w.elements.begin(), w.elements.end(),
+                          [this](int id) { return document_->selectedElements().contains(id); }));
+    }
+}
+
+const concrete::Design* Canvas3D::designOf(int element, double* offset) const {
+    const int detail = document_->model().detailOf(element);
+    if (!detail) return nullptr;
+    const auto found = document_->designs().find(detail);
+    if (found == document_->designs().end() || found->second.stations.empty()) return nullptr;
+    const auto& design = found->second;
+    const auto at = std::find(design.elements.begin(), design.elements.end(), element);
+    if (at == design.elements.end()) return nullptr;
+    const auto index = at - design.elements.begin();
+    if (offset) *offset = index ? design.joints.at(index - 1) : 0;
+    return &design;
 }
 
 void Canvas3D::setDiagrams(unsigned diagrams) {
@@ -227,6 +319,11 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
         if (!(diagrams_ & look.group) || !(diagramLength(index(look.effort)) > 0)) continue;
         QColor fill = look.color;
         fill.setAlpha(look.line == Qt::SolidLine ? 45 : 28);
+        const solver::Stressor what = look.effort == Effort::Axial    ? solver::Stressor::Axial
+                                      : look.effort == Effort::Torsion ? solver::Stressor::Torsion
+                                      : look.effort == Effort::ShearY || look.effort == Effort::ShearZ
+                                          ? solver::Stressor::Shear
+                                          : solver::Stressor::Moment;
         for (const auto& piece : r->pieces) {
             if (!visibleElement(piece.element)) continue;
             QPolygonF shape;
@@ -242,8 +339,34 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
             shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s1));
             if (!any) continue;
             p.setPen(Qt::NoPen);
-            p.setBrush(fill);
-            p.drawPolygon(shape);
+            if (colors_.empty()) {
+                p.setBrush(fill);
+                p.drawPolygon(shape);
+            } else {
+                // O preenchimento mostra a solicitação; o contorno, o esforço.
+                for (int i = 0; i < 16; ++i) {
+                    const double a = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+                    const double b = piece.s0 + (piece.s1 - piece.s0) * (i + 1) / 16;
+                    QColor colour = Canvas::stressColor(shareAt(what, piece, (a + b) / 2));
+                    colour.setAlpha(look.line == Qt::SolidLine ? 95 : 60);
+                    double offset = 0;
+                    if (const auto* design = designOf(piece.element, &offset)) {
+                        const auto& st = design->at(offset + (a + b) / 2);
+                        double ratio = -1;
+                        if (look.effort == Effort::MomentZ) ratio = st.momentUnresisted() ? 2 : st.momentRatio();
+                        if (look.effort == Effort::ShearY) ratio = st.shearUnresisted() ? 2 : st.shearRatio();
+                        if (look.effort == Effort::Torsion && design->torsionRatio > 0)
+                            ratio = st.torsionUnresisted() ? 2 : st.torsionRatio();
+                        if (ratio >= 0) {
+                            colour = utilizationColor(ratio);
+                            colour.setAlpha(175);
+                        }
+                    }
+                    p.setBrush(colour);
+                    p.drawPolygon(QPolygonF{camera_.toScreen(m.pointOn3d(piece.element, a)), shape[i + 1],
+                                            shape[i + 2], camera_.toScreen(m.pointOn3d(piece.element, b))});
+                }
+            }
             p.setPen(QPen(look.color, 1.4, look.line));
             p.setBrush(Qt::NoBrush);
             p.drawPolyline(shape);
@@ -318,16 +441,27 @@ std::vector<std::pair<QColor, QString>> Canvas3D::legend() const {
     if (diagrams_ & TorsionMoment) lines.push_back({kLooks[3].color, tr("T (kN·m): torção")});
     if (diagrams_ & BendingMoment)
         lines.push_back({kLooks[4].color, tr("M (kN·m), no lado tracionado: Mz cheio, My tracejado")});
+    for (const auto& scale : colors_)
+        if (scale.what == barStressor() && scale.largest > 0)
+            lines.push_back({QColor(35, 40, 50),
+                             Canvas::stressLegend(scale.intensity, scale.what, scale.largest)
+                                 .replace(". Azul", ".\nAzul")});
+    if (std::any_of(document_->designs().begin(), document_->designs().end(),
+                    [](const auto& entry) { return !entry.second.stations.empty(); }))
+        lines.push_back({QColor(35, 40, 50), tr("Vigas detalhadas, pelo aproveitamento: verde < 60% · verde-amarelado "
+                                                "60–80% · amarelo 80–100%\nvermelho: passa do permitido ou o "
+                                                "detalhamento não atende.")});
     return lines;
 }
 
 void Canvas3D::reserveLegend(QPainter& p) const {
     if (!document_->spatialResults()) return;
     double y = 18;
-    for (const auto& [color, text] : legend()) {
-        written_ << QRectF(p.fontMetrics().boundingRect(text)).translated(10, y);
-        y += p.fontMetrics().height() + 2;
-    }
+    for (const auto& [color, text] : legend())
+        for (const QString& line : text.split('\n')) {
+            written_ << QRectF(p.fontMetrics().boundingRect(line)).translated(10, y);
+            y += p.fontMetrics().height() + 2;
+        }
     // O canto do aviso de valores sem espaço.
     written_ << QRectF(width() - 470, height() - 26, 470, 26);
 }
@@ -336,13 +470,14 @@ void Canvas3D::reserveLegend(QPainter& p) const {
 void Canvas3D::drawLegend(QPainter& p) const {
     if (!document_->spatialResults()) return;
     double y = 18;
-    for (const auto& [color, text] : legend()) {
-        const QRectF box = QRectF(p.fontMetrics().boundingRect(text)).translated(10, y).adjusted(-3, -1, 3, 1);
-        p.fillRect(box, QColor(255, 255, 255, 225));
-        p.setPen(color);
-        p.drawText(QPointF(10, y), text);
-        y += p.fontMetrics().height() + 2;
-    }
+    for (const auto& [color, text] : legend())
+        for (const QString& line : text.split('\n')) {
+            const QRectF box = QRectF(p.fontMetrics().boundingRect(line)).translated(10, y).adjusted(-3, -1, 3, 1);
+            p.fillRect(box, QColor(255, 255, 255, 225));
+            p.setPen(color);
+            p.drawText(QPointF(10, y), line);
+            y += p.fontMetrics().height() + 2;
+        }
     if (hidden_ > 0) {
         const QString text = tr("%1 valor(es) sem espaço: aproxime com a roda ou clique na barra.").arg(hidden_);
         const double x = width() - p.fontMetrics().horizontalAdvance(text) - 10;

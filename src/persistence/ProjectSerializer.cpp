@@ -31,7 +31,7 @@ Project fromJson(const std::string& text) {
         throw std::runtime_error("O arquivo não é um JSON válido (pode estar corrompido).");
     }
     if (!j.is_object() || !j.contains("format") || j.at("format") != Json("analise-de-vigas"))
-        throw std::runtime_error("Este não é um projeto do Análise de Vigas.");
+        throw std::runtime_error("Este não é um projeto do SIGMA.");
     Project p;
     try {
         const std::string version = j.at("formatVersion");
@@ -55,6 +55,9 @@ Project fromJson(const std::string& text) {
             p.analysis.deflectionRatio = a.value("deflectionRatio", 250.0);
             p.analysis.cantileverDouble = a.value("cantileverDouble", false);
             p.analysis.selfWeight = a.value("selfWeight", false);
+            p.analysis.torsionStiffness = a.value("torsionStiffness", 1.0);
+            if (!(p.analysis.torsionStiffness > 0 && p.analysis.torsionStiffness <= 1))
+                throw std::runtime_error("Rigidez à torção inválida.");
             if (!(p.analysis.deflectionRatio >= 0)) throw std::runtime_error("Limite de flecha inválido.");
             if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
                 p.analysis.steps > 1000)
@@ -155,6 +158,8 @@ Project fromJson(const std::string& text) {
             }
             params.straightBars = d.value("straightBars", false);
             params.uniformStirrups = d.value("uniformStirrups", false);
+            params.effectiveFlange = d.value("effectiveFlange", true);
+            params.flangeBars = d.value("flangeBars", false);
             if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
         }
     } catch (const nlohmann::json::exception& e) {
@@ -193,6 +198,7 @@ std::string toJson(const Project& p) {
     analysis["deflectionRatio"] = p.analysis.deflectionRatio;
     analysis["cantileverDouble"] = p.analysis.cantileverDouble;
     analysis["selfWeight"] = p.analysis.selfWeight;
+    analysis["torsionStiffness"] = p.analysis.torsionStiffness;
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);
@@ -289,7 +295,9 @@ std::string toJson(const Project& p) {
                            {"aggregate", d.params.aggregate}, {"phiBottom", d.params.phiBottom},
                            {"phiTop", d.params.phiTop}, {"phiStirrup", d.params.phiStirrup},
                            {"straightBars", d.params.straightBars},
-                           {"uniformStirrups", d.params.uniformStirrups}});
+                           {"uniformStirrups", d.params.uniformStirrups},
+                           {"effectiveFlange", d.params.effectiveFlange},
+                           {"flangeBars", d.params.flangeBars}});
     j["details"] = details;
     return j.dump(2) + "\n";
 }

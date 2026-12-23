@@ -1,5 +1,10 @@
 #include "ui/Canvas3D.h"
 
+#include "ui/DetailViews.h"
+#include "ui/PasteTool.h"
+
+#include <QScopeGuard>
+
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "ui/Canvas3DDraw.h"
@@ -34,6 +39,7 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     setMinimumSize(300, 220);
     locks_[Z] = 0;
     connect(document_, &Document::selectionChanged, this, [this] { update(); });
+    connect(document_, &Document::pasteChanged, this, [this] { update(); });
     connect(document_, &Document::resultsChanged, this, [this] { update(); });
     connect(document_, &Document::changed, this, [this] {
         // Desfazer a última barra encerra o desenho encadeado.
@@ -502,6 +508,53 @@ std::optional<int> Canvas3D::elementUnder(QPointF screen, double radius) const {
     return best;
 }
 
+void Canvas3D::pointPaste(QPointF screen) {
+    const auto& m = document_->model();
+    const Point3 base = document_->clipboard()->base();
+    std::optional<Point3> target;
+    if (const auto node = nodeUnder(screen, kNodePx)) target = m.point3d(*node);
+    // Direção livre: o plano horizontal do ponto de pega; numa elevação, o plano
+    // de frente para o observador.
+    const view::Ray ray = camera_.ray(screen);
+    const Point3 forward = camera_.forward();
+    const Point3 normal = std::abs(forward.z) > 0.2 ? Point3{0, 0, 1} : forward;
+    std::optional<Point3> loose;
+    const double slant = view::dot(ray.direction, normal);
+    if (std::abs(slant) > 1e-9)
+        loose = ray.origin + ray.direction * (view::dot(base - ray.origin, normal) / slant);
+    const double spacing = document_->snap().enabled ? document_->snap().spacing : 0;
+    const auto offset = pointedOffset(*document_->pasting(), base, screen,
+                                      [this](Point3 q) { return camera_.toScreen(q); }, target, loose, spacing);
+    document_->editPaste([&](Pasting& p) { p.pointed = offset; });
+}
+
+void Canvas3D::selectWindow(QPointF from, QPointF to, bool additive) {
+    const auto& m = document_->model();
+    const QRectF box = QRectF(from, to).normalized();
+    const bool crossing = to.x() < from.x();
+    QSet<int> nodes, elements, loads, supports;
+    if (additive) {
+        nodes = document_->selectedNodes();
+        elements = document_->selectedElements();
+        loads = document_->selectedLoads();
+        supports = document_->selectedSupports();
+    }
+    for (const auto& [id, e] : m.elements()) {
+        if (!visibleElement(id)) continue;
+        const QPointF a = camera_.toScreen(m.point3d(e.start)), b = camera_.toScreen(m.point3d(e.end));
+        if (crossing ? segmentTouches(box, a, b) : box.contains(a) && box.contains(b)) elements.insert(id);
+    }
+    for (const auto& [id, n] : m.nodes())
+        if (visibleNode(id) && box.contains(camera_.toScreen(m.point3d(id)))) {
+            nodes.insert(id);
+            if (m.supports().count(id)) supports.insert(id);
+        }
+    if (showLoads_)
+        for (const auto& [id, area] : loadAreas_)
+            if (crossing ? box.intersects(area) : box.contains(area)) loads.insert(id);
+    document_->select(nodes, elements, loads, supports);
+}
+
 void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
     cursor_ = screen;
     if (tool_ == Canvas::Tool::AddNode || tool_ == Canvas::Tool::AddElement) {
@@ -517,20 +570,27 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
     const bool additive = modifiers & (Qt::ShiftModifier | Qt::ControlModifier);
     QSet<int> nodes = additive ? document_->selectedNodes() : QSet<int>{};
     QSet<int> elements = additive ? document_->selectedElements() : QSet<int>{};
+    QSet<int> loads = additive ? document_->selectedLoads() : QSet<int>{};
+    QSet<int> supports = additive ? document_->selectedSupports() : QSet<int>{};
     const auto toggle = [additive](QSet<int>& set, int id) {
         if (additive && set.contains(id)) set.remove(id);
         else set.insert(id);
     };
     const auto node = nodeUnder(screen, kNodePx);
-    if (!node && showLoads_)
-        for (const auto& [id, area] : loadAreas_)
-            if (area.contains(screen)) {
-                document_->select({}, {}, {id});
-                return;
-            }
+    std::optional<int> load, support;
+    if (!node) {
+        if (showLoads_)
+            for (const auto& [id, area] : loadAreas_)
+                if (area.contains(screen)) load = id;
+        for (const auto& [id, area] : supportAreas_)
+            if (area.contains(screen)) support = id;
+    }
     if (node) toggle(nodes, *node);
+    else if (load) toggle(loads, *load);
+    else if (support) toggle(supports, *support);
     else if (const auto element = elementUnder(screen, kElementPx)) toggle(elements, *element);
-    document_->select(nodes, elements);
+    else windowFrom_ = screen;  // no vazio: arrastar abre a janela
+    document_->select(nodes, elements, loads, supports);
 }
 
 bool Canvas3D::loadTool() const {
@@ -595,8 +655,9 @@ bool Canvas3D::event(QEvent* event) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool plain = !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
         const int k = key->key();
-        if (plain && ((k >= Qt::Key_0 && k <= Qt::Key_9) || k == Qt::Key_Minus || k == Qt::Key_Comma ||
-                      k == Qt::Key_Period || k == Qt::Key_X || k == Qt::Key_Y || k == Qt::Key_Z)) {
+        const bool pasteKey = document_->pasting() && (k == Qt::Key_Escape || k == Qt::Key_Return);
+        if (pasteKey || (plain && ((k >= Qt::Key_0 && k <= Qt::Key_9) || k == Qt::Key_Minus || k == Qt::Key_Comma ||
+                      k == Qt::Key_Period || k == Qt::Key_X || k == Qt::Key_Y || k == Qt::Key_Z))) {
             event->accept();
             return true;
         }
@@ -613,6 +674,22 @@ void Canvas3D::keyPressEvent(QKeyEvent* event) {
     hovering_ = false;  // quem digita não está apontando
     const int key = event->key();
     const QString text = event->text();
+    if (document_->pasting()) {
+        using Axis = Pasting::Axis;
+        const auto toggle = [this](Axis axis) {
+            document_->editPaste([axis](Pasting& p) { p.axis = p.axis == axis ? Axis::Auto : axis; });
+            if (cursor_) pointPaste(*cursor_);
+        };
+        if (key == Qt::Key_Escape) document_->cancelPaste();
+        else if (key == Qt::Key_Return || key == Qt::Key_Enter) document_->confirmPaste();
+        else if (key == Qt::Key_X) toggle(Axis::X);
+        else if (key == Qt::Key_Y) toggle(Axis::Y);
+        else if (key == Qt::Key_Z) toggle(Axis::Z);
+        else if (!text.isEmpty() && (text.front().isDigit() || text == "-" || text == "," || text == "."))
+            emit pasteTyped(text);
+        else QWidget::keyPressEvent(event);
+        return;
+    }
     if (key == Qt::Key_Escape) cancel();
     else if (key == Qt::Key_Return || key == Qt::Key_Enter) emit confirmRequested();
     else if (key == Qt::Key_X) toggleLock(X);
@@ -635,7 +712,15 @@ void Canvas3D::mousePressEvent(QMouseEvent* event) {
         (event->button() == Qt::RightButton && (event->modifiers() & Qt::ShiftModifier)))
         pan_ = pressed_;
     else if (event->button() == Qt::RightButton) orbit_ = pressed_;
-    else if (event->button() == Qt::LeftButton) click(pressed_, event->modifiers());
+    else if (event->button() == Qt::LeftButton) {
+        if (document_->pasting()) {
+            pointPaste(pressed_);
+            document_->confirmPaste();
+        } else {
+            windowFrom_.reset();
+            click(pressed_, event->modifiers());
+        }
+    }
 }
 
 void Canvas3D::mouseMoveEvent(QMouseEvent* event) {
@@ -656,6 +741,10 @@ void Canvas3D::mouseMoveEvent(QMouseEvent* event) {
     }
     cursor_ = pos;
     hovering_ = true;
+    if (windowFrom_ && (event->buttons() & Qt::LeftButton) &&
+        std::hypot(pos.x() - windowFrom_->x(), pos.y() - windowFrom_->y()) > 4)
+        windowing_ = true;
+    if (document_->pasting()) pointPaste(pos);
     if (const auto at = current(); at && at->ok) emit cursorMoved(at->point.x, at->point.y, at->point.z);
     changed();
 }
@@ -666,6 +755,13 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::RightButton && orbit_ && std::hypot(moved.x(), moved.y()) < 4 && start_) cancel();
     pan_.reset();
     orbit_.reset();
+    if (event->button() == Qt::LeftButton) {
+        if (windowing_ && windowFrom_)
+            selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
+        windowFrom_.reset();
+        windowing_ = false;
+        update();
+    }
 }
 
 void Canvas3D::wheelEvent(QWheelEvent* event) {
@@ -679,11 +775,17 @@ void Canvas3D::paintEvent(QPaintEvent*) {
     camera_.setViewport(size());
     p.fillRect(rect(), Qt::white);
     p.setRenderHint(QPainter::Antialiasing);
+    const auto overlay = qScopeGuard([this, &p] {
+        p.setFont(font());
+        drawGhost(p, *document_, [this](Point3 q) { return camera_.toScreen(q); });
+        if (windowing_ && windowFrom_ && cursor_) drawWindow(p, *windowFrom_, *cursor_);
+    });
     written_.clear();
     queued_.clear();
     labels_.clear();
     readout_.clear();
     hidden_ = 0;
+    prepareColors();
     drawGrid(p);
     drawDiagrams(p);
     drawStructure(p);
@@ -697,6 +799,7 @@ void Canvas3D::paintEvent(QPaintEvent*) {
         drawReactions(p);
         if (showLoads_) drawLoads(p);
     } else {
+        drawAlerts(p);
         if (showLoads_) drawLoads(p);
         drawReactions(p);
     }
@@ -772,7 +875,29 @@ void Canvas3D::drawStructure(QPainter& p) const {
         if (!visibleElement(id)) continue;
         const QPointF a = camera_.toScreen(m.point3d(e.start)), b = camera_.toScreen(m.point3d(e.end));
         const bool selected = document_->selectedElements().contains(id);
-        p.setPen(QPen(selected ? kSelected : kInk, selected ? 5 : 3, Qt::SolidLine, Qt::RoundCap));
+        QColor colour = kInk;
+        double width = 3;
+        const auto& stresses = document_->stressWarnings();
+        const bool overstressed = std::any_of(stresses.begin(), stresses.end(),
+                                              [id = id](const auto& w) { return w.element == id; });
+        bool sagging = false;
+        for (const auto& w : document_->deflectionWarnings())
+            sagging = sagging || std::find(w.elements.begin(), w.elements.end(), id) != w.elements.end();
+        if (const auto share = barShares_.find(id); share != barShares_.end() && share->second > 0)
+            colour = Canvas::stressColor(share->second), width = 4;
+        double offset = 0;
+        if (const auto* design = designOf(id, &offset); design && stressColors_) {
+            double worst = design->ok() ? 0 : 2;
+            for (const auto& st : design->stations)
+                if (st.x >= offset - 1e-9 && st.x <= offset + m.length(id) + 1e-9)
+                    worst = std::max({worst, st.momentRatio(), st.shearRatio(), st.torsionRatio()});
+            colour = utilizationColor(worst), width = 6;
+        }
+        // Com diagramas na tela, a barra mostra a solicitação; sem eles, o aviso.
+        if ((overstressed || sagging) && (!diagrams_ || barShares_.empty()))
+            colour = Canvas::alertColor(overstressed ? Canvas::Alert::Stress : Canvas::Alert::Deflection), width = 7;
+        if (selected) colour = kSelected, width = std::max(width, 5.0);
+        p.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(a, b);
         if (labels && std::hypot(b.x() - a.x(), b.y() - a.y()) > 24) {
             p.setPen(selected ? kSelected.darker(130) : QColor(90, 100, 115));
@@ -802,11 +927,14 @@ void Canvas3D::drawStructure(QPainter& p) const {
 // Engaste: quadrado; só deslocamentos: triângulo; outros: triângulo com as travas.
 void Canvas3D::drawSupports(QPainter& p) const {
     const auto& m = document_->model();
+    supportAreas_.clear();
     for (const auto& [id, s] : m.supports()) {
         if (!visibleNode(id)) continue;
         const QPointF at = camera_.toScreen(m.point3d(id));
-        p.setPen(QPen(QColor(30, 130, 90), 2));
-        p.setBrush(QColor(200, 235, 215));
+        supportAreas_.append({id, QRectF(at + QPointF(-11, 3), QSizeF(22, 17))});
+        const bool chosen = document_->selectedSupports().contains(id);
+        p.setPen(QPen(chosen ? QColor(20, 100, 220) : QColor(30, 130, 90), chosen ? 3 : 2));
+        p.setBrush(chosen ? QColor(190, 215, 255) : QColor(200, 235, 215));
         if (s == model::kFixed3d) {
             p.drawRect(QRectF(at + QPointF(-9, 1), QSizeF(18, 11)));
             for (int i = -9; i < 9; i += 6) p.drawLine(at + QPointF(i + 4, 12), at + QPointF(i, 17));

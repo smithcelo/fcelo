@@ -51,15 +51,22 @@ void Document::discardResults() {
     emit resultsChanged();
 }
 
+concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
+    if (results_) return concrete::design(project_.model, *results_, detail);
+    if (spatial_) return concrete::design(project_.model, *spatial_, detail);
+    concrete::Design none;
+    none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
+    return none;
+}
+
 bool Document::analyze() {
     auto analysis = solver::analyze(project_.model, project_.analysis);
     results_ = std::move(analysis.results);
     spatial_ = std::move(analysis.spatial);
     overload_ = std::move(analysis.overload);
     designs_.clear();
-    if (results_)
-        for (const auto& [id, detail] : project_.model.details())
-            designs_[id] = concrete::design(project_.model, *results_, detail);
+    if (solved())
+        for (const auto& [id, detail] : project_.model.details()) designs_[id] = designFor(detail);
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -175,6 +182,97 @@ bool Document::deleteSelection() {
     if (!also.isEmpty() && !confirm(tr("Esta exclusão também remove: %1. Continuar?").arg(also.join("; "))))
         return false;
     return commit(next, tr("Excluir"));
+}
+
+model::Point3 Pasting::offset() const {
+    if (!distance) return pointed;
+    // A distância digitada vale no sentido que o mouse indica; sem indicação,
+    // no sentido positivo do eixo travado.
+    model::Point3 d = pointed;
+    double length = std::hypot(d.x, d.y, d.z);
+    if (length <= model::kCoincidence) {
+        d = axis == Axis::X ? model::Point3{1, 0, 0} : axis == Axis::Y ? model::Point3{0, 1, 0}
+            : axis == Axis::Z ? model::Point3{0, 0, 1} : model::Point3{};
+        length = std::hypot(d.x, d.y, d.z);
+        if (length == 0) return {};
+    }
+    const double k = *distance / length;
+    return {d.x * k, d.y * k, d.z * k};
+}
+
+bool Document::copySelection() {
+    model::Selection chosen;
+    chosen.nodes.insert(nodes_.begin(), nodes_.end());
+    chosen.elements.insert(elements_.begin(), elements_.end());
+    chosen.loads.insert(loads_.begin(), loads_.end());
+    chosen.supports.insert(supports_.begin(), supports_.end());
+    auto fragment = model::copyFragment(project_.model, chosen);
+    if (fragment.empty()) return refuse("Selecione o que quer copiar.");
+    clipboard_ = std::move(fragment);
+    int nodes = 0;
+    for (const auto& v : clipboard_->vertices) nodes += v.create;
+    QStringList what;
+    if (!clipboard_->bars.empty()) what << tr("%1 barra(s)").arg(clipboard_->bars.size());
+    if (nodes) what << tr("%1 nó(s)").arg(nodes);
+    if (clipboard_->supportCount()) what << tr("%1 apoio(s)").arg(clipboard_->supportCount());
+    if (!clipboard_->loads.empty()) what << tr("%1 carga(s)").arg(clipboard_->loads.size());
+    emit message(tr("Copiado: %1. Ctrl+V para escolher onde colar.").arg(what.join(", ")));
+    return true;
+}
+
+bool Document::startPaste() {
+    if (!hasClipboard()) return refuse("Nada copiado: selecione e use Ctrl+C.");
+    pasting_ = Pasting{};
+    emit message(tr("Colar: mova o mouse e confirme com clique ou Enter (Esc cancela). X, Y ou Z travam a direção."));
+    emit pasteChanged();
+    return true;
+}
+
+void Document::cancelPaste() {
+    if (!pasting_) return;
+    pasting_.reset();
+    emit pasteChanged();
+}
+
+void Document::editPaste(const std::function<void(Pasting&)>& change) {
+    if (!pasting_) return;
+    change(*pasting_);
+    emit pasteChanged();
+}
+
+bool Document::confirmPaste() {
+    if (!pasting_ || !clipboard_) return false;
+    const model::Point3 offset = pasting_->offset();
+    if (std::hypot(offset.x, offset.y, offset.z) <= model::kCoincidence)
+        return refuse("Afaste a prévia do original (mova o mouse ou digite a distância).");
+    auto next = project_.model;
+    const auto report = model::paste(next, *clipboard_, offset, pasting_->copies, pasting_->options);
+    QStringList notes;
+    if (report.mergedNodes) notes << tr("%1 nó(s) unidos a nós existentes").arg(report.mergedNodes);
+    if (report.skippedBars) notes << tr("%1 barra(s) não coladas (já existiam ou se sobrepunham)").arg(report.skippedBars);
+    if (report.skippedSupports) notes << tr("%1 apoio(s) não colados").arg(report.skippedSupports);
+    if (report.skippedLoads) notes << tr("%1 carga(s) não repetidas").arg(report.skippedLoads);
+    for (const auto& p : report.problems) notes << QString::fromStdString(p);
+    if (!report.changed()) {
+        emit message(tr("Nada foi colado: %1").arg(notes.isEmpty() ? tr("tudo já existe ali.") : notes.join("; ")));
+        return false;
+    }
+    pasting_.reset();
+    commit(next, tr("Colar"));
+    // O que foi criado fica selecionado, pronto para copiar de novo ou apagar.
+    QSet<int> nodes, elements;
+    for (int id : report.nodes) nodes.insert(id);
+    for (int id : report.elements) elements.insert(id);
+    select(nodes, elements);
+    emit pasteChanged();
+    QString text = tr("Colado: %1 barra(s), %2 nó(s) novo(s), %3 apoio(s), %4 carga(s).")
+                       .arg(report.elements.size())
+                       .arg(report.nodes.size())
+                       .arg(report.supports)
+                       .arg(report.loads.size());
+    if (!notes.isEmpty()) text += " " + notes.join("; ") + ".";
+    emit message(text);
+    return true;
 }
 
 bool Document::setSupport(const QSet<int>& nodes, model::Support support) {
@@ -453,6 +551,8 @@ void Document::selectElements(std::optional<bool> vertical) {
 
 void Document::reset() {
     discardResults();
+    cancelPaste();
+    clipboard_.reset();  // materiais e seções são deste projeto
     project_ = {};
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio

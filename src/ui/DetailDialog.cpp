@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 #include "ui/DetailViews.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -93,6 +94,26 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
            &concrete::Params::straightBars);
     choice(spacing_, "detailStirrups", tr("Estribos"), {tr("Por trecho"), tr("Espaçamento único")},
            &concrete::Params::uniformStirrups);
+    const auto& shape = model.sections().at(model.elements().at(elements.front()).section).shape;
+    if (shape == "t" || shape == "t_inverted") {
+        const auto check = [&](const char* name, const QString& label, bool concrete::Params::* target,
+                               const QString& tip) {
+            auto* box = new QCheckBox(label);
+            box->setObjectName(name);
+            box->setChecked(draft_.params.*target);
+            box->setToolTip(tip);
+            form->addRow(box);
+            connect(box, &QCheckBox::toggled, this, [this, target](bool on) {
+                draft_.params.*target = on;
+                recompute();
+            });
+        };
+        check("detailEffectiveFlange", tr("Largura colaborante (NBR 6118)"), &concrete::Params::effectiveFlange,
+              tr("Limita a largura da mesa que ajuda na compressão a 10% da distância entre momentos nulos "
+                 "para cada lado da alma."));
+        check("detailFlangeBars", tr("Barras tracionadas também na mesa"), &concrete::Params::flangeBars,
+              tr("Quando a mesa está tracionada, espalha parte das barras fora da alma: menos camadas."));
+    }
 
     auto* tabs = new QTabWidget;
     const auto table = [&](QTableWidget*& out, const char* name, const QString& title, const QStringList& head,
@@ -198,8 +219,8 @@ void DetailDialog::readParams() {
 }
 
 void DetailDialog::recompute() {
-    if (!document_->results()) return;
-    design_ = concrete::design(document_->model(), *document_->results(), draft_);
+    if (!document_->solved()) return;
+    design_ = document_->designFor(draft_);
     fillOptions(bottom_, design_.bottomOptions, draft_.params.phiBottom, design_.phiBottom, false);
     fillOptions(top_, design_.topOptions, draft_.params.phiTop, design_.phiTop, false);
     fillOptions(stirrups_, design_.stirrupOptions, draft_.params.phiStirrup, design_.phiStirrup, true);
@@ -243,7 +264,10 @@ void DetailDialog::showReport() {
     for (const auto& text : design_.failures) problems << QString::fromStdString(text);
     if (problems.isEmpty())
         status_->setText(tr("<b style='color:#288c46'>Atende</b>: momento até %1% e cortante até %2% do permitido.")
-                             .arg(decimal(100 * design_.momentRatio, 0), decimal(100 * design_.shearRatio, 0)));
+                             .arg(decimal(100 * design_.momentRatio, 0), decimal(100 * design_.shearRatio, 0)) +
+                         (design_.torsionRatio > 0
+                              ? tr(" Torção até %1%.").arg(decimal(100 * design_.torsionRatio, 0))
+                              : QString()));
     else
         status_->setText("<b style='color:#c81e1e'>" + tr("Não atende: ") + "</b>" + problems.join(" ").toHtmlEscaped());
 
@@ -252,10 +276,12 @@ void DetailDialog::showReport() {
         html += "<th align='left'>" + head + "</th>";
     html += "</tr>";
     for (const auto& pos : design_.positions) {
-        const QString face = pos.hanger                          ? tr("porta-estribo")
+        const QString face = pos.hanger                           ? tr("porta-estribo")
                              : pos.face == concrete::Face::Bottom ? tr("baixo")
-                             : pos.face == concrete::Face::Top  ? tr("cima")
-                                                                : tr("pele");
+                             : pos.face == concrete::Face::Top    ? tr("cima")
+                             : pos.face == concrete::Face::Flange ? tr("mesa")
+                             : design_.torsionSteel > 0           ? tr("lateral")
+                                                                  : tr("pele");
         html += QString("<tr><td>N%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
                     .arg(pos.number)
                     .arg(face)
@@ -263,17 +289,23 @@ void DetailDialog::showReport() {
                     .arg(phi(pos.diameter), decimal(pos.length * 100, 0), decimal(pos.mass, 1));
     }
     html += "</table>";
-    html += "<p>" + tr("Longitudinal: %1 kg. Estribos: %2 × %3, %4 kg. Total: %5 kg (sem perdas).")
+    if (const auto& f = design_.flange; f.count)
+        html += "<p>" + tr("Ligação mesa-alma: %1 barras retas %2 c/ %3 cm, atravessando a mesa, c = %4 cm, %5 kg.")
+                            .arg(f.count)
+                            .arg(phi(f.diameter), decimal(f.spacing * 100, 1), decimal(f.length * 100, 0),
+                                 decimal(f.mass, 1)) + "</p>";
+    const QString bars = design_.flange.count ? tr("Barras longitudinais e da mesa") : tr("Longitudinal");
+    html += "<p>" + bars + tr(": %1 kg. Estribos: %2 × %3, %4 kg. Total: %5 kg (sem perdas).")
                         .arg(decimal(design_.steelMass, 1))
                         .arg(design_.stirrupCount * std::max(1, design_.legs / 2))
                         .arg(phi(design_.phiStirrup), decimal(design_.stirrupMass, 1),
                              decimal(design_.steelMass + design_.stirrupMass, 1)) + "</p>";
     // Quanto custa a outra forma de cortar, para decidir.
-    if (design_.ok() && document_->results()) {
+    if (design_.ok() && document_->solved()) {
         const auto total = [&](bool straight) {
             auto other = draft_;
             other.params.straightBars = other.params.uniformStirrups = straight;
-            const auto d = concrete::design(document_->model(), *document_->results(), other);
+            const auto d = document_->designFor(other);
             return d.ok() ? d.steelMass + d.stirrupMass : 0.0;
         };
         const double staggered = total(false), straight = total(true);
@@ -289,9 +321,9 @@ void DetailDialog::showReport() {
                              decimal(design_.shift * 100, 1)) + "</p>";
     for (const auto& note : design_.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     html += "<p><i>" +
-            tr("Baseado na NBR 6118:2023 (flexão simples e cortante, modelo I). A Emenda 1:2026 não foi "
-               "incorporada. Não verifica torção, força normal, fissuração, flecha com fissuração, "
-               "suspensão nem emendas. Confira antes de executar.") +
+            tr("Baseado na NBR 6118:2023 (flexão simples, cortante pelo modelo I e torção). A Emenda 1:2026 "
+               "não foi incorporada. Não verifica flexão composta, flexão lateral, fissuração, flecha com "
+               "fissuração, suspensão nem emendas. Confira antes de executar.") +
             "</i></p>";
     report_->setHtml(html);
 }

@@ -782,7 +782,8 @@ Analysis analyzeInSpace(const StructuralModel& original, const Options& options)
     }
     std::optional<Weighted> weighted;
     if (options.selfWeight) weighted = withSelfWeight(original);
-    SpatialAnalysis spatial = analyzeSpatial(weighted ? weighted->model : original);
+    SpatialAnalysis spatial =
+        analyzeSpatial(weighted ? weighted->model : original, options.torsionStiffness);
     out.errors = std::move(spatial.errors);
     out.spatial = std::move(spatial.results);
     if (out.spatial && weighted) {
@@ -790,6 +791,14 @@ Analysis analyzeInSpace(const StructuralModel& original, const Options& options)
         if (!weighted->unknown.empty())
             out.spatial->notes.push_back("Peso próprio não incluído em " + list(weighted->unknown, "E") +
                                          ": o material não tem peso específico.");
+    }
+    if (out.spatial) {
+        if (options.torsionStiffness < 1)
+            out.spatial->notes.push_back(
+                "Rigidez à torção reduzida a " + std::to_string(static_cast<int>(std::lround(100 * options.torsionStiffness))) +
+                "% em todas as barras. Só vale para torção de compatibilidade: se o equilíbrio depende da torção "
+                "(balanço preso só por torção), use 100%.");
+        checkLimits(weighted ? weighted->model : original, options, *out.spatial);
     }
     return out;
 }

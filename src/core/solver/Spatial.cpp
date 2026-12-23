@@ -84,7 +84,7 @@ struct Stiffnesses {
     std::vector<std::string> errors, notes;
 };
 
-Stiffnesses buildMembers(const StructuralModel& m) {
+Stiffnesses buildMembers(const StructuralModel& m, double torsionStiffness) {
     Stiffnesses out;
     std::set<int> noPoisson, angle;
     std::map<int, std::vector<int>> incomplete;  // seção -> barras
@@ -109,7 +109,7 @@ Stiffnesses buildMembers(const StructuralModel& m) {
         member.length = m.length(id);
         member.r.row(0) = vec(axes.x), member.r.row(1) = vec(axes.y), member.r.row(2) = vec(axes.z);
         member.ea = material.e * section.area;
-        member.gj = material.e / (2 * (1 + poisson)) * torsion;
+        member.gj = torsionStiffness * material.e / (2 * (1 + poisson)) * torsion;
         member.eiz = material.e * section.inertia;
         member.eiy = material.e * weak;
         member.release = {e.releaseStart, e.releaseEnd};
@@ -432,11 +432,11 @@ LocalAxes localAxes(const StructuralModel& m, ElementId id) {
     return {point(x), point(turnedY), point(turnedZ)};
 }
 
-SpatialAnalysis analyzeSpatial(const StructuralModel& m) {
+SpatialAnalysis analyzeSpatial(const StructuralModel& m, double torsionStiffness) {
     SpatialAnalysis out;
     out.errors = detail::preconditions(m);
     if (!out.errors.empty()) return out;
-    Stiffnesses built = buildMembers(m);
+    Stiffnesses built = buildMembers(m, torsionStiffness);
     if (!built.errors.empty()) {
         out.errors = built.errors;
         return out;
@@ -598,8 +598,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m) {
     for (const auto& [id, n] : m.nodes())
         if (!index.count(id))
             r.notes.push_back("O nó N" + std::to_string(id) + " não pertence a nenhum elemento e foi ignorado.");
-    r.notes.push_back("Cálculo 3D linear. Flambagem, limites de tensão e de flecha e detalhamento ainda não são "
-                      "verificados em 3D.");
+    r.notes.push_back("Cálculo 3D linear. Flambagem ainda não é verificada em 3D.");
     out.results = std::move(r);
     return out;
 }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Sigma — ícone de análise estrutural</title>
+  <desc id="desc">Símbolo geométrico Sigma em gradiente ciano e azul-claro sobre fundo azul-marinho arredondado.</desc>
+
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#082D66"/>
+      <stop offset="0.55" stop-color="#031943"/>
+      <stop offset="1" stop-color="#020D2B"/>
+    </linearGradient>
+    <linearGradient id="sigma" x1="0.12" y1="0.12" x2="0.9" y2="0.88">
+      <stop offset="0" stop-color="#F8FFFF"/>
+      <stop offset="0.34" stop-color="#B9F5FF"/>
+      <stop offset="0.66" stop-color="#11C9F2"/>
+      <stop offset="1" stop-color="#00A9E8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo do aplicativo -->
+  <rect x="40" y="40" width="944" height="944" rx="150" fill="url(#background)"/>
+
+  <!-- Sigma geométrico: forma única para manter leitura em tamanhos pequenos -->
+  <path fill="url(#sigma)" d="
+    M 236,250
+    H 800
+    V 410
+    H 775
+    L 700,330
+    H 430
+    L 590,510
+    L 430,690
+    H 800
+    V 780
+    H 220
+    L 470,510
+    Z"/>
+</svg>

@@ -14,6 +14,7 @@ namespace viga::ui {
 namespace {
 using concrete::Face;
 const QColor kBottomBar(20, 90, 170), kTopBar(170, 60, 30), kSkinBar(100, 100, 100), kStirrup(70, 70, 70),
+    kFlangeBar(40, 130, 90),
     kConcrete(228, 228, 222), kCursor(230, 120, 0);
 constexpr double kMargin = 36, kLine = 19;
 
@@ -23,7 +24,10 @@ QString phi(double diameter) {
     return QString::fromUtf8("φ") + decimal(mm, std::abs(mm - std::round(mm)) < 1e-6 ? 0 : 1);
 }
 QString centimetres(double metres, int places = 0) { return decimal(metres * 100, places); }
-QColor faceColor(Face face) { return face == Face::Bottom ? kBottomBar : face == Face::Top ? kTopBar : kSkinBar; }
+QColor faceColor(Face face) {
+    return face == Face::Bottom ? kBottomBar : face == Face::Top ? kTopBar
+                                             : face == Face::Flange ? kFlangeBar : kSkinBar;
+}
 }
 
 QColor utilizationColor(double ratio) {
@@ -123,7 +127,10 @@ void BeamElevation::paintEvent(QPaintEvent*) {
             y += kLine;
         }
     };
-    title(tr("Armadura de cima%1").arg(design_.height > 0.6 ? tr(" e de pele") : QString()));
+    const bool sides = std::any_of(design_.bars.begin(), design_.bars.end(),
+                                   [](const concrete::Bar& b) { return b.face == Face::Skin; });
+    title(tr("Armadura de cima") + (sides ? tr(", das laterais") : QString()) +
+          (design_.flangeWidth > 0 ? tr(" e da mesa") : QString()));
     barLines(top);
     y += 4;
 
@@ -242,7 +249,13 @@ QStringList SectionDrawing::lines() const {
             hangerDiameter = bar->diameter;
         }
     if (hangers) out << tr("Porta-estribos: %1 %2 (já contados em cima)").arg(hangers).arg(phi(hangerDiameter));
-    if (design_.height > 0.6) out << tr("Pele: %1").arg(barDescription(design_, x_, Face::Skin));
+    if (barDescription(design_, x_, Face::Skin) != QString("—"))
+        out << (design_.torsionSteel > 0 ? tr("Laterais: %1") : tr("Pele: %1"))
+                   .arg(barDescription(design_, x_, Face::Skin));
+    if (design_.flange.count)
+        out << tr("Mesa: %1 nas pontas; transversal %2 c/ %3 cm")
+                   .arg(barDescription(design_, x_, Face::Flange), phi(design_.flange.diameter),
+                        centimetres(design_.flange.spacing, 1));
     if (s.spacing > 0)
         out << tr("Estribos: %1 c/ %2 cm, %3 ramos")
                    .arg(phi(design_.phiStirrup), centimetres(s.spacing, 1))
@@ -259,6 +272,13 @@ QStringList SectionDrawing::lines() const {
     else
         out << tr("V permitido %1 kN (%2% usado)")
                    .arg(decimal(units::toKilo(s.vrd), 1), decimal(100 * s.shearRatio(), 0));
+    if (s.trd > 0 || s.torsionUnresisted()) {
+        out << tr("T atuante %1 kN·m").arg(decimal(units::toKilo(std::abs(s.td)), 1));
+        if (s.torsionUnresisted()) out << tr("T: SEM ARMADURA DEFINIDA (não atende)");
+        else
+            out << tr("T permitido %1 kN·m (%2% usado)")
+                       .arg(decimal(units::toKilo(s.trd), 1), decimal(100 * s.torsionRatio(), 0));
+    }
     return out;
 }
 
@@ -274,27 +294,48 @@ void SectionDrawing::paintEvent(QPaintEvent*) {
     };
     double textHeight = 8;
     for (const auto& line : text) textHeight += wrapped(line);
-    const double scale = std::min((width() - 60) / design_.width, (height() - textHeight - 30) / design_.height);
-    const double w = design_.width * scale, h = design_.height * scale;
+    const double box = design_.boxWidth();
+    const double scale = std::max(1.0, std::min((width() - 60) / box, (height() - textHeight - 30) / design_.height));
+    const double w = box * scale, h = design_.height * scale;
     const QRectF body((width() - w) / 2 + 10, 8, w, h);
-    p.fillRect(body, kConcrete);
+    // A alma ocupa o meio; nas seções T a mesa fica em cima ou embaixo.
+    const double webLeft = (box - design_.width) / 2;
+    const QRectF web(body.left() + webLeft * scale, body.top(), design_.width * scale, h);
+    QPainterPath outline;
+    outline.addRect(web);
+    if (design_.flangeWidth > 0) {
+        const double hf = design_.flangeThickness * scale;
+        QPainterPath flange;
+        flange.addRect(QRectF(body.left(), design_.flangeTop ? body.top() : body.bottom() - hf, w, hf));
+        outline = outline.united(flange);
+    }
     p.setPen(QPen(Qt::black, 1.4));
-    p.drawRect(body);
+    p.setBrush(kConcrete);
+    p.drawPath(outline);
+    p.setBrush(Qt::NoBrush);
 
     // Estribo (e um segundo, interno, quando são quatro ramos).
     const auto& s = design_.at(x_);
-    double cover = 0;
-    for (const auto* bar : design_.barsAt(x_))
-        if (bar->face == Face::Bottom) cover = std::max(cover, bar->across);
     const double inner = design_.phiStirrup;
     double edge = design_.width;
-    for (const auto& bar : design_.bars) edge = std::min(edge, bar.across - bar.diameter / 2);
+    for (const auto& bar : design_.bars)
+        if (bar.face != Face::Flange && bar.across >= webLeft && bar.across <= webLeft + design_.width)
+            edge = std::min(edge, bar.across - webLeft - bar.diameter / 2);
     const double offset = std::max(edge - inner / 2, 0.0) * scale;
     if (s.spacing > 0) {
         p.setPen(QPen(kStirrup, std::max(1.5, inner * scale)));
-        const QRectF stirrup = body.adjusted(offset, offset, -offset, -offset);
+        const QRectF stirrup = web.adjusted(offset, offset, -offset, -offset);
         p.drawRoundedRect(stirrup, 2 * inner * scale, 2 * inner * scale);
         if (design_.legs >= 4) p.drawRect(stirrup.adjusted(stirrup.width() / 3, 0, -stirrup.width() / 3, 0));
+    }
+    // Barra transversal da mesa, com os ganchos.
+    if (design_.flange.count) {
+        const double side = offset, hf = design_.flangeThickness * scale;
+        const double at = design_.flangeTop ? body.top() + side : body.bottom() - side;
+        const double turn = std::max(hf - 2 * side, 4.0) * (design_.flangeTop ? 1 : -1);
+        p.setPen(QPen(kFlangeBar, std::max(1.5, design_.flange.diameter * scale)));
+        p.drawPolyline(QPolygonF{QPointF(body.left() + side, at + turn), QPointF(body.left() + side, at),
+                                 QPointF(body.right() - side, at), QPointF(body.right() - side, at + turn)});
     }
     for (const auto* bar : design_.barsAt(x_)) {
         const QPointF at(body.left() + bar->across * scale, body.bottom() - bar->height * scale);
@@ -308,7 +349,10 @@ void SectionDrawing::paintEvent(QPaintEvent*) {
     p.setBrush(Qt::NoBrush);
     p.setPen(Qt::black);
     p.drawText(QRectF(body.left(), body.bottom() + 2, body.width(), 16), Qt::AlignCenter,
-               centimetres(design_.width) + " cm");
+               design_.flangeWidth > 0 ? tr("bw %1 cm · bf %2 cm · hf %3 cm")
+                                             .arg(centimetres(design_.width), centimetres(design_.flangeWidth),
+                                                  centimetres(design_.flangeThickness))
+                                       : centimetres(design_.width) + " cm");
     p.save();
     p.translate(body.left() - 6, body.center().y());
     p.rotate(-90);

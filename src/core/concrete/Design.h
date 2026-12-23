@@ -2,18 +2,21 @@
 #include "core/concrete/Params.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
+#include "core/results/Results3d.h"
 
 #include <array>
 #include <string>
 #include <vector>
 
-// Detalhamento de vigas retangulares de concreto armado: armadura longitudinal
-// escalonada, estribos, momento e cortante resistentes em cada ponto. Cada barra
-// tem posição na seção (largura e altura), para a torção e o 3D entrarem depois.
-// x é a distância (m) desde a extremidade esquerda da viga. Unidades SI.
+// Detalhamento de vigas de concreto armado (seção retangular, T e T invertido):
+// armadura longitudinal escalonada, estribos, torção, e momento, cortante e
+// torção resistentes em cada ponto. Cada barra tem posição na seção; across é
+// medido da face esquerda do retângulo que envolve a seção (bf nas seções T).
+// x é a distância (m) desde a primeira extremidade da viga. Unidades SI.
 namespace viga::concrete {
 
-enum class Face { Bottom = 0, Top = 1, Skin = 2 };
+// Skin: nas laterais da alma (pele e torção). Flange: construtivas nas pontas da mesa.
+enum class Face { Bottom = 0, Top = 1, Skin = 2, Flange = 3 };
 
 struct Bar {
     Face face = Face::Bottom;
@@ -53,6 +56,10 @@ struct Station {
     double mrdPositive = 0, mrdNegative = 0;     // N·m
     double vrd = 0;
     double spacing = 0;                          // estribos
+    double td = 0, trd = 0;                      // torção (0 = não dimensionada aqui)
+    double torsionBottom = 0, torsionTop = 0;    // m² das faces reservados à torção
+    double torsionRatio() const { return trd > 0 ? (td < 0 ? -td : td) / trd : 0; }
+    bool torsionUnresisted() const { return trd <= 0 && (td > 500 || td < -500); }
     double momentRatio() const;
     // Há esforço e nenhuma armadura que o resista: a razão não existe e o ponto
     // nunca pode aparecer como seguro.
@@ -72,11 +79,27 @@ struct Option {
     std::string reason;         // por que não serve
 };
 
+// Armadura de ligação entre a mesa e a alma (NBR 6118, 18.3.7): barras retas
+// transversais, com ganchos, atravessando a mesa.
+struct FlangeSteel {
+    double diameter = 0, spacing = 0, length = 0, mass = 0;
+    int count = 0;
+    double required = 0;  // m²/m por lado, no ponto mais solicitado
+};
+
 struct Design {
     std::vector<std::string> errors;    // impedem o detalhamento
     std::vector<std::string> failures;  // detalhado, mas não passa
     std::vector<std::string> notes;
-    double length = 0, width = 0, height = 0;
+    double length = 0, width = 0, height = 0;    // width: alma
+    double flangeWidth = 0, flangeThickness = 0;  // 0 em seção retangular
+    bool flangeTop = true;                        // falso: T invertido
+    double effectiveWidth = 0;                    // largura colaborante usada no cálculo
+    FlangeSteel flange;
+    double torsionRatio = 0;
+    bool torsionUnresisted = false;
+    double torsionSteel = 0;                      // maior Asl de torção (m²)
+    double boxWidth() const { return flangeWidth > width ? flangeWidth : width; }
     double d = 0, dTop = 0, shift = 0;  // alturas úteis e decalagem al
     double phiBottom = 0, phiTop = 0, phiStirrup = 0, phiHanger = 0;
     int legs = 2;
@@ -99,9 +122,10 @@ struct Design {
     std::vector<const Bar*> barsAt(double x) const;
 };
 
-// Ordena os elementos da esquerda para a direita; recusa o que não forma uma
-// viga reta, horizontal, contínua e de seção retangular única.
+// Ordena os elementos do começo ao fim; recusa o que não forma uma viga reta,
+// horizontal, contínua e de seção retangular ou T única.
 std::string checkBeam(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
 Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
+Design design(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);
 }

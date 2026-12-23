@@ -20,6 +20,8 @@ struct Options {
     double deflectionRatio = 250;
     bool cantileverDouble = false;  // balanço: vão = 2 × comprimento
     bool selfWeight = false;        // soma o peso próprio das barras às cargas
+    // 3D: fração da rigidez à torção considerada (1 = seção íntegra).
+    double torsionStiffness = 1.0;
     bool operator==(const Options&) const = default;
 };
 }

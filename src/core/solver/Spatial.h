@@ -23,5 +23,5 @@ struct SpatialAnalysis {
 };
 
 // O peso próprio, se pedido, já deve estar entre as cargas.
-SpatialAnalysis analyzeSpatial(const model::StructuralModel& model);
+SpatialAnalysis analyzeSpatial(const model::StructuralModel& model, double torsionStiffness = 1.0);
 }

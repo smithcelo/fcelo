@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/PasteBar.h"
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
@@ -16,9 +17,12 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -36,6 +40,16 @@
 static void loadResources() { Q_INIT_RESOURCE(app); }
 
 namespace viga::ui {
+// A biblioteca gravada quando o programa se chamava AnaliseDeVigas é copiada
+// para a pasta nova; a antiga fica como está.
+static void keepOldLibrary(const QString& data) {
+    const QString old = QDir(data).absoluteFilePath("../AnaliseDeVigas/biblioteca.viga");
+    const QString now = data + "/biblioteca.viga";
+    if (QFileInfo::exists(now) || !QFileInfo::exists(old)) return;
+    QDir().mkpath(data);
+    QFile::copy(old, now);
+}
+
 MainWindow::MainWindow(QString auditDir, QWidget* parent)
     : QMainWindow(parent), auditDir_(std::move(auditDir)),
       document_(new Document(this)), canvas_(new Canvas(document_)), view3d_(new View3D(document_)) {
@@ -43,7 +57,10 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     setWindowIcon(QIcon(":/app.png"));
     resize(1100, 700);
     const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!data.isEmpty()) document_->libraryPath = data + "/biblioteca.viga";
+    if (!data.isEmpty()) {
+        document_->libraryPath = data + "/biblioteca.viga";
+        keepOldLibrary(data);
+    }
     // A faixa de aviso fica acima do desenho, sem encobrir nada.
     auto* central = new QWidget;
     auto* stack = new QVBoxLayout(central);
@@ -71,6 +88,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     spatialBanner_->setStyleSheet("background:#4a5568; color:white; padding:3px;");
     spatialBanner_->hide();
     stack->addWidget(spatialBanner_);
+    pasteBar_ = new PasteBar(document_);
+    stack->addWidget(pasteBar_);
     views_ = new QStackedWidget;
     views_->addWidget(canvas_);
     views_->addWidget(view3d_);
@@ -138,6 +157,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
 
     showTakeoff();
     buildActions();
+    connect(pasteBar_, &PasteBar::done, this, [this] { focusDrawing(); });
+    connect(view3d_->canvas(), &Canvas3D::pasteTyped, pasteBar_, &PasteBar::type);
 
     auto* position = new QLabel;
     position->setObjectName("cursorPosition");
@@ -162,6 +183,22 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     });
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
+}
+
+void MainWindow::startPaste() {
+    if (!document_->hasClipboard()) {
+        document_->startPaste();  // só para avisar que não há nada copiado
+        return;
+    }
+    findChild<QAction*>("toolSelect")->trigger();  // cancela o que estiver em andamento
+    if (!spatialView()) showPlot(Plot::Structure);
+    document_->startPaste();
+    focusDrawing();
+}
+
+void MainWindow::focusDrawing() {
+    if (spatialView()) view3d_->canvas()->setFocus();
+    else canvas_->setFocus();
 }
 
 void MainWindow::buildActions() {
@@ -207,10 +244,22 @@ void MainWindow::buildActions() {
     remove->setIconText(tr("Excluir (Del)"));
     edit->addActions({undo, redo, remove});
     edit->addSeparator();
+    auto* copy = action(tr("Copiar"), "actionCopy", {QKeySequence(Qt::CTRL | Qt::Key_C)},
+                        [this] { document_->copySelection(); });
+    copy->setIconText(tr("Copiar (Ctrl+C)"));
+    auto* paste = action(tr("Colar"), "actionPaste", {QKeySequence(Qt::CTRL | Qt::Key_V)}, [this] { startPaste(); });
+    paste->setIconText(tr("Colar (Ctrl+V)"));
+    edit->addActions({copy, paste});
+    edit->addSeparator();
     edit->addAction(action(tr("Selecionar tudo"), "actionSelectAll", {QKeySequence(Qt::CTRL | Qt::Key_A)},
                            [this] {
                                if (!spatialView()) showPlot(Plot::Structure);
                                document_->selectElements();
+                               // Tudo mesmo: também os nós e os apoios, para copiar ou excluir.
+                               QSet<int> nodes, supports;
+                               for (const auto& [id, n] : document_->model().nodes()) nodes.insert(id);
+                               for (const auto& [id, s] : document_->model().supports()) supports.insert(id);
+                               document_->select(nodes, document_->selectedElements(), {}, supports);
                            }));
     edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams",
                            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V)}, [this] {
@@ -311,6 +360,8 @@ void MainWindow::buildActions() {
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     }));
+    analyzeMenu->addAction(action(tr("Rigidez à torção (3D)..."), "actionTorsionStiffness", {},
+                                  [this] { askTorsionStiffness(); }));
     syncAnalysis();
 
     auto* plots = new QActionGroup(this);
@@ -341,7 +392,7 @@ void MainWindow::buildActions() {
     help->addAction(audit);
     help->addAction(action(tr("Sobre"), "actionAbout", {}, [this] {
         auto* box = new QMessageBox(QMessageBox::Information, tr("Sobre"),
-            tr("Análise de Vigas %1\n\nUsa a biblioteca Qt %2 sob a licença LGPL v3.\n"
+            tr("SIGMA %1\nAnálise de vigas e pórticos\n\nUsa a biblioteca Qt %2 sob a licença LGPL v3.\n"
                "Textos das licenças na pasta \"licencas\".").arg(build::kVersion, qVersion()),
             QMessageBox::Ok, this);
         box->setAttribute(Qt::WA_DeleteOnClose);
@@ -379,7 +430,7 @@ void MainWindow::buildActions() {
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
     toolbar->setObjectName("editToolBar");
-    toolbar->addActions({undo, redo, remove});
+    toolbar->addActions({undo, redo, remove, copy, paste});
     toolbar->addSeparator();
     toolbar->addActions({turn, fit, reactions});
     toolbar->addSeparator();
@@ -462,6 +513,7 @@ void MainWindow::buildActions() {
     syncAnalysis();
     // Escolher uma ferramenta de desenho volta para a estrutura.
     connect(tools, &QActionGroup::triggered, this, [this] {
+        document_->cancelPaste();
         if (!spatialView()) showPlot(Plot::Structure);
     });
     for (auto* box : {senseBox_, axisBox_})
@@ -538,7 +590,7 @@ void MainWindow::openDetail() {
     };
     if (const std::string error = concrete::checkBeam(m, elements); !error.empty())
         return refuse(QString::fromStdString(error));
-    if (!document_->results() && !document_->analyze())
+    if (!document_->solved() && !document_->analyze())
         return refuse(tr("A estrutura precisa calcular antes de detalhar. Veja a aba Mensagens."));
     auto* dialog = new DetailDialog(document_, elements, this);
     dialog->setObjectName("detailDialog");
@@ -556,6 +608,29 @@ void MainWindow::chooseAnalysis(solver::AnalysisType type) {
     if (!had || !document_->analyze() || !document_->results()) return;
     const bool modes = !document_->results()->modes.empty();
     showPlot(modes ? Plot::Buckling : plot == Plot::Buckling ? Plot::Structure : plot);
+}
+
+void MainWindow::askTorsionStiffness() {
+    auto* dialog = new QInputDialog(this);
+    dialog->setObjectName("torsionStiffnessDialog");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Rigidez à torção (3D)"));
+    dialog->setLabelText(tr("Parte da rigidez à torção considerada no cálculo, em %.\n"
+                            "100%: seção íntegra. Um valor baixo, como 15%, representa a fissuração e só vale\n"
+                            "para torção de compatibilidade: confira o item na NBR 6118 antes de usar."));
+    dialog->setInputMode(QInputDialog::IntInput);
+    dialog->setIntRange(5, 100);
+    dialog->setIntValue(static_cast<int>(std::lround(100 * document_->analysisOptions().torsionStiffness)));
+    connect(dialog, &QInputDialog::intValueSelected, this, [this](int percent) {
+        auto options = document_->analysisOptions();
+        const double value = percent / 100.0;
+        if (options.torsionStiffness == value) return;
+        const bool had = document_->solved();
+        options.torsionStiffness = value;
+        document_->setAnalysisOptions(options);
+        if (had) document_->analyze();
+    });
+    dialog->open();
 }
 
 void MainWindow::syncAnalysis() {
@@ -634,7 +709,10 @@ bool MainWindow::showSpatialPlot(Plot plot) {
     if (plot == Plot::Rotation || plot == Plot::Buckling || plot == Plot::Detailing) {
         emit document_->message(plot == Plot::Rotation
                                     ? tr("Em 3D, os giros dos nós estão na aba Resultados.")
-                                    : tr("Flambagem e detalhamento ainda não existem em 3D."));
+                                : plot == Plot::Buckling
+                                    ? tr("Flambagem ainda não existe em 3D.")
+                                    : tr("Em 3D, o detalhamento aparece nas cores das vigas: selecione a viga e "
+                                         "tecle D para detalhar."));
         keep(Plot::Structure);
         return false;
     }
@@ -709,7 +787,8 @@ void MainWindow::showResults() {
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (const auto& spatial = document_->spatialResults()) {
-        results_->setHtml(spatialResultsHtml(document_->model(), *spatial));
+        results_->setHtml(detailsHtml(document_->model(), document_->designs()) +
+                          spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.
@@ -843,7 +922,7 @@ bool MainWindow::saveProject(bool askPath) {
 void MainWindow::updateState() {
     const QString name = document_->filePath().isEmpty() ? tr("sem nome")
                                                          : QFileInfo(document_->filePath()).fileName();
-    setWindowTitle(tr("Análise de Vigas %1 — %2%3")
+    setWindowTitle(tr("SIGMA %1 — %2%3")
                        .arg(build::kVersion, name, document_->isModified() ? "*" : ""));
     if (!snapBox_) return;
     const QSignalBlocker a(snapBox_), b(spacingBox_), c(spacingBox_->lineEdit());

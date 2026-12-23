@@ -15,6 +15,10 @@ struct Params {
     double phiBottom = 0, phiTop = 0, phiStirrup = 0;
     bool straightBars = false;     // todas as barras de ponta a ponta, sem escalonar
     bool uniformStirrups = false;  // um só espaçamento na viga toda
+    // Seções T: largura colaborante limitada pela NBR 6118 (14.6.2.2), e barras
+    // tracionadas também na mesa, fora da alma.
+    bool effectiveFlange = true;
+    bool flangeBars = false;
     bool operator==(const Params&) const = default;
 };
 

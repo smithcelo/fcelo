@@ -25,11 +25,27 @@ double fctd(const Params& p);  // fctk,inf / γc
 double blockStress(const Params& p);
 double minimumRatio(double fck);  // ρmin de flexão
 
+// Mesa do lado comprimido (seções T); bf = 0 ou bf <= bw é seção retangular.
+struct Flange {
+    double bf = 0, hf = 0;
+};
 // Área de aço para o momento de cálculo md >= 0; negativa se x/d passar de 0,45.
-double requiredSteel(const Params& p, double bw, double d, double md);
+double requiredSteel(const Params& p, double bw, double d, double md, Flange flange = {});
 // Momento resistente com a área dada, limitado a x/d = 0,45.
-double resistingMoment(const Params& p, double bw, double d, double area);
-double neutralAxisRatio(const Params& p, double bw, double d, double area);  // x/d
+double resistingMoment(const Params& p, double bw, double d, double area, Flange flange = {});
+double neutralAxisRatio(const Params& p, double bw, double d, double area, Flange flange = {});  // x/d
+
+// Torção (NBR 6118, 17.5): seção vazada equivalente ao retângulo bw × h.
+// c1 é a distância do eixo da barra de canto à face.
+struct Tube {
+    double he = 0;    // espessura da parede
+    double area = 0;  // Ae, dentro da linha média
+    double width = 0, height = 0;  // lados da linha média (ue = 2 × soma)
+    double perimeter() const { return 2 * (width + height); }
+};
+Tube torsionTube(double bw, double h, double c1);
+double torsionCrushing(const Params& p, const Tube& tube);  // TRd2, bielas a 45°
+double torsionRatioMinimum(const Params& p);                // ρ mínimo (estribo e longitudinal)
 
 double shearConcrete(const Params& p, double bw, double d);    // Vc
 double shearCrushing(const Params& p, double bw, double d);    // VRd2

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/results/Intensity.h"
 #include "visualization/Diagram.h"
 #include "ui/Document.h"
 #include "visualization/Camera.h"
@@ -59,6 +60,14 @@ public:
     // Área clicável da carga na tela (usada nos testes).
     QRectF loadArea(int id) const;
     void fitToModel();
+    // Escala de cores pela solicitação nas barras ainda sem detalhamento.
+    // Maior solicitação de cada barra em relação à maior da estrutura (0 a 1),
+    // como colorida no diagrama mostrado. Vazio fora de DEC, DMF e DEN.
+    std::map<int, double> stressShares() const;
+    static QColor stressColor(double share);
+    static QString stressLegend(const solver::Intensity& intensity, solver::Stressor what, double largest);
+    // Seleção por janela entre dois pontos da tela (arraste com o botão esquerdo).
+    void selectWindow(QPointF from, QPointF to, bool additive);
     // Rótulos desenhados (N1, E1...) e sua posição na tela.
     QList<std::pair<QString, QPointF>> labels() const;
 
@@ -85,7 +94,14 @@ private:
     QColor detailColor(int element) const;
     std::vector<Alert> alertsOf(int element) const;
 
+    void pointPaste(QPointF screen);
+    void drawStress(QPainter& p, double pixels) const;
+    double largestStress(const solver::Intensity& intensity) const;
+    bool stressStyled(int element) const;  // recebe a cor relativa (e não a do detalhamento)
+
     Document* document_;
+    std::optional<QPointF> windowFrom_;  // início de uma possível janela de seleção
+    bool windowing_ = false;
     std::optional<model::Point> first_;  // início da carga distribuída
     view::Camera camera_;
     Tool tool_ = Tool::Select;

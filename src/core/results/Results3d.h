@@ -1,5 +1,6 @@
 #pragma once
 #include "core/model/Ids.h"
+#include "core/results/Results.h"
 
 #include <array>
 #include <string>
@@ -62,5 +63,10 @@ struct Results3d {
     model::ElementId maxDisplacementElement = 0;
     double selfWeight = 0;                      // N somados pelo peso próprio
     std::vector<std::string> notes;
+    // Verificações de limites (core/results/Checks), como no plano.
+    std::vector<StressWarning> stressWarnings;
+    std::vector<DeflectionWarning> deflectionWarnings;
+    std::vector<DeflectionWarning> spans;  // todos os vãos verificados
+    int stressChecked = 0, spansChecked = 0;
 };
 }

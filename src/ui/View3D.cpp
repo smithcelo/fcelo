@@ -115,6 +115,13 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     }
     results->addSpacing(12);
     results->addWidget(new QLabel(tr("Escala:")));
+    auto* colours = new QCheckBox(tr("Escala de cores"));
+    colours->setObjectName("view3dStressColors");
+    colours->setChecked(true);
+    colours->setFocusPolicy(Qt::NoFocus);
+    colours->setToolTip(tr("Colore as barras pela solicitação, em relação à mais solicitada."));
+    connect(colours, &QCheckBox::toggled, this, [this](bool on) { canvas_->setStressColors(on); });
+    results->addWidget(colours);
     scale_ = new QSlider(Qt::Horizontal);
     scale_->setObjectName("view3dDiagramScale");
     scale_->setRange(25, 300);

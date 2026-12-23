@@ -1,4 +1,4 @@
-# fcelo — Análise de Vigas
+# fcelo — SIGMA (análise de vigas e pórticos)
 
 Programa de análise de vigas e pórticos planos para Windows, em C++20 e Qt 6: nós e
 elementos no plano X-Y, materiais e seções, apoios, rótulas e liberações, cargas

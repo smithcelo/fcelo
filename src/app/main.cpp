@@ -11,11 +11,12 @@
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    app.setApplicationName("AnaliseDeVigas");
+    app.setApplicationName("SIGMA");
+    app.setApplicationDisplayName("SIGMA");
     viga::ui::MainWindow window(QCoreApplication::applicationDirPath() + "/audit");
     window.show();
 
-    // AnaliseDeVigas [projeto.viga] [--smoke-test captura.png]
+    // SIGMA [projeto.viga] [--smoke-test captura.png]
     QStringList args = app.arguments().mid(1);
     QString screenshot;
     const int i = args.indexOf("--smoke-test");

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/results/Intensity.h"
 #include "ui/Canvas.h"
 #include "visualization/Coordinates.h"
 
@@ -47,12 +48,19 @@ public:
     unsigned diagrams() const { return diagrams_; }
     void setDiagrams(unsigned diagrams);
     void setDiagramScale(double factor);
+    bool stressColors() const { return stressColors_; }
+    void setStressColors(bool on) {
+        stressColors_ = on;
+        update();
+    }
     int hiddenLabels() const { return hidden_; }  // valores sem espaço no último desenho
     QStringList shownLabels() const { return labels_; }  // valores escritos no último desenho
     QStringList readout() const { return readout_; }     // esforços no ponto sob o mouse
     QList<std::pair<int, QRectF>> loadAreas() const { return loadAreas_; }  // onde clicar em cada carga
     bool objectSnap() const { return objectSnap_; }
     void setObjectSnap(bool on);
+    // Seleção por janela entre dois pontos da tela (arraste com o botão esquerdo).
+    void selectWindow(QPointF from, QPointF to, bool additive);
     bool confirm();                                                // Enter
     void cancel();                                                 // Esc
 
@@ -78,6 +86,7 @@ signals:
     void confirmRequested();
     void cursorMoved(double x, double y, double z);
     void diagramsChanged();
+    void pasteTyped(const QString& text);  // número digitado durante a colagem
 
 protected:
     bool event(QEvent* event) override;
@@ -99,6 +108,7 @@ private:
     void click(QPointF screen, Qt::KeyboardModifiers modifiers);
     std::optional<int> nodeUnder(QPointF screen, double radius) const;
     std::optional<int> elementUnder(QPointF screen, double radius) const;
+    void pointPaste(QPointF screen);
     void place(QPointF screen);  // ferramentas de apoio, rótula e carga
     bool loadTool() const;
     std::vector<model::Point3> visiblePoints() const;
@@ -128,9 +138,24 @@ private:
     // Escreve perto do ponto, onde não cubra outro texto; sem lugar, devolve falso
     // (salvo "always"). "used" recebe a caixa escolhida ou a preferida.
     bool label(QPainter& p, QPointF anchor, const QString& text, bool always, QRectF* used = nullptr) const;
+    // Escala de cores pela solicitação (flexão, cortante, normal e torção).
+    struct ColorScale {
+        solver::Intensity intensity;
+        solver::Stressor what;
+        double largest = 0;
+    };
+    void prepareColors();
+    solver::Stressor barStressor() const;
+    double shareAt(solver::Stressor what, const solver::Piece3d& piece, double s) const;
+    void drawAlerts(QPainter& p) const;
+    // Viga detalhada: a cor passa a ser o aproveitamento (atuante/permitido).
+    const concrete::Design* designOf(int element, double* offset = nullptr) const;
     void drawTarget(QPainter& p) const;
 
     Document* document_;
+    std::optional<QPointF> windowFrom_;  // início de uma possível janela de seleção
+    bool windowing_ = false;
+    mutable QList<std::pair<int, QRectF>> supportAreas_;  // refeitas a cada desenho
     view::Camera3D camera_;
     Canvas::Tool tool_ = Canvas::Tool::Select;
     std::array<std::optional<double>, kFields> locks_;
@@ -162,5 +187,8 @@ private:
     mutable int hidden_ = 0;
     unsigned diagrams_ = 0;
     double diagramFactor_ = 1;
+    bool stressColors_ = true;
+    std::vector<ColorScale> colors_;
+    std::map<int, double> barShares_;
 };
 }

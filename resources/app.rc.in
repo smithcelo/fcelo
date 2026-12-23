@@ -1,0 +1,27 @@
+// Ícone do executável no Explorador, na área de trabalho e na barra de tarefas.
+#include <winver.h>
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/resources/app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604b0"
+    BEGIN
+      VALUE "FileDescription", "SIGMA"
+      VALUE "ProductName", "SIGMA"
+      VALUE "InternalName", "SIGMA"
+      VALUE "OriginalFilename", "SIGMA.exe"
+      VALUE "FileVersion", "@PROJECT_VERSION@"
+      VALUE "ProductVersion", "@PROJECT_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END

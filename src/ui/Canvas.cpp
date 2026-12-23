@@ -1,4 +1,7 @@
 #include "ui/Canvas.h"
+#include "ui/PasteTool.h"
+
+#include <QScopeGuard>
 #include "ui/DetailViews.h"
 
 #include "core/units/Number.h"
@@ -33,6 +36,21 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
     connect(document_, &Document::changed, this, [this] { fitted_ = false; });
     connect(document_, &Document::selectionChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::resultsChanged, this, QOverload<>::of(&QWidget::update));
+    connect(document_, &Document::pasteChanged, this, QOverload<>::of(&QWidget::update));
+}
+
+namespace {
+std::optional<solver::Stressor> stressorOf(Plot plot) {
+    if (plot == Plot::Shear) return solver::Stressor::Shear;
+    if (plot == Plot::Moment) return solver::Stressor::Moment;
+    if (plot == Plot::Axial) return solver::Stressor::Axial;
+    return std::nullopt;
+}
+solver::Quantity quantityOf(Plot plot) {
+    return plot == Plot::Shear ? solver::Quantity::Shear
+           : plot == Plot::Moment ? solver::Quantity::Moment
+                                  : solver::Quantity::Axial;
+}
 }
 
 void Canvas::setTool(Tool tool) {
@@ -159,6 +177,12 @@ void Canvas::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.fillRect(rect(), kPaper);
     p.setRenderHint(QPainter::Antialiasing);
+    // Por cima de tudo, seja qual for a vista: a prévia da colagem e a janela.
+    const auto overlay = qScopeGuard([this, &p] {
+        p.setFont(font());
+        drawGhost(p, *document_, [this](model::Point3 q) { return camera_.toScreen({q.x, q.z}); });
+        if (windowing_ && windowFrom_ && cursor_) drawWindow(p, *windowFrom_, *cursor_);
+    });
 
     // Grade: o passo dobra até as linhas ficarem a pelo menos 12 pixels.
     double step = document_->snap().spacing;
@@ -183,12 +207,15 @@ void Canvas::paintEvent(QPaintEvent*) {
     if (!editing) {
         QColor fill = diagramColor(plot_);
         fill.setAlpha(45);
-        if (diagramLayout.filled) p.fillPath(diagramLayout.area, fill);
+        const bool coloured = stressorOf(plot_).has_value();
+        if (diagramLayout.filled && !coloured) p.fillPath(diagramLayout.area, fill);
+        drawStress(p, diagramLayout.pixels);
         drawCapacity(p, diagramLayout.pixels);
         if (plot_ != Plot::Detailing)
             p.strokePath(diagramLayout.area, QPen(diagramColor(plot_), diagramLayout.filled ? 1.6 : 2.4));
     }
     const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
+    const auto shares = stressShares();
     for (const auto& [id, e] : m.elements()) {
         const bool selected = document_->selectedElements().contains(id);
         const auto alerts = alertsOf(id);
@@ -196,6 +223,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         const QColor color = selected                ? kSelected
                              : status                ? detailColor(id)
                              : !alerts.empty()       ? alertColor(alerts.front())
+                             : shares.count(id)      ? stressColor(shares.at(id))
                              : faded                 ? kAxis
                                                      : kInk;
         const int width = status ? 8 : !alerts.empty() ? 8 : selected ? 6 : 4;
@@ -525,7 +553,6 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
 
 void Canvas::drawCapacityText(QPainter& p) const {
     const auto labels = capacityLabels();
-    if (labels.isEmpty()) return;
     QFont bold = font();
     bold.setBold(true);
     p.setFont(bold);
@@ -541,10 +568,17 @@ void Canvas::drawCapacityText(QPainter& p) const {
         p.setPen(kInk);
         p.drawText(box, Qt::AlignCenter, label.text);
     }
-    const QString legend = tr("Vigas detalhadas, pelo aproveitamento: verde < 60% · verde-amarelado 60–80% · "
-                              "amarelo 80–100% · vermelho > 100%. Tracejado: permitido (÷ γf).");
+    QStringList legend;
+    if (!labels.isEmpty())
+        legend << tr("Vigas detalhadas, pelo aproveitamento (cor cheia): verde < 60% · verde-amarelado 60–80% · "
+                     "amarelo 80–100% · vermelho > 100%. Tracejado: permitido (÷ γf).");
+    if (const auto what = stressorOf(plot_); what && !stressShares().empty()) {
+        const solver::Intensity intensity(document_->model(), *what);
+        legend << tr("Hachurado. ") + stressLegend(intensity, *what, largestStress(intensity));
+    }
+    if (legend.isEmpty()) return;
     p.setFont(font());
-    drawNote(p, legend, width(), height(), true);
+    drawNote(p, legend.join("\n"), width(), height(), true);
 }
 
 QColor Canvas::alertColor(Alert type) {
@@ -559,11 +593,11 @@ std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
     if (overload && std::any_of(overload->bars.begin(), overload->bars.end(),
                                 [element](const auto& bar) { return bar.element == element; }))
         out.push_back(Alert::Buckling);
-    if (const auto& results = document_->results()) {
-        if (std::any_of(results->stressWarnings.begin(), results->stressWarnings.end(),
-                        [element](const auto& w) { return w.element == element; }))
+    {
+        const auto& stresses = document_->stressWarnings();
+        if (std::any_of(stresses.begin(), stresses.end(), [element](const auto& w) { return w.element == element; }))
             out.push_back(Alert::Stress);
-        for (const auto& w : results->deflectionWarnings)
+        for (const auto& w : document_->deflectionWarnings())
             if (std::find(w.elements.begin(), w.elements.end(), element) != w.elements.end()) {
                 out.push_back(Alert::Deflection);
                 break;
@@ -690,16 +724,116 @@ QString Canvas::alertBanner(Alert type) const {
                   "os resultados não valem.")
             .arg(names(ids), QString::number(overload->factor, 'f', 3).replace('.', ','));
     }
-    const auto& results = document_->results();
-    if (!results) return {};
     if (type == Alert::Stress) {
-        for (const auto& w : results->stressWarnings) ids.insert(w.element);
+        for (const auto& w : document_->stressWarnings()) ids.insert(w.element);
         return ids.empty() ? QString() : tr("TENSÃO ACIMA DA RESISTÊNCIA DO MATERIAL (%1).").arg(names(ids));
     }
-    for (const auto& w : results->deflectionWarnings) ids.insert(w.elements.begin(), w.elements.end());
+    for (const auto& w : document_->deflectionWarnings()) ids.insert(w.elements.begin(), w.elements.end());
     if (ids.empty()) return {};
     return tr("FLECHA ACIMA DO LIMITE L/%1 (%2).")
         .arg(QString::number(document_->analysisOptions().deflectionRatio, 'g', 6).replace('.', ','), names(ids));
+}
+
+// Cinco faixas do azul (pouco solicitada) ao vermelho (a mais solicitada).
+QColor Canvas::stressColor(double share) {
+    if (share < 0.2) return {70, 110, 210};
+    if (share < 0.4) return {0, 165, 190};
+    if (share < 0.6) return {75, 170, 60};
+    if (share < 0.8) return {240, 165, 0};
+    return {215, 35, 35};
+}
+
+QString Canvas::stressLegend(const solver::Intensity& intensity, solver::Stressor what, double largest) {
+    const auto value = [](double v) { return QString::number(v, 'f', 1).replace('.', ','); };
+    const bool force = !intensity.isStress();
+    const QString name = what == solver::Stressor::Shear     ? tr("cortante")
+                         : what == solver::Stressor::Moment  ? tr("flexão")
+                         : what == solver::Stressor::Torsion ? tr("torção")
+                                                             : tr("força normal");
+    const QString top = force ? value(units::toKilo(largest)) +
+                                    (what == solver::Stressor::Moment || what == solver::Stressor::Torsion ? " kN·m"
+                                                                                                          : " kN")
+                              : value(units::toMega(largest)) + " MPa";
+    return (force ? tr("Cores: %1 em cada barra comparada com a maior da estrutura (100% = %2).")
+                  : tr("Cores: tensão de %1 em cada barra comparada com a maior da estrutura (100% = %2)."))
+               .arg(name, top) +
+           tr(" Azul < 20% · ciano 20–40% · verde 40–60% · laranja 60–80% · vermelho > 80%. "
+              "É comparação, não verificação.");
+}
+
+double Canvas::largestStress(const solver::Intensity& intensity) const {
+    const auto& r = document_->results();
+    double largest = 0;
+    for (const auto& piece : r->pieces)
+        for (int i = 0; i <= 32; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 32;
+            largest = std::max(largest, intensity.of(piece.element, piece.value(quantityOf(plot_), s)));
+        }
+    return largest;
+}
+
+bool Canvas::stressStyled(int element) const {
+    // Viga detalhada já é colorida pelo aproveitamento real nos diagramas DEC e DMF.
+    if (plot_ == Plot::Axial) return true;
+    const int detail = document_->model().detailOf(element);
+    if (!detail) return true;
+    const auto found = document_->designs().find(detail);
+    return found == document_->designs().end() || found->second.stations.empty();
+}
+
+std::map<int, double> Canvas::stressShares() const {
+    std::map<int, double> out;
+    const auto what = stressorOf(plot_);
+    if (!what || !document_->results()) return out;
+    const solver::Intensity intensity(document_->model(), *what);
+    const double largest = largestStress(intensity);
+    if (!(largest > 1e-6)) return out;
+    for (const auto& piece : document_->results()->pieces) {
+        if (!stressStyled(piece.element)) continue;
+        for (int i = 0; i <= 32; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 32;
+            const double share = intensity.of(piece.element, piece.value(quantityOf(plot_), s)) / largest;
+            out[piece.element] = std::max(out[piece.element], share);
+        }
+    }
+    return out;
+}
+
+// Área do diagrama hachurada com a cor da faixa de cada ponto; a hachura a
+// distingue do aproveitamento (cor cheia) das vigas detalhadas.
+void Canvas::drawStress(QPainter& p, double pixels) const {
+    const auto what = stressorOf(plot_);
+    if (!what || !(pixels > 0) || !document_->results()) return;
+    const solver::Intensity intensity(document_->model(), *what);
+    const double largest = largestStress(intensity);
+    if (!(largest > 1e-6)) return;
+    const double direction = plot_ == Plot::Moment ? -1 : 1;
+    const auto quantity = quantityOf(plot_);
+    p.save();
+    p.setPen(Qt::NoPen);
+    for (const auto& piece : document_->results()->pieces) {
+        if (!stressStyled(piece.element)) continue;
+        const QPointF normal(-piece.cy, -piece.cx);
+        const auto base = [&](double s) {
+            return camera_.toScreen({piece.ox + piece.cx * s, piece.oy + piece.cy * s});
+        };
+        for (int i = 0; i < 32; ++i) {
+            const double a = piece.s0 + (piece.s1 - piece.s0) * i / 32;
+            const double b = piece.s0 + (piece.s1 - piece.s0) * (i + 1) / 32;
+            const double va = piece.value(quantity, a), vb = piece.value(quantity, b);
+            const double share = intensity.of(piece.element, piece.value(quantity, (a + b) / 2)) / largest;
+            QColor fill = stressColor(share);
+            const QPolygonF shape{base(a), base(a) + normal * (direction * va * pixels),
+                                  base(b) + normal * (direction * vb * pixels), base(b)};
+            fill.setAlpha(85);
+            p.setBrush(fill);
+            p.drawPolygon(shape);
+            fill.setAlpha(230);
+            p.setBrush(QBrush(fill, Qt::BDiagPattern));
+            p.drawPolygon(shape);
+        }
+    }
+    p.restore();
 }
 
 void Canvas::setShowReactions(bool show) {
@@ -713,8 +847,59 @@ void Canvas::resizeEvent(QResizeEvent*) {
     else camera_.setViewport(size());
 }
 
+void Canvas::pointPaste(QPointF screen) {
+    const auto& m = document_->model();
+    const auto& fragment = *document_->clipboard();
+    const auto node = view::nodeAt(m, camera_, screen);
+    std::optional<model::Point3> target;
+    if (node) target = m.point3d(*node);
+    const model::Point grid = gridPoint(screen);
+    const auto map = [this](model::Point3 q) { return camera_.toScreen({q.x, q.z}); };
+    const double spacing = document_->snap().enabled ? document_->snap().spacing : 0;
+    // O desenho 2D é o plano Y = 0: o ponto livre fica na profundidade do original.
+    const model::Point3 base = fragment.base();
+    const auto offset = pointedOffset(*document_->pasting(), base, screen, map, target,
+                                      model::Point3{grid.x, base.y, grid.y}, spacing);
+    document_->editPaste([&](Pasting& p) { p.pointed = {offset.x, 0, offset.z}; });
+}
+
+void Canvas::selectWindow(QPointF from, QPointF to, bool additive) {
+    const auto& m = document_->model();
+    const QRectF box = QRectF(from, to).normalized();
+    const bool crossing = to.x() < from.x();
+    QSet<int> nodes, elements, loads, supports;
+    if (additive) {
+        nodes = document_->selectedNodes();
+        elements = document_->selectedElements();
+        loads = document_->selectedLoads();
+        supports = document_->selectedSupports();
+    }
+    for (const auto& [id, e] : m.elements()) {
+        const QPointF a = nodeOnScreen(e.start), b = nodeOnScreen(e.end);
+        if (crossing ? segmentTouches(box, a, b) : box.contains(a) && box.contains(b)) elements.insert(id);
+    }
+    if (plot_ == Plot::Structure) {
+        for (const auto& [id, n] : m.nodes())
+            if (box.contains(nodeOnScreen(id))) {
+                nodes.insert(id);
+                if (m.supports().count(id)) supports.insert(id);
+            }
+        for (const auto& shape : loadShapes(m, camera_)) {
+            const QRectF area = shape.outline.boundingRect();
+            if (crossing ? box.intersects(area) : box.contains(area)) loads.insert(shape.id);
+        }
+    }
+    document_->select(nodes, elements, loads, supports);
+}
+
 void Canvas::mousePressEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
+    if (document_->pasting() && event->button() == Qt::LeftButton) {
+        pointPaste(pos);
+        document_->confirmPaste();
+        update();
+        return;
+    }
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         panFrom_ = pos;
         return;
@@ -731,6 +916,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
                 chosen.insert(*element);
         }
         document_->select({}, chosen);
+        if (!element) windowFrom_ = pos;
         return;
     }
     if (event->button() != Qt::LeftButton || plot_ != Plot::Structure) return;
@@ -800,6 +986,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         else if (load) toggle(loads, *load);
         else if (support) toggle(supports, *support);
         else if (const auto element = view::elementAt(m, camera_, pos)) toggle(elements, *element);
+        else windowFrom_ = pos;  // no vazio: arrastar abre a janela
         document_->select(nodes, elements, loads, supports);
     }
     update();
@@ -813,6 +1000,10 @@ void Canvas::mouseMoveEvent(QMouseEvent* event) {
         panFrom_ = pos;
     }
     cursor_ = pos;
+    if (windowFrom_ && (event->buttons() & Qt::LeftButton) &&
+        std::hypot(pos.x() - windowFrom_->x(), pos.y() - windowFrom_->y()) > 4)
+        windowing_ = true;
+    if (document_->pasting()) pointPaste(pos);
     const QPointF world = camera_.toWorld(pos);
     const model::Point at = tool_ == Tool::AddNode ? gridPoint(pos) : model::Point{world.x(), world.y()};
     emit cursorMoved(at.x, at.y);
@@ -821,6 +1012,13 @@ void Canvas::mouseMoveEvent(QMouseEvent* event) {
 
 void Canvas::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) panFrom_.reset();
+    if (event->button() == Qt::LeftButton) {
+        if (windowing_ && windowFrom_)
+            selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
+        windowFrom_.reset();
+        windowing_ = false;
+        update();
+    }
 }
 
 void Canvas::wheelEvent(QWheelEvent* event) {
@@ -831,6 +1029,21 @@ void Canvas::wheelEvent(QWheelEvent* event) {
 }
 
 void Canvas::keyPressEvent(QKeyEvent* event) {
+    if (document_->pasting()) {
+        const int key = event->key();
+        using Axis = Pasting::Axis;
+        const auto toggle = [this](Axis axis) {
+            document_->editPaste([axis](Pasting& p) { p.axis = p.axis == axis ? Axis::Auto : axis; });
+            if (cursor_) pointPaste(*cursor_);
+        };
+        if (key == Qt::Key_Escape) document_->cancelPaste();
+        else if (key == Qt::Key_Return || key == Qt::Key_Enter) document_->confirmPaste();
+        else if (key == Qt::Key_X) toggle(Axis::X);
+        else if (key == Qt::Key_Y || key == Qt::Key_Z) toggle(Axis::Z);  // no 2D, a vertical
+        else QWidget::keyPressEvent(event);
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         firstNode_.reset();
         first_.reset();

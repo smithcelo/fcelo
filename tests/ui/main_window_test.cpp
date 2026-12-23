@@ -36,10 +36,14 @@ TEST(MainWindowUi, HasProgramIcon) {
     viga::ui::MainWindow w{"inexistente"};
     const QImage image = w.windowIcon().pixmap(256, 256).toImage();
     ASSERT_FALSE(image.isNull());
-    // O centro do diagrama de momento é laranja.
-    const QColor c = image.pixelColor(image.width() / 2, image.height() * 6 / 10);
-    EXPECT_GT(c.red(), 200);
-    EXPECT_LT(c.blue(), 90);
+    // Ícone do SIGMA: traço ciano embaixo, fundo azul-marinho.
+    const QColor line = image.pixelColor(image.width() / 2, image.height() * 72 / 100);
+    EXPECT_LT(line.red(), 120);
+    EXPECT_GT(line.green(), 140);
+    EXPECT_GT(line.blue(), 180);
+    const QColor back = image.pixelColor(image.width() / 5, image.height() / 2);
+    EXPECT_LT(back.red(), 60);
+    EXPECT_GT(back.blue(), back.red());
 }
 
 TEST(MainWindowUi, QuitActionClosesWindow) {

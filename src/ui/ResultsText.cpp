@@ -93,7 +93,8 @@ QString overloadHtml(const solver::Stability& overload) {
 }
 
 // O que foi verificado e o que passou do limite.
-QString checksHtml(const solver::Results& r) {
+template <class Result>
+QString checksHtml(const Result& r) {
     QString html = "<b>Verificações de limite</b>";
     if (!r.stressWarnings.empty()) {
         html += "<table style='color:#8428a5'>" + row({"Barra", "Tensão atuante (MPa)", "Permitida (MPa)", ""}, "th");
@@ -199,7 +200,7 @@ QString resultsHtml(const solver::Results& r) {
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
     if (designs.empty()) return {};
     QString out = "<h3>Detalhamento das vigas</h3><table cellspacing='0'>";
-    out += row({"Viga", "Barras", "Situação", "Momento", "Cortante", "Aço (kg)"}, "th");
+    out += row({"Viga", "Barras", "Situação", "Momento", "Cortante", "Torção", "Aço (kg)"}, "th");
     for (const auto& [id, design] : designs) {
         QStringList bars;
         const auto detail = model.details().find(id);
@@ -211,9 +212,10 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
                                 : "<b style='color:#c81e1e'>não atende</b>",
                     design.momentUnresisted ? QString("—") : percent(design.momentRatio),
                     design.shearUnresisted ? QString("—") : percent(design.shearRatio),
+                    design.torsionRatio > 0 ? percent(design.torsionRatio) : QString("—"),
                     number(std::round(10 * (design.steelMass + design.stirrupMass)) / 10)});
     }
-    return out + "</table><p><i>Momento e cortante: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "
+    return out + "</table><p><i>Momento, cortante e torção: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "
                  "incorporada). Abra a viga com D para ver as barras.</i></p>";
 }
 
@@ -267,6 +269,7 @@ QString spatialResultsHtml(const model::StructuralModel& model, const solver::Re
     QString html = "<b>Análise 3D linear</b>";
     for (const auto& note : r.notes) html += "<p>" + QString::fromStdString(note).toHtmlEscaped() + "</p>";
     if (r.selfWeight > 0) html += "<p>Peso próprio incluído: " + kilo(r.selfWeight) + " kN.</p>";
+    html += "<br>" + checksHtml(r);
 
     html += "<br><b>Reações de apoio</b><table>" +
             row({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN·m)", "MY (kN·m)", "MZ (kN·m)"}, "th");

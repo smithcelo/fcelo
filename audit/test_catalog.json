@@ -1238,7 +1238,7 @@
       "type": "interface",
       "featureId": "APP-004",
       "gtest": "MainWindowUi.HasProgramIcon",
-      "criterion": "A janela tem o ícone do programa.",
+      "criterion": "A janela tem o ícone SIGMA.",
       "reference": null
     },
     {
@@ -1248,7 +1248,7 @@
       "type": "distribuicao",
       "featureId": "APP-004",
       "gtest": null,
-      "criterion": "Ícone extraído do .exe no Windows é o do programa.",
+      "criterion": "Ícone extraído do .exe no Windows é o ícone SIGMA.",
       "reference": null
     },
     {
@@ -2113,12 +2113,12 @@
     },
     {
       "id": "T-G3D-003-01",
-      "name": "Detalhamento recusado em 3D",
+      "name": "Estrutura fora do plano usa o cálculo 3D",
       "objective": "Detalhamento recusado em 3D",
       "type": "unitario",
       "featureId": "G3D-003",
-      "gtest": "Model3d.SpatialStructuresUseTheSpatialResultsAndCannotBeDetailedYet",
-      "criterion": "Travas só do plano são apontadas; com engaste há resultados 3D; o detalhamento é recusado com aviso.",
+      "gtest": "Model3d.SpatialStructuresUseTheSpatialResults",
+      "criterion": "Mecanismo recusado; com engaste 3D, há resultados espaciais",
       "reference": "Pedido do usuário de 22/12/2026"
     },
     {
@@ -2640,6 +2640,296 @@
       "gtest": null,
       "criterion": "Leitura sob o mouse coerente com a conta do usuário.",
       "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-SEL-003-01",
+      "name": "Janela contida e cruzada no 2D",
+      "objective": "Janela contida e cruzada no 2D",
+      "type": "interface",
+      "featureId": "SEL-003",
+      "gtest": "CopyPasteUi.WindowSelectsBarsNodesAndSupportsAndCrossingTakesWhatItTouches",
+      "criterion": "Contida pega o que está dentro; cruzada, o que toca.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-SEL-003-02",
+      "name": "Clique em apoio e janela no 3D",
+      "objective": "Clique em apoio e janela no 3D",
+      "type": "interface",
+      "featureId": "SEL-003",
+      "gtest": "CopyPasteUi.ClickIn3dSelectsASupportAndWindowSelectsAFloor",
+      "criterion": "Apoio selecionado pelo clique; janela seleciona um pavimento.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-01",
+      "name": "Prévia segue o mouse em um eixo",
+      "objective": "Prévia segue o mouse em um eixo",
+      "type": "interface",
+      "featureId": "EDIT-002",
+      "gtest": "CopyPasteUi.PreviewFollowsTheMouseOnOneAxisAndOnlyTheClickPastes",
+      "criterion": "Só o clique grava; um desfazer remove tudo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-02",
+      "name": "Distância digitada, cópias e cancelar",
+      "objective": "Distância digitada, cópias e cancelar",
+      "type": "interface",
+      "featureId": "EDIT-002",
+      "gtest": "CopyPasteUi.TypedDistanceCopiesAndEscapeCancels",
+      "criterion": "Cópias no passo digitado; Esc não altera o modelo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-03",
+      "name": "Colar no 3D travando a profundidade",
+      "objective": "Colar no 3D travando a profundidade",
+      "type": "interface",
+      "featureId": "EDIT-002",
+      "gtest": "CopyPasteUi.PasteIn3dLocksDepthAndSnapsToNodes",
+      "criterion": "Eixo travado respeitado e snap em nós.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-04",
+      "name": "Colar sem copiar",
+      "objective": "Colar sem copiar",
+      "type": "interface",
+      "featureId": "EDIT-002",
+      "gtest": "CopyPasteUi.PasteWithoutCopyOnlyWarns",
+      "criterion": "Só avisa; modelo intacto.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-05",
+      "name": "Empilhar pavimentos",
+      "objective": "Empilhar pavimentos",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.StacksStoreysWithoutDuplicatingNodesOrSupports",
+      "criterion": "Sem nós ou apoios duplicados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-06",
+      "name": "Barras existentes não se repetem",
+      "objective": "Barras existentes não se repetem",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.DoesNotRepeatExistingBarsOrTheirLoads",
+      "criterion": "Barra e carga não duplicam.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-07",
+      "name": "Translação em planta",
+      "objective": "Translação em planta",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.TranslatesInPlanKeepingPropertiesAndSupports",
+      "criterion": "Propriedades e apoios mantidos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-08",
+      "name": "Copia só o selecionado",
+      "objective": "Copia só o selecionado",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.CopiesOnlyWhatIsSelected",
+      "criterion": "Nada além da seleção.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-09",
+      "name": "Colar um apoio em nó existente",
+      "objective": "Colar um apoio em nó existente",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.PastesASupportAloneOnAnExistingNode",
+      "criterion": "Apoio aplicado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-EDIT-002-10",
+      "name": "Carga trapezoidal copiada em parte",
+      "objective": "Carga trapezoidal copiada em parte",
+      "type": "unitario",
+      "featureId": "EDIT-002",
+      "gtest": "Fragment.SplitsATrapezoidalLoadWhenOnlyPartIsCopied",
+      "criterion": "Valores interpolados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VIS-002-01",
+      "name": "Cores relativas nos três diagramas",
+      "objective": "Cores relativas nos três diagramas",
+      "type": "interface",
+      "featureId": "VIS-002",
+      "gtest": "StressColorsUi.UndetailedBarsAreColouredByMomentShearAndAxialShare",
+      "criterion": "Maior barra com 100%; sem cores na vista Estrutura.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VIS-003-01",
+      "name": "Barras e diagramas coloridos; avisos junto às barras",
+      "objective": "Barras e diagramas coloridos; avisos junto às barras",
+      "type": "interface",
+      "featureId": "VIS-003",
+      "gtest": "StressColorsUi.SpatialViewColoursBarsAndDiagrams",
+      "criterion": "Há avisos no exemplo 3D e a escala desliga.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-CHK-004-01",
+      "name": "Viga em profundidade igual à mesma viga no plano",
+      "objective": "Viga em profundidade igual à mesma viga no plano",
+      "type": "validacao_estrutural",
+      "featureId": "CHK-004",
+      "gtest": "Detailing3d.BeamInDepthMatchesTheSameBeamInThePlane",
+      "criterion": "Flecha, tensão e armadura coincidem.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-008-01",
+      "name": "Detalhar pela vista 3D",
+      "objective": "Detalhar pela vista 3D",
+      "type": "interface",
+      "featureId": "DET-008",
+      "gtest": "Detailing3dUi.BeamIsDetailedFromTheSpatialView",
+      "criterion": "Janela abre, grava e a vista mostra o aproveitamento.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-009-01",
+      "name": "Seção vazada equivalente e TRd2",
+      "objective": "Seção vazada equivalente e TRd2",
+      "type": "validacao_estrutural",
+      "featureId": "DET-009",
+      "gtest": "Concrete.TorsionTubeMatchesHandCalculation",
+      "criterion": "Igual ao cálculo à mão.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-009-02",
+      "name": "Armadura de torção em sacada",
+      "objective": "Armadura de torção em sacada",
+      "type": "validacao_estrutural",
+      "featureId": "DET-009",
+      "gtest": "Detailing3d.TorsionAddsStirrupsAndSideBars",
+      "criterion": "Asl igual ao cálculo à mão; laterais presentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-009-03",
+      "name": "Torção excessiva não é aprovada",
+      "objective": "Torção excessiva não é aprovada",
+      "type": "unitario",
+      "featureId": "DET-009",
+      "gtest": "Detailing3d.TooMuchTorsionIsNeverApproved",
+      "criterion": "Detalhamento não atende.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-010-01",
+      "name": "Viga com compressão alta",
+      "objective": "Viga com compressão alta",
+      "type": "unitario",
+      "featureId": "DET-010",
+      "gtest": "Detailing.LargeAxialForceIsNeverApproved",
+      "criterion": "Falha com o motivo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-SOL-006-01",
+      "name": "Menos rigidez, mais deslocamento",
+      "objective": "Menos rigidez, mais deslocamento",
+      "type": "unitario",
+      "featureId": "SOL-006",
+      "gtest": "Detailing3d.LowerTorsionStiffnessIncreasesTheTwist",
+      "criterion": "Nota no resultado e valor salvo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-SEC-003-01",
+      "name": "Propriedades do T",
+      "objective": "Propriedades do T",
+      "type": "unitario",
+      "featureId": "SEC-003",
+      "gtest": "Sections.TeePropertiesMatchHandCalculation",
+      "criterion": "Iguais ao cálculo à mão.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-011-01",
+      "name": "Flexão com mesa",
+      "objective": "Flexão com mesa",
+      "type": "validacao_estrutural",
+      "featureId": "DET-011",
+      "gtest": "Concrete.FlangedFlexureMatchesHandCalculation",
+      "criterion": "Igual ao cálculo à mão.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-011-02",
+      "name": "Viga T simples com ligação mesa-alma",
+      "objective": "Viga T simples com ligação mesa-alma",
+      "type": "unitario",
+      "featureId": "DET-011",
+      "gtest": "Detailing.TeeBeamUsesTheFlangeAndCarriesItsConnection",
+      "criterion": "Armadura cobre o necessário e entra no quantitativo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-011-03",
+      "name": "T invertido contínuo com barras na mesa",
+      "objective": "T invertido contínuo com barras na mesa",
+      "type": "unitario",
+      "featureId": "DET-011",
+      "gtest": "Detailing.InvertedTeeContinuousBeamSpreadsTensionBarsWhenAsked",
+      "criterion": "Barras fora da alma só quando pedido.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-DET-011-04",
+      "name": "Janela do T com torção",
+      "objective": "Janela do T com torção",
+      "type": "interface",
+      "featureId": "DET-011",
+      "gtest": "Detailing3dUi.TeeBeamWithTorsionShowsFlangeAndSideBars",
+      "criterion": "Mesa, laterais e opções na tela.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VAL-011-01",
+      "name": "Selecionar, copiar e colar com o mouse",
+      "objective": "Selecionar, copiar e colar com o mouse",
+      "type": "manual",
+      "featureId": "VAL-011",
+      "gtest": null,
+      "criterion": "Fluxo como pedido.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VAL-011-02",
+      "name": "Conferir detalhamento com torção e T",
+      "objective": "Conferir detalhamento com torção e T",
+      "type": "manual",
+      "featureId": "VAL-011",
+      "gtest": null,
+      "criterion": "Números coerentes com a conta do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VAL-011-03",
+      "name": "Ícone e nome SIGMA na barra de tarefas",
+      "objective": "Ícone e nome SIGMA na barra de tarefas",
+      "type": "manual",
+      "featureId": "VAL-011",
+      "gtest": null,
+      "criterion": "Ícone do SVG no .exe, janela e barra.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
     }
   ]
 }

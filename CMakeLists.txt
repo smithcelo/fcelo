@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.19.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.20.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,7 +49,7 @@ target_include_directories(viga_audit PUBLIC src)
 target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(viga_core STATIC
-  src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
+  src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/results/Intensity.cpp src/core/model/Fragment.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
   src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/solver/Spatial.cpp src/core/results/Results.cpp src/core/results/Checks.cpp
   src/core/concrete/Formulas.cpp src/core/concrete/Design.cpp src/core/concrete/Takeoff.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
@@ -59,7 +59,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eige
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AnalysisDialog.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
   src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/Canvas3DResults.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
-  src/ui/DetailViews.cpp src/ui/DetailDialog.cpp
+  src/ui/DetailViews.cpp src/ui/DetailDialog.cpp src/ui/PasteTool.cpp src/ui/PasteBar.cpp
   resources/app.qrc)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
 target_link_libraries(viga_ui PUBLIC Qt6::Widgets viga_audit viga_core)
@@ -68,9 +68,10 @@ add_dependencies(viga_ui viga_build_info)
 add_executable(AnaliseDeVigas src/app/main.cpp)
 if(WIN32)
   enable_language(RC)
-  target_sources(AnaliseDeVigas PRIVATE resources/app.rc)
+  configure_file(resources/app.rc.in ${CMAKE_BINARY_DIR}/generated/app.rc @ONLY)
+  target_sources(AnaliseDeVigas PRIVATE ${CMAKE_BINARY_DIR}/generated/app.rc)
 endif()
-set_target_properties(AnaliseDeVigas PROPERTIES WIN32_EXECUTABLE TRUE)
+set_target_properties(AnaliseDeVigas PROPERTIES WIN32_EXECUTABLE TRUE OUTPUT_NAME SIGMA)
 target_link_libraries(AnaliseDeVigas PRIVATE viga_ui)
 
 add_executable(audit_tool tools/audit/audit_tool.cpp)
@@ -89,11 +90,11 @@ if(VIGA_BUILD_TESTS)
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
-    tests/main.cpp tests/unit/spatial_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
+    tests/main.cpp tests/unit/spatial_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
-    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/helpers/Frame.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp tests/ui/stability_ui_test.cpp tests/unit/support_test.cpp tests/unit/overload_test.cpp tests/ui/supports_ui_test.cpp tests/unit/checks_test.cpp tests/unit/concrete_test.cpp tests/ui/detail_ui_test.cpp tests/unit/takeoff_test.cpp tests/unit/model3d_test.cpp tests/unit/coordinates_test.cpp tests/ui/view3d_test.cpp)
+    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/helpers/Frame.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp tests/ui/stability_ui_test.cpp tests/unit/support_test.cpp tests/unit/overload_test.cpp tests/ui/supports_ui_test.cpp tests/unit/checks_test.cpp tests/unit/concrete_test.cpp tests/ui/detail_ui_test.cpp tests/unit/takeoff_test.cpp tests/unit/model3d_test.cpp tests/unit/coordinates_test.cpp tests/ui/view3d_test.cpp tests/ui/copy_paste_ui_test.cpp tests/ui/stress_colors_ui_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_include_directories(viga_tests PRIVATE tests)
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
