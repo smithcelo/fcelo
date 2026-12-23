@@ -63,8 +63,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         stack->addWidget(label);
         banners_[static_cast<int>(type)] = label;
     }
-    spatialBanner_ = new QLabel(tr("Estrutura 3D: desenho e vistas já funcionam; o cálculo 3D chega na "
-                                   "próxima entrega."));
+    spatialBanner_ = new QLabel(tr("Estrutura 3D: cálculo linear, com deformada e reações na vista e esforços na "
+                                   "aba Resultados. Os diagramas sobre a estrutura chegam na próxima entrega."));
     spatialBanner_->setObjectName("spatialBanner");
     spatialBanner_->setWordWrap(true);
     spatialBanner_->setAlignment(Qt::AlignCenter);
@@ -81,6 +81,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     properties->setObjectName("propertiesDock");
     panel_ = new PropertiesPanel(document_);
     connect(panel_, &PropertiesPanel::detailRequested, this, [this] { openDetail(); }, Qt::QueuedConnection);
+    view3d_->canvas()->setOptions(canvas_);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
             [this](const model::Support& support) { canvas_->supportType = support; });
     auto* scroll = new QScrollArea;  // o painel pode ser mais alto que a janela
@@ -239,7 +240,10 @@ void MainWindow::buildActions() {
     reactions->setIconText(tr("Reações (V)"));
     reactions->setCheckable(true);
     reactions->setChecked(true);
-    connect(reactions, &QAction::toggled, this, [this](bool on) { canvas_->setShowReactions(on); });
+    connect(reactions, &QAction::toggled, this, [this](bool on) {
+        canvas_->setShowReactions(on);
+        view3d_->canvas()->setShowReactions(on);
+    });
     spatialAction_ = action(tr("Vista 3D"), "actionView3d", {QKeySequence(Qt::Key_T)}, [] {});
     spatialAction_->setIconText(tr("Vista 3D (T)"));
     spatialAction_->setCheckable(true);
@@ -339,15 +343,8 @@ void MainWindow::buildActions() {
     auto* tools = new QActionGroup(this);
     const auto tool = [&](const QString& text, const char* name, Qt::Key key, Canvas::Tool t) {
         auto* a = action(text, name, {QKeySequence(key)}, [this, t] {
-            // Apoios, rótulas e cargas ainda são lançados no desenho 2D.
-            const bool drawing = t == Canvas::Tool::Select || t == Canvas::Tool::AddNode ||
-                                 t == Canvas::Tool::AddElement;
-            if (spatialView() && !drawing && !setSpatialView(false)) {
-                findChild<QAction*>("toolSelect")->trigger();
-                return;
-            }
             canvas_->setTool(t);
-            view3d_->canvas()->setTool(drawing ? t : Canvas::Tool::Select);
+            view3d_->canvas()->setTool(t);
             if (spatialView()) view3d_->canvas()->setFocus();
         });
         a->setCheckable(true);
@@ -433,6 +430,7 @@ void MainWindow::buildActions() {
     endEdit_->setToolTip(tr("Valor no fim da carga distribuída. Vazio: uniforme. Zero: triangular."));
     senseBox_ = new QComboBox;
     senseBox_->setObjectName("newLoadSense");
+    senseBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     axisBox_ = new QComboBox;
     axisBox_->setObjectName("newLoadAxis");
     auto* unit = new QLabel;
@@ -479,6 +477,10 @@ void MainWindow::buildActions() {
 
 void MainWindow::calculate() {
     if (!document_->analyze()) return;
+    if (document_->spatialResults()) {
+        setSpatialView(true);
+        return;
+    }
     // Na análise de flambagem, o que se quer ver é o modo.
     if (!document_->results()->modes.empty()) showPlot(Plot::Buckling);
 }
@@ -493,7 +495,7 @@ void MainWindow::applyDeflectionLimit() {
     }
     auto options = document_->analysisOptions();
     if (options.deflectionRatio == *value) return;
-    const bool had = document_->results().has_value() || document_->overload().has_value();
+    const bool had = document_->solved() || document_->overload().has_value();
     const Plot plot = canvas_->plot();
     options.deflectionRatio = *value;
     document_->setAnalysisOptions(options);
@@ -504,7 +506,7 @@ void MainWindow::applyDeflectionLimit() {
 void MainWindow::setSelfWeight(bool on) {
     auto options = document_->analysisOptions();
     if (options.selfWeight == on) return;
-    const bool had = document_->results().has_value() || document_->overload().has_value();
+    const bool had = document_->solved() || document_->overload().has_value();
     const Plot plot = canvas_->plot();
     options.selfWeight = on;
     document_->setAnalysisOptions(options);
@@ -536,12 +538,12 @@ void MainWindow::openDetail() {
 
 void MainWindow::chooseAnalysis(solver::AnalysisType type) {
     const Plot plot = canvas_->plot();
-    const bool had = document_->results().has_value();
+    const bool had = document_->solved();
     auto options = document_->analysisOptions();
     if (options.type == type) return;
     options.type = type;
     document_->setAnalysisOptions(options);
-    if (!had || !document_->analyze()) return;
+    if (!had || !document_->analyze() || !document_->results()) return;
     const bool modes = !document_->results()->modes.empty();
     showPlot(modes ? Plot::Buckling : plot == Plot::Buckling ? Plot::Structure : plot);
 }
@@ -578,7 +580,7 @@ bool MainWindow::setSpatialView(bool on) {
         const QSignalBlocker block(spatialAction_);
         spatialAction_->setChecked(value);
     };
-    if (!on && !document_->model().planar()) {
+    if (!on && document_->model().spatial()) {
         check(true);
         emit document_->message(tr("Esta estrutura é 3D e só pode ser vista na vista 3D."));
         return false;
@@ -587,10 +589,7 @@ bool MainWindow::setSpatialView(bool on) {
     if (on == spatialView()) return true;
     if (on) {
         // Diagramas são do desenho 2D.
-        showPlot(Plot::Structure);
-        const auto tool = canvas_->tool();
-        const bool drawing = tool == Canvas::Tool::AddNode || tool == Canvas::Tool::AddElement;
-        if (!drawing && tool != Canvas::Tool::Select) findChild<QAction*>("toolSelect")->trigger();
+        if (canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
         views_->setCurrentWidget(view3d_);
         view3d_->canvas()->setTool(canvas_->tool());
         view3d_->canvas()->fit();
@@ -601,18 +600,18 @@ bool MainWindow::setSpatialView(bool on) {
         canvas_->fitToModel();
         statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     }
+    // Travas do apoio e direções de carga mudam com a vista.
+    panel_->setSpatial(on);
+    updateToolOptions();
     return true;
 }
 
 void MainWindow::adaptToModel(bool loaded) {
-    const bool planar = document_->model().planar();
+    const bool planar = !document_->model().spatial();
     spatialBanner_->setVisible(!planar);
     if (loaded) {
         view3d_->reset();
-        view3d_->canvas()->setTool(canvas_->tool() == Canvas::Tool::AddNode ||
-                                           canvas_->tool() == Canvas::Tool::AddElement
-                                       ? canvas_->tool()
-                                       : Canvas::Tool::Select);
+        view3d_->canvas()->setTool(canvas_->tool());
     }
     if (!planar && !spatialView()) setSpatialView(true);
     else if (loaded && planar && spatialView()) setSpatialView(false);
@@ -620,7 +619,13 @@ void MainWindow::adaptToModel(bool loaded) {
 
 bool MainWindow::showPlot(Plot plot) {
     // Resultados são do cálculo plano, mostrados no desenho 2D.
-    if (spatialView() && document_->model().planar() && plot != Plot::Structure) setSpatialView(false);
+    if (document_->model().spatial() && plot != Plot::Structure) {
+        emit document_->message(tr("Em 3D, os diagramas sobre a estrutura chegam na próxima entrega. Os esforços "
+                                   "estão na aba Resultados e a deformada, na própria vista."));
+        plotActions_[static_cast<int>(Plot::Structure)]->setChecked(true);
+        return false;
+    }
+    if (spatialView() && plot != Plot::Structure) setSpatialView(false);
     if (plot == Plot::Buckling && (!document_->results() || document_->results()->modes.empty())) {
         // Os modos só existem na análise de flambagem.
         const auto previous = document_->analysisOptions();
@@ -671,6 +676,9 @@ void MainWindow::showResults() {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) + resultsHtml(*results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
+    } else if (const auto& spatial = document_->spatialResults()) {
+        results_->setHtml(spatialResultsHtml(document_->model(), *spatial));
+        if (bottom_->currentWidget() != takeoff_) bottom_->setCurrentWidget(results_);
     } else if (overload) {
         // A análise de segunda ordem não chega a resultados, mas o aviso vale.
         results_->setHtml(warning);
@@ -691,29 +699,46 @@ void MainWindow::updateToolOptions() {
     const bool spread = tool == Canvas::Tool::AddDistributed;
     for (auto* a : loadOptions_) a->setVisible(load);
     for (auto* a : endOptions_) a->setVisible(spread);
-    for (auto* a : axisOptions_) a->setVisible(load && !moment);
+    // Em 3D há mais direções e o momento tem eixo.
+    const bool space = spatialView();
+    for (auto* a : axisOptions_) a->setVisible(load && (!moment || space));
 
-    // Direções disponíveis dependem do tipo de carga.
-    const int axes = spread ? 4 : 3;
-    if (axisBox_->count() != axes) {
+    // Direções disponíveis dependem do tipo de carga e da vista. Para o momento,
+    // a lista é de eixos (e só existe em 3D).
+    const QString list = moment ? "axes" : QString("%1%2").arg(spread ? 4 : 3).arg(space ? " 3d" : "");
+    if (axisBox_->property("list").toString() != list) {
         const QSignalBlocker block(axisBox_);
         const int chosen = axisBox_->currentData().toInt();
+        const bool wasAxes = axisBox_->property("list").toString() == "axes";
+        axisBox_->setProperty("list", list);
         axisBox_->clear();
-        axisBox_->addItem(tr("Vertical (Y)"), static_cast<int>(model::LoadDirection::Y));
-        axisBox_->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
-        axisBox_->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
-        if (spread)
-            axisBox_->addItem(tr("Vertical por metro horizontal"),
-                              static_cast<int>(model::LoadDirection::ProjectedY));
-        axisBox_->setCurrentIndex(std::max(0, axisBox_->findData(chosen)));
+        if (moment) {
+            axisBox_->addItem(tr("Em torno de Y (de frente)"), static_cast<int>(model::MomentAxis::Front));
+            axisBox_->addItem(tr("Em torno de X"), static_cast<int>(model::MomentAxis::X));
+            axisBox_->addItem(tr("Em torno de Z"), static_cast<int>(model::MomentAxis::Z));
+        } else {
+            axisBox_->addItem(tr("Vertical (Z)"), static_cast<int>(model::LoadDirection::Y));
+            axisBox_->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
+            if (space) axisBox_->addItem(tr("Horizontal (Y)"), static_cast<int>(model::LoadDirection::Depth));
+            axisBox_->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
+            if (spread)
+                axisBox_->addItem(tr("Vertical por metro horizontal"),
+                                  static_cast<int>(model::LoadDirection::ProjectedY));
+        }
+        axisBox_->setCurrentIndex(wasAxes || moment ? 0 : std::max(0, axisBox_->findData(chosen)));
     }
     const auto axis = moment ? model::LoadDirection::Y
                              : static_cast<model::LoadDirection>(axisBox_->currentData().toInt());
+    const auto turn = moment && space ? static_cast<model::MomentAxis>(axisBox_->currentData().toInt())
+                                      : model::MomentAxis::Front;
+    canvas_->loadAxis = turn;
 
     // E o sentido, da direção.
-    const QString kind = moment ? "moment" : axis == model::LoadDirection::X ? "x"
-                         : axis == model::LoadDirection::Local             ? "local"
-                                                                           : "y";
+    const QString kind = moment ? (turn == model::MomentAxis::Front ? "moment" : "turn")
+                         : axis == model::LoadDirection::X     ? "x"
+                         : axis == model::LoadDirection::Depth ? "depth"
+                         : axis == model::LoadDirection::Local ? "local"
+                                                               : "y";
     if (senseBox_->property("kind").toString() != kind) {
         const QSignalBlocker block(senseBox_);
         senseBox_->setProperty("kind", kind);
@@ -721,9 +746,15 @@ void MainWindow::updateToolOptions() {
         if (kind == "moment") {
             senseBox_->addItem(tr("Anti-horário"), true);
             senseBox_->addItem(tr("Horário"), false);
+        } else if (kind == "turn") {
+            senseBox_->addItem(tr("Positivo (mão direita)"), true);
+            senseBox_->addItem(tr("Negativo"), false);
         } else if (kind == "x") {
             senseBox_->addItem(tr("Para a direita"), true);
             senseBox_->addItem(tr("Para a esquerda"), false);
+        } else if (kind == "depth") {
+            senseBox_->addItem(tr("No sentido de +Y"), true);
+            senseBox_->addItem(tr("No sentido de −Y"), false);
         } else if (kind == "local") {
             senseBox_->addItem(tr("Sentido −y da barra"), false);
             senseBox_->addItem(tr("Sentido +y da barra"), true);

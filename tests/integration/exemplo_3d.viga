@@ -1,6 +1,6 @@
 {
   "format": "analise-de-vigas",
-  "formatVersion": "4.0",
+  "formatVersion": "5.0",
   "settings": {
     "snapEnabled": true,
     "gridSpacing": 1.0,
@@ -22,7 +22,8 @@
       "unit": "GPa",
       "strengthTension": 250000000.0,
       "strengthCompression": 250000000.0,
-      "unitWeight": 78500.0
+      "unitWeight": 78500.0,
+      "poisson": 0.3
     },
     {
       "id": 2,
@@ -31,7 +32,8 @@
       "unit": "GPa",
       "strengthTension": 2600000.0,
       "strengthCompression": 25000000.0,
-      "unitWeight": 25000.0
+      "unitWeight": 25000.0,
+      "poisson": 0.2
     },
     {
       "id": 3,
@@ -554,37 +556,55 @@
       "node": 1,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     },
     {
       "node": 2,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     },
     {
       "node": 3,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     },
     {
       "node": 4,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     },
     {
       "node": 5,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     },
     {
       "node": 6,
       "ux": true,
       "uy": true,
-      "rz": true
+      "rz": true,
+      "ud": true,
+      "rx": true,
+      "rv": true
     }
   ],
   "hinges": [],
@@ -798,6 +818,42 @@
           "b": 5.0
         }
       ]
+    },
+    {
+      "id": 15,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 7,
+      "segments": []
+    },
+    {
+      "id": 16,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 10,
+      "segments": []
+    },
+    {
+      "id": 17,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 13,
+      "segments": []
+    },
+    {
+      "id": 18,
+      "type": "point_force",
+      "value": 15000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "node": 16,
+      "segments": []
     }
   ],
   "details": []

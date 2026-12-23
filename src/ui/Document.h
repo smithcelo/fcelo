@@ -51,6 +51,13 @@ public:
     bool addLoad(const model::Load& spec, model::Point a, model::Point b);
     bool moveLoad(int id, double x1, double x2);
     bool moveLoad(int id, model::Point a, model::Point b);
+    // Em 3D. Em várias barras de uma vez, um passo só de desfazer.
+    bool addLoadOnNode(const model::Load& spec, int node);
+    bool addLoadOnElement(const model::Load& spec, int element, double at);
+    bool addLoadOnBars(const model::Load& spec, const QSet<int>& elements);  // barras inteiras
+    bool addLoad3d(const model::Load& spec, model::Point3 a, model::Point3 b);
+    bool moveLoad3d(int id, model::Point3 a, model::Point3 b);
+    bool setRoll(const QSet<int>& elements, double radians);
     // Altera uma característica de todas as cargas selecionadas.
     bool editSelectedLoads(const std::function<void(model::Load&)>& change);
     // bit: kReleaseAxial, kReleaseShear ou kReleaseMoment.
@@ -80,6 +87,9 @@ public:
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
     const std::optional<solver::Results>& results() const { return results_; }
+    // Estrutura 3D: os resultados vêm aqui.
+    const std::optional<solver::Results3d>& spatialResults() const { return spatial_; }
+    bool solved() const { return results_ || spatial_; }
     // Detalhamento de cada viga gravada, refeito a cada cálculo (por id).
     const std::map<int, concrete::Design>& designs() const { return designs_; }
     // Grava o detalhamento e, se havia resultados, recalcula.
@@ -111,6 +121,7 @@ private:
 
     persistence::Project project_;
     std::optional<solver::Results> results_;
+    std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;
     std::map<int, concrete::Design> designs_;
     QUndoStack undo_;

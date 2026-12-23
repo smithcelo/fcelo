@@ -27,6 +27,20 @@ Os fatores de conversão ficam só em `src/core/units/Number.h`.
 - dV/ds = q e dM/ds = V. Um momento aplicado anti-horário M0 faz o diagrama saltar −M0.
 - DEC, DEN e rotações: positivos do lado +y local. DMF: no lado tracionado.
 
+## Três dimensões
+
+- Na tela: X e Y formam a planta e Z é a cota. No arquivo e no código, `y` é a
+  vertical e `z` (`Node::depth`) é a profundidade.
+- Forças e reações positivas no sentido do eixo. Momentos e giros em X e Z pela
+  regra da mão direita; em Y, anti-horário visto de frente (igual ao 2D).
+- Eixos da barra: x do começo ao fim (para a direita; senão para o fundo; senão
+  para cima), y na direção da altura da seção (para cima; no pilar, para −X),
+  z = x × y. `roll` gira y e z em torno de x. Mz usa a inércia principal, My a
+  lateral, T usa G·J com G = E / [2 (1 + ν)].
+- Elemento de 12 graus de liberdade, análise linear. Liberar o momento em uma
+  ponta libera as duas flexões; a torção fica livre só se as duas pontas
+  estiverem liberadas.
+
 ## Cálculo
 
 - Método da rigidez direta, pórtico plano de Euler-Bernoulli, graus `u`, `v` e `θ`

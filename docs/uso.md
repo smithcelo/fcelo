@@ -1,4 +1,4 @@
-Análise de Vigas 0.17.0
+Análise de Vigas 0.18.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -41,10 +41,11 @@ VISTA
 
 VISTA 3D (botão "Vista 3D" ou tecla T)
   Z é a cota; X e Y formam a planta. Seu projeto 2D é o plano Y = 0.
-  Nesta versão a vista 3D serve para desenhar e conferir. O cálculo, os apoios
-  e as cargas em 3D ainda não existem: se algum nó sair do plano Y = 0, o
-  programa não calcula e não detalha. Excluindo o que está fora do plano (ou
-  com Ctrl+Z), o desenho 2D e o cálculo voltam.
+  A vista 3D desenha, lança apoios e cargas e mostra o resultado do cálculo.
+  A estrutura passa a ser calculada em 3D quando algum nó sai do plano Y = 0 ou
+  quando há carga fora dele (força em Y, momento em torno de X ou de Z). Aí o
+  desenho 2D não a mostra mais; desfazendo (Ctrl+Z) o que está fora do plano,
+  ele volta.
 
   Botão direito, arrastando                girar
   Botão do meio (ou Shift+direito)         mover
@@ -64,8 +65,63 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     digitada e o que estiver marcado em "travar" ficam até você destravar.
   - Relativo (@): X, Y e Z passam a contar a partir do início da barra ou do
     último nó. "@3" num campo faz o mesmo.
-  - A trava vence o snap: com Z travado em 3, o mouse não pula para um nó que
-    está em outra cota.
+  Snap em objetos (caixa no alto da vista, ou F3)
+  - Com o mouse sobre um nó ou uma barra, o ponto é pego ali mesmo que a cota Z
+    travada seja outra: quadrado verde "nó N7", triângulo "sobre E3". Não é
+    preciso mexer no campo Z para ligar um pavimento a outro.
+  - A cota travada continua valendo para o ponto seguinte no vazio. As travas
+    de X, Y, L e ângulos continuam mandando.
+  - Desligado (F3), a cota travada vence: o mouse não pula para outra cota.
+
+  Apoios e rótulas
+  - Apoio (A) e clique em um nó. No painel, seis travas: X, Y, Z e os giros em
+    torno de X, Y e Z. Botões: "Engaste (tudo)" (é o padrão em 3D),
+    "Articulado (X, Y, Z)" e "Sem apoio".
+  - Apoios lançados no desenho 2D travam só o que existe no plano (X, Z e giro
+    em Y). Numa estrutura 3D, troque-os por engaste ou marque as outras travas;
+    senão o programa avisa que a estrutura se move.
+  - Rótula (R): clique no nó.
+
+  Cargas
+  - Força (P): vertical (Z), horizontal (X ou Y) ou perpendicular à barra.
+  - Momento (M): em torno de X, de Y (o "de frente", como no 2D) ou de Z.
+  - Distribuída (Q): um clique numa barra carrega a barra toda (se ela estiver
+    selecionada, todas as selecionadas). Ou clique num nó e depois em outro
+    nó ou ponto, para carregar o trecho entre eles.
+  - Na ferramenta Selecionar, clique no valor ou no desenho da carga para
+    selecioná-la; Delete exclui, o painel altera.
+
+  Cálculo 3D (F5)
+  - Linear, com flexão nos dois sentidos, força normal e torção. O peso próprio
+    entra se a caixa estiver ligada.
+  - Na vista: deformada ampliada (tracejado roxo, caixa "Deformada") e reações
+    em verde (V mostra ou esconde). Valores que cairiam sobre outros ficam de
+    fora: clique no nó para ver no painel.
+  - Painel: com um nó selecionado, as reações; com uma barra, máximos e mínimos
+    de N, cortantes, torção e momentos.
+  - Aba Resultados: reações (com a soma), esforços por barra e deslocamentos.
+  - "Girar seção" (painel da barra): gira a seção em torno do próprio eixo, em
+    graus. Sem girar, a altura da viga fica na vertical e a altura do pilar
+    fica alinhada com X, como no 2D.
+
+  Sinais no 3D
+  - Forças e reações: positivas no sentido do eixo (Z para cima).
+  - Momentos em X e Z: regra da mão direita. Momento em Y: positivo no sentido
+    anti-horário visto de frente, igual ao 2D (os números de um pórtico plano
+    não mudam).
+  - Esforços em cada barra, nos eixos dela: x do começo ao fim, y na direção da
+    altura da seção. Mz é o momento principal (o do plano vertical numa viga),
+    My o lateral e T a torção.
+
+  Torção e materiais
+  - A torção usa G = E / [2 (1 + ν)]. Coeficiente de Poisson vazio: 0,2.
+  - Nas seções por medidas, a inércia lateral e a constante de torção J são
+    calculadas. Na "Personalizada", informe as duas em Propriedades > Seções.
+
+  Ainda não existem em 3D: diagramas desenhados sobre a estrutura (próxima
+  entrega), segunda ordem e flambagem, avisos de tensão e de flecha e
+  detalhamento de concreto.
+
 
   Barras (ferramenta Elemento)
   - Clique (ou digite) o início e depois o fim. A próxima barra parte do fim
@@ -135,7 +191,7 @@ CÁLCULO
   estável. Reações em verde no desenho; a aba Resultados traz reações (verticais,
   horizontais e momentos), extremos de N, V, M, flecha e rotação, tensões
   normais extremas (quando a seção é paramétrica) e deslocamentos nos nós.
-  Força horizontal exige um apoio que trave X. Se não houver carga horizontal,
+  Força horizontal exige um apoio que trave X (ou Y, em 3D). Se não houver carga horizontal,
   um apoio travando X não é necessário (o programa avisa).
   Qualquer alteração no modelo descarta o resultado.
   V mostra ou esconde as reações no desenho, sem perder o cálculo.
@@ -258,10 +314,10 @@ DIAGRAMAS
   "Escala do diagrama" muda só o desenho, não os valores.
 
 LIMITES DESTA VERSÃO
-  Estruturas no plano X-Y (vigas e pórticos planos), análise estática,
-  material elástico (Euler-Bernoulli). Não entram: deformação por cortante,
-  plasticidade, torção, flambagem fora do plano ou lateral com torção,
-  dinâmica e terceira dimensão. Molas são só de rotação, lineares.
+  Vigas, pórticos planos e pórticos espaciais, análise estática, material
+  elástico (Euler-Bernoulli). Em 3D, só análise linear. Não entram: deformação
+  por cortante, plasticidade, empenamento na torção, flambagem lateral com
+  torção, lajes e dinâmica. Molas são só de rotação, lineares.
   A única verificação normativa é o detalhamento de vigas de concreto, com os
   limites descritos acima. Confira os resultados antes de usá-los em um projeto
   real.

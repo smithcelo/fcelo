@@ -55,6 +55,7 @@ public:
     std::optional<double> loadValue;  // SI, com sinal; vazio se o campo é inválido
     std::optional<double> loadValueEnd;  // distribuída: intensidade no fim
     model::LoadDirection loadDirection = model::LoadDirection::Y;
+    model::MomentAxis loadAxis = model::MomentAxis::Front;
     // Área clicável da carga na tela (usada nos testes).
     QRectF loadArea(int id) const;
     void fitToModel();

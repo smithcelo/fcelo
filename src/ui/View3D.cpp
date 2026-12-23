@@ -74,6 +74,13 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     snap->setToolTip(tr("Apontar para um nó ou barra vale mais que a cota Z. As outras travas continuam valendo."));
     connect(snap, &QCheckBox::toggled, this, [this](bool on) { canvas_->setObjectSnap(on); });
     top->addWidget(snap);
+    auto* deformed = new QCheckBox(tr("Deformada"));
+    deformed->setObjectName("view3dDeformed");
+    deformed->setFocusPolicy(Qt::NoFocus);
+    deformed->setChecked(true);
+    deformed->setToolTip(tr("Aparece depois de Calcular (F5)."));
+    connect(deformed, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowDeformed(on); });
+    top->addWidget(deformed);
     top->addStretch();
     layout->addLayout(top);
     layout->addWidget(canvas_, 1);

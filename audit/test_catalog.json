@@ -2098,7 +2098,7 @@
       "type": "unitario",
       "featureId": "G3D-002",
       "gtest": "Model3d.FileUsesFormat4OnlyWhenThereIsDepth",
-      "criterion": "Ida e volta; 3.x com profundidade e 5.0 recusados.",
+      "criterion": "Ida e volta; 3.x com profundidade e versão mais nova recusados.",
       "reference": "Pedido do usuário de 22/12/2026"
     },
     {
@@ -2113,12 +2113,12 @@
     },
     {
       "id": "T-G3D-003-01",
-      "name": "Cálculo e detalhamento recusados",
-      "objective": "Cálculo e detalhamento recusados",
+      "name": "Detalhamento recusado em 3D",
+      "objective": "Detalhamento recusado em 3D",
       "type": "unitario",
       "featureId": "G3D-003",
-      "gtest": "Model3d.PlaneCalculationAndDetailingRefuseSpatialStructures",
-      "criterion": "Sem resultados e com mensagem sobre o 3D.",
+      "gtest": "Model3d.SpatialStructuresUseTheSpatialResultsAndCannotBeDetailedYet",
+      "criterion": "Travas só do plano são apontadas; com engaste há resultados 3D; o detalhamento é recusado com aviso.",
       "reference": "Pedido do usuário de 22/12/2026"
     },
     {
@@ -2203,13 +2203,13 @@
     },
     {
       "id": "T-G3D-005-04",
-      "name": "Trava vence o snap",
-      "objective": "Trava vence o snap",
+      "name": "Sem snap em objetos, a trava vence",
+      "objective": "Sem snap em objetos, a trava vence",
       "type": "interface",
       "featureId": "G3D-005",
-      "gtest": "View3dUi.ALockWinsOverSnappingToANodeAtAnotherHeight",
-      "criterion": "Com Z = 3 o clique sobre nó em Z = 0 cria nó em Z = 3.",
-      "reference": "Pedido do usuário de 22/12/2026"
+      "gtest": "View3dUi.WithoutObjectSnapTheHeightLockWins",
+      "criterion": "Com o snap em objetos desligado e Z = 3, o clique sobre nó em Z = 0 não o pega.",
+      "reference": "Pedido do usuário de 23/12/2026"
     },
     {
       "id": "T-G3D-006-01",
@@ -2350,6 +2350,226 @@
       "gtest": "View3dUi.RightDragTurnsMiddleDragMovesAndTheWheelZooms",
       "criterion": "Eventos de mouse simulados giram, movem, ampliam e encerram a barra.",
       "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-009-01",
+      "name": "Pegar nós e barras em outra cota",
+      "objective": "Pegar nós e barras em outra cota",
+      "type": "interface",
+      "featureId": "G3D-009",
+      "gtest": "View3dUi.ObjectSnapCatchesNodesAndBarsAtAnyHeight",
+      "criterion": "O ponto é o do objeto, não o da cota travada.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-009-02",
+      "name": "A cota digitada continua depois do snap",
+      "objective": "A cota digitada continua depois do snap",
+      "type": "interface",
+      "featureId": "G3D-009",
+      "gtest": "View3dUi.ATypedHeightStaysAfterSnappingElsewhere",
+      "criterion": "Depois de usar um nó de outra cota, o Z travado permanece.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-010-01",
+      "name": "Travas do apoio no painel",
+      "objective": "Travas do apoio no painel",
+      "type": "interface",
+      "featureId": "G3D-010",
+      "gtest": "View3dUi.SupportLocksAreEditedInThePanel",
+      "criterion": "Articulado, uma trava a mais e sem apoio gravados no modelo.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-010-02",
+      "name": "Mecanismos nomeados",
+      "objective": "Mecanismos nomeados",
+      "type": "unitario",
+      "featureId": "G3D-010",
+      "gtest": "Spatial.MechanismsAreNamed",
+      "criterion": "Estrutura que se move é recusada dizendo como.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-010-03",
+      "name": "Rótulas e molas em 3D",
+      "objective": "Rótulas e molas em 3D",
+      "type": "unitario",
+      "featureId": "G3D-010",
+      "gtest": "Spatial.HingedJointsAndSpringsStillSolve",
+      "criterion": "Resolve sem falso mecanismo.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-011-01",
+      "name": "Lançar força, distribuída e momento",
+      "objective": "Lançar força, distribuída e momento",
+      "type": "interface",
+      "featureId": "G3D-011",
+      "gtest": "View3dUi.SupportsAndLoadsAreAppliedInTheSpatialViewAndCalculated",
+      "criterion": "Cargas com direção, eixo e trecho corretos.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-011-02",
+      "name": "Várias barras, trecho e exclusão",
+      "objective": "Várias barras, trecho e exclusão",
+      "type": "interface",
+      "featureId": "G3D-011",
+      "gtest": "View3dUi.LoadsCanBeSelectedInTheViewAndAppliedToSelectedBars",
+      "criterion": "Um passo de desfazer; carga selecionada pelo desenho e excluída.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-011-03",
+      "name": "Carga fora do plano em projeto plano",
+      "objective": "Carga fora do plano em projeto plano",
+      "type": "interface",
+      "featureId": "G3D-011",
+      "gtest": "View3dUi.AnOutOfPlaneLoadOnAFlatProjectMovesItToTheSpatialCalculation",
+      "criterion": "Passa ao cálculo espacial.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-01",
+      "name": "Balanço nos dois eixos",
+      "objective": "Balanço nos dois eixos",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.CantileverBendsAboutBothAxesWithTheRightInertia",
+      "criterion": "PL³/3EI com a inércia de cada direção.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-02",
+      "name": "Torção em balanço",
+      "objective": "Torção em balanço",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.TorsionOfACantilever",
+      "criterion": "Giro TL/GJ.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-03",
+      "name": "Sacada em L torce a primeira viga",
+      "objective": "Sacada em L torce a primeira viga",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.BalconyWithACornerTwistsTheFirstBeam",
+      "criterion": "Torção e momentos da estática.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-04",
+      "name": "Distribuída lateral",
+      "objective": "Distribuída lateral",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.DistributedLoadSidewaysUsesTheSideInertia",
+      "criterion": "qL⁴/8EI com a inércia lateral.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-05",
+      "name": "Extremidade livre",
+      "objective": "Extremidade livre",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.FreeEndCarriesNothingAndMatchesTheNode",
+      "criterion": "Esforços nulos e deslocamento igual ao do nó.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-06",
+      "name": "Girar a seção",
+      "objective": "Girar a seção",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.TurningTheSectionSwapsTheStiffness",
+      "criterion": "Com 90° as rigidezes se trocam.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-07",
+      "name": "Orientação da seção do pilar",
+      "objective": "Orientação da seção do pilar",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.ColumnSectionHeightFollowsX",
+      "criterion": "Altura do pilar alinhada com X.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-012-08",
+      "name": "Escolha do cálculo e peso próprio",
+      "objective": "Escolha do cálculo e peso próprio",
+      "type": "unitario",
+      "featureId": "G3D-012",
+      "gtest": "Spatial.AnalyzeChoosesTheSpatialSolverAndAddsSelfWeight",
+      "criterion": "Soma das reações igual ao peso.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-013-01",
+      "name": "Exemplos 2D no solver 3D",
+      "objective": "Exemplos 2D no solver 3D",
+      "type": "validacao_estrutural",
+      "featureId": "G3D-013",
+      "gtest": "Spatial.PlaneProjectsGiveTheSameNumbersAsThe2dSolver",
+      "criterion": "Reações, esforços e flechas iguais dentro da tolerância.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-014-01",
+      "name": "Campos nas bibliotecas",
+      "objective": "Campos nas bibliotecas",
+      "type": "interface",
+      "featureId": "G3D-014",
+      "gtest": "LibraryUi.PoissonAndTorsionPropertiesForSpatialFrames",
+      "criterion": "Gravados no material e na seção livre.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-014-02",
+      "name": "Aviso quando faltam",
+      "objective": "Aviso quando faltam",
+      "type": "unitario",
+      "featureId": "G3D-014",
+      "gtest": "Spatial.MissingTorsionPropertiesAreReported",
+      "criterion": "O cálculo diz qual seção está incompleta.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-015-01",
+      "name": "Ida e volta 5.0",
+      "objective": "Ida e volta 5.0",
+      "type": "unitario",
+      "featureId": "G3D-015",
+      "gtest": "Model3d.SpatialSupportsAndLoadsUseFormat5AndComeBackEqual",
+      "criterion": "Modelo reaberto é igual.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-VAL-009-01",
+      "name": "Calcular um pórtico 3D e conferir",
+      "objective": "Calcular um pórtico 3D e conferir",
+      "type": "manual",
+      "featureId": "VAL-009",
+      "gtest": null,
+      "criterion": "Reações e esforços coerentes com a conta do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-VAL-009-02",
+      "name": "Snap em objetos com o mouse",
+      "objective": "Snap em objetos com o mouse",
+      "type": "manual",
+      "featureId": "VAL-009",
+      "gtest": null,
+      "criterion": "Ligar nós de cotas diferentes sem mexer no campo Z.",
+      "reference": "Pedido do usuário de 23/12/2026"
     }
   ]
 }

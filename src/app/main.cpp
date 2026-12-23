@@ -26,9 +26,8 @@ int main(int argc, char** argv) {
     const bool opened = args.isEmpty() || window.openProject(args.first());
     if (!screenshot.isEmpty()) {
         // Com um projeto, o teste também calcula: o pacote precisa chegar aos resultados.
-        // Estrutura 3D ainda não tem cálculo: a captura é da vista.
-        const bool spatial = opened && !window.document()->model().planar();
-        const bool solved = args.isEmpty() || (opened && (spatial || window.document()->analyze()));
+        const bool spatial = opened && window.document()->model().spatial();
+        const bool solved = args.isEmpty() || (opened && window.document()->analyze());
         QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved, spatial] {
             QDir().mkpath(QFileInfo(screenshot).absolutePath());
             bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
@@ -45,6 +44,13 @@ int main(int argc, char** argv) {
                     QCoreApplication::processEvents();
                     ok = ok && window.grab().save(base + suffix);
                 }
+                // As tabelas do cálculo 3D, ampliadas.
+                auto* dock = window.findChild<QDockWidget*>("messagesDock");
+                window.view3d()->canvas()->setShow(Show::All);
+                window.resizeDocks({dock}, {420}, Qt::Vertical);
+                QCoreApplication::processEvents();
+                ok = ok && window.document()->spatialResults().has_value() &&
+                     window.grab().save(base + "-resultados.png");
             }
             if (ok && window.document()->results()) {
                 const QFileInfo file(screenshot);

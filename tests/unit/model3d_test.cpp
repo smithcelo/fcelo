@@ -111,7 +111,7 @@ TEST(Model3d, FileUsesFormat4OnlyWhenThereIsDepth) {
 
     // Profundidade num arquivo 3.x é arquivo estragado; versão 5 é de um programa mais novo.
     EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"3.2\"")), std::runtime_error);
-    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"5.0\"")), std::runtime_error);
+    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"6.0\"")), std::runtime_error);
 }
 
 TEST(Model3d, ExampleBuildingOpens) {
@@ -121,13 +121,40 @@ TEST(Model3d, ExampleBuildingOpens) {
     EXPECT_FALSE(p.model.planar());
 }
 
-TEST(Model3d, PlaneCalculationAndDetailingRefuseSpatialStructures) {
+TEST(Model3d, SpatialStructuresUseTheSpatialResultsAndCannotBeDetailedYet) {
     auto m = corner();
-    ASSERT_FALSE(m.setSupport(1, {true, true, true}));
-    const auto analysis = viga::solver::analyze(m, {});
+    ASSERT_FALSE(m.setSupport(1, model::kFixed));  // só as travas do plano: gira para fora dele
+    auto analysis = viga::solver::analyze(m, {});
     EXPECT_FALSE(analysis.results);
+    EXPECT_FALSE(analysis.spatial);
     ASSERT_EQ(analysis.errors.size(), 1u);
-    EXPECT_NE(analysis.errors.front().find("3D"), std::string::npos);
+    EXPECT_NE(analysis.errors.front().find("mecanismo"), std::string::npos);
+    ASSERT_FALSE(m.setSupport(1, model::kFixed3d));
+    analysis = viga::solver::analyze(m, {});
+    EXPECT_FALSE(analysis.results);
+    EXPECT_TRUE(analysis.spatial);
     std::vector<int> beam{2};
     EXPECT_NE(viga::concrete::checkBeam(m, beam).find("3D"), std::string::npos);
+}
+
+TEST(Model3d, SpatialSupportsAndLoadsUseFormat5AndComeBackEqual) {
+    auto m = corner();
+    ASSERT_FALSE(m.setSupport(1, model::kFixed3d));
+    model::Load side{0, model::LoadType::PointForce, 5e3};
+    side.direction = model::LoadDirection::Depth;
+    ASSERT_FALSE(m.addLoadOnNode(side, 3));
+    model::Load turn{0, model::LoadType::PointMoment, 2e3};
+    turn.axis = model::MomentAxis::X;
+    ASSERT_FALSE(m.addLoadOnElement(turn, 2, 1, 1));
+    ASSERT_FALSE(m.setRoll({2}, 0.5));
+    auto material = m.materials().at(2);
+    material.poisson = 0.25;
+    ASSERT_FALSE(m.putMaterial(material));
+    ASSERT_FALSE(m.putSection({0, "Livre", 50e-4, 800e-8, "cm2", "cm4", "custom", {}, "cm", 200e-8, 100e-8}));
+
+    auto p = project(m);
+    const std::string text = persistence::toJson(p);
+    EXPECT_NE(text.find("\"formatVersion\": \"5.0\""), std::string::npos);
+    const auto again = persistence::fromJson(text);
+    EXPECT_EQ(again.model, p.model);
 }

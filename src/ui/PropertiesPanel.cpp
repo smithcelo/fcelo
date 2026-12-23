@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
+#include <numbers>
 
 namespace viga::ui {
 namespace {
@@ -23,12 +24,6 @@ QLabel* value(const QString& text, const char* name) {
     auto* label = new QLabel(text);
     label->setObjectName(name);
     return label;
-}
-
-QLabel* spatialHint() {
-    auto* hint = value(QObject::tr("Apoios e cargas em 3D chegam na próxima entrega."), "spatialHint");
-    hint->setWordWrap(true);
-    return hint;
 }
 
 // Como o apoio é desenhado. A barra de exemplo sai para o lado livre.
@@ -60,6 +55,13 @@ private:
 };
 }
 
+void PropertiesPanel::setSpatial(bool spatial) {
+    if (spatial_ == spatial) return;
+    spatial_ = spatial;
+    emit newSupportChanged(newSupport());
+    refresh();
+}
+
 void PropertiesPanel::setSupportTool(bool active) {
     if (supportTool_ == active) return;
     supportTool_ = active;
@@ -71,6 +73,7 @@ PropertiesPanel::PropertiesPanel(Document* document, QWidget* parent) : QWidget(
     new QVBoxLayout(this);
     connect(document_, &Document::selectionChanged, this, &PropertiesPanel::refresh);
     connect(document_, &Document::changed, this, &PropertiesPanel::refresh);
+    connect(document_, &Document::resultsChanged, this, &PropertiesPanel::refresh);
     refresh();
 }
 
@@ -141,7 +144,7 @@ void PropertiesPanel::refresh() {
             horizontal = horizontal && m.level(id);
             details.insert(m.detailOf(id));
         }
-        if (!horizontal || !m.planar()) return;
+        if (!horizontal || m.spatial()) return;
         QString state = tr("Sem detalhamento");
         if (details.size() == 1 && *details.begin()) state = QString("V%1").arg(*details.begin());
         else if (details.size() > 1) state = tr("Valores variados");
@@ -155,9 +158,73 @@ void PropertiesPanel::refresh() {
     const auto& loads = document_->selectedLoads();
     const auto& supports = document_->selectedSupports();
 
+    using Direction = bool model::Support::*;
+    // Na vista 3D, seis travas e atalhos para os apoios comuns.
+    const auto spatialSupportRows = [&](const QSet<int>& ids) {
+        const std::tuple<const char*, QString, Direction> rows[] = {
+            {"lockX", tr("Travar X"), &model::Support::ux},
+            {"lockDepth", tr("Travar Y"), &model::Support::ud},
+            {"lockY", tr("Travar Z (vertical)"), &model::Support::uy},
+            {"lockRX", tr("Travar giro em X"), &model::Support::rx},
+            {"lockR", tr("Travar giro em Y"), &model::Support::rz},
+            {"lockRZ", tr("Travar giro em Z"), &model::Support::rv}};
+        const auto of = [&](int id) { return m.supports().count(id) ? m.supports().at(id) : model::Support{}; };
+        const model::Support first = ids.isEmpty() ? newSupport3d_ : of(*ids.begin());
+        bool same = true;
+        for (int id : ids) same = same && of(id) == first;
+        form->addRow(value(ids.isEmpty() ? tr("Novo apoio") : tr("Travamentos"), "supportTitle"));
+        for (const auto& [name, text, direction] : rows) {
+            auto* check = new QCheckBox(text);
+            check->setObjectName(name);
+            int locked = 0;
+            for (int id : ids) locked += of(id).*direction;
+            if (locked && locked < ids.size()) {
+                check->setTristate(true);
+                check->setCheckState(Qt::PartiallyChecked);
+            } else {
+                check->setChecked(ids.isEmpty() ? first.*direction : locked > 0);
+            }
+            connect(check, &QCheckBox::clicked, this, [this, check, ids, direction = direction] {
+                const bool lock = check->checkState() != Qt::Unchecked;
+                if (ids.isEmpty()) {
+                    newSupport3d_.*direction = lock;
+                    emit newSupportChanged(newSupport3d_);
+                    refresh();
+                } else if (!document_->setRestraint(ids, direction, lock)) {
+                    refresh();
+                } else {
+                    document_->select(ids, {});
+                }
+            });
+            form->addRow(check);
+        }
+        form->addRow(value(same ? supportName(first) : tr("Valores variados"), "supportName"));
+        const std::tuple<const char*, QString, model::Support> presets[] = {
+            {"presetFixed", tr("Engaste (tudo)"), model::kFixed3d},
+            {"presetPinned", tr("Articulado (X, Y, Z)"), model::kPinned3d},
+            {"presetNone", tr("Sem apoio"), model::Support{}}};
+        for (const auto& [name, text, support] : presets) {
+            auto* button = new QPushButton(text);
+            button->setObjectName(name);
+            connect(button, &QPushButton::clicked, this, [this, ids, support = support] {
+                if (ids.isEmpty()) {
+                    newSupport3d_ = support;
+                    emit newSupportChanged(newSupport3d_);
+                    refresh();
+                } else if (document_->setSupport(ids, support)) {
+                    document_->select(ids, {});
+                }
+            });
+            form->addRow(button);
+        }
+    };
+
     // Três travamentos independentes. ids vazio configura o apoio da ferramenta.
     const auto supportRows = [&](const QSet<int>& ids) {
-        using Direction = bool model::Support::*;
+        if (spatial_) {
+            spatialSupportRows(ids);
+            return;
+        }
         const std::tuple<const char*, const char*, Direction> rows[] = {
             {"lockX", "Travar X (horizontal)", &model::Support::ux},
             {"lockY", "Travar Z (vertical)", &model::Support::uy},
@@ -198,6 +265,11 @@ void PropertiesPanel::refresh() {
             form->addRow(check);
         }
         form->addRow(value(same ? supportName(first) : tr("Valores variados"), "supportName"));
+        if (same && first.outOfPlane()) {
+            auto* note = value(tr("Há também travas fora do plano: veja na vista 3D (T)."), "supportOutOfPlane");
+            note->setWordWrap(true);
+            form->addRow(note);
+        }
         if (same) {
             // Ainda sem nó: a ponta esquerda de uma viga.
             const bool left = (first.ux && !first.uy) || (first.ux && first.rz);
@@ -235,6 +307,7 @@ void PropertiesPanel::refresh() {
         const auto first = m.loads().at(*loads.begin());
         const auto type = first.type;
         bool sameType = true, sameSize = true, sameSense = true, sameAxis = true, sameEnd = true, sameOffset = true;
+        bool sameTurn = true;
         const auto up = [](const model::Load& l) { return l.value != 0 ? l.value > 0 : l.endValue() > 0; };
         for (int id : loads) {
             const auto& l = m.loads().at(id);
@@ -243,6 +316,7 @@ void PropertiesPanel::refresh() {
             sameEnd = sameEnd && std::abs(std::abs(l.endValue()) - std::abs(first.endValue())) < 1e-9;
             sameSense = sameSense && up(l) == up(first);
             sameAxis = sameAxis && l.direction == first.direction;
+            sameTurn = sameTurn && l.axis == first.axis;
             sameOffset = sameOffset && l.offset == first.offset;
         }
         if (!sameType) return;
@@ -278,6 +352,8 @@ void PropertiesPanel::refresh() {
             axis->setObjectName("loadAxis");
             axis->addItem(tr("Vertical (Z)"), static_cast<int>(model::LoadDirection::Y));
             axis->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
+            if (spatial_ || first.direction == model::LoadDirection::Depth)
+                axis->addItem(tr("Horizontal (Y)"), static_cast<int>(model::LoadDirection::Depth));
             axis->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
             if (spread)
                 axis->addItem(tr("Vertical por metro horizontal"),
@@ -290,14 +366,34 @@ void PropertiesPanel::refresh() {
             });
             form->addRow(tr("Direção"), axis);
         }
+        if (type == model::LoadType::PointMoment && (spatial_ || first.axis != model::MomentAxis::Front)) {
+            auto* around = new QComboBox;
+            around->setObjectName("loadMomentAxis");
+            around->addItem(tr("Em torno de Y (de frente)"), static_cast<int>(model::MomentAxis::Front));
+            around->addItem(tr("Em torno de X"), static_cast<int>(model::MomentAxis::X));
+            around->addItem(tr("Em torno de Z"), static_cast<int>(model::MomentAxis::Z));
+            if (sameTurn) around->setCurrentIndex(around->findData(static_cast<int>(first.axis)));
+            else around->setPlaceholderText(tr("Valores variados")), around->setCurrentIndex(-1);
+            connect(around, &QComboBox::activated, this, [this, around](int index) {
+                const auto chosen = static_cast<model::MomentAxis>(around->itemData(index).toInt());
+                if (!document_->editSelectedLoads([chosen](model::Load& l) { l.axis = chosen; })) refresh();
+            });
+            form->addRow(tr("Eixo"), around);
+        }
         auto* sense = new QComboBox;
         sense->setObjectName("loadDirection");
-        if (type == model::LoadType::PointMoment) {
+        if (type == model::LoadType::PointMoment && sameTurn && first.axis != model::MomentAxis::Front) {
+            sense->addItem(tr("Positivo (mão direita)"), true);
+            sense->addItem(tr("Negativo"), false);
+        } else if (type == model::LoadType::PointMoment) {
             sense->addItem(tr("Anti-horário"), true);
             sense->addItem(tr("Horário"), false);
         } else if (sameAxis && first.direction == model::LoadDirection::X) {
             sense->addItem(tr("Para a esquerda"), false);
             sense->addItem(tr("Para a direita"), true);
+        } else if (sameAxis && first.direction == model::LoadDirection::Depth) {
+            sense->addItem(tr("No sentido de −Y"), false);
+            sense->addItem(tr("No sentido de +Y"), true);
         } else if (sameAxis && first.direction == model::LoadDirection::Local) {
             sense->addItem(tr("Sentido −y da barra"), false);
             sense->addItem(tr("Sentido +y da barra"), true);
@@ -320,6 +416,32 @@ void PropertiesPanel::refresh() {
         }
         if (loads.size() != 1) return;
         const int id = *loads.begin();
+        if (spatial_) {
+            const auto [from, to] = m.loadEnds3d(id);
+            // Três campos por ponta: X, Y e Z da tela.
+            const auto place = [&](const QString& label, const char* nameX, const char* nameDepth, const char* nameY,
+                                   model::Point3 at, std::function<void(model::Point3)> apply) {
+                form->addRow(tr("%1 X (m)").arg(label), coordinate(nameX, number(at.x), [apply, at](double v) {
+                                 apply({v, at.y, at.z});
+                             }));
+                form->addRow(tr("%1 Y (m)").arg(label), coordinate(nameDepth, number(at.y), [apply, at](double v) {
+                                 apply({at.x, v, at.z});
+                             }));
+                form->addRow(tr("%1 Z (m)").arg(label), coordinate(nameY, number(at.z), [apply, at](double v) {
+                                 apply({at.x, at.y, v});
+                             }));
+            };
+            if (spread) {
+                place(tr("Início em"), "loadStart", "loadStartDepth", "loadStartY", from,
+                      [this, id, to = to](model::Point3 p) { document_->moveLoad3d(id, p, to); });
+                place(tr("Fim em"), "loadEnd", "loadEndDepth", "loadEndY", to,
+                      [this, id, from = from](model::Point3 p) { document_->moveLoad3d(id, from, p); });
+            } else {
+                place(tr("Posição"), "loadPosition", "loadPositionDepth", "loadPositionY", from,
+                      [this, id](model::Point3 p) { document_->moveLoad3d(id, p, p); });
+            }
+            return;
+        }
         const auto [a, b] = m.loadEnds(id);
         const bool flat = m.horizontal();
         // Um campo por coordenada; em viga reta basta o X.
@@ -370,6 +492,34 @@ void PropertiesPanel::refresh() {
                 else emit document_->message(tr("Número inválido: %1").arg(typed));
             });
             form->addRow(atStart ? tr("Mola no início (kN·m/rad)") : tr("Mola no fim (kN·m/rad)"), edit);
+        }
+    };
+
+    // Giro da seção em torno da barra (só o cálculo 3D usa).
+    const auto rollRow = [&] {
+        if (!spatial_) return;
+        const double first = m.elements().at(*elements.begin()).roll;
+        bool same = true;
+        for (int id : elements) same = same && m.elements().at(id).roll == first;
+        const QSet<int> ids = elements;
+        auto* edit = coordinate("elementRoll", same ? number(first * 180 / std::numbers::pi) : QString(),
+                                [this, ids](double v) { document_->setRoll(ids, v * std::numbers::pi / 180); });
+        edit->setPlaceholderText(tr("Valores variados"));
+        form->addRow(tr("Girar seção (°)"), edit);
+    };
+    // Máximos e mínimos da barra, depois de calcular em 3D.
+    const auto effortRows = [&](int id) {
+        const auto& r = document_->spatialResults();
+        if (!r) return;
+        for (const auto& member : r->members) {
+            if (member.element != id) continue;
+            const char* names[] = {"N (kN)", "Vy (kN)", "Vz (kN)", "T (kN·m)", "My (kN·m)", "Mz (kN·m)"};
+            form->addRow(new QLabel(tr("Esforços (máx. / mín.):")));
+            for (int i = 0; i < solver::kEfforts; ++i)
+                form->addRow(QString::fromUtf8(names[i]),
+                             value(QString("%1 / %2").arg(number(units::toKilo(member.effort[i].max)),
+                                                          number(units::toKilo(member.effort[i].min))),
+                                   QString("effort%1").arg(i).toUtf8().constData()));
         }
     };
 
@@ -469,12 +619,19 @@ void PropertiesPanel::refresh() {
         form->addRow(tr("Z (m)"), coordinate("nodeY", number(at.z), [this, id, at](double z) {
                          document_->moveNode3d(id, {at.x, at.y, z});
                      }));
-        if (m.planar()) {
-            supportRows(nodes);
-            hingeRow(nodes);
-        } else {
-            form->addRow(spatialHint());
-        }
+        supportRows(nodes);
+        hingeRow(nodes);
+        // Reações do nó, depois de calcular em 3D.
+        if (const auto& r = document_->spatialResults())
+            for (const auto& reaction : r->reactions) {
+                if (reaction.node != id) continue;
+                form->addRow(new QLabel(tr("Reações:")));
+                for (int i = 0; i < 6; ++i)
+                    if (reaction.restrained[i])
+                        form->addRow(QString("%1 (%2)").arg(solver::kForceNames[i], i < 3 ? "kN" : "kN·m"),
+                                     value(number(std::round(units::toKilo(reaction.value[i]) * 1000) / 1000),
+                                           QString("reaction%1").arg(solver::kForceNames[i]).toUtf8().constData()));
+            }
     } else if (elements.size() == 1 && nodes.isEmpty()) {
         const int id = *elements.begin();
         const auto& e = m.elements().at(id);
@@ -483,6 +640,8 @@ void PropertiesPanel::refresh() {
         form->addRow(tr("Nós"), value(QString("N%1 – N%2").arg(e.start).arg(e.end), "elementNodes"));
         form->addRow(tr("Comprimento (m)"), value(number(m.length(id)), "elementLength"));
         propertyRows();
+        rollRow();
+        effortRows(id);
         releaseRows();
         springRows();
         if (e.material && e.section) {
@@ -497,15 +656,12 @@ void PropertiesPanel::refresh() {
             for (int id : elements) same = same && std::abs(m.length(id) - first) <= model::kCoincidence;
             form->addRow(tr("Comprimento (m)"), value(same ? number(first) : tr("Valores variados"), "elementLength"));
             propertyRows();
+            rollRow();
             releaseRows();
             springRows();
         } else if (elements.isEmpty()) {
-            if (m.planar()) {
-                supportRows(nodes);
-                hingeRow(nodes);
-            } else {
-                form->addRow(spatialHint());
-            }
+            supportRows(nodes);
+            hingeRow(nodes);
         }
     }
 }

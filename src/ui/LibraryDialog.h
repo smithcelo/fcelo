@@ -37,6 +37,9 @@ private:
     QLineEdit* tension_ = nullptr;      // resistências do material (MPa)
     QLineEdit* compression_ = nullptr;
     QLineEdit* weight_ = nullptr;
+    QLineEdit* poisson_ = nullptr;
+    QLineEdit* weak_ = nullptr;     // inércia lateral e torção: só o cálculo 3D usa
+    QLineEdit* torsion_ = nullptr;
     QComboBox* firstUnit_;
     QComboBox* secondUnit_ = nullptr;
     // Somente para seções.

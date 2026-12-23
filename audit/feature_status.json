@@ -1332,8 +1332,8 @@
     },
     {
       "id": "G3D-003",
-      "name": "Sem cálculo plano em estrutura 3D",
-      "description": "Cálculo e detalhamento são recusados com aviso, em vez de achatar a estrutura.",
+      "name": "Sem detalhamento em estrutura 3D",
+      "description": "O detalhamento é recusado com aviso em estrutura 3D; o cálculo passa a ser o espacial.",
       "category": "Verificações",
       "introducedIn": "0.17.0",
       "status": "PASS",
@@ -1342,7 +1342,7 @@
       ],
       "lastRun": "2026-12-23T02:42:49Z",
       "testedCommit": "3be4815a62e6f3fa12899a066d6e3afdea0240a2",
-      "notes": ""
+      "notes": "Até a 0.17.0 o cálculo também era recusado."
     },
     {
       "id": "G3D-004",
@@ -1366,7 +1366,7 @@
     {
       "id": "G3D-005",
       "name": "Coordenadas travadas",
-      "description": "X, Y e Z digitados ou travados, Enter cria, trava vence o snap.",
+      "description": "X, Y e Z digitados ou travados e Enter cria.",
       "category": "Interface",
       "introducedIn": "0.17.0",
       "status": "PASS",
@@ -1379,7 +1379,7 @@
       ],
       "lastRun": "2026-12-23T02:42:49Z",
       "testedCommit": "3be4815a62e6f3fa12899a066d6e3afdea0240a2",
-      "notes": ""
+      "notes": "Desde a 0.18.0 o snap em objetos vale mais que a cota Z travada (G3D-009)."
     },
     {
       "id": "G3D-006",
@@ -1436,10 +1436,136 @@
       "description": "Uso no PC do usuário, com mouse de verdade.",
       "category": "Validação",
       "introducedIn": "0.17.0",
-      "status": "NOT_TESTED",
+      "status": "PASS",
       "testIds": [
         "T-VAL-008-01",
         "T-VAL-008-02"
+      ],
+      "lastRun": "2026-12-23T03:27:31Z",
+      "testedCommit": "3be4815a62e6f3fa12899a066d6e3afdea0240a2",
+      "notes": ""
+    },
+    {
+      "id": "G3D-009",
+      "name": "Snap em objetos na vista 3D",
+      "description": "Nó ou ponto de barra é pego em qualquer cota; F3 liga e desliga.",
+      "category": "Interface",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-009-01",
+        "T-G3D-009-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-010",
+      "name": "Apoios de seis travas",
+      "description": "Três forças e três giros, no painel; mecanismos são apontados.",
+      "category": "Apoios",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-010-01",
+        "T-G3D-010-02",
+        "T-G3D-010-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-011",
+      "name": "Cargas nas três direções na vista 3D",
+      "description": "Força, momento e distribuída lançados, selecionados e excluídos na vista.",
+      "category": "Cargas",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-011-01",
+        "T-G3D-011-02",
+        "T-G3D-011-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-012",
+      "name": "Cálculo linear do pórtico espacial",
+      "description": "Flexão nos dois eixos, normal, torção, peso próprio, reações, esforços e deformada.",
+      "category": "Solver",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-012-01",
+        "T-G3D-012-02",
+        "T-G3D-012-03",
+        "T-G3D-012-04",
+        "T-G3D-012-05",
+        "T-G3D-012-06",
+        "T-G3D-012-07",
+        "T-G3D-012-08"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-013",
+      "name": "Pórtico plano dá o mesmo em 2D e 3D",
+      "description": "Os exemplos planos calculados pelo solver espacial repetem os números do plano.",
+      "category": "Validação",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-013-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-014",
+      "name": "Poisson, inércia lateral e constante de torção",
+      "description": "Campos nas bibliotecas; seções por medidas calculam os valores.",
+      "category": "Propriedades",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-014-01",
+        "T-G3D-014-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-015",
+      "name": "Arquivo 5.0 para apoios e cargas em 3D",
+      "description": "Versão 5.0 só quando há trava ou carga fora do plano.",
+      "category": "Persistência",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-015-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-009",
+      "name": "Conferência do cálculo 3D e do snap pelo usuário",
+      "description": "Uso no PC do usuário, com mouse de verdade e conferência dos resultados.",
+      "category": "Validação",
+      "introducedIn": "0.18.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-009-01",
+        "T-VAL-009-02"
       ],
       "lastRun": null,
       "testedCommit": null,

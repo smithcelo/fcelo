@@ -261,4 +261,49 @@ QString takeoffHtml(const model::StructuralModel& model, const std::map<int, con
     for (const auto& note : notes) out += "<p><i>" + note + "</i></p>";
     return out;
 }
+
+QString spatialResultsHtml(const model::StructuralModel& model, const solver::Results3d& r) {
+    const auto kilo = [](double v) { return number(units::toKilo(v)); };
+    QString html = "<b>Análise 3D linear</b>";
+    for (const auto& note : r.notes) html += "<p>" + QString::fromStdString(note).toHtmlEscaped() + "</p>";
+    if (r.selfWeight > 0) html += "<p>Peso próprio incluído: " + kilo(r.selfWeight) + " kN.</p>";
+
+    html += "<br><b>Reações de apoio</b><table>" +
+            row({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN·m)", "MY (kN·m)", "MZ (kN·m)"}, "th");
+    solver::Six sum{};
+    for (const auto& reaction : r.reactions) {
+        QStringList cells{QString("N%1").arg(reaction.node)};
+        for (int i = 0; i < 6; ++i) {
+            cells << (reaction.restrained[i] ? kilo(reaction.value[i]) : QString("—"));
+            sum[i] += reaction.value[i];
+        }
+        html += row(cells);
+    }
+    html += row({"<b>Soma</b>", kilo(sum[0]), kilo(sum[1]), kilo(sum[2]), "", "", ""}) +
+            "</table><p>Forças no sentido dos eixos. MX e MZ pela regra da mão direita; MY positivo no sentido "
+            "anti-horário visto de frente, como no desenho 2D.</p>";
+
+    html += "<br><b>Esforços nas barras (máximo / mínimo)</b><table>" +
+            row({"Barra", "N (kN)", "Vy (kN)", "Vz (kN)", "T (kN·m)", "My (kN·m)", "Mz (kN·m)", "Desloc. (mm)"},
+                "th");
+    for (const auto& member : r.members) {
+        QStringList cells{QString("E%1 %2").arg(member.element).arg(
+            model.level(member.element) ? "viga" : model.vertical(member.element) ? "pilar" : "inclinada")};
+        for (const auto& span : member.effort) cells << kilo(span.max) + " / " + kilo(span.min);
+        cells << number(units::toMilli(member.deflection));
+        html += row(cells);
+    }
+    html += "</table><p>Eixos da barra: y na altura da seção (nas vigas, para cima; nos pilares, para −X), z na "
+            "largura. N positivo é tração. Vy e Mz são a flexão principal (Mz positivo traciona a face de "
+            "baixo), Vz e My a flexão lateral, T a torção.</p>";
+
+    html += "<br><b>Deslocamentos dos nós</b><table>" +
+            row({"Nó", "UX (mm)", "UY (mm)", "UZ (mm)", "RX (mrad)", "RY (mrad)", "RZ (mrad)"}, "th");
+    for (const auto& d : r.displacements) {
+        QStringList cells{QString("N%1").arg(d.node)};
+        for (int i = 0; i < 6; ++i) cells << number(units::toMilli(d.value[i]));
+        html += row(cells);
+    }
+    return html + "</table>";
+}
 }

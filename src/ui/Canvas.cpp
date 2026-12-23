@@ -768,6 +768,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
                                                            : model::LoadType::Distributed,
                              *loadValue};
             load.direction = loadDirection;
+            if (tool_ == Tool::AddMoment) load.axis = loadAxis;
             if (tool_ == Tool::AddDistributed) {
                 load.valueEnd = loadValueEnd;
                 document_->addLoad(load, *first_, at);

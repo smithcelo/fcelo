@@ -3,6 +3,7 @@
 #include "ui/MainWindow.h"
 
 #include <QAction>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -11,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QTest>
+#include <QTextEdit>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -48,6 +50,7 @@ struct Screen {
         QTest::keyClick(field, then);
     }
     void click(Point3 at) {
+        QApplication::processEvents();  // o painel pode ter acabado de redimensionar a vista
         QTest::mouseClick(&view(), Qt::LeftButton, Qt::NoModifier, view().screenOf(at).toPoint());
     }
     // Nó mais novo.
@@ -65,7 +68,10 @@ void expectNear(Point3 a, Point3 b, double tolerance = 1e-9) {
 
 void shot(QWidget* widget, const char* name) {
     if (const char* folder = std::getenv("VIGA_SHOTS"))
-        widget->grab().save(QString("%1/%2.png").arg(folder, name));
+        {
+            QTest::qWait(30);  // o painel se refaz no próximo ciclo de eventos
+            widget->grab().save(QString("%1/%2.png").arg(folder, name));
+        }
 }
 }
 
@@ -94,12 +100,12 @@ TEST(View3dUi, TypedCoordinatesCreateANodeWithoutTheMouse) {
     expectNear(s.last(), {4, 2.5, 3});
     EXPECT_FALSE(s.doc().model().planar());
     EXPECT_TRUE(s.w.findChild<QLabel*>("spatialBanner")->isVisible());
-    // Estrutura 3D não tem desenho 2D, e apoios ainda não são lançados nela.
+    // Estrutura 3D não tem desenho 2D; apoios e cargas são lançados na própria vista.
     s.action("actionView3d");
     EXPECT_TRUE(s.w.spatialView());
     s.action("toolSupport");
     EXPECT_TRUE(s.w.spatialView());
-    EXPECT_TRUE(s.w.findChild<QAction*>("toolSelect")->isChecked());
+    EXPECT_EQ(s.view().tool(), Canvas::Tool::AddSupport);
 }
 
 TEST(View3dUi, TypingOverTheDrawingGoesToTheCoordinatesNotToTheShortcuts) {
@@ -361,4 +367,170 @@ TEST(View3dUi, NewProjectReturnsToTheFlatDrawing) {
     s.action("actionNew");
     EXPECT_FALSE(s.w.spatialView());
     EXPECT_FALSE(s.w.findChild<QLabel*>("spatialBanner")->isVisible());
+}
+
+namespace {
+namespace model = viga::model;
+// Um pórtico de canto: pilar em (0,0), viga em X e viga em Y no topo.
+void corner(Screen& s) {
+    ASSERT_TRUE(s.doc().addBar({0, 0, 0}, {0, 0, 3}));  // E1: pilar (N1, N2)
+    ASSERT_TRUE(s.doc().addBar({0, 0, 3}, {4, 0, 3}));  // E2 (N3)
+    ASSERT_TRUE(s.doc().addBar({0, 0, 3}, {0, 3, 3}));  // E3 (N4)
+    s.doc().select({}, {1, 2, 3});
+    ASSERT_TRUE(s.doc().assignToSelection(2, 1));
+    s.doc().clearSelection();
+    s.view().fit();
+}
+
+void choose(Screen& s, const char* box, int data) {
+    auto* combo = s.w.findChild<QComboBox*>(box);
+    ASSERT_GE(combo->findData(data), 0) << box;
+    combo->setCurrentIndex(combo->findData(data));
+    emit combo->activated(combo->currentIndex());
+}
+}
+
+TEST(View3dUi, SupportsAndLoadsAreAppliedInTheSpatialViewAndCalculated) {
+    Screen s;
+    s.open3d("toolSelect");
+    corner(s);
+    s.action("toolSupport");
+    // O apoio novo em 3D começa como engaste, com as seis travas.
+    for (const char* lock : {"lockX", "lockDepth", "lockY", "lockRX", "lockR", "lockRZ"}) {
+        auto* check = s.w.findChild<QCheckBox*>(lock);
+        ASSERT_TRUE(check) << lock;
+        EXPECT_TRUE(check->isChecked()) << lock;
+    }
+    s.click({0, 0, 0});
+    ASSERT_EQ(s.doc().model().supports().size(), 1u);
+    EXPECT_EQ(s.doc().model().supports().at(1), model::kFixed3d);
+
+    // Força em Y na ponta da viga em X: carga fora do plano.
+    s.action("toolForce");
+    s.edit("newLoadValue")->setText("10");
+    emit s.edit("newLoadValue")->textChanged("10");
+    choose(s, "newLoadAxis", static_cast<int>(model::LoadDirection::Depth));
+    s.click({4, 0, 3});
+    ASSERT_EQ(s.doc().model().loads().size(), 1u);
+    EXPECT_EQ(s.doc().model().loads().at(1).direction, model::LoadDirection::Depth);
+    EXPECT_EQ(s.doc().model().loads().at(1).node, 3);
+    // Distribuída vertical: um clique na barra carrega a barra toda.
+    s.action("toolDistributed");
+    choose(s, "newLoadAxis", static_cast<int>(model::LoadDirection::Y));
+    s.click({0, 1.5, 3});
+    ASSERT_EQ(s.doc().model().loads().size(), 2u);
+    const auto spread = s.doc().model().loads().at(2);
+    ASSERT_EQ(spread.segments.size(), 1u);
+    EXPECT_EQ(spread.segments[0].element, 3);
+    EXPECT_DOUBLE_EQ(spread.segments[0].b, 3);
+    EXPECT_DOUBLE_EQ(spread.value, -10e3);
+    // Momento em torno de X num ponto da barra.
+    s.action("toolMoment");
+    choose(s, "newLoadAxis", static_cast<int>(model::MomentAxis::X));
+    s.click({2, 0, 3});
+    ASSERT_EQ(s.doc().model().loads().size(), 3u);
+    EXPECT_EQ(s.doc().model().loads().at(3).axis, model::MomentAxis::X);
+    EXPECT_DOUBLE_EQ(s.doc().model().loads().at(3).segments[0].a, 2);
+    shot(&s.w, "3d-cargas");
+
+    s.w.findChild<QCheckBox*>("selfWeight")->setChecked(false);  // contas de cabeça
+    s.action("actionAnalyze");
+    ASSERT_TRUE(s.doc().spatialResults());
+    EXPECT_FALSE(s.doc().results());
+    const auto text = s.w.findChild<QTextEdit*>("results")->toPlainText();
+    EXPECT_TRUE(text.contains("Reações de apoio")) << text.toStdString();
+    EXPECT_TRUE(text.contains("Deslocamentos dos nós"));
+    EXPECT_GT(s.view().deformedScale(), 0);
+    // O nó apoiado mostra as reações; a barra, os esforços.
+    s.action("toolSelect");
+    s.click({0, 0, 0});
+    ASSERT_EQ(s.doc().selectedNodes(), QSet<int>{1});
+    ASSERT_TRUE(s.w.findChild<QLabel*>("reactionFY"));
+    EXPECT_EQ(s.w.findChild<QLabel*>("reactionFY")->text(), "-10");
+    EXPECT_EQ(s.w.findChild<QLabel*>("reactionFZ")->text(), "30");
+    shot(&s.w, "3d-reacoes");
+    s.click({0, 1.5, 3});
+    ASSERT_EQ(s.doc().selectedElements(), QSet<int>{3});
+    ASSERT_TRUE(s.w.findChild<QLabel*>("effort1"));
+    EXPECT_TRUE(s.w.findChild<QLabel*>("effort1")->text().startsWith("30"));
+    // Girar a seção descarta os resultados.
+    s.type("elementRoll", "90", Qt::Key_Return);
+    EXPECT_NEAR(s.doc().model().elements().at(3).roll, 1.5707963267948966, 1e-12);
+    EXPECT_FALSE(s.doc().spatialResults());
+}
+
+TEST(View3dUi, LoadsCanBeSelectedInTheViewAndAppliedToSelectedBars) {
+    Screen s;
+    s.open3d("toolSelect");
+    corner(s);
+    s.doc().select({}, {2, 3});
+    s.action("toolDistributed");
+    s.click({2, 0, 3});  // em uma das selecionadas: as duas
+    ASSERT_EQ(s.doc().model().loads().size(), 2u);
+    s.doc().undoStack()->undo();  // um passo só
+    EXPECT_TRUE(s.doc().model().loads().empty());
+    s.doc().undoStack()->redo();
+    // De um nó a outro: o trecho reto entre eles.
+    s.doc().clearSelection();
+    s.click({0, 0, 0});
+    ASSERT_TRUE(s.view().start());
+    s.click({0, 0, 3});
+    EXPECT_FALSE(s.view().start());
+    ASSERT_EQ(s.doc().model().loads().size(), 3u);
+    EXPECT_EQ(s.doc().model().loads().at(3).segments[0].element, 1);
+    // Selecionar a carga pelo valor escrito e excluir.
+    s.action("toolSelect");
+    s.view().repaint();
+    QTest::qWait(10);
+    s.view().grab();
+    QRectF area;
+    for (const auto& [id, box] : s.view().loadAreas())
+        if (id == 3) area = box;
+    ASSERT_FALSE(area.isEmpty());
+    QTest::mouseClick(&s.view(), Qt::LeftButton, Qt::NoModifier, area.center().toPoint());
+    ASSERT_EQ(s.doc().selectedLoads(), QSet<int>{3});
+    s.action("actionDelete");
+    EXPECT_EQ(s.doc().model().loads().size(), 2u);
+}
+
+TEST(View3dUi, AnOutOfPlaneLoadOnAFlatProjectMovesItToTheSpatialCalculation) {
+    Screen s;
+    ASSERT_TRUE(s.doc().addBar({0, 0, 0}, {4, 0, 0}));
+    s.doc().select({}, {1});
+    ASSERT_TRUE(s.doc().assignToSelection(2, 1));
+    s.doc().clearSelection();
+    EXPECT_FALSE(s.w.spatialView());
+    s.open3d("toolSupport");
+    s.view().fit();
+    s.click({0, 0, 0});
+    s.action("toolForce");
+    choose(s, "newLoadAxis", static_cast<int>(model::LoadDirection::Depth));
+    s.click({4, 0, 0});
+    ASSERT_TRUE(s.doc().model().planar());
+    EXPECT_TRUE(s.doc().model().spatial());
+    s.action("actionView3d");
+    EXPECT_TRUE(s.w.spatialView()) << "com carga fora do plano não há desenho 2D";
+    s.action("plotMoment");
+    EXPECT_TRUE(s.w.spatialView());
+    s.action("actionAnalyze");
+    ASSERT_TRUE(s.doc().spatialResults());
+    EXPECT_NEAR(s.doc().spatialResults()->reactions.front().value[1], -10e3, 1e-6);
+}
+
+TEST(View3dUi, SupportLocksAreEditedInThePanel) {
+    Screen s;
+    s.open3d("toolSelect");
+    corner(s);
+    s.doc().select({1}, {});
+    QApplication::processEvents();
+    s.w.findChild<QAbstractButton*>("presetPinned")->click();
+    EXPECT_EQ(s.doc().model().supports().at(1), viga::model::kPinned3d);
+    QApplication::processEvents();
+    s.w.findChild<QCheckBox*>("lockRZ")->click();  // trava o giro em torno da vertical
+    auto expected = viga::model::kPinned3d;
+    expected.rv = true;
+    EXPECT_EQ(s.doc().model().supports().at(1), expected);
+    QApplication::processEvents();
+    s.w.findChild<QAbstractButton*>("presetNone")->click();
+    EXPECT_TRUE(s.doc().model().supports().empty());
 }

@@ -35,6 +35,13 @@ public:
     std::optional<double> shown(Field field) const;
     std::optional<model::Point3> start() const { return start_; }  // início da barra em desenho
     std::optional<view::Placed> current() const;                   // onde o próximo clique cairia
+    // Apoio e carga a criar: os mesmos valores das ferramentas do desenho 2D.
+    void setOptions(const Canvas* options) { options_ = options; }
+    void setShowReactions(bool on);
+    bool showDeformed() const { return showDeformed_; }
+    void setShowDeformed(bool on);
+    double deformedScale() const;  // quanto a deformada é ampliada
+    QList<std::pair<int, QRectF>> loadAreas() const { return loadAreas_; }  // onde clicar em cada carga
     bool objectSnap() const { return objectSnap_; }
     void setObjectSnap(bool on);
     bool confirm();                                                // Enter
@@ -82,6 +89,8 @@ private:
     void click(QPointF screen, Qt::KeyboardModifiers modifiers);
     std::optional<int> nodeUnder(QPointF screen, double radius) const;
     std::optional<int> elementUnder(QPointF screen, double radius) const;
+    void place(QPointF screen);  // ferramentas de apoio, rótula e carga
+    bool loadTool() const;
     std::vector<model::Point3> visiblePoints() const;
     void changed();  // redesenha e atualiza os campos
     void releaseTyped();
@@ -93,6 +102,9 @@ private:
     void drawLoads(QPainter& p) const;
     void drawAxes(QPainter& p) const;
     void drawCursor(QPainter& p) const;
+    void drawSupports(QPainter& p) const;
+    void drawResults(QPainter& p) const;
+    void drawTarget(QPainter& p) const;
 
     Document* document_;
     view::Camera3D camera_;
@@ -111,5 +123,8 @@ private:
     bool objectSnap_ = true;  // apontar para um nó ou barra vale mais que a cota Z
     bool hovering_ = false;
     bool showLoads_ = true;
+    bool showReactions_ = true, showDeformed_ = true;
+    const Canvas* options_ = nullptr;
+    mutable QList<std::pair<int, QRectF>> loadAreas_;  // refeitas a cada desenho
 };
 }

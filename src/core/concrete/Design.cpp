@@ -375,7 +375,7 @@ std::vector<const Bar*> Design::barsAt(double x) const {
 
 std::string checkBeam(const StructuralModel& m, std::vector<ElementId>& elements) {
     if (elements.empty()) return "Selecione as barras da viga.";
-    if (!m.planar()) return "O detalhamento de estruturas 3D chega junto com o cálculo 3D.";
+    if (m.spatial()) return "Em estruturas 3D o detalhamento ainda não está disponível.";
     for (ElementId id : elements) {
         if (!m.elements().count(id)) return "Uma barra do detalhamento não existe mais.";
         if (std::abs(m.direction(id).y) > 1e-6) return "Só vigas horizontais são detalhadas (há barra inclinada ou pilar).";

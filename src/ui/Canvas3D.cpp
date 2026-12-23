@@ -1,5 +1,6 @@
 #include "ui/Canvas3D.h"
 
+#include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "visualization/Symbols.h"
 
@@ -52,6 +53,7 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     setMinimumSize(300, 220);
     locks_[Z] = 0;
     connect(document_, &Document::selectionChanged, this, [this] { update(); });
+    connect(document_, &Document::resultsChanged, this, [this] { update(); });
     connect(document_, &Document::changed, this, [this] {
         // Desfazer a última barra encerra o desenho encadeado.
         if (start_ && last_ && *start_ == *last_ && !document_->model().nodeAtPoint(*start_)) start_.reset();
@@ -195,18 +197,25 @@ std::optional<view::Placed> Canvas3D::onBar(QPointF screen, const view::Locks& l
             else if (std::abs(from[i] - *fixed[i]) > model::kCoincidence) excluded = true;
         }
         if (excluded) continue;
+        double near = 0;  // onde o ponteiro toca a barra
         if (forced) {
-            t = *forced;
+            t = near = *forced;
         } else {
-            distanceToSegment(screen, camera_.toScreen(a), camera_.toScreen(b), &t);
-            // Ao longo da barra, o snap segue a grade.
+            distanceToSegment(screen, camera_.toScreen(a), camera_.toScreen(b), &near);
+            t = near;
+            // Ao longo da barra, o ponto segue a grade; se ela só cai nas pontas
+            // (barra curta), vale o ponto clicado.
             const double length = m.length(id);
-            if (snap.enabled) t = std::round(t * length / snap.spacing) * snap.spacing / length;
+            if (snap.enabled) {
+                const double onGrid = std::round(t * length / snap.spacing) * snap.spacing / length;
+                if (onGrid > 0 && onGrid < 1) t = onGrid;
+            }
         }
         if (t <= 0 || t >= 1) continue;
         const Point3 p = a + d * t;
         if (!view::satisfies(p, locks, ref)) continue;
-        const QPointF off = camera_.toScreen(p) - screen;
+        // A captura é pela distância até a barra, não até o ponto da grade.
+        const QPointF off = camera_.toScreen(a + d * near) - screen;
         const double distance = std::hypot(off.x(), off.y());
         if (distance <= radius) best = view::Placed{p, true, {}, 0, id}, radius = distance;
     }
@@ -518,7 +527,10 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
         else emit document_->message(QString::fromStdString(at.problem));
         return;
     }
-    if (tool_ != Canvas::Tool::Select) return;
+    if (tool_ != Canvas::Tool::Select) {
+        place(screen);
+        return;
+    }
     const bool additive = modifiers & (Qt::ShiftModifier | Qt::ControlModifier);
     QSet<int> nodes = additive ? document_->selectedNodes() : QSet<int>{};
     QSet<int> elements = additive ? document_->selectedElements() : QSet<int>{};
@@ -526,9 +538,72 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
         if (additive && set.contains(id)) set.remove(id);
         else set.insert(id);
     };
-    if (const auto node = nodeUnder(screen, kNodePx)) toggle(nodes, *node);
+    const auto node = nodeUnder(screen, kNodePx);
+    if (!node && showLoads_)
+        for (const auto& [id, area] : loadAreas_)
+            if (area.contains(screen)) {
+                document_->select({}, {}, {id});
+                return;
+            }
+    if (node) toggle(nodes, *node);
     else if (const auto element = elementUnder(screen, kElementPx)) toggle(elements, *element);
     document_->select(nodes, elements);
+}
+
+bool Canvas3D::loadTool() const {
+    return tool_ == Canvas::Tool::AddForce || tool_ == Canvas::Tool::AddMoment ||
+           tool_ == Canvas::Tool::AddDistributed;
+}
+
+void Canvas3D::place(QPointF screen) {
+    if (!options_) return;
+    const auto& m = document_->model();
+    const auto node = nodeUnder(screen, kNodePx);
+    if (tool_ == Canvas::Tool::AddSupport || tool_ == Canvas::Tool::AddHinge) {
+        if (!node) emit document_->message(tr("Clique em um nó."));
+        else if (tool_ == Canvas::Tool::AddSupport) document_->setSupport({*node}, options_->supportType);
+        else document_->setHinge({*node}, !m.hinges().count(*node));
+        return;
+    }
+    if (!options_->loadValue) {
+        emit document_->message(tr("Informe um valor de carga maior que zero na barra de ferramentas."));
+        return;
+    }
+    model::Load load{0, tool_ == Canvas::Tool::AddForce    ? model::LoadType::PointForce
+                        : tool_ == Canvas::Tool::AddMoment ? model::LoadType::PointMoment
+                                                           : model::LoadType::Distributed,
+                     *options_->loadValue};
+    load.direction = options_->loadDirection;
+    if (tool_ == Canvas::Tool::AddMoment) load.axis = options_->loadAxis;
+    std::optional<view::Placed> bar;
+    if (!node) bar = onBar(screen, {});
+    if (!node && !bar) {
+        emit document_->message(tr("Clique em um nó ou em uma barra."));
+        return;
+    }
+    const Point3 at = node ? m.point3d(*node) : bar->point;
+    if (tool_ != Canvas::Tool::AddDistributed) {
+        if (node) {
+            document_->addLoadOnNode(load, *node);
+        } else {
+            const Point3 a = m.point3d(m.elements().at(bar->element).start);
+            document_->addLoadOnElement(load, bar->element, view::norm(at - a));
+        }
+    } else {
+        load.valueEnd = options_->loadValueEnd;
+        if (start_) {
+            if (view::norm(at - *start_) > model::kCoincidence && document_->addLoad3d(load, *start_, at))
+                start_.reset();
+        } else if (node) {
+            start_ = at;
+            emit document_->message(tr("Início da carga marcado. Indique o fim (Esc cancela)."));
+        } else {
+            // Clique na barra: ela inteira; se está selecionada, todas as selecionadas.
+            const auto& chosen = document_->selectedElements();
+            document_->addLoadOnBars(load, chosen.contains(bar->element) ? chosen : QSet<int>{bar->element});
+        }
+    }
+    changed();
 }
 
 bool Canvas3D::event(QEvent* event) {
@@ -623,7 +698,10 @@ void Canvas3D::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing);
     drawGrid(p);
     drawStructure(p);
+    loadAreas_.clear();
     if (showLoads_) drawLoads(p);
+    drawResults(p);
+    drawTarget(p);
     drawCursor(p);
     drawAxes(p);
     if (document_->model().nodes().empty() && !start_) {
@@ -699,14 +777,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
             p.drawText((a + b) / 2 + QPointF(4, -4), QString("E%1").arg(id));
         }
     }
-    for (const auto& [id, support] : m.supports()) {
-        if (!visibleNode(id)) continue;
-        // Símbolo simplificado; os vínculos 3D chegam com o cálculo 3D.
-        const QPointF at = camera_.toScreen(m.point3d(id));
-        p.setPen(QPen(QColor(30, 130, 90), 2));
-        p.setBrush(QColor(200, 235, 215));
-        p.drawPolygon(QPolygonF{at, at + QPointF(-9, 15), at + QPointF(9, 15)});
-    }
+    drawSupports(p);
     for (const auto& [id, n] : m.nodes()) {
         if (!visibleNode(id)) continue;
         const QPointF at = camera_.toScreen(m.point3d(id));
@@ -721,13 +792,165 @@ void Canvas3D::drawStructure(QPainter& p) const {
     }
 }
 
+// Engaste: quadrado; só deslocamentos: triângulo; outros: triângulo com as travas.
+void Canvas3D::drawSupports(QPainter& p) const {
+    const auto& m = document_->model();
+    for (const auto& [id, s] : m.supports()) {
+        if (!visibleNode(id)) continue;
+        const QPointF at = camera_.toScreen(m.point3d(id));
+        p.setPen(QPen(QColor(30, 130, 90), 2));
+        p.setBrush(QColor(200, 235, 215));
+        if (s == model::kFixed3d) {
+            p.drawRect(QRectF(at + QPointF(-9, 1), QSizeF(18, 11)));
+            for (int i = -9; i < 9; i += 6) p.drawLine(at + QPointF(i + 4, 12), at + QPointF(i, 17));
+            continue;
+        }
+        p.drawPolygon(QPolygonF{at, at + QPointF(-9, 15), at + QPointF(9, 15)});
+        if (s == model::kPinned3d) continue;
+        QStringList locked;
+        const std::pair<bool, const char*> all[] = {{s.ux, "X"}, {s.ud, "Y"},  {s.uy, "Z"},
+                                                    {s.rx, "gX"}, {s.rz, "gY"}, {s.rv, "gZ"}};
+        for (const auto& [on, name] : all)
+            if (on) locked << name;
+        p.drawText(at + QPointF(-14, 28), locked.join(' '));
+    }
+}
+
+double Canvas3D::deformedScale() const {
+    const auto& r = document_->spatialResults();
+    if (!r || !(r->maxDisplacement > 0)) return 0;
+    // O maior deslocamento aparece com 6% do tamanho da estrutura.
+    const auto& m = document_->model();
+    double size = 1;
+    const auto first = m.nodes().begin()->first;
+    for (const auto& [id, n] : m.nodes()) size = std::max(size, view::norm(m.point3d(id) - m.point3d(first)));
+    return 0.06 * size / r->maxDisplacement;
+}
+
+void Canvas3D::drawResults(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r) return;
+    const auto& m = document_->model();
+    const double scale = deformedScale();
+    if (showDeformed_ && scale > 0) {
+        p.setPen(QPen(QColor(130, 60, 170), 2, Qt::DashLine));
+        std::map<int, solver::LocalAxes> axes;
+        for (const auto& piece : r->pieces) {
+            if (!visibleElement(piece.element)) continue;
+            auto found = axes.find(piece.element);
+            if (found == axes.end())
+                found = axes.emplace(piece.element, solver::localAxes(m, piece.element)).first;
+            const auto& frame = found->second;
+            QPolygonF line;
+            for (int i = 0; i <= 16; ++i) {
+                const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+                const auto u = piece.moved(s);
+                const Point3 moved = frame.x * u[0] + frame.y * u[1] + frame.z * u[2];
+                line << camera_.toScreen(m.pointOn3d(piece.element, s) + moved * scale);
+            }
+            p.setBrush(Qt::NoBrush);
+            p.drawPolyline(line);
+        }
+        p.drawText(QPointF(10, 18), tr("Deformada ampliada %1 vezes · maior deslocamento %2 mm (E%3)")
+                                        .arg(decimal(scale, 0), decimal(units::toMilli(r->maxDisplacement), 3))
+                                        .arg(r->maxDisplacementElement));
+    }
+    if (!showReactions_) return;
+    const QColor green(20, 120, 70);
+    const Point3 axis[] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    // Texto que cairia sobre outro fica de fora (o apoio selecionado sempre
+    // aparece; no painel estão os valores de qualquer um).
+    QList<QRectF> written;
+    for (const auto& [id, area] : loadAreas_) written << area;
+    auto reactions = r->reactions;
+    std::stable_partition(reactions.begin(), reactions.end(), [this](const solver::Reaction3d& reaction) {
+        return document_->selectedNodes().contains(reaction.node);
+    });
+    for (const auto& reaction : reactions) {
+        if (!visibleNode(reaction.node)) continue;
+        const Point3 at = m.point3d(reaction.node);
+        const QPointF tip = camera_.toScreen(at);
+        QStringList text;
+        for (int i = 0; i < 6; ++i) {
+            const double value = units::toKilo(reaction.value[i]);
+            if (std::abs(value) < 0.005) continue;
+            text << QString("%1 %2").arg(solver::kForceNames[i], decimal(value));
+            if (i >= 3) continue;
+            QPointF d = camera_.toScreen(at + axis[i] * (value < 0 ? -1.0 : 1.0)) - tip;
+            const double n = std::hypot(d.x(), d.y());
+            if (n < 0.2 * camera_.scale()) continue;
+            p.setPen(QPen(green, 2));
+            arrow(p, tip - d / n * 40, tip - d / n * 6);
+        }
+        if (text.isEmpty()) continue;
+        // Em uma ou duas linhas, abaixo do apoio.
+        const int half = (static_cast<int>(text.size()) + 1) / 2;
+        QString lines = text.mid(0, half).join("  ");
+        if (text.size() > half) lines += '\n' + text.mid(half).join("  ");
+        QRectF box = p.fontMetrics().boundingRect(QRect(0, 0, 500, 100), Qt::AlignLeft, lines);
+        box.moveTopLeft(tip + QPointF(-30, 22));
+        const bool clear = std::none_of(written.begin(), written.end(),
+                                        [&](const QRectF& other) { return other.intersects(box); });
+        if (!clear && !document_->selectedNodes().contains(reaction.node)) continue;
+        written << box;
+        p.fillRect(box, QColor(255, 255, 255, 210));
+        p.setPen(green);
+        p.drawText(box, Qt::AlignLeft, lines);
+    }
+}
+
+// O que o clique vai pegar, com as ferramentas de apoio e de carga.
+void Canvas3D::drawTarget(QPainter& p) const {
+    if (tool_ == Canvas::Tool::Select || tool_ == Canvas::Tool::AddNode || tool_ == Canvas::Tool::AddElement) return;
+    const auto& m = document_->model();
+    if (start_) {
+        p.setPen(QPen(kAccent, 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(camera_.toScreen(*start_), 6, 6);
+    }
+    if (!cursor_ || !hovering_) return;
+    QString text;
+    QPointF c;
+    p.setBrush(Qt::NoBrush);
+    if (const auto node = nodeUnder(*cursor_, kNodePx)) {
+        c = camera_.toScreen(m.point3d(*node));
+        p.setPen(QPen(kSnap, 2.5));
+        p.drawRect(QRectF(c - QPointF(8, 8), QSizeF(16, 16)));
+        text = tr("nó N%1").arg(*node);
+    } else {
+        if (!loadTool()) return;
+        const auto bar = onBar(*cursor_, {});
+        if (!bar) return;
+        c = camera_.toScreen(bar->point);
+        const auto& e = m.elements().at(bar->element);
+        p.setPen(QPen(kSnap, 2.5));
+        if (tool_ == Canvas::Tool::AddDistributed && !start_) {
+            const auto& chosen = document_->selectedElements();
+            const QSet<int> target = chosen.contains(bar->element) ? chosen : QSet<int>{bar->element};
+            for (int id : target)
+                p.drawLine(camera_.toScreen(m.point3d(m.elements().at(id).start)),
+                           camera_.toScreen(m.point3d(m.elements().at(id).end)));
+            text = target.size() > 1 ? tr("nas %1 barras selecionadas").arg(target.size())
+                                     : tr("barra E%1 inteira").arg(bar->element);
+        } else {
+            p.drawPolygon(QPolygonF{c + QPointF(0, -9), c + QPointF(8, 6), c + QPointF(-8, 6)});
+            text = tr("E%1 a %2 m").arg(bar->element).arg(decimal(view::norm(bar->point - m.point3d(e.start))));
+        }
+    }
+    p.setPen(kInk);
+    p.drawText(c + QPointF(14, 22), text);
+}
+
 void Canvas3D::drawLoads(QPainter& p) const {
     const auto& m = document_->model();
     const QColor color(190, 40, 40);
     // Rótulo que cairia sobre outro fica de fora: melhor faltar um do que virar borrão.
     QList<QRectF> written;
+    int current = 0;
+    loadAreas_.clear();
     const auto write = [&](QPointF at, const QString& text) {
         const QRectF box = QRectF(p.fontMetrics().boundingRect(text)).translated(at);
+        loadAreas_ << std::pair{current, box.adjusted(-3, -3, 3, 3)};
         for (const auto& other : written)
             if (other.intersects(box)) return;
         written << box;
@@ -736,10 +959,8 @@ void Canvas3D::drawLoads(QPainter& p) const {
     // Direção da força nos eixos da tela 3D.
     const auto direction = [&](const model::Load& load, int element) {
         if (load.direction == model::LoadDirection::X) return Point3{1, 0, 0};
-        if (load.direction == model::LoadDirection::Local && element) {
-            const auto t = m.direction(element);
-            return Point3{-t.y, 0, t.x};
-        }
+        if (load.direction == model::LoadDirection::Depth) return Point3{0, 1, 0};
+        if (load.direction == model::LoadDirection::Local && element) return solver::localAxes(m, element).y;
         return Point3{0, 0, 1};
     };
     // Seta que chega ao ponto; devolve a cauda. De frente para o observador,
@@ -767,14 +988,20 @@ void Canvas3D::drawLoads(QPainter& p) const {
         arrow(p, tail, tip);
         return tail;
     };
+    const auto about = [](const model::Load& load) {
+        return load.axis == model::MomentAxis::X ? " (X)" : load.axis == model::MomentAxis::Z ? " (Z)" : "";
+    };
     for (const auto& [id, load] : m.loads()) {
-        p.setPen(QPen(color, 1.5));
+        current = id;
+        const bool selected = document_->selectedLoads().contains(id);
+        const QColor ink = selected ? kSelected : color;
+        p.setPen(QPen(ink, selected ? 2.5 : 1.5));
         const double value = units::toKilo(load.value);
         if (load.node) {
             if (!visibleNode(load.node)) continue;
             const Point3 at = m.point3d(load.node);
             if (load.type == model::LoadType::PointMoment)
-                write(camera_.toScreen(at) + QPointF(8, 16), decimal(value) + " kN·m");
+                write(camera_.toScreen(at) + QPointF(8, 16), decimal(value) + " kN·m" + about(load));
             else
                 write(draw(at, direction(load, 0), load.value) + QPointF(8, -4), decimal(std::abs(value)) + " kN");
             continue;
@@ -787,7 +1014,7 @@ void Canvas3D::drawLoads(QPainter& p) const {
             if (load.type != model::LoadType::Distributed) {
                 const Point3 at = m.pointOn3d(segment.element, segment.a);
                 if (load.type == model::LoadType::PointMoment)
-                    write(camera_.toScreen(at) + QPointF(8, 16), decimal(value) + " kN·m");
+                    write(camera_.toScreen(at) + QPointF(8, 16), decimal(value) + " kN·m" + about(load));
                 else
                     write(draw(at, direction(load, segment.element), load.value) + QPointF(8, -4),
                           decimal(std::abs(value)) + " kN");
@@ -798,7 +1025,7 @@ void Canvas3D::drawLoads(QPainter& p) const {
             QPointF previous;
             for (int i = 0; i <= arrows; ++i) {
                 const Point3 at = m.pointOn3d(segment.element, segment.a + (segment.b - segment.a) * i / arrows);
-                p.setPen(QPen(color, 1.5));
+                p.setPen(QPen(ink, selected ? 2.5 : 1.5));
                 const QPointF tail = draw(at, direction(load, segment.element), sign);
                 if (i) p.drawLine(previous, tail);
                 previous = tail;
@@ -810,6 +1037,16 @@ void Canvas3D::drawLoads(QPainter& p) const {
         if (load.valueEnd) text += tr(" a ") + decimal(std::abs(units::toKilo(*load.valueEnd)));
         write(middle / count + QPointF(-20, flat ? 19 : -9), text + " kN/m");
     }
+}
+
+void Canvas3D::setShowReactions(bool on) {
+    showReactions_ = on;
+    update();
+}
+
+void Canvas3D::setShowDeformed(bool on) {
+    showDeformed_ = on;
+    update();
 }
 
 void Canvas3D::drawCursor(QPainter& p) const {

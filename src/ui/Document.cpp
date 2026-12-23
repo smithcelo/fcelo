@@ -43,8 +43,9 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 }
 
 void Document::discardResults() {
-    if (!results_ && !overload_) return;
+    if (!results_ && !overload_ && !spatial_) return;
     results_.reset();
+    spatial_.reset();
     overload_.reset();
     designs_.clear();
     emit resultsChanged();
@@ -53,6 +54,7 @@ void Document::discardResults() {
 bool Document::analyze() {
     auto analysis = solver::analyze(project_.model, project_.analysis);
     results_ = std::move(analysis.results);
+    spatial_ = std::move(analysis.spatial);
     overload_ = std::move(analysis.overload);
     designs_.clear();
     if (results_)
@@ -61,7 +63,7 @@ bool Document::analyze() {
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
-    return results_.has_value();
+    return solved();
 }
 
 void Document::restore(const model::StructuralModel& m) {
@@ -235,6 +237,46 @@ bool Document::moveLoad(int id, model::Point a, model::Point b) {
     auto next = project_.model;
     if (const auto error = next.moveLoad(id, a, b)) return refuse(*error);
     return commit(next, tr("Mover carga"));
+}
+
+bool Document::addLoadOnNode(const model::Load& spec, int node) {
+    auto next = project_.model;
+    if (const auto error = next.addLoadOnNode(spec, node)) return refuse(*error);
+    return commit(next, tr("Criar carga"));
+}
+
+bool Document::addLoadOnElement(const model::Load& spec, int element, double at) {
+    auto next = project_.model;
+    if (const auto error = next.addLoadOnElement(spec, element, at, at)) return refuse(*error);
+    return commit(next, tr("Criar carga"));
+}
+
+bool Document::addLoadOnBars(const model::Load& spec, const QSet<int>& elements) {
+    auto next = project_.model;
+    QList<int> ids(elements.begin(), elements.end());
+    std::sort(ids.begin(), ids.end());
+    for (int id : ids)
+        if (const auto error = next.addLoadOnElement(spec, id, 0, next.length(id))) return refuse(*error);
+    return commit(next, tr("Criar carga"));
+}
+
+bool Document::addLoad3d(const model::Load& spec, model::Point3 a, model::Point3 b) {
+    auto next = project_.model;
+    if (const auto error = next.addLoad3d(spec, a, b)) return refuse(*error);
+    return commit(next, tr("Criar carga"));
+}
+
+bool Document::moveLoad3d(int id, model::Point3 a, model::Point3 b) {
+    auto next = project_.model;
+    if (const auto error = next.moveLoad3d(id, a, b)) return refuse(*error);
+    return commit(next, tr("Mover carga"));
+}
+
+bool Document::setRoll(const QSet<int>& elements, double radians) {
+    auto next = project_.model;
+    for (int id : elements)
+        if (const auto error = next.setRoll(id, radians)) return refuse(*error);
+    return commit(next, tr("Girar seção"));
 }
 
 bool Document::editSelectedLoads(const std::function<void(model::Load&)>& change) {

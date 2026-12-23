@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versão 3.2 (plano) e 4.0 (3D)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -27,6 +27,20 @@ Um projeto com algum nó fora do plano (`z` diferente de 0 no arquivo) é gravad
 como 4.0, para que versões anteriores o recusem em vez de achatá-lo. Sem nenhum
 nó fora do plano, continua sendo gravado como 3.2. Num arquivo 3.x, `z` diferente
 de 0 é recusado.
+
+## Apoios e cargas em 3D (5.0)
+
+Um projeto com apoio travando algo fora do plano, ou com carga fora dele, é
+gravado como 5.0. Sem isso, continua sendo 3.2 ou 4.0.
+
+| Campo | Conteúdo |
+| --- | --- |
+| `supports[].ud`, `.rx`, `.rv` | travas fora do plano: força na profundidade (Y na tela), giro em torno de X e giro em torno da vertical (Z na tela). `ux`, `uy` e `rz` continuam sendo X, vertical e giro visto de frente |
+| `loads[].direction` = `depth` | força na profundidade |
+| `loads[].axis` = `x` ou `z` | momento em torno de X ou da vertical (os eixos como aparecem na tela). Sem o campo: momento visto de frente |
+| `elements[].roll` | giro da seção em torno do eixo da barra, rad |
+| `materials[].poisson` | coeficiente de Poisson (0 ou ausente = 0,2 na torção) |
+| `sections[].inertiaWeak`, `.torsion` | inércia lateral (m⁴) e constante de torção J (m⁴), só na seção livre |
 
 Versão maior que a que o programa conhece é recusada. Campos desconhecidos na raiz, nos nós e nos
 elementos são preservados ao regravar. Campos desconhecidos dentro de

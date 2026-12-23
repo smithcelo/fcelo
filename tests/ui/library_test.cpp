@@ -135,3 +135,42 @@ TEST(LibraryUi, ShapeComputesAreaAndInertia) {
     press(d, "createItem");
     EXPECT_EQ(doc.model().sections().size(), 2u);
 }
+
+TEST(LibraryUi, PoissonAndTorsionPropertiesForSpatialFrames) {
+    Document doc;
+    {
+        LibraryDialog d(&doc, LibraryDialog::Kind::Materials);
+        fill(d, "itemName", "Liga");
+        fill(d, "firstValue", "70000");
+        unit(d, "firstUnit", "MPa");
+        fill(d, "poisson", "0,33");
+        press(d, "createItem");
+        EXPECT_DOUBLE_EQ(doc.model().materials().at(4).poisson, 0.33);
+    }
+    LibraryDialog d(&doc, LibraryDialog::Kind::Sections);
+    // Seção por medidas: inércia lateral e J saem calculados e não se editam.
+    fill(d, "itemName", "20x40");
+    unit(d, "sectionShape", "rectangle");
+    unit(d, "dimensionUnit", "cm");
+    fill(d, "dimension0", "20");
+    fill(d, "dimension1", "40");
+    EXPECT_TRUE(d.findChild<QLineEdit*>("torsionConstant")->isReadOnly());
+    EXPECT_FALSE(d.findChild<QLineEdit*>("torsionConstant")->text().isEmpty());
+    EXPECT_FALSE(d.findChild<QLineEdit*>("inertiaWeak")->text().isEmpty());
+    press(d, "createItem");
+    // Nas paramétricas, saem das medidas a cada cálculo: não se gravam.
+    const int shaped = doc.model().sections().rbegin()->first;
+    EXPECT_EQ(doc.model().sections().at(shaped).torsion, 0);
+    // Seção livre: os dois são informados.
+    fill(d, "itemName", "Tubo");
+    unit(d, "sectionShape", "custom");
+    fill(d, "firstValue", "50");
+    fill(d, "secondValue", "800");
+    fill(d, "inertiaWeak", "200");
+    fill(d, "torsionConstant", "100");
+    press(d, "createItem");
+    const auto& own = doc.model().sections().rbegin()->second;
+    EXPECT_NE(doc.model().sections().rbegin()->first, shaped);
+    EXPECT_NEAR(own.inertiaWeak, 200e-8, 1e-15);
+    EXPECT_NEAR(own.torsion, 100e-8, 1e-15);
+}

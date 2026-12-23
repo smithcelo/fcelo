@@ -9,6 +9,7 @@
 namespace viga::ui {
 // Relatório em HTML, nas unidades de exibição (kN, kN·m, mm, mrad).
 QString resultsHtml(const solver::Results& results);
+QString spatialResultsHtml(const model::StructuralModel& model, const solver::Results3d& results);
 // Resumo das vigas detalhadas (vazio se não houver nenhuma).
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
 // Aba de quantitativo: volume por material e aço por bitola.
