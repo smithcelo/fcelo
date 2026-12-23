@@ -138,7 +138,15 @@ jobs:
           git add audit
           git diff --cached --quiet && exit 0
           git commit -m "auditoria: execução ${GITHUB_RUN_ID} [skip ci]"
-          git pull --rebase && git push
+          # Outra execução pode ter gravado no meio. As linhas do registro se juntam
+          # (merge=union no .gitattributes: nada se apaga) e o status é recalculado.
+          if ! git pull --rebase; then
+            git diff --name-only --diff-filter=U | xargs -r git checkout --theirs --
+            build/Release/audit_tool.exe update audit
+            git add audit
+            GIT_EDITOR=true git rebase --continue
+          fi
+          git push
 
       - name: Reprovar se algum teste falhou
         if: steps.testes.outcome == 'failure'
