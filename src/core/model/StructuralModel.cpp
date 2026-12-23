@@ -3,6 +3,7 @@
 #include "core/sections/Shapes.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 
@@ -14,6 +15,20 @@ template <class Map>
 int nextId(const Map& m) { return m.empty() ? 1 : m.rbegin()->first + 1; }
 
 bool positive(double v) { return std::isfinite(v) && v > 0; }
+
+Point3 minus(Point3 a, Point3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+// Sem a terceira componente o resultado é exatamente o das estruturas planas.
+double norm(Point3 v) { return v.y == 0 ? std::hypot(v.x, v.z) : std::hypot(v.x, v.y, v.z); }
+
+// Posição de p em relação ao segmento a-b: distância ao longo e afastamento da reta.
+std::pair<double, double> alongAndOff(Point3 p, Point3 a, Point3 b) {
+    const Point3 d = minus(b, a), r = minus(p, a);
+    const double L = norm(d);
+    if (!(L > 0)) return {0, norm(r)};
+    const Point3 t{d.x / L, d.y / L, d.z / L};
+    const double s = r.x * t.x + r.y * t.y + r.z * t.z;
+    return {s, norm({r.x - t.x * s, r.y - t.y * s, r.z - t.z * s})};
+}
 
 // Regras comuns de material e seção: nome preenchido e único.
 template <class Map, class Item>
@@ -30,18 +45,20 @@ std::optional<std::string> put(Map& map, Item item, int* created) {
 }
 
 std::optional<std::string> StructuralModel::addNodeAt(double x, double y, bool splitElement, NodeId* created) {
-    if (!validCoordinate(x) || !validCoordinate(y)) return "Coordenada inválida.";
-    for (const auto& [id, n] : nodes_)
-        if (std::hypot(n.x - x, n.y - y) <= kCoincidence) return "Já existe um nó nesta posição.";
-    const auto host = elementContaining(x, y);
+    return addNode3d({x, 0, y}, splitElement, created);
+}
+
+std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElement, NodeId* created) {
+    if (!validCoordinate(p.x) || !validCoordinate(p.y) || !validCoordinate(p.z)) return "Coordenada inválida.";
+    if (nodeAtPoint(p)) return "Já existe um nó nesta posição.";
+    const auto host = element3d(p);
     if (host && !splitElement) return "O ponto está sobre um elemento.";
     const NodeId id = nextId(nodes_);
-    nodes_[id] = {id, x, y};
+    nodes_[id] = {id, p.x, p.z, p.y};
     if (host) {
         const ElementId right = nextId(elements_);
         Element& left = elements_.at(*host);
-        const Point from = position(left.start);
-        const double at = std::hypot(x - from.x, y - from.y);
+        const double at = norm(minus(p, point3d(left.start)));
         Element piece = left;  // as propriedades são preservadas
         piece.id = right;
         piece.start = id;
@@ -75,10 +92,14 @@ std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, Eleme
 
 std::optional<std::string> StructuralModel::moveNodeTo(NodeId id, double x, double y) {
     if (!nodes_.count(id)) return "Nó inexistente.";
-    if (!validCoordinate(x) || !validCoordinate(y)) return "Coordenada inválida.";
+    return moveNode3d(id, {x, nodes_.at(id).depth, y});
+}
+
+std::optional<std::string> StructuralModel::moveNode3d(NodeId id, Point3 p) {
+    if (!nodes_.count(id)) return "Nó inexistente.";
+    if (!validCoordinate(p.x) || !validCoordinate(p.y) || !validCoordinate(p.z)) return "Coordenada inválida.";
     StructuralModel copy = *this;
-    copy.nodes_.at(id).x = x;
-    copy.nodes_.at(id).y = y;
+    copy.nodes_.at(id) = {id, p.x, p.z, p.y};
     copy.orient();
     const auto problems = copy.validate();
     if (!problems.empty()) return "Movimento recusado: " + problems.front();
@@ -109,13 +130,46 @@ std::optional<std::string> StructuralModel::setSpring(ElementId id, bool atStart
 }
 
 std::optional<ElementId> StructuralModel::elementContaining(double x, double y) const {
+    return element3d({x, 0, y});
+}
+
+std::optional<ElementId> StructuralModel::element3d(Point3 p) const {
     for (const auto& [id, e] : elements_) {
-        const Point a = position(e.start), t = direction(id);
-        const double s = (x - a.x) * t.x + (y - a.y) * t.y;
-        const double off = std::abs(-(x - a.x) * t.y + (y - a.y) * t.x);
+        const auto [s, off] = alongAndOff(p, point3d(e.start), point3d(e.end));
         if (off <= kCoincidence && s > kCoincidence && s < length(id) - kCoincidence) return id;
     }
     return std::nullopt;
+}
+
+std::optional<NodeId> StructuralModel::nodeAtPoint(Point3 p) const {
+    for (const auto& [id, n] : nodes_)
+        if (norm(minus(point3d(id), p)) <= kCoincidence) return id;
+    return std::nullopt;
+}
+
+Point3 StructuralModel::pointOn3d(ElementId id, double s) const {
+    const Element& e = elements_.at(id);
+    const Point3 a = point3d(e.start), d = minus(point3d(e.end), a);
+    const double L = norm(d);
+    const double share = L > 0 ? s / L : 0;
+    return {a.x + d.x * share, a.y + d.y * share, a.z + d.z * share};
+}
+
+bool StructuralModel::vertical(ElementId id) const {
+    const Element& e = elements_.at(id);
+    const Node &a = nodes_.at(e.start), &b = nodes_.at(e.end);
+    return std::abs(a.x - b.x) <= kCoincidence && std::abs(a.depth - b.depth) <= kCoincidence;
+}
+
+bool StructuralModel::level(ElementId id) const {
+    const Element& e = elements_.at(id);
+    return std::abs(nodes_.at(e.start).y - nodes_.at(e.end).y) <= kCoincidence;
+}
+
+bool StructuralModel::planar() const {
+    for (const auto& [id, n] : nodes_)
+        if (std::abs(n.depth) > kCoincidence) return false;
+    return true;
 }
 
 std::vector<ElementId> StructuralModel::elementsOf(NodeId node) const {
@@ -127,13 +181,13 @@ std::vector<ElementId> StructuralModel::elementsOf(NodeId node) const {
 
 double StructuralModel::length(ElementId id) const {
     const Element& e = elements_.at(id);
-    return std::hypot(nodes_.at(e.end).x - nodes_.at(e.start).x, nodes_.at(e.end).y - nodes_.at(e.start).y);
+    return norm(minus(point3d(e.end), point3d(e.start)));
 }
 
 Point StructuralModel::direction(ElementId id) const {
     const Element& e = elements_.at(id);
     const Point a = position(e.start), b = position(e.end);
-    const double L = std::hypot(b.x - a.x, b.y - a.y);
+    const double L = length(id);
     return L > 0 ? Point{(b.x - a.x) / L, (b.y - a.y) / L} : Point{1, 0};
 }
 
@@ -257,17 +311,17 @@ bool StructuralModel::insertSection(const Section& s) { return s.id > 0 && secti
 
 std::vector<std::string> StructuralModel::validate() const {
     std::vector<std::string> problems;
-    std::vector<std::pair<double, double>> points;
+    std::vector<std::array<double, 3>> points;
     for (const auto& [id, n] : nodes_) {
-        if (!validCoordinate(n.x) || !validCoordinate(n.y))
+        if (!validCoordinate(n.x) || !validCoordinate(n.y) || !validCoordinate(n.depth))
             problems.push_back("coordenada inválida no nó N" + std::to_string(id));
-        if (n.z != 0) problems.push_back("o nó N" + std::to_string(id) + " está fora do plano XY");
-        points.push_back({n.x, n.y});
+        points.push_back({n.x, n.y, n.depth});
     }
     std::sort(points.begin(), points.end());
     for (std::size_t i = 0; i < points.size(); ++i)
-        for (std::size_t j = i + 1; j < points.size() && points[j].first - points[i].first <= kCoincidence; ++j)
-            if (std::abs(points[j].second - points[i].second) <= kCoincidence)
+        for (std::size_t j = i + 1; j < points.size() && points[j][0] - points[i][0] <= kCoincidence; ++j)
+            if (std::abs(points[j][1] - points[i][1]) <= kCoincidence &&
+                std::abs(points[j][2] - points[i][2]) <= kCoincidence)
                 problems.push_back("dois nós na mesma posição.");
     for (const auto& [id, m] : materials_)
         if (!positive(m.e)) problems.push_back("material \"" + m.name + "\" com E inválido.");
@@ -308,10 +362,9 @@ std::vector<std::string> StructuralModel::validate() const {
             problems.push_back("elemento " + name + " com liberações inválidas.");
         if (!std::isfinite(e.springStart) || !std::isfinite(e.springEnd) || e.springStart < 0 || e.springEnd < 0)
             problems.push_back("elemento " + name + " com rigidez de ligação inválida.");
-        const Point a = position(e.start), t = direction(id);
+        const Point3 a = point3d(e.start), b = point3d(e.end);
         for (const auto& [nid, n] : nodes_) {
-            const double along = (n.x - a.x) * t.x + (n.y - a.y) * t.y;
-            const double off = std::abs(-(n.x - a.x) * t.y + (n.y - a.y) * t.x);
+            const auto [along, off] = alongAndOff(point3d(nid), a, b);
             if (off <= kCoincidence && along > kCoincidence && along < L - kCoincidence)
                 problems.push_back("elemento " + name + " passa por cima do nó N" + std::to_string(nid) + ".");
         }
@@ -321,9 +374,11 @@ std::vector<std::string> StructuralModel::validate() const {
 
 void StructuralModel::orient() {
     for (auto& [id, e] : elements_) {
-        const Point a = position(e.start), b = position(e.end);
-        const bool vertical = std::abs(a.x - b.x) <= kCoincidence;
-        if (vertical ? a.y < b.y : a.x < b.x) continue;
+        const Point3 a = point3d(e.start), b = point3d(e.end);
+        // Da esquerda para a direita; barras em Y, da frente para o fundo; pilares, de baixo para cima.
+        const bool sameX = std::abs(a.x - b.x) <= kCoincidence, sameY = std::abs(a.y - b.y) <= kCoincidence;
+        const bool ordered = !sameX ? a.x < b.x : !sameY ? a.y < b.y : a.z < b.z;
+        if (ordered) continue;
         std::swap(e.start, e.end);
         std::swap(e.releaseStart, e.releaseEnd);
         std::swap(e.springStart, e.springEnd);

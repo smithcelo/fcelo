@@ -34,7 +34,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajor)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajor3d)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -81,6 +81,9 @@ Project fromJson(const std::string& text) {
         for (const auto& n : j.at("nodes"))
             if (!p.model.insertNode({n.at("id"), n.at("x"), n.at("y"), n.at("z")}))
                 throw std::runtime_error("Identificador de nó repetido ou inválido.");
+        // Antes do formato 4 não havia terceira dimensão.
+        if (std::stoi(version) < 4 && !p.model.planar())
+            throw std::runtime_error("Geometria inválida no arquivo: há nó fora do plano em um projeto 2D.");
         for (const auto& e : j.at("elements")) {
             if (e.at("type") != Json("beam_eb"))
                 throw std::runtime_error("Tipo de elemento desconhecido.");
@@ -156,10 +159,13 @@ Project fromJson(const std::string& text) {
 std::string toJson(const Project& p) {
     Json j = p.source;
     j["format"] = "analise-de-vigas";
-    const std::string current = std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor);
+    // Só projetos com profundidade passam ao formato 4; os planos continuam abrindo em versões anteriores.
+    const bool spatial = !p.model.planar();
+    const int major = spatial ? kFormatMajor3d : kFormatMajor, minor = spatial ? 0 : kFormatMinor;
+    const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
-    const bool newer = std::stoi(read) == kFormatMajor && std::stoi(read.substr(read.find('.') + 1)) > kFormatMinor;
+    const bool newer = std::stoi(read) == major && std::stoi(read.substr(read.find('.') + 1)) > minor;
     j["formatVersion"] = newer ? read : current;
     j["settings"]["snapEnabled"] = p.snap.enabled;
     j["settings"]["gridSpacing"] = p.snap.spacing;
@@ -177,7 +183,7 @@ std::string toJson(const Project& p) {
         item["id"] = id;
         item["x"] = n.x;
         item["y"] = n.y;
-        item["z"] = n.z;
+        item["z"] = n.depth;
         nodes.push_back(item);
     }
     for (const auto& [id, e] : p.model.elements()) {

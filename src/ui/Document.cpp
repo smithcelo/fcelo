@@ -103,6 +103,43 @@ bool Document::addElement(int a, int b) {
     return commit(next, tr("Criar elemento"));
 }
 
+bool Document::addNode3d(model::Point3 at) {
+    auto next = project_.model;
+    bool split = false;
+    if (const auto host = next.element3d(at)) {
+        split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
+        if (!split) return false;
+    }
+    if (const auto error = next.addNode3d(at, split)) return refuse(*error);
+    return commit(next, tr("Inserir nó"));
+}
+
+bool Document::addBar(model::Point3 a, model::Point3 b) {
+    auto next = project_.model;
+    int ends[2] = {0, 0};
+    const model::Point3 points[2] = {a, b};
+    for (int i = 0; i < 2; ++i) {
+        if (const auto node = next.nodeAtPoint(points[i])) {
+            ends[i] = *node;
+            continue;
+        }
+        bool split = false;
+        if (const auto host = next.element3d(points[i])) {
+            split = confirm(tr("O ponto está sobre o elemento E%1. Dividir o elemento?").arg(*host));
+            if (!split) return false;
+        }
+        if (const auto error = next.addNode3d(points[i], split, &ends[i])) return refuse(*error);
+    }
+    if (const auto error = next.addElement(ends[0], ends[1])) return refuse(*error);
+    return commit(next, tr("Criar barra"));
+}
+
+bool Document::moveNode3d(int id, model::Point3 to) {
+    auto next = project_.model;
+    if (const auto error = next.moveNode3d(id, to)) return refuse(*error);
+    return commit(next, tr("Mover nó"));
+}
+
 bool Document::moveNode(int id, double x) {
     auto next = project_.model;
     if (const auto error = next.moveNode(id, x)) return refuse(*error);
@@ -367,8 +404,7 @@ bool Document::setSpring(const QSet<int>& elements, bool atStart, double stiffne
 void Document::selectElements(std::optional<bool> vertical) {
     QSet<int> chosen;
     for (const auto& [id, e] : project_.model.elements()) {
-        const auto t = project_.model.direction(id);
-        if (!vertical || std::abs(*vertical ? t.x : t.y) < 1e-6) chosen.insert(id);
+        if (!vertical || (*vertical ? project_.model.vertical(id) : project_.model.level(id))) chosen.insert(id);
     }
     select({}, chosen);
 }

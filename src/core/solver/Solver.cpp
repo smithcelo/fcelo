@@ -773,6 +773,13 @@ Weighted withSelfWeight(const StructuralModel& m) {
 }
 
 Analysis analyze(const StructuralModel& original, const Options& options) {
+    // O cálculo atual é o de pórtico plano: calcular uma estrutura 3D achatada daria números errados.
+    if (!original.planar()) {
+        Analysis refused;
+        refused.errors.push_back("A estrutura é 3D (há nós fora do plano Y = 0). O desenho e as vistas já "
+                                 "funcionam; o cálculo 3D chega na próxima entrega.");
+        return refused;
+    }
     std::optional<Weighted> weighted;
     if (options.selfWeight) weighted = withSelfWeight(original);
     const StructuralModel& m = weighted ? weighted->model : original;

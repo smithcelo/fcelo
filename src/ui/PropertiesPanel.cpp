@@ -25,6 +25,12 @@ QLabel* value(const QString& text, const char* name) {
     return label;
 }
 
+QLabel* spatialHint() {
+    auto* hint = value(QObject::tr("Apoios e cargas em 3D chegam na próxima entrega."), "spatialHint");
+    hint->setWordWrap(true);
+    return hint;
+}
+
 // Como o apoio é desenhado. A barra de exemplo sai para o lado livre.
 class SupportPreview : public QWidget {
 public:
@@ -132,10 +138,10 @@ void PropertiesPanel::refresh() {
         QSet<int> details;
         bool horizontal = true;
         for (int id : document_->selectedElements()) {
-            horizontal = horizontal && std::abs(m.direction(id).y) < 1e-6;
+            horizontal = horizontal && m.level(id);
             details.insert(m.detailOf(id));
         }
-        if (!horizontal) return;
+        if (!horizontal || !m.planar()) return;
         QString state = tr("Sem detalhamento");
         if (details.size() == 1 && *details.begin()) state = QString("V%1").arg(*details.begin());
         else if (details.size() > 1) state = tr("Valores variados");
@@ -154,7 +160,7 @@ void PropertiesPanel::refresh() {
         using Direction = bool model::Support::*;
         const std::tuple<const char*, const char*, Direction> rows[] = {
             {"lockX", "Travar X (horizontal)", &model::Support::ux},
-            {"lockY", "Travar Y (vertical)", &model::Support::uy},
+            {"lockY", "Travar Z (vertical)", &model::Support::uy},
             {"lockR", "Travar rotação", &model::Support::rz}};
         const auto of = [&](int id) { return m.supports().count(id) ? m.supports().at(id) : model::Support{}; };
         const model::Support first = ids.isEmpty() ? newSupport_ : of(*ids.begin());
@@ -270,7 +276,7 @@ void PropertiesPanel::refresh() {
         if (type != model::LoadType::PointMoment) {
             auto* axis = new QComboBox;
             axis->setObjectName("loadAxis");
-            axis->addItem(tr("Vertical (Y)"), static_cast<int>(model::LoadDirection::Y));
+            axis->addItem(tr("Vertical (Z)"), static_cast<int>(model::LoadDirection::Y));
             axis->addItem(tr("Horizontal (X)"), static_cast<int>(model::LoadDirection::X));
             axis->addItem(tr("Perpendicular à barra"), static_cast<int>(model::LoadDirection::Local));
             if (spread)
@@ -322,7 +328,7 @@ void PropertiesPanel::refresh() {
             form->addRow(tr("%1 X (m)").arg(label),
                          coordinate(nameX, number(at.x), [apply, at](double v) { apply({v, at.y}); }));
             if (!flat)
-                form->addRow(tr("%1 Y (m)").arg(label),
+                form->addRow(tr("%1 Z (m)").arg(label),
                              coordinate(nameY, number(at.y), [apply, at](double v) { apply({at.x, v}); }));
         };
         if (spread) {
@@ -369,8 +375,7 @@ void PropertiesPanel::refresh() {
 
     // Viga, pilar ou barra inclinada, pela direção.
     const auto memberKind = [&m](int id) {
-        const auto t = m.direction(id);
-        return std::abs(t.y) < 1e-6 ? tr("Viga") : std::abs(t.x) < 1e-6 ? tr("Pilar") : tr("Barra inclinada");
+        return m.level(id) ? tr("Viga") : m.vertical(id) ? tr("Pilar") : tr("Barra inclinada");
     };
 
     // Ligações liberadas nas pontas das barras selecionadas.
@@ -432,32 +437,44 @@ void PropertiesPanel::refresh() {
         x->setObjectName("newNodeX");
         auto* y = new QLineEdit("0");
         y->setObjectName("newNodeY");
+        auto* deep = new QLineEdit("0");
+        deep->setObjectName("newNodeDepth");
         auto* create = new QPushButton(tr("Criar nó"));
         create->setObjectName("createNode");
-        const auto add = [this, x, y] {
+        const auto add = [this, x, y, deep] {
             const auto px = units::parseDecimal(x->text().toStdString());
             const auto py = units::parseDecimal(y->text().toStdString());
-            if (px && py) document_->addNode(*px, *py);
+            const auto pd = units::parseDecimal(deep->text().toStdString());
+            if (px && py && pd) document_->addNode3d({*px, *pd, *py});
             else emit document_->message(tr("Número inválido nas coordenadas do nó."));
         };
         connect(x, &QLineEdit::returnPressed, this, add);
         connect(y, &QLineEdit::returnPressed, this, add);
+        connect(deep, &QLineEdit::returnPressed, this, add);
         connect(create, &QPushButton::clicked, this, add);
         form->addRow(tr("Novo nó em X (m)"), x);
-        form->addRow(tr("Novo nó em Y (m)"), y);
+        form->addRow(tr("Novo nó em Y (m)"), deep);
+        form->addRow(tr("Novo nó em Z (m)"), y);
         form->addRow(create);
     } else if (nodes.size() == 1 && elements.isEmpty()) {
         const int id = *nodes.begin();
         form->addRow(value(tr("Nó N%1").arg(id), "selectionTitle"));
-        const auto node = m.nodes().at(id);
-        form->addRow(tr("X (m)"), coordinate("nodeX", number(node.x), [this, id, y = node.y](double x) {
-                         document_->moveNode(id, x, y);
+        const auto at = m.point3d(id);
+        form->addRow(tr("X (m)"), coordinate("nodeX", number(at.x), [this, id, at](double x) {
+                         document_->moveNode3d(id, {x, at.y, at.z});
                      }));
-        form->addRow(tr("Y (m)"), coordinate("nodeY", number(node.y), [this, id, x = node.x](double y) {
-                         document_->moveNode(id, x, y);
+        form->addRow(tr("Y (m)"), coordinate("nodeDepth", number(at.y), [this, id, at](double y) {
+                         document_->moveNode3d(id, {at.x, y, at.z});
                      }));
-        supportRows(nodes);
-        hingeRow(nodes);
+        form->addRow(tr("Z (m)"), coordinate("nodeY", number(at.z), [this, id, at](double z) {
+                         document_->moveNode3d(id, {at.x, at.y, z});
+                     }));
+        if (m.planar()) {
+            supportRows(nodes);
+            hingeRow(nodes);
+        } else {
+            form->addRow(spatialHint());
+        }
     } else if (elements.size() == 1 && nodes.isEmpty()) {
         const int id = *elements.begin();
         const auto& e = m.elements().at(id);
@@ -483,8 +500,12 @@ void PropertiesPanel::refresh() {
             releaseRows();
             springRows();
         } else if (elements.isEmpty()) {
-            supportRows(nodes);
-            hingeRow(nodes);
+            if (m.planar()) {
+                supportRows(nodes);
+                hingeRow(nodes);
+            } else {
+                form->addRow(spatialHint());
+            }
         }
     }
 }

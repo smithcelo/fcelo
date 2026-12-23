@@ -83,7 +83,7 @@ QString supportName(model::Support s) {
     if (s == model::kPinned) return "Articulado (2º gênero)";
     if (s == model::kFixed) return "Engaste (3º gênero)";
     if (s == model::kGuided) return "Mancal (guiado): desliza em X";
-    if (s == model::Support{true, false, true}) return "Mancal (guiado): desliza em Y";
+    if (s == model::Support{true, false, true}) return "Mancal (guiado): desliza em Z";
     return "Trava só de rotação";
 }
 

@@ -2060,6 +2060,276 @@
       "gtest": "Takeoff.TabShowsVolumesAndSteelAndStaysOpen",
       "criterion": "Aba com volume, bitolas e total; calcular não muda de aba.",
       "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-001-01",
+      "name": "Nós, barras e comprimentos no espaço",
+      "objective": "Nós, barras e comprimentos no espaço",
+      "type": "unitario",
+      "featureId": "G3D-001",
+      "gtest": "Model3d.NodesBarsAndLengthsInSpace",
+      "criterion": "Comprimentos, orientação, pilar/viga e coincidência em 3D.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-001-02",
+      "name": "Divisão de barra no espaço",
+      "objective": "Divisão de barra no espaço",
+      "type": "unitario",
+      "featureId": "G3D-001",
+      "gtest": "Model3d.SplittingInSpaceKeepsPropertiesAndLoads",
+      "criterion": "Propriedades e cargas preservadas ao dividir.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-001-03",
+      "name": "Desenho 2D ignora o que está atrás",
+      "objective": "Desenho 2D ignora o que está atrás",
+      "type": "unitario",
+      "featureId": "G3D-001",
+      "gtest": "Model3d.FlatEditingIgnoresWhatIsBehind",
+      "criterion": "Edição 2D atua só no plano Y = 0 e mantém a profundidade.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-002-01",
+      "name": "Versão 4.0 só com profundidade",
+      "objective": "Versão 4.0 só com profundidade",
+      "type": "unitario",
+      "featureId": "G3D-002",
+      "gtest": "Model3d.FileUsesFormat4OnlyWhenThereIsDepth",
+      "criterion": "Ida e volta; 3.x com profundidade e 5.0 recusados.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-002-02",
+      "name": "Exemplo 3D abre",
+      "objective": "Exemplo 3D abre",
+      "type": "unitario",
+      "featureId": "G3D-002",
+      "gtest": "Model3d.ExampleBuildingOpens",
+      "criterion": "18 nós e 26 barras.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-003-01",
+      "name": "Cálculo e detalhamento recusados",
+      "objective": "Cálculo e detalhamento recusados",
+      "type": "unitario",
+      "featureId": "G3D-003",
+      "gtest": "Model3d.PlaneCalculationAndDetailingRefuseSpatialStructures",
+      "criterion": "Sem resultados e com mensagem sobre o 3D.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-01",
+      "name": "Eixos nas vistas prontas",
+      "objective": "Eixos nas vistas prontas",
+      "type": "unitario",
+      "featureId": "G3D-004",
+      "gtest": "Camera3d.PresetsShowTheExpectedAxes",
+      "criterion": "Z para cima; X e Y como esperado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-02",
+      "name": "Projeção, giro, zoom e enquadramento",
+      "objective": "Projeção, giro, zoom e enquadramento",
+      "type": "unitario",
+      "featureId": "G3D-004",
+      "gtest": "Camera3d.RayPassesThroughTheProjectedPointAndZoomKeepsIt",
+      "criterion": "Raio passa pelo ponto; zoom mantém o ponto.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-03",
+      "name": "Alternar entre 2D e 3D",
+      "objective": "Alternar entre 2D e 3D",
+      "type": "interface",
+      "featureId": "G3D-004",
+      "gtest": "View3dUi.ButtonSwitchesViewsAndAFlatProjectGoesBack",
+      "criterion": "Projeto plano vai e volta.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-04",
+      "name": "Projeto novo volta ao 2D",
+      "objective": "Projeto novo volta ao 2D",
+      "type": "interface",
+      "featureId": "G3D-004",
+      "gtest": "View3dUi.NewProjectReturnsToTheFlatDrawing",
+      "criterion": "Aviso 3D some.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-004-05",
+      "name": "Seleção e painel em 3D",
+      "objective": "Seleção e painel em 3D",
+      "type": "interface",
+      "featureId": "G3D-004",
+      "gtest": "View3dUi.ClickSelectsABarAndThePanelShowsThreeCoordinates",
+      "criterion": "Clique seleciona; painel mostra X, Y e Z.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-005-01",
+      "name": "Uma, duas ou três travas",
+      "objective": "Uma, duas ou três travas",
+      "type": "unitario",
+      "featureId": "G3D-005",
+      "gtest": "Coordinates.OneTwoOrThreeLockedAxes",
+      "criterion": "Plano, reta e ponto.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-005-02",
+      "name": "Criar nó só pelo teclado",
+      "objective": "Criar nó só pelo teclado",
+      "type": "interface",
+      "featureId": "G3D-005",
+      "gtest": "View3dUi.TypedCoordinatesCreateANodeWithoutTheMouse",
+      "criterion": "Nó em (4; 2,5; 3).",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-005-03",
+      "name": "Digitação não vira atalho",
+      "objective": "Digitação não vira atalho",
+      "type": "interface",
+      "featureId": "G3D-005",
+      "gtest": "View3dUi.TypingOverTheDrawingGoesToTheCoordinatesNotToTheShortcuts",
+      "criterion": "Número vai ao campo; X, Y, Z travam.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-005-04",
+      "name": "Trava vence o snap",
+      "objective": "Trava vence o snap",
+      "type": "interface",
+      "featureId": "G3D-005",
+      "gtest": "View3dUi.ALockWinsOverSnappingToANodeAtAnotherHeight",
+      "criterion": "Com Z = 3 o clique sobre nó em Z = 0 cria nó em Z = 3.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-01",
+      "name": "Só o comprimento",
+      "objective": "Só o comprimento",
+      "type": "unitario",
+      "featureId": "G3D-006",
+      "gtest": "Coordinates.LengthAloneRotatesAroundTheStart",
+      "criterion": "Ponto a L do início.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-02",
+      "name": "Comprimento e ângulos",
+      "objective": "Comprimento e ângulos",
+      "type": "unitario",
+      "featureId": "G3D-006",
+      "gtest": "Coordinates.LengthAndAnglesDefineThePoint",
+      "criterion": "Ponto definido.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-03",
+      "name": "Só ângulo ou inclinação",
+      "objective": "Só ângulo ou inclinação",
+      "type": "unitario",
+      "featureId": "G3D-006",
+      "gtest": "Coordinates.AngleOrSlopeAloneFollowTheMouse",
+      "criterion": "O mouse dá o que falta.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-04",
+      "name": "Travas contraditórias",
+      "objective": "Travas contraditórias",
+      "type": "unitario",
+      "featureId": "G3D-006",
+      "gtest": "Coordinates.ContradictoryLocksAreReported",
+      "criterion": "Aviso, sem criar ponto.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-05",
+      "name": "Barra digitando L e ângulo",
+      "objective": "Barra digitando L e ângulo",
+      "type": "interface",
+      "featureId": "G3D-006",
+      "gtest": "View3dUi.BarWithTypedLengthAndAngle",
+      "criterion": "Barra de 4 m a 90°; desfazer num passo.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-06",
+      "name": "Pilar por inclinação",
+      "objective": "Pilar por inclinação",
+      "type": "interface",
+      "featureId": "G3D-006",
+      "gtest": "View3dUi.SlopeReleasesTheStartingPlaneAndDrawsAColumn",
+      "criterion": "Pilar de 3 m.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-006-07",
+      "name": "Girar barra de comprimento fixo",
+      "objective": "Girar barra de comprimento fixo",
+      "type": "interface",
+      "featureId": "G3D-006",
+      "gtest": "View3dUi.MouseTurnsABarOfFixedLengthAroundItsStart",
+      "criterion": "Ponto a 3 m, de 15 em 15 graus.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-007-01",
+      "name": "Deslocamento a partir do último nó",
+      "objective": "Deslocamento a partir do último nó",
+      "type": "interface",
+      "featureId": "G3D-007",
+      "gtest": "View3dUi.RelativeCoordinatesCountFromTheLastNode",
+      "criterion": "@3 soma 3 m.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-008-01",
+      "name": "Planta na cota",
+      "objective": "Planta na cota",
+      "type": "interface",
+      "featureId": "G3D-008",
+      "gtest": "View3dUi.PlanShowsTheFloorAndColumnsAsSquares",
+      "criterion": "Só a cota; pilares marcados; Z travado.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-G3D-008-02",
+      "name": "Elevação e isolar",
+      "objective": "Elevação e isolar",
+      "type": "interface",
+      "featureId": "G3D-008",
+      "gtest": "View3dUi.ElevationAndIsolationOnlyShowTheirElements",
+      "criterion": "Só o plano ou a seleção.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-008-01",
+      "name": "Desenhar uma estrutura 3D",
+      "objective": "Desenhar uma estrutura 3D",
+      "type": "manual",
+      "featureId": "VAL-008",
+      "gtest": null,
+      "criterion": "Usuário desenha com travas, comprimento e ângulos.",
+      "reference": "Pedido do usuário de 22/12/2026"
+    },
+    {
+      "id": "T-VAL-008-02",
+      "name": "Girar e ver por planos",
+      "objective": "Girar e ver por planos",
+      "type": "manual",
+      "featureId": "VAL-008",
+      "gtest": null,
+      "criterion": "Giro, planta e elevação utilizáveis no PC do usuário.",
+      "reference": "Pedido do usuário de 22/12/2026"
     }
   ]
 }

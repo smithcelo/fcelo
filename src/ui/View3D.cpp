@@ -1,0 +1,289 @@
+#include "ui/View3D.h"
+
+#include "core/units/Number.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
+#include <cmath>
+#include <set>
+
+namespace viga::ui {
+namespace {
+QString live(double v) {
+    QString text = QString::number(std::abs(v) < 0.005 ? 0.0 : v, 'f', 2);
+    return text.replace('.', ',');
+}
+QString exact(double v) { return QString::fromStdString(units::formatDecimal(v)); }
+}
+
+View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
+    canvas_ = new Canvas3D(document);
+    canvas_->setObjectName("canvas3d");
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+
+    auto* top = new QHBoxLayout;
+    top->setContentsMargins(4, 2, 4, 0);
+    const std::tuple<const char*, QString, view::Preset> presets[] = {
+        {"view3dIso", tr("Isométrica"), view::Preset::Isometric},
+        {"view3dTop", tr("Topo"), view::Preset::Top},
+        {"view3dFront", tr("Frente"), view::Preset::Front},
+        {"view3dSide", tr("Lateral"), view::Preset::Side}};
+    for (const auto& [name, text, preset] : presets) {
+        auto* button = new QPushButton(text);
+        button->setObjectName(name);
+        button->setFocusPolicy(Qt::NoFocus);
+        connect(button, &QPushButton::clicked, this, [this, preset = preset] { canvas_->setPreset(preset); });
+        top->addWidget(button);
+    }
+    top->addSpacing(12);
+    top->addWidget(new QLabel(tr("Mostrar:")));
+    show_ = new QComboBox;
+    show_->setObjectName("view3dShow");
+    show_->addItems({tr("Estrutura inteira"), tr("Planta na cota Z"), tr("Elevação no plano Y"),
+                     tr("Elevação no plano X"), tr("Só a seleção")});
+    top->addWidget(show_);
+    level_ = new QComboBox;
+    level_->setObjectName("view3dLevel");
+    level_->setEditable(true);
+    level_->setInsertPolicy(QComboBox::NoInsert);
+    level_->setMinimumWidth(80);
+    level_->setToolTip(tr("Cota ou posição do plano, em metros."));
+    top->addWidget(level_);
+    auto* loads = new QCheckBox(tr("Cargas"));
+    loads->setObjectName("view3dLoads");
+    loads->setFocusPolicy(Qt::NoFocus);
+    loads->setChecked(true);
+    connect(loads, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowLoads(on); });
+    top->addSpacing(12);
+    top->addWidget(loads);
+    top->addStretch();
+    layout->addLayout(top);
+    layout->addWidget(canvas_, 1);
+
+    auto* bar = new QGridLayout;
+    bar->setContentsMargins(4, 0, 4, 4);
+    bar->setHorizontalSpacing(4);
+    bar->setVerticalSpacing(2);
+    const char* names[] = {"X", "Y", "Z", "Length", "Angle", "Slope"};
+    const QString labels[] = {tr("X (m)"), tr("Y (m)"), tr("Z (m)"), tr("L (m)"), tr("Ângulo (°)"), tr("Inclin. (°)")};
+    for (int i = 0; i < Canvas3D::kFields; ++i) {
+        auto* label = new QLabel(labels[i]);
+        label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        edits_[i] = new QLineEdit;
+        edits_[i]->setObjectName(QString("coord%1").arg(names[i]));
+        edits_[i]->setMaximumWidth(90);
+        edits_[i]->installEventFilter(this);
+        checks_[i] = new QCheckBox(tr("travar"));
+        checks_[i]->setObjectName(QString("coordLock%1").arg(names[i]));
+        checks_[i]->setFocusPolicy(Qt::NoFocus);
+        bar->addWidget(label, i / 3, (i % 3) * 3);
+        bar->addWidget(edits_[i], i / 3, (i % 3) * 3 + 1);
+        bar->addWidget(checks_[i], i / 3, (i % 3) * 3 + 2);
+        connect(edits_[i], &QLineEdit::textEdited, this, [this, i] { edits_[i]->setProperty("dirty", true); });
+        connect(edits_[i], &QLineEdit::editingFinished, this, [this, i] { commit(i); });
+        connect(edits_[i], &QLineEdit::returnPressed, this, [this, i] {
+            if (!commit(i)) return;
+            canvas_->confirm();
+            canvas_->setFocus();
+            refresh();
+        });
+        connect(checks_[i], &QCheckBox::clicked, this, [this, i](bool on) {
+            const auto field = static_cast<Canvas3D::Field>(i);
+            if (!on) canvas_->setLock(field, std::nullopt);
+            else if (edits_[i]->property("dirty").toBool()) commit(i);
+            else canvas_->toggleLock(field);
+            refresh();
+        });
+    }
+    relative_ = new QCheckBox(tr("Relativo (@)"));
+    relative_->setObjectName("coordRelative");
+    relative_->setFocusPolicy(Qt::NoFocus);
+    relative_->setToolTip(tr("X, Y e Z contam a partir do início da barra ou do último nó criado."));
+    bar->addWidget(relative_, 0, 9);
+    connect(relative_, &QCheckBox::clicked, this, [this](bool on) { canvas_->setRelative(on); });
+    bar->setColumnStretch(10, 1);
+    layout->addLayout(bar);
+
+    connect(canvas_, &Canvas3D::stateChanged, this, &View3D::refresh);
+    connect(canvas_, &Canvas3D::typed, this, &View3D::type);
+    connect(canvas_, &Canvas3D::confirmRequested, this, [this] {
+        canvas_->confirm();
+        refresh();
+    });
+    connect(show_, &QComboBox::activated, this, [this] { chooseShow(); });
+    connect(level_, &QComboBox::textActivated, this, [this] { applyLevel(); });
+    connect(level_->lineEdit(), &QLineEdit::returnPressed, this, [this] { applyLevel(); });
+    connect(document_, &Document::changed, this, &View3D::fillLevels);
+    fillLevels();
+    refresh();
+}
+
+void View3D::reset() {
+    canvas_->reset();
+    show_->setCurrentIndex(0);
+    for (auto* edit : edits_) edit->setProperty("dirty", false);
+    fillLevels();
+    refresh();
+}
+
+void View3D::refresh() {
+    const bool drawing = canvas_->tool() == Canvas::Tool::AddElement;
+    for (int i = 0; i < Canvas3D::kFields; ++i) {
+        const auto field = static_cast<Canvas3D::Field>(i);
+        const auto lock = canvas_->lock(field);
+        const bool polar = i >= Canvas3D::Length;
+        edits_[i]->setEnabled(!polar || drawing);
+        checks_[i]->setEnabled(!polar || drawing);
+        const QSignalBlocker block(checks_[i]);
+        checks_[i]->setChecked(lock.has_value());
+        const QString style = lock ? "QLineEdit { background: #fff3c4; font-weight: bold; }" : "";
+        if (edits_[i]->styleSheet() != style) edits_[i]->setStyleSheet(style);
+        // Não atropela o que está sendo digitado.
+        if (edits_[i]->hasFocus() && edits_[i]->property("dirty").toBool()) continue;
+        const auto value = lock ? lock : canvas_->shown(field);
+        const QString text = !value ? QString() : lock ? exact(*value) : live(*value);
+        if (edits_[i]->text() != text) edits_[i]->setText(text);
+    }
+    const QSignalBlocker block(relative_);
+    relative_->setChecked(canvas_->relative());
+    if (show_->currentIndex() != static_cast<int>(canvas_->show())) {
+        show_->setCurrentIndex(static_cast<int>(canvas_->show()));
+        fillLevels();
+    }
+}
+
+bool View3D::commit(int i) {
+    QLineEdit* edit = edits_[i];
+    if (!edit->property("dirty").toBool()) return true;
+    edit->setProperty("dirty", false);
+    const auto field = static_cast<Canvas3D::Field>(i);
+    QString text = edit->text().trimmed();
+    // "@2" num campo liga o modo relativo, como no AutoCAD.
+    if (text.startsWith('@')) {
+        canvas_->setRelative(true);
+        text = text.mid(1).trimmed();
+    }
+    if (text.isEmpty()) {
+        canvas_->setLock(field, std::nullopt);
+        return true;
+    }
+    const auto value = units::parseDecimal(text.toStdString());
+    const bool valid = value && !(field == Canvas3D::Length && !(*value > 0)) &&
+                       !(field == Canvas3D::Slope && std::abs(*value) > 90);
+    if (!valid) {
+        emit document_->message(field == Canvas3D::Length ? tr("O comprimento deve ser maior que zero.")
+                                : field == Canvas3D::Slope && value ? tr("A inclinação vai de −90° a 90°.")
+                                                                    : tr("Número inválido: %1").arg(text));
+        refresh();
+        return false;
+    }
+    canvas_->setLock(field, *value);
+    return true;
+}
+
+void View3D::type(const QString& text) {
+    const bool drawing = canvas_->tool() == Canvas::Tool::AddElement && canvas_->start();
+    int target = drawing && !canvas_->lock(Canvas3D::Length) ? Canvas3D::Length : -1;
+    for (int i = Canvas3D::X; target < 0 && i <= Canvas3D::Z; ++i)
+        if (!canvas_->lock(static_cast<Canvas3D::Field>(i))) target = i;
+    if (target < 0) target = Canvas3D::X;
+    QLineEdit* edit = edits_[target];
+    edit->setFocus();
+    if (text.isEmpty()) {
+        edit->selectAll();
+        return;
+    }
+    edit->setText(text);
+    edit->setProperty("dirty", true);
+}
+
+bool View3D::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() != QEvent::KeyPress) return QWidget::eventFilter(watched, event);
+    const auto* key = static_cast<QKeyEvent*>(event);
+    if (key->modifiers() & (Qt::ControlModifier | Qt::AltModifier)) return QWidget::eventFilter(watched, event);
+    int field = -1;
+    for (int i = 0; i < Canvas3D::kFields; ++i)
+        if (edits_[i] == watched) field = i;
+    if (field < 0) return QWidget::eventFilter(watched, event);
+    const int k = key->key();
+    if (k == Qt::Key_X || k == Qt::Key_Y || k == Qt::Key_Z) {
+        const int axis = k == Qt::Key_X ? Canvas3D::X : k == Qt::Key_Y ? Canvas3D::Y : Canvas3D::Z;
+        commit(field);
+        canvas_->toggleLock(static_cast<Canvas3D::Field>(axis));
+        refresh();
+        return true;
+    }
+    if (k == Qt::Key_Escape) {
+        edits_[field]->setProperty("dirty", false);
+        canvas_->setFocus();
+        canvas_->cancel();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void View3D::chooseShow() {
+    const auto show = static_cast<Canvas3D::Show>(show_->currentIndex());
+    const auto& m = document_->model();
+    double level = 0;
+    if (show == Canvas3D::Show::Plan || show == Canvas3D::Show::ElevationY || show == Canvas3D::Show::ElevationX) {
+        const auto of = [&](int id) {
+            const auto p = m.point3d(id);
+            return show == Canvas3D::Show::Plan ? p.z : show == Canvas3D::Show::ElevationY ? p.y : p.x;
+        };
+        // O plano do nó selecionado; sem seleção, o pavimento mais alto ou o primeiro eixo.
+        if (document_->selectedNodes().size() == 1) {
+            level = of(*document_->selectedNodes().begin());
+        } else {
+            bool first = true;
+            for (const auto& [id, n] : m.nodes()) {
+                if (first || (show == Canvas3D::Show::Plan ? of(id) > level : of(id) < level)) level = of(id);
+                first = false;
+            }
+        }
+    }
+    canvas_->setShow(show, level);
+    show_->setCurrentIndex(static_cast<int>(canvas_->show()));
+    fillLevels();
+    canvas_->setFocus();
+}
+
+void View3D::applyLevel() {
+    const auto value = units::parseDecimal(level_->currentText().toStdString());
+    if (!value) {
+        emit document_->message(tr("Cota inválida: %1").arg(level_->currentText()));
+        fillLevels();
+        return;
+    }
+    if (canvas_->level() != *value) canvas_->setShow(canvas_->show(), *value);
+    fillLevels();
+    canvas_->setFocus();
+}
+
+void View3D::fillLevels() {
+    const auto show = canvas_->show();
+    const bool plane = show == Canvas3D::Show::Plan || show == Canvas3D::Show::ElevationX ||
+                       show == Canvas3D::Show::ElevationY;
+    level_->setEnabled(plane);
+    const QSignalBlocker block(level_);
+    level_->clear();
+    if (!plane) return;
+    std::set<double> values;
+    for (const auto& [id, n] : document_->model().nodes()) {
+        const auto p = document_->model().point3d(id);
+        values.insert(show == Canvas3D::Show::Plan ? p.z : show == Canvas3D::Show::ElevationY ? p.y : p.x);
+    }
+    for (double v : values) level_->addItem(exact(v));
+    level_->setEditText(exact(canvas_->level()));
+}
+}

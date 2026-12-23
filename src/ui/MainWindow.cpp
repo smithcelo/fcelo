@@ -25,6 +25,7 @@
 #include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QSlider>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -37,7 +38,7 @@ static void loadResources() { Q_INIT_RESOURCE(app); }
 namespace viga::ui {
 MainWindow::MainWindow(QString auditDir, QWidget* parent)
     : QMainWindow(parent), auditDir_(std::move(auditDir)),
-      document_(new Document(this)), canvas_(new Canvas(document_)) {
+      document_(new Document(this)), canvas_(new Canvas(document_)), view3d_(new View3D(document_)) {
     loadResources();
     setWindowIcon(QIcon(":/app.png"));
     resize(1100, 700);
@@ -62,7 +63,18 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         stack->addWidget(label);
         banners_[static_cast<int>(type)] = label;
     }
-    stack->addWidget(canvas_, 1);
+    spatialBanner_ = new QLabel(tr("Estrutura 3D: desenho e vistas já funcionam; o cálculo 3D chega na "
+                                   "próxima entrega."));
+    spatialBanner_->setObjectName("spatialBanner");
+    spatialBanner_->setWordWrap(true);
+    spatialBanner_->setAlignment(Qt::AlignCenter);
+    spatialBanner_->setStyleSheet("background:#4a5568; color:white; padding:3px;");
+    spatialBanner_->hide();
+    stack->addWidget(spatialBanner_);
+    views_ = new QStackedWidget;
+    views_->addWidget(canvas_);
+    views_->addWidget(view3d_);
+    stack->addWidget(views_, 1);
     setCentralWidget(central);
 
     auto* properties = new QDockWidget(tr("Propriedades"), this);
@@ -132,6 +144,11 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(canvas_, &Canvas::cursorMoved, position, [position](double x, double y) {
         position->setText(QString("X = %1 m   Y = %2 m").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).replace('.', ','));
     });
+    connect(view3d_->canvas(), &Canvas3D::cursorMoved, position, [position](double x, double y, double z) {
+        position->setText(QString("X = %1 m   Y = %2 m   Z = %3 m")
+                              .arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(z, 0, 'f', 2).replace('.', ','));
+    });
+    connect(document_, &Document::changed, this, [this] { adaptToModel(false); });
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
 }
@@ -149,7 +166,9 @@ void MainWindow::buildActions() {
 
     auto* file = menuBar()->addMenu(tr("&Arquivo"));
     file->addAction(action(tr("&Novo"), "actionNew", {QKeySequence(Qt::CTRL | Qt::Key_N)}, [this, discardOk] {
-        if (discardOk()) document_->reset();
+        if (!discardOk()) return;
+        document_->reset();
+        adaptToModel(true);
     }));
     file->addAction(action(tr("&Abrir..."), "actionOpen", {QKeySequence(Qt::CTRL | Qt::Key_O)}, [this, discardOk] {
         if (!discardOk()) return;
@@ -179,22 +198,22 @@ void MainWindow::buildActions() {
     edit->addSeparator();
     edit->addAction(action(tr("Selecionar tudo"), "actionSelectAll", {QKeySequence(Qt::CTRL | Qt::Key_A)},
                            [this] {
-                               showPlot(Plot::Structure);
+                               if (!spatialView()) showPlot(Plot::Structure);
                                document_->selectElements();
                            }));
     edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams",
                            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V)}, [this] {
-        showPlot(Plot::Structure);
+        if (!spatialView()) showPlot(Plot::Structure);
         document_->selectElements(false);
     }));
     edit->addAction(action(tr("Selecionar os pilares"), "actionSelectColumns",
                            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P)}, [this] {
-        showPlot(Plot::Structure);
+        if (!spatialView()) showPlot(Plot::Structure);
         document_->selectElements(true);
     }));
     edit->addSeparator();
     auto* turn = action(tr("Girar apoio 90°"), "actionRotateSupport", {QKeySequence(Qt::Key_G)}, [this] {
-        showPlot(Plot::Structure);
+        if (!spatialView()) showPlot(Plot::Structure);
         document_->rotateSupports(document_->selectedSupports() + document_->selectedNodes());
     });
     turn->setIconText(tr("Girar apoio (G)"));
@@ -202,16 +221,31 @@ void MainWindow::buildActions() {
 
     auto* view = menuBar()->addMenu(tr("E&xibir"));
     auto* zoomIn = action(tr("Ampliar"), "actionZoomIn", {QKeySequence(Qt::CTRL | Qt::Key_Plus),
-                          QKeySequence(Qt::CTRL | Qt::Key_Equal)}, [this] { canvas_->zoom(1.25); });
+                          QKeySequence(Qt::CTRL | Qt::Key_Equal)}, [this] {
+        if (spatialView()) view3d_->canvas()->zoom(1.25);
+        else canvas_->zoom(1.25);
+    });
     auto* zoomOut = action(tr("Reduzir"), "actionZoomOut", {QKeySequence(Qt::CTRL | Qt::Key_Minus)},
-                           [this] { canvas_->zoom(0.8); });
-    auto* fit = action(tr("Enquadrar"), "actionFit", {QKeySequence(Qt::Key_F)}, [this] { canvas_->fitToModel(); });
+                           [this] {
+        if (spatialView()) view3d_->canvas()->zoom(0.8);
+        else canvas_->zoom(0.8);
+    });
+    auto* fit = action(tr("Enquadrar"), "actionFit", {QKeySequence(Qt::Key_F)}, [this] {
+        if (spatialView()) view3d_->canvas()->fit();
+        else canvas_->fitToModel();
+    });
     fit->setIconText(tr("Enquadrar (F)"));  // texto do botão na barra
     auto* reactions = action(tr("Mostrar reações de apoio"), "actionReactions", {QKeySequence(Qt::Key_V)}, [] {});
     reactions->setIconText(tr("Reações (V)"));
     reactions->setCheckable(true);
     reactions->setChecked(true);
     connect(reactions, &QAction::toggled, this, [this](bool on) { canvas_->setShowReactions(on); });
+    spatialAction_ = action(tr("Vista 3D"), "actionView3d", {QKeySequence(Qt::Key_T)}, [] {});
+    spatialAction_->setIconText(tr("Vista 3D (T)"));
+    spatialAction_->setCheckable(true);
+    connect(spatialAction_, &QAction::toggled, this, [this](bool on) { setSpatialView(on); });
+    view->addAction(spatialAction_);
+    view->addSeparator();
     view->addActions({zoomIn, zoomOut, fit});
     view->addSeparator();
     view->addAction(reactions);
@@ -304,7 +338,18 @@ void MainWindow::buildActions() {
     toolbar->setObjectName("mainToolBar");
     auto* tools = new QActionGroup(this);
     const auto tool = [&](const QString& text, const char* name, Qt::Key key, Canvas::Tool t) {
-        auto* a = action(text, name, {QKeySequence(key)}, [this, t] { canvas_->setTool(t); });
+        auto* a = action(text, name, {QKeySequence(key)}, [this, t] {
+            // Apoios, rótulas e cargas ainda são lançados no desenho 2D.
+            const bool drawing = t == Canvas::Tool::Select || t == Canvas::Tool::AddNode ||
+                                 t == Canvas::Tool::AddElement;
+            if (spatialView() && !drawing && !setSpatialView(false)) {
+                findChild<QAction*>("toolSelect")->trigger();
+                return;
+            }
+            canvas_->setTool(t);
+            view3d_->canvas()->setTool(drawing ? t : Canvas::Tool::Select);
+            if (spatialView()) view3d_->canvas()->setFocus();
+        });
         a->setCheckable(true);
         tools->addAction(a);
         toolbar->addAction(a);
@@ -367,6 +412,8 @@ void MainWindow::buildActions() {
     addToolBarBreak();
     toolbar = addToolBar(tr("Vistas e cargas"));
     toolbar->setObjectName("viewToolBar");
+    toolbar->addAction(spatialAction_);
+    toolbar->addSeparator();
     toolbar->addActions(plots->actions());
     modeBox_ = new QComboBox;
     modeBox_->setObjectName("bucklingMode");
@@ -406,7 +453,9 @@ void MainWindow::buildActions() {
     connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
     syncAnalysis();
     // Escolher uma ferramenta de desenho volta para a estrutura.
-    connect(tools, &QActionGroup::triggered, this, [this] { showPlot(Plot::Structure); });
+    connect(tools, &QActionGroup::triggered, this, [this] {
+        if (!spatialView()) showPlot(Plot::Structure);
+    });
     for (auto* box : {senseBox_, axisBox_})
         connect(box, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     for (auto* edit : {loadEdit_, endEdit_})
@@ -522,7 +571,56 @@ void MainWindow::updateModes() {
     canvas_->setBucklingMode(0);
 }
 
+bool MainWindow::spatialView() const { return views_->currentWidget() == view3d_; }
+
+bool MainWindow::setSpatialView(bool on) {
+    const auto check = [this](bool value) {
+        const QSignalBlocker block(spatialAction_);
+        spatialAction_->setChecked(value);
+    };
+    if (!on && !document_->model().planar()) {
+        check(true);
+        emit document_->message(tr("Esta estrutura é 3D e só pode ser vista na vista 3D."));
+        return false;
+    }
+    check(on);
+    if (on == spatialView()) return true;
+    if (on) {
+        // Diagramas são do desenho 2D.
+        showPlot(Plot::Structure);
+        const auto tool = canvas_->tool();
+        const bool drawing = tool == Canvas::Tool::AddNode || tool == Canvas::Tool::AddElement;
+        if (!drawing && tool != Canvas::Tool::Select) findChild<QAction*>("toolSelect")->trigger();
+        views_->setCurrentWidget(view3d_);
+        view3d_->canvas()->setTool(canvas_->tool());
+        view3d_->canvas()->fit();
+        view3d_->canvas()->setFocus();
+        statusBar()->showMessage(tr("Botão direito: girar · meio: mover · roda: zoom · X, Y, Z: travar"));
+    } else {
+        views_->setCurrentWidget(canvas_);
+        canvas_->fitToModel();
+        statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
+    }
+    return true;
+}
+
+void MainWindow::adaptToModel(bool loaded) {
+    const bool planar = document_->model().planar();
+    spatialBanner_->setVisible(!planar);
+    if (loaded) {
+        view3d_->reset();
+        view3d_->canvas()->setTool(canvas_->tool() == Canvas::Tool::AddNode ||
+                                           canvas_->tool() == Canvas::Tool::AddElement
+                                       ? canvas_->tool()
+                                       : Canvas::Tool::Select);
+    }
+    if (!planar && !spatialView()) setSpatialView(true);
+    else if (loaded && planar && spatialView()) setSpatialView(false);
+}
+
 bool MainWindow::showPlot(Plot plot) {
+    // Resultados são do cálculo plano, mostrados no desenho 2D.
+    if (spatialView() && document_->model().planar() && plot != Plot::Structure) setSpatialView(false);
     if (plot == Plot::Buckling && (!document_->results() || document_->results()->modes.empty())) {
         // Os modos só existem na análise de flambagem.
         const auto previous = document_->analysisOptions();
@@ -663,7 +761,9 @@ void MainWindow::reportProblems() {
 
 bool MainWindow::openProject(const QString& path) {
     if (!document_->open(path)) return false;
+    adaptToModel(true);
     canvas_->fitToModel();
+    view3d_->canvas()->fit();
     return true;
 }
 

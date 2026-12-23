@@ -21,7 +21,9 @@ inline constexpr double kMaxCoordinate = 1e6;
 
 struct Node {
     NodeId id = 0;
-    double x = 0, y = 0, z = 0;  // z = 0: estruturas planas
+    // x e y (vertical) formam o plano das estruturas 2D; depth é a profundidade.
+    // Na tela e nas vistas 3D: X = x, Y = depth, Z (vertical) = y.
+    double x = 0, y = 0, depth = 0;
     bool operator==(const Node&) const = default;
 };
 
@@ -29,6 +31,12 @@ enum class ElementType { BeamEulerBernoulli };
 
 struct Point {
     double x = 0, y = 0;
+};
+
+// Ponto no espaço, nos eixos que o usuário vê: z é a cota.
+struct Point3 {
+    double x = 0, y = 0, z = 0;
+    bool operator==(const Point3&) const = default;
 };
 
 // Ligações liberadas na extremidade de uma barra (soma de bits).
@@ -75,11 +83,13 @@ public:
         return addNodeAt(x, 0, splitElement, created);
     }
     std::optional<std::string> addNodeAt(double x, double y, bool splitElement, NodeId* created = nullptr);
+    std::optional<std::string> addNode3d(Point3 at, bool splitElement, NodeId* created = nullptr);
     std::optional<std::string> addElement(NodeId a, NodeId b, ElementId* created = nullptr);
     std::optional<std::string> moveNode(NodeId id, double x) {
         return moveNodeTo(id, x, nodes_.count(id) ? nodes_.at(id).y : 0);
     }
-    std::optional<std::string> moveNodeTo(NodeId id, double x, double y);
+    std::optional<std::string> moveNodeTo(NodeId id, double x, double y);  // mantém a profundidade
+    std::optional<std::string> moveNode3d(NodeId id, Point3 to);
     std::optional<std::string> setReleases(ElementId id, unsigned start, unsigned end);
     // Uma ponta com mola deixa de ter o momento liberado; stiffness 0 volta a ser rígida.
     std::optional<std::string> setSpring(ElementId id, bool atStart, double stiffness);
@@ -133,6 +143,18 @@ public:
     Point pointOn(ElementId id, double s) const;       // a uma distância s do início
     Point position(NodeId id) const { return {nodes_.at(id).x, nodes_.at(id).y}; }
     bool horizontal() const;                           // todos os nós na mesma altura
+
+    // Geometria no espaço.
+    Point3 point3d(NodeId id) const {
+        const Node& n = nodes_.at(id);
+        return {n.x, n.depth, n.y};
+    }
+    Point3 pointOn3d(ElementId id, double s) const;
+    std::optional<NodeId> nodeAtPoint(Point3 at) const;
+    std::optional<ElementId> element3d(Point3 at) const;  // estritamente no interior
+    bool vertical(ElementId id) const;                    // pilar
+    bool level(ElementId id) const;                       // as duas pontas na mesma cota
+    bool planar() const;                                  // tudo no plano Y = 0
 
     // Carga direta usada ao abrir arquivos; valide com validate().
     bool insertNode(const Node& node);

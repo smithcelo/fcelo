@@ -88,8 +88,11 @@ std::optional<std::string> StructuralModel::place(Load& load, Point from, Point 
         return "Coordenada inválida.";
     if (load.type != LoadType::Distributed) {
         NodeId node = 0;
+        // As cargas do desenho 2D ficam no plano Y = 0.
         for (const auto& [id, n] : nodes_)
-            if (std::hypot(n.x - from.x, n.y - from.y) <= kCoincidence && !elementsOf(id).empty()) node = id;
+            if (std::hypot(n.x - from.x, n.y - from.y) <= kCoincidence && std::abs(n.depth) <= kCoincidence &&
+                !elementsOf(id).empty())
+                node = id;
         if (node) {
             if (load.type == LoadType::PointMoment && hinges_.count(node))
                 return "Momento sobre uma rótula não é permitido; aplique-o ao lado dela.";
@@ -124,6 +127,8 @@ std::optional<std::string> StructuralModel::place(Load& load, Point from, Point 
     std::vector<std::pair<double, Segment>> found;
     double covered = 0;
     for (const auto& [id, e] : elements_) {
+        if (std::abs(nodes_.at(e.start).depth) > kCoincidence || std::abs(nodes_.at(e.end).depth) > kCoincidence)
+            continue;
         const Point a = position(e.start), b = position(e.end);
         const auto off = [&](Point p) { return std::abs(-(p.x - from.x) * d.y + (p.y - from.y) * d.x); };
         if (off(a) > 10 * kCoincidence || off(b) > 10 * kCoincidence) continue;

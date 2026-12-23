@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/Canvas.h"
+#include "ui/View3D.h"
 #include "ui/Document.h"
 
 #include <QMainWindow>
@@ -8,6 +9,7 @@
 class QLabel;
 class QCheckBox;
 class QComboBox;
+class QStackedWidget;
 class QTabWidget;
 class QTextEdit;
 class QLineEdit;
@@ -22,6 +24,10 @@ public:
 
     Document* document() { return document_; }
     Canvas* canvas() { return canvas_; }
+    View3D* view3d() { return view3d_; }
+    // Alterna entre o desenho 2D e a vista 3D; estrutura 3D só tem a 3D.
+    bool spatialView() const;
+    bool setSpatialView(bool on);
     bool openProject(const QString& path);
     // Calcula se preciso; devolve false (e fica na estrutura) se não houver resultado.
     bool showPlot(Plot plot);
@@ -47,10 +53,16 @@ private:
     void chooseAnalysis(solver::AnalysisType type);
     void syncAnalysis();
     void updateModes();
+    // Projeto novo ou aberto, e modelo que ganhou ou perdeu a terceira dimensão.
+    void adaptToModel(bool loaded);
 
     QString auditDir_;
     Document* document_;
     Canvas* canvas_;
+    View3D* view3d_;
+    QStackedWidget* views_ = nullptr;
+    QLabel* spatialBanner_ = nullptr;
+    QAction* spatialAction_ = nullptr;
     QLabel* banners_[3] = {};  // flambagem, tensão, flecha
     QLineEdit* deflectionEdit_ = nullptr;
     QCheckBox* snapBox_ = nullptr;

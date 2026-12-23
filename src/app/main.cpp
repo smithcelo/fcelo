@@ -26,10 +26,26 @@ int main(int argc, char** argv) {
     const bool opened = args.isEmpty() || window.openProject(args.first());
     if (!screenshot.isEmpty()) {
         // Com um projeto, o teste também calcula: o pacote precisa chegar aos resultados.
-        const bool solved = args.isEmpty() || (opened && window.document()->analyze());
-        QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved] {
+        // Estrutura 3D ainda não tem cálculo: a captura é da vista.
+        const bool spatial = opened && !window.document()->model().planar();
+        const bool solved = args.isEmpty() || (opened && (spatial || window.document()->analyze()));
+        QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved, spatial] {
             QDir().mkpath(QFileInfo(screenshot).absolutePath());
             bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
+            // Estrutura 3D: também uma planta e uma elevação.
+            if (ok && spatial) {
+                using Show = viga::ui::Canvas3D::Show;
+                const QFileInfo file(screenshot);
+                const QString base = file.absolutePath() + "/" + file.completeBaseName();
+                double top = 0;
+                for (const auto& [id, n] : window.document()->model().nodes()) top = std::max(top, n.y);
+                for (auto [show, level, suffix] : {std::tuple{Show::Plan, top, "-planta.png"},
+                                                   std::tuple{Show::ElevationY, 0.0, "-elevacao.png"}}) {
+                    window.view3d()->canvas()->setShow(show, level);
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + suffix);
+                }
+            }
             if (ok && window.document()->results()) {
                 const QFileInfo file(screenshot);
                 const QString base = file.absolutePath() + "/" + file.completeBaseName();

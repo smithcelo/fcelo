@@ -33,6 +33,11 @@ public:
     // Devolvem false e emitem message() quando a operação é recusada.
     bool addNode(double x, double y = 0);
     bool addElement(int a, int b);
+    // Vista 3D: cria o nó no espaço, ou a barra entre dois pontos (com os nós
+    // que faltarem, tudo num passo só de desfazer).
+    bool addNode3d(model::Point3 at);
+    bool addBar(model::Point3 a, model::Point3 b);
+    bool moveNode3d(int id, model::Point3 to);
     bool moveNode(int id, double x);
     bool moveNode(int id, double x, double y);
     bool deleteSelection();

@@ -10,6 +10,8 @@
 namespace viga::persistence {
 
 inline constexpr int kFormatMajor = 3, kFormatMinor = 2;
+// Projetos com nós fora do plano Y = 0; versões anteriores recusam o arquivo em vez de achatá-lo.
+inline constexpr int kFormatMajor3d = 4;
 
 struct Project {
     model::StructuralModel model;

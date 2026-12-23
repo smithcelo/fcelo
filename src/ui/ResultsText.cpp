@@ -56,7 +56,7 @@ QString bucklingTables(const solver::Results& r) {
 
 QString storeyTable(const solver::Results& r) {
     QString html = "<b>Deslocamento lateral por pavimento</b><table>" +
-                   row({"Nível Y (m)", "Altura h (m)", "Deslocamento (mm)", "Relativo Δ (mm)", "h / Δ"}, "th");
+                   row({"Nível Z (m)", "Altura h (m)", "Deslocamento (mm)", "Relativo Δ (mm)", "h / Δ"}, "th");
     for (const auto& s : r.storeys)
         html += row({number(s.y), number(s.height), number(units::toMilli(s.displacement)),
                      number(units::toMilli(s.drift)),

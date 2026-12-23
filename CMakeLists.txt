@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.16.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.17.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,7 +58,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eige
 
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AnalysisDialog.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
-  src/ui/Document.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
+  src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
   src/ui/DetailViews.cpp src/ui/DetailDialog.cpp
   resources/app.qrc)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
@@ -93,7 +93,7 @@ if(VIGA_BUILD_TESTS)
     tests/ui/main_window_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp
-    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/helpers/Frame.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp tests/ui/stability_ui_test.cpp tests/unit/support_test.cpp tests/unit/overload_test.cpp tests/ui/supports_ui_test.cpp tests/unit/checks_test.cpp tests/unit/concrete_test.cpp tests/ui/detail_ui_test.cpp tests/unit/takeoff_test.cpp)
+    tests/unit/diagram_test.cpp tests/unit/validation_test.cpp tests/unit/docs_test.cpp tests/unit/frame_test.cpp tests/unit/stability_test.cpp tests/unit/frame_generator_test.cpp tests/helpers/Frame.cpp tests/regression/regression_test.cpp tests/ui/diagram_ui_test.cpp tests/ui/frame_ui_test.cpp tests/ui/stability_ui_test.cpp tests/unit/support_test.cpp tests/unit/overload_test.cpp tests/ui/supports_ui_test.cpp tests/unit/checks_test.cpp tests/unit/concrete_test.cpp tests/ui/detail_ui_test.cpp tests/unit/takeoff_test.cpp tests/unit/model3d_test.cpp tests/unit/coordinates_test.cpp tests/ui/view3d_test.cpp)
   target_compile_definitions(viga_tests PRIVATE VIGA_TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
   target_include_directories(viga_tests PRIVATE tests)
   target_link_libraries(viga_tests PRIVATE viga_ui GTest::gtest Qt6::Test)
@@ -111,6 +111,7 @@ install(FILES tests/integration/exemplo_cargas.viga DESTINATION exemplos RENAME 
 install(FILES tests/integration/exemplo_portico.viga DESTINATION exemplos RENAME portico_simples.viga)
 install(FILES tests/integration/exemplo_predio.viga DESTINATION exemplos RENAME predio_3_pavimentos.viga)
   install(FILES tests/integration/exemplo_viga_concreto.viga DESTINATION exemplos RENAME viga_de_concreto_detalhada.viga)
+install(FILES tests/integration/exemplo_3d.viga DESTINATION exemplos RENAME predio_3d.viga)
 if(MSVC)
   set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
   include(InstallRequiredSystemLibraries)

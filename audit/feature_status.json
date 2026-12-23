@@ -1298,6 +1298,150 @@
       "lastRun": "2026-12-23T02:08:17Z",
       "testedCommit": "72ee00ce8bc409d969ecb4a763d72fa6c3435e5b",
       "notes": "Aço só das vigas detalhadas que atendem; sem perdas."
+    },
+    {
+      "id": "G3D-001",
+      "name": "Modelo com três dimensões",
+      "description": "Nós com profundidade, barras no espaço e divisão de barras.",
+      "category": "Modelo",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-001-01",
+        "T-G3D-001-02",
+        "T-G3D-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-002",
+      "name": "Arquivo 3D sem quebrar o 2D",
+      "description": "Formato 4.0 só quando há profundidade; projetos planos continuam 3.2.",
+      "category": "Persistência",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-002-01",
+        "T-G3D-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-003",
+      "name": "Sem cálculo plano em estrutura 3D",
+      "description": "Cálculo e detalhamento são recusados com aviso, em vez de achatar a estrutura.",
+      "category": "Verificações",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-004",
+      "name": "Vista 3D com giro e vistas prontas",
+      "description": "Isométrica, topo, frente, lateral, giro, zoom e seleção.",
+      "category": "Visualização",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-004-01",
+        "T-G3D-004-02",
+        "T-G3D-004-03",
+        "T-G3D-004-04",
+        "T-G3D-004-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-005",
+      "name": "Coordenadas travadas",
+      "description": "X, Y e Z digitados ou travados, Enter cria, trava vence o snap.",
+      "category": "Interface",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-005-01",
+        "T-G3D-005-02",
+        "T-G3D-005-03",
+        "T-G3D-005-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-006",
+      "name": "Comprimento, ângulo e inclinação",
+      "description": "Barra definida por L e ângulos, travados ou não.",
+      "category": "Interface",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-006-01",
+        "T-G3D-006-02",
+        "T-G3D-006-03",
+        "T-G3D-006-04",
+        "T-G3D-006-05",
+        "T-G3D-006-06",
+        "T-G3D-006-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-007",
+      "name": "Coordenadas relativas",
+      "description": "X, Y e Z a partir do início da barra ou do último nó.",
+      "category": "Interface",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-007-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-008",
+      "name": "Vistas por plano",
+      "description": "Planta por cota com pilares em quadrados, elevações e isolar seleção.",
+      "category": "Vista",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-008-01",
+        "T-G3D-008-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-008",
+      "name": "Conferência da vista 3D pelo usuário",
+      "description": "Uso no PC do usuário, com mouse de verdade.",
+      "category": "Validação",
+      "introducedIn": "0.17.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-008-01",
+        "T-VAL-008-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

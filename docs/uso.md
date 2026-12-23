@@ -1,11 +1,12 @@
-Análise de Vigas 0.16.0
+Análise de Vigas 0.17.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
 "Executar assim mesmo". Só faça isso se o arquivo veio do repositório do projeto.
 
 PASSO A PASSO
-  1. Nó (N): clique para criar os nós (em qualquer ponto do plano X-Y).
+  1. Nó (N): clique para criar os nós (no desenho 2D: X na horizontal, Z na
+     vertical).
   2. Elemento (E): clique em dois nós.
   3. Selecione os elementos e escolha material e seção no painel da direita.
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
@@ -18,8 +19,8 @@ DESENHAR E EDITAR
   Esc               limpa a seleção
   Delete            exclui o que está selecionado
   Ctrl+Z / Ctrl+Y   desfazer / refazer
-  Painel da direita: digite X e Y para criar ou mover um nó. Vírgula ou ponto
-  decimal.
+  Painel da direita: digite X, Y e Z para criar ou mover um nó. Vírgula ou
+  ponto decimal. Z é a cota; Y é a profundidade (0 no desenho 2D).
   Snap e espaçamento da grade ficam na segunda barra.
 
 SELECIONAR EM GRUPO
@@ -38,9 +39,52 @@ VISTA
   Botão direito ou do meio, arrastando     mover a vista
   F                                        enquadrar a estrutura
 
+VISTA 3D (botão "Vista 3D" ou tecla T)
+  Z é a cota; X e Y formam a planta. Seu projeto 2D é o plano Y = 0.
+  Nesta versão a vista 3D serve para desenhar e conferir. O cálculo, os apoios
+  e as cargas em 3D ainda não existem: se algum nó sair do plano Y = 0, o
+  programa não calcula e não detalha. Excluindo o que está fora do plano (ou
+  com Ctrl+Z), o desenho 2D e o cálculo voltam.
+
+  Botão direito, arrastando                girar
+  Botão do meio (ou Shift+direito)         mover
+  Roda / F                                 zoom / enquadrar
+  Isométrica, Topo, Frente, Lateral        vistas prontas
+  Cargas                                   mostra ou esconde as cargas
+
+  Coordenadas (barra de baixo)
+  - Os campos X, Y, Z acompanham o mouse. "travar" (ou as teclas X, Y, Z, ou
+    digitar um valor) fixa a coordenada: com uma travada o mouse anda num
+    plano; com duas, numa linha; com três, o ponto está definido.
+  - Começa com Z travado em 0. Para desenhar no primeiro pavimento, digite a
+    cota em Z (por exemplo 3).
+  - Digite o valor, Tab trava e passa ao próximo campo, Enter cria o nó ou a
+    barra. Campo vazio destrava. Basta começar a digitar sobre o desenho.
+  - Relativo (@): X, Y e Z passam a contar a partir do início da barra ou do
+    último nó. "@3" num campo faz o mesmo.
+  - A trava vence o snap: com Z travado em 3, o mouse não pula para um nó que
+    está em outra cota.
+
+  Barras (ferramenta Elemento)
+  - Clique (ou digite) o início e depois o fim. A próxima barra parte do fim
+    da anterior. Esc (ou clique direito sem arrastar) encerra.
+  - L (comprimento), Ângulo (em planta, a partir do eixo X) e Inclin. (em
+    relação à horizontal; 90° é um pilar) também podem ser travados.
+  - Só L travado: o mouse gira a barra em volta do início, de 15 em 15 graus
+    com o snap ligado.
+  - Ao travar uma inclinação, o Z = 0 inicial é solto para a barra subir.
+
+  Vistas por plano (lista "Mostrar")
+  - Planta na cota Z: só o que está naquela cota; os pilares que passam por
+    ela aparecem como quadrados. Novos nós caem na cota.
+  - Elevação no plano Y ou X: só o que está contido naquele plano.
+  - Só a seleção: isola o que estiver selecionado.
+  - O filtro é apenas da vista: nada é excluído.
+
 ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).
-  A pasta "exemplos" tem vigas prontas para abrir e calcular.
+  A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
+  para experimentar a vista 3D.
 
 MATERIAIS E SEÇÕES
   Menu Propriedades: criar, alterar e excluir materiais (E) e seções (A, I).

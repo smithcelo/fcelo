@@ -74,6 +74,11 @@ jobs:
           $s = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_viga_concreto.viga', '--smoke-test', "`"$concreto`"" -PassThru
           if (-not $s.WaitForExit(60000)) { $s.Kill(); $code = -1 } elseif ($s.ExitCode -ne 0) { $code = $s.ExitCode }
           if (-not (Test-Path ($concreto -replace '\.png$', '-detalhe.png'))) { $code = -3 }
+          # Quinto exemplo: estrutura 3D, com isométrica, planta e elevação.
+          $espacial = "$pwd/audit/evidence/windows-3d.png"
+          $t = Start-Process dist/AnaliseDeVigas/AnaliseDeVigas.exe -ArgumentList 'tests/integration/exemplo_3d.viga', '--smoke-test', "`"$espacial`"" -PassThru
+          if (-not $t.WaitForExit(60000)) { $t.Kill(); $code = -1 } elseif ($t.ExitCode -ne 0) { $code = $t.ExitCode }
+          if (-not (Test-Path ($espacial -replace '\.png$', '-planta.png'))) { $code = -4 }
           $env:PATH = $original
           # O runner já tem o runtime C++ no sistema; conferir que o pacote leva o seu.
           $faltam = 'Qt6Widgets.dll','platforms/qwindows.dll','msvcp140.dll','vcruntime140.dll' |

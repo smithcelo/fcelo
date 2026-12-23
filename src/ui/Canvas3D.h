@@ -1,0 +1,104 @@
+#pragma once
+#include "ui/Canvas.h"
+#include "visualization/Coordinates.h"
+
+#include <QWidget>
+#include <array>
+#include <optional>
+#include <utility>
+
+namespace viga::ui {
+// Desenho em 3D: vistas, seleção e criação de nós e barras com coordenadas travadas.
+class Canvas3D : public QWidget {
+    Q_OBJECT
+public:
+    // Campos da barra de coordenadas.
+    enum Field { X, Y, Z, Length, Angle, Slope, kFields };
+    // O que aparece na vista. O cálculo é sempre o da estrutura toda.
+    enum class Show { All, Plan, ElevationY, ElevationX, Isolated };
+
+    explicit Canvas3D(Document* document, QWidget* parent = nullptr);
+
+    const view::Camera3D& camera() const { return camera_; }
+    void setTool(Canvas::Tool tool);
+    Canvas::Tool tool() const { return tool_; }
+
+    // Valores como digitados: m ou graus; X, Y e Z viram deslocamentos se relativo.
+    std::optional<double> lock(Field field) const { return locks_[field]; }
+    void setLock(Field field, std::optional<double> value);
+    void toggleLock(Field field);  // trava no valor atual ou destrava
+    bool relative() const { return relative_; }
+    void setRelative(bool on);
+    // Valor mostrado no campo: o travado ou o do ponto sob o mouse.
+    std::optional<double> shown(Field field) const;
+    std::optional<model::Point3> start() const { return start_; }  // início da barra em desenho
+    std::optional<view::Placed> current() const;                   // onde o próximo clique cairia
+    bool confirm();                                                // Enter
+    void cancel();                                                 // Esc
+
+    Show show() const { return show_; }
+    double level() const { return level_; }
+    void setShow(Show show, double level = 0);
+    bool visibleNode(int id) const;
+    bool visibleElement(int id) const;
+    // Pilares que atravessam a cota da planta: onde desenhar o quadrado.
+    QList<std::pair<int, model::Point3>> columnMarks() const;
+
+    void setPreset(view::Preset preset);
+    bool showLoads() const { return showLoads_; }
+    void setShowLoads(bool on);
+    void fit();
+    void zoom(double factor);
+    void reset();  // projeto novo ou aberto
+    QPointF screenOf(model::Point3 p) const { return camera_.toScreen(p); }
+
+signals:
+    void stateChanged();
+    void typed(const QString& text);  // digitação sobre o desenho vai para um campo
+    void confirmRequested();
+    void cursorMoved(double x, double y, double z);
+
+protected:
+    bool event(QEvent* event) override;
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+
+private:
+    model::Point3 reference() const;  // base das coordenadas relativas
+    view::Locks absoluteLocks() const;
+    view::Placed placeAt(QPointF screen) const;
+    model::Point3 through() const;
+    void act(model::Point3 at);
+    void click(QPointF screen, Qt::KeyboardModifiers modifiers);
+    std::optional<int> nodeUnder(QPointF screen, double radius) const;
+    std::optional<int> elementUnder(QPointF screen, double radius) const;
+    std::vector<model::Point3> visiblePoints() const;
+    void changed();  // redesenha e atualiza os campos
+
+    void drawGrid(QPainter& p) const;
+    void drawStructure(QPainter& p) const;
+    void drawLoads(QPainter& p) const;
+    void drawAxes(QPainter& p) const;
+    void drawCursor(QPainter& p) const;
+
+    Document* document_;
+    view::Camera3D camera_;
+    Canvas::Tool tool_ = Canvas::Tool::Select;
+    std::array<std::optional<double>, kFields> locks_;
+    bool automaticZ_ = true;  // o Z = 0 inicial, que o usuário não digitou
+    bool relative_ = false;
+    std::optional<model::Point3> start_, last_;
+    Show show_ = Show::All;
+    double level_ = 0;
+    QSet<int> isolatedNodes_, isolatedElements_;
+    std::optional<QPointF> cursor_, pan_, orbit_;
+    QPointF pressed_;
+    bool fitted_ = true;
+    bool showLoads_ = true;
+};
+}
