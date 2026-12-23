@@ -1805,14 +1805,14 @@
       "description": "Uso no PC do usuário.",
       "category": "Validação",
       "introducedIn": "0.20.0",
-      "status": "NOT_TESTED",
+      "status": "PARTIAL",
       "testIds": [
         "T-VAL-011-01",
         "T-VAL-011-02",
         "T-VAL-011-03"
       ],
-      "lastRun": null,
-      "testedCommit": null,
+      "lastRun": "2026-12-23T07:08:53Z",
+      "testedCommit": "734152f",
       "notes": ""
     }
   ]
