@@ -332,3 +332,20 @@ TEST(Spatial, PlaneProjectsGiveTheSameNumbersAsThe2dSolver) {
     EXPECT_GE(compared, 4);
 }
 }
+
+TEST(Spatial, ExtremesAreReportedWithTheirPosition) {
+    // Biengastada com carga uniforme: -qL²/12 nas pontas e +qL²/24 no meio.
+    auto m = chain({{0, 0, 0}, {L, 0, 0}});
+    ASSERT_FALSE(m.setSupport(2, model::kFixed3d));
+    ASSERT_FALSE(m.addLoadOnElement({0, LoadType::Distributed, -P}, 1, 0, L));
+    const auto r = solve(m);
+    ASSERT_EQ(r.members.size(), 1u);
+    const auto& moment = r.members[0].effort[static_cast<int>(Effort::MomentZ)];
+    near(moment.max, P * L * L / 24);
+    near(moment.min, -P * L * L / 12);
+    near(moment.atMax, L / 2);
+    EXPECT_TRUE(std::abs(moment.atMin) < 1e-6 || std::abs(moment.atMin - L) < 1e-6) << moment.atMin;
+    const auto& shear = r.members[0].effort[static_cast<int>(Effort::ShearY)];
+    near(shear.atMax, 0, L);
+    near(shear.atMin, L);
+}

@@ -1,0 +1,420 @@
+// Resultados sobre a vista 3D: deformada, reações, diagramas de esforços,
+// rótulos sem sobreposição e a leitura no ponto sob o mouse.
+#include "ui/Canvas3D.h"
+
+#include "core/solver/Spatial.h"
+#include "core/units/Number.h"
+#include "ui/Canvas3DDraw.h"
+
+#include <cmath>
+#include <map>
+#include <vector>
+
+namespace viga::ui {
+namespace {
+using model::Point3;
+using solver::Effort;
+using draw::decimal;
+
+// Como cada um dos seis esforços aparece: em que eixo da barra, para que lado
+// o valor positivo vai e a cor. Momentos saem do lado tracionado.
+struct Look {
+    Effort effort;
+    unsigned group;
+    const char* name;
+    bool alongZ;   // eixo z local (largura); senão, y (altura)
+    double sense;  // +1: positivo no sentido do eixo
+    QColor color;
+    Qt::PenStyle line;
+};
+
+const Look kLooks[] = {
+    {Effort::Axial, Canvas3D::AxialForce, "N", false, 1, QColor(0, 125, 135), Qt::SolidLine},
+    {Effort::ShearY, Canvas3D::ShearForce, "Vy", false, 1, QColor(30, 95, 200), Qt::SolidLine},
+    {Effort::ShearZ, Canvas3D::ShearForce, "Vz", true, 1, QColor(30, 95, 200), Qt::DashLine},
+    {Effort::Torsion, Canvas3D::TorsionMoment, "T", true, 1, QColor(165, 105, 0), Qt::SolidLine},
+    {Effort::MomentZ, Canvas3D::BendingMoment, "Mz", false, -1, QColor(175, 30, 130), Qt::SolidLine},
+    {Effort::MomentY, Canvas3D::BendingMoment, "My", true, -1, QColor(175, 30, 130), Qt::DashLine}};
+
+int index(Effort e) { return static_cast<int>(e); }
+// Abaixo disto (N ou N·m) é zero: não se desenha nem se escreve.
+constexpr double kNothing = 5;
+
+QString unit(Effort e) { return index(e) >= index(Effort::Torsion) ? "kN·m" : "kN"; }
+}
+
+void Canvas3D::setDiagrams(unsigned diagrams) {
+    if (diagrams == diagrams_) return;
+    // Com diagramas, a deformada sai da frente; sem eles, volta.
+    if (!diagrams_) showDeformed_ = false;
+    if (!diagrams) showDeformed_ = true;
+    diagrams_ = diagrams;
+    update();
+    emit diagramsChanged();
+}
+
+void Canvas3D::setDiagramScale(double factor) {
+    diagramFactor_ = factor;
+    update();
+}
+
+bool Canvas3D::label(QPainter& p, QPointF anchor, const QString& text, bool always, QRectF* used) const {
+    const QRectF size = p.fontMetrics().boundingRect(QRect(0, 0, 600, 200), Qt::AlignLeft, text);
+    const double w = size.width(), h = p.fontMetrics().height(), tall = size.height();
+    // Do mais perto ao mais longe do ponto.
+    const QPointF places[] = {{5, -tall - 1},        {5, 3},
+                              {-w - 5, -tall - 1},   {-w - 5, 3},
+                              {-w / 2, -tall - h},   {-w / 2, h},
+                              {26, -tall - 1.6 * h}, {-w - 26, -tall - 1.6 * h},
+                              {26, 1.6 * h},         {-w - 26, 1.6 * h},
+                              {-w / 2, -tall - 3 * h}, {-w / 2, 3 * h},
+                              {55, -tall / 2},       {-w - 55, -tall / 2}};
+    const QRectF screen = rect();
+    QRectF box;
+    bool found = false;
+    for (const QPointF& place : places) {
+        box = QRectF(anchor + place, size.size());
+        if (!screen.contains(box)) continue;
+        found = std::none_of(written_.begin(), written_.end(),
+                             [&](const QRectF& other) { return other.intersects(box); });
+        if (found) break;
+    }
+    if (!found) box = QRectF(anchor + places[0], size.size());
+    if (used) *used = box;
+    if (!found && !always) {
+        ++hidden_;
+        return false;
+    }
+    written_ << box;
+    queued_.push_back({anchor, box, text, p.pen().color()});
+    labels_ << text;
+    return true;
+}
+
+// Os textos vão por último, sobre setas e diagramas.
+void Canvas3D::drawLabels(QPainter& p) const {
+    for (const auto& [anchor, box, text, ink] : queued_) {
+        // Longe do ponto, um fio diz de quem é o valor.
+        const QPointF nearest(std::clamp(anchor.x(), box.left(), box.right()),
+                              std::clamp(anchor.y(), box.top(), box.bottom()));
+        if (std::hypot(nearest.x() - anchor.x(), nearest.y() - anchor.y()) > 12) {
+            QColor faint = ink;
+            faint.setAlpha(130);
+            p.setPen(QPen(faint, 1));
+            p.drawLine(anchor, nearest);
+        }
+        p.fillRect(box, QColor(255, 255, 255, 215));
+        p.setPen(ink);
+        p.drawText(box, Qt::AlignLeft, text);
+    }
+}
+
+void Canvas3D::drawResults(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r) return;
+    const auto& m = document_->model();
+    const double scale = deformedScale();
+    if (!showDeformed_ || !(scale > 0)) return;
+    p.setPen(QPen(QColor(130, 60, 170), 2, Qt::DashLine));
+    p.setBrush(Qt::NoBrush);
+    std::map<int, solver::LocalAxes> axes;
+    for (const auto& piece : r->pieces) {
+        if (!visibleElement(piece.element)) continue;
+        auto found = axes.find(piece.element);
+        if (found == axes.end()) found = axes.emplace(piece.element, solver::localAxes(m, piece.element)).first;
+        const auto& frame = found->second;
+        QPolygonF line;
+        for (int i = 0; i <= 16; ++i) {
+            const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+            const auto u = piece.moved(s);
+            const Point3 moved = frame.x * u[0] + frame.y * u[1] + frame.z * u[2];
+            line << camera_.toScreen(m.pointOn3d(piece.element, s) + moved * scale);
+        }
+        p.drawPolyline(line);
+    }
+}
+
+void Canvas3D::drawReactions(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r || !showReactions_) return;
+    const auto& m = document_->model();
+    const QColor green(20, 120, 70);
+    const Point3 axis[] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    // O apoio selecionado escolhe lugar primeiro e aparece de qualquer jeito.
+    const auto selected = [this](const solver::Reaction3d& reaction) {
+        return document_->selectedNodes().contains(reaction.node);
+    };
+    auto reactions = r->reactions;
+    std::stable_partition(reactions.begin(), reactions.end(), selected);
+    for (const auto& reaction : reactions) {
+        if (!visibleNode(reaction.node)) continue;
+        const Point3 at = m.point3d(reaction.node);
+        const QPointF tip = camera_.toScreen(at);
+        QStringList text;
+        for (int i = 0; i < 6; ++i) {
+            const double value = units::toKilo(reaction.value[i]);
+            if (std::abs(value) < 0.005) continue;
+            text << QString("%1 %2").arg(solver::kForceNames[i], decimal(value));
+            if (i >= 3) continue;
+            QPointF d = camera_.toScreen(at + axis[i] * (value < 0 ? -1.0 : 1.0)) - tip;
+            const double n = std::hypot(d.x(), d.y());
+            if (n < 0.2 * camera_.scale()) continue;
+            p.setPen(QPen(green, 2));
+            draw::arrow(p, tip - d / n * 40, tip - d / n * 6);
+        }
+        if (text.isEmpty()) continue;
+        // Em uma ou duas linhas.
+        const int half = (static_cast<int>(text.size()) + 1) / 2;
+        QString lines = text.mid(0, half).join("  ");
+        if (text.size() > half) lines += '\n' + text.mid(half).join("  ");
+        p.setPen(green);
+        label(p, tip + QPointF(-18, 20), lines, selected(reaction));
+    }
+}
+
+double Canvas3D::diagramLength(int effort) const {
+    const auto& r = document_->spatialResults();
+    const auto& m = document_->model();
+    if (!r || m.elements().empty()) return 0;
+    // Uma escala por grupo: Vy com Vz, My com Mz. Torção e fletor juntos na tela
+    // usam a mesma, para se compararem.
+    unsigned group = 0;
+    for (const auto& look : kLooks)
+        if (index(look.effort) == effort) group = look.group;
+    constexpr unsigned moments = TorsionMoment | BendingMoment;
+    if ((group & moments) && (diagrams_ & moments) == moments) group = moments;
+    double largest = 0;
+    for (const auto& member : r->members)
+        for (const auto& look : kLooks) {
+            if (!(look.group & group)) continue;
+            const auto& span = member.effort[index(look.effort)];
+            largest = std::max({largest, std::abs(span.max), std::abs(span.min)});
+        }
+    if (largest < kNothing) return 0;
+    // O maior valor do grupo ocupa uma fração da barra típica.
+    double total = 0, extent = 1;
+    const auto first = m.nodes().begin()->first;
+    for (const auto& [id, e] : m.elements()) total += m.length(id);
+    for (const auto& [id, n] : m.nodes()) extent = std::max(extent, view::norm(m.point3d(id) - m.point3d(first)));
+    const double amplitude = std::min(0.12 * extent, 0.3 * total / static_cast<double>(m.elements().size()));
+    return amplitude * diagramFactor_ / largest;
+}
+
+QPointF Canvas3D::diagramOffset(int element, int effort, double value) const {
+    const auto& m = document_->model();
+    const auto& e = m.elements().at(element);
+    const auto frame = solver::localAxes(m, element);
+    const Look* look = &kLooks[0];
+    for (const auto& candidate : kLooks)
+        if (index(candidate.effort) == effort) look = &candidate;
+    const Point3 base = m.point3d(e.start);
+    QPointF way = camera_.toScreen(base + (look->alongZ ? frame.z : frame.y)) - camera_.toScreen(base);
+    // Plano do diagrama quase de frente para o observador: rebate na tela.
+    if (std::hypot(way.x(), way.y()) < 0.25 * camera_.scale()) {
+        const QPointF bar = camera_.toScreen(m.point3d(e.end)) - camera_.toScreen(base);
+        const double length = std::hypot(bar.x(), bar.y());
+        if (length < 1) return {};
+        way = QPointF(bar.y(), -bar.x()) / length * camera_.scale();
+    }
+    return way * (look->sense * value * diagramLength(effort));
+}
+
+void Canvas3D::drawDiagrams(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r || !diagrams_) return;
+    const auto& m = document_->model();
+    for (const auto& look : kLooks) {
+        if (!(diagrams_ & look.group) || !(diagramLength(index(look.effort)) > 0)) continue;
+        QColor fill = look.color;
+        fill.setAlpha(look.line == Qt::SolidLine ? 45 : 28);
+        for (const auto& piece : r->pieces) {
+            if (!visibleElement(piece.element)) continue;
+            QPolygonF shape;
+            bool any = false;
+            shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s0));
+            for (int i = 0; i <= 16; ++i) {
+                const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+                const double value = piece.at(look.effort, s);
+                any = any || std::abs(value) >= kNothing;
+                shape << camera_.toScreen(m.pointOn3d(piece.element, s)) +
+                             diagramOffset(piece.element, index(look.effort), value);
+            }
+            shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s1));
+            if (!any) continue;
+            p.setPen(Qt::NoPen);
+            p.setBrush(fill);
+            p.drawPolygon(shape);
+            p.setPen(QPen(look.color, 1.4, look.line));
+            p.setBrush(Qt::NoBrush);
+            p.drawPolyline(shape);
+        }
+    }
+}
+
+// Só o que se lê num diagrama: as pontas de cada barra e os picos.
+void Canvas3D::drawDiagramValues(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r || !diagrams_) return;
+    const auto& m = document_->model();
+    std::map<int, std::pair<const solver::Piece3d*, const solver::Piece3d*>> ends;
+    for (const auto& piece : r->pieces) {
+        auto [found, added] = ends.emplace(piece.element, std::pair{&piece, &piece});
+        if (!added) found->second.second = &piece;
+    }
+    // As barras selecionadas escolhem lugar primeiro e aparecem de qualquer jeito.
+    auto members = r->members;
+    std::stable_partition(members.begin(), members.end(), [this](const solver::Member3d& member) {
+        return document_->selectedElements().contains(member.element);
+    });
+    for (const auto& member : members) {
+        const int id = member.element;
+        if (!visibleElement(id)) continue;
+        const double length = m.length(id);
+        const bool selected = document_->selectedElements().contains(id);
+        for (const auto& look : kLooks) {
+            if (!(diagrams_ & look.group)) continue;
+            const auto& span = member.effort[index(look.effort)];
+            if (std::max(std::abs(span.max), std::abs(span.min)) < kNothing) continue;
+            const double tolerance = std::max(kNothing, 0.005 * std::max(std::abs(span.max), std::abs(span.min)));
+            std::vector<std::pair<double, double>> values;  // (posição, valor)
+            if (span.max - span.min < tolerance) {
+                values = {{length / 2, span.max}};
+            } else {
+                const auto add = [&](double s, double v) {
+                    if (std::abs(v) < tolerance) return;
+                    for (const auto& [at, value] : values)
+                        if (std::abs(at - s) < 0.15 * length && std::abs(value - v) < tolerance) return;
+                    values.emplace_back(s, v);
+                };
+                add(span.atMax, span.max);
+                add(span.atMin, span.min);
+                add(0, ends.at(id).first->at(look.effort, 0));
+                add(length, ends.at(id).second->at(look.effort, length));
+            }
+            p.setPen(look.color);
+            for (const auto& [s, v] : values) {
+                // Nas pontas o rótulo entra um pouco na barra, para não se juntar ao da vizinha.
+                const double shown = std::clamp(s, 0.08 * length, 0.92 * length);
+                const QPointF anchor = camera_.toScreen(m.pointOn3d(id, shown)) +
+                                       diagramOffset(id, index(look.effort), v);
+                label(p, anchor, QString("%1 %2").arg(look.name, decimal(units::toKilo(v))), selected);
+            }
+        }
+    }
+}
+
+// O que cada cor quer dizer.
+std::vector<std::pair<QColor, QString>> Canvas3D::legend() const {
+    const auto& r = document_->spatialResults();
+    std::vector<std::pair<QColor, QString>> lines;
+    if (!r) return lines;
+    if (showDeformed_ && deformedScale() > 0)
+        lines.push_back({QColor(130, 60, 170),
+                         tr("Deformada ampliada %1 vezes · maior deslocamento %2 mm (E%3)")
+                             .arg(decimal(deformedScale(), 0), decimal(units::toMilli(r->maxDisplacement), 3))
+                             .arg(r->maxDisplacementElement)});
+    if (diagrams_ & AxialForce) lines.push_back({kLooks[0].color, tr("N (kN): positivo é tração")});
+    if (diagrams_ & ShearForce) lines.push_back({kLooks[1].color, tr("V (kN): Vy cheio, Vz tracejado")});
+    if (diagrams_ & TorsionMoment) lines.push_back({kLooks[3].color, tr("T (kN·m): torção")});
+    if (diagrams_ & BendingMoment)
+        lines.push_back({kLooks[4].color, tr("M (kN·m), no lado tracionado: Mz cheio, My tracejado")});
+    return lines;
+}
+
+void Canvas3D::reserveLegend(QPainter& p) const {
+    if (!document_->spatialResults()) return;
+    double y = 18;
+    for (const auto& [color, text] : legend()) {
+        written_ << QRectF(p.fontMetrics().boundingRect(text)).translated(10, y);
+        y += p.fontMetrics().height() + 2;
+    }
+    // O canto do aviso de valores sem espaço.
+    written_ << QRectF(width() - 470, height() - 26, 470, 26);
+}
+
+// A legenda no alto à esquerda e, embaixo, quantos valores ficaram de fora.
+void Canvas3D::drawLegend(QPainter& p) const {
+    if (!document_->spatialResults()) return;
+    double y = 18;
+    for (const auto& [color, text] : legend()) {
+        const QRectF box = QRectF(p.fontMetrics().boundingRect(text)).translated(10, y).adjusted(-3, -1, 3, 1);
+        p.fillRect(box, QColor(255, 255, 255, 225));
+        p.setPen(color);
+        p.drawText(QPointF(10, y), text);
+        y += p.fontMetrics().height() + 2;
+    }
+    if (hidden_ > 0) {
+        const QString text = tr("%1 valor(es) sem espaço: aproxime com a roda ou clique na barra.").arg(hidden_);
+        const double x = width() - p.fontMetrics().horizontalAdvance(text) - 10;
+        p.setPen(QColor(110, 110, 110));
+        p.drawText(QPointF(x, height() - 10), text);
+    }
+}
+
+// Todos os esforços no ponto da barra sob o mouse.
+void Canvas3D::drawReadout(QPainter& p) const {
+    const auto& r = document_->spatialResults();
+    if (!r || tool_ != Canvas::Tool::Select || !cursor_ || !hovering_ || pan_ || orbit_) return;
+    const auto& m = document_->model();
+    if (nodeUnder(*cursor_, kNodePx)) return;
+    const auto element = elementUnder(*cursor_, 10);
+    if (!element || (!diagrams_ && !document_->selectedElements().contains(*element))) return;
+    const auto& e = m.elements().at(*element);
+    const QPointF a = camera_.toScreen(m.point3d(e.start)), b = camera_.toScreen(m.point3d(e.end));
+    double share = 0;
+    draw::distanceToSegment(*cursor_, a, b, &share);
+    const double length = m.length(*element);
+    const double pixels = std::hypot(b.x() - a.x(), b.y() - a.y());
+    double s = std::round(share * length * 100) / 100;
+    // Perto de uma ponta ou de um pico, o ponto é exatamente ele.
+    const auto near = [&](double at) { return std::abs(share * length - at) / length * pixels < 7; };
+    for (const auto& member : r->members) {
+        if (member.element != *element) continue;
+        for (const auto& look : kLooks) {
+            const auto& span = member.effort[index(look.effort)];
+            if (!(diagrams_ & look.group) || span.max - span.min < kNothing) continue;
+            if (near(span.atMax)) s = span.atMax;
+            if (near(span.atMin)) s = span.atMin;
+        }
+    }
+    if (near(0)) s = 0;
+    if (near(length)) s = length;
+    s = std::clamp(s, 0.0, length);
+    const solver::Piece3d* piece = nullptr;
+    for (const auto& candidate : r->pieces)
+        if (candidate.element == *element && (!piece || candidate.s0 <= s + 1e-9)) piece = &candidate;
+    if (!piece) return;
+    const auto value = [&](Effort effort) {
+        return QString("%1 %2 %3").arg(kLooks[effort == Effort::Axial ? 0
+                                              : effort == Effort::ShearY ? 1
+                                              : effort == Effort::ShearZ ? 2
+                                              : effort == Effort::Torsion ? 3
+                                              : effort == Effort::MomentZ ? 4 : 5].name,
+                                       decimal(units::toKilo(piece->at(effort, s))), unit(effort));
+    };
+    const auto moved = piece->moved(s);
+    const double axial = piece->at(Effort::Axial, s);
+    readout_ << tr("E%1, a %2 m de N%3").arg(*element).arg(decimal(s)).arg(e.start)
+             << value(Effort::Axial) + (axial > kNothing ? tr(" (tração)")
+                                        : axial < -kNothing ? tr(" (compressão)") : QString())
+             << value(Effort::ShearY) + " · " + value(Effort::ShearZ)
+             << value(Effort::Torsion)
+             << value(Effort::MomentZ) + " · " + value(Effort::MomentY)
+             << tr("deslocamento %1 mm")
+                    .arg(decimal(units::toMilli(std::hypot(moved[0], moved[1], moved[2])), 3));
+    const QPointF at = camera_.toScreen(m.pointOn3d(*element, s));
+    p.setPen(QPen(QColor(35, 40, 50), 2));
+    p.setBrush(Qt::white);
+    p.drawEllipse(at, 4.5, 4.5);
+    const QString text = readout_.join('\n');
+    QRectF box = p.fontMetrics().boundingRect(QRect(0, 0, 400, 200), Qt::AlignLeft, text).adjusted(-7, -5, 7, 5);
+    box.moveTopRight(QPointF(width() - 8, 8));
+    // Não cobre o ponto que está sendo lido.
+    if (box.adjusted(-20, -20, 20, 20).contains(at)) box.moveBottomRight(QPointF(width() - 8, height() - 24));
+    p.setPen(QColor(150, 155, 165));
+    p.setBrush(QColor(255, 255, 255, 240));
+    p.drawRect(box);
+    p.setPen(QColor(35, 40, 50));
+    p.drawText(box.adjusted(7, 5, -7, -5), Qt::AlignLeft, text);
+}
+}

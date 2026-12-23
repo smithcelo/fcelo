@@ -63,8 +63,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         stack->addWidget(label);
         banners_[static_cast<int>(type)] = label;
     }
-    spatialBanner_ = new QLabel(tr("Estrutura 3D: cálculo linear, com deformada e reações na vista e esforços na "
-                                   "aba Resultados. Os diagramas sobre a estrutura chegam na próxima entrega."));
+    spatialBanner_ = new QLabel(tr("Estrutura 3D: cálculo linear. Depois de calcular, marque N, V, T ou M para ver "
+                                   "os diagramas e passe o mouse numa barra para ler os esforços no ponto."));
     spatialBanner_->setObjectName("spatialBanner");
     spatialBanner_->setWordWrap(true);
     spatialBanner_->setAlignment(Qt::AlignCenter);
@@ -150,6 +150,16 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
                               .arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(z, 0, 'f', 2).replace('.', ','));
     });
     connect(document_, &Document::changed, this, [this] { adaptToModel(false); });
+    // Os botões DEC, DMF e DEN acompanham o que está marcado na vista 3D.
+    connect(view3d_->canvas(), &Canvas3D::diagramsChanged, this, [this] {
+        if (!document_->model().spatial()) return;
+        const unsigned shown = view3d_->canvas()->diagrams();
+        const Plot plot = shown == Canvas3D::ShearForce      ? Plot::Shear
+                          : shown == Canvas3D::BendingMoment ? Plot::Moment
+                          : shown == Canvas3D::AxialForce    ? Plot::Axial
+                                                             : Plot::Structure;
+        plotActions_[static_cast<int>(plot)]->setChecked(true);
+    });
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
 }
@@ -609,6 +619,8 @@ bool MainWindow::setSpatialView(bool on) {
 void MainWindow::adaptToModel(bool loaded) {
     const bool planar = !document_->model().spatial();
     spatialBanner_->setVisible(!planar);
+    // Os diagramas sobre a vista 3D são só das estruturas 3D.
+    if (planar) view3d_->canvas()->setDiagrams(0);
     if (loaded) {
         view3d_->reset();
         view3d_->canvas()->setTool(canvas_->tool());
@@ -617,14 +629,34 @@ void MainWindow::adaptToModel(bool loaded) {
     else if (loaded && planar && spatialView()) setSpatialView(false);
 }
 
-bool MainWindow::showPlot(Plot plot) {
-    // Resultados são do cálculo plano, mostrados no desenho 2D.
-    if (document_->model().spatial() && plot != Plot::Structure) {
-        emit document_->message(tr("Em 3D, os diagramas sobre a estrutura chegam na próxima entrega. Os esforços "
-                                   "estão na aba Resultados e a deformada, na própria vista."));
-        plotActions_[static_cast<int>(Plot::Structure)]->setChecked(true);
+bool MainWindow::showSpatialPlot(Plot plot) {
+    const auto keep = [this](Plot value) { plotActions_[static_cast<int>(value)]->setChecked(true); };
+    if (plot == Plot::Rotation || plot == Plot::Buckling || plot == Plot::Detailing) {
+        emit document_->message(plot == Plot::Rotation
+                                    ? tr("Em 3D, os giros dos nós estão na aba Resultados.")
+                                    : tr("Flambagem e detalhamento ainda não existem em 3D."));
+        keep(Plot::Structure);
         return false;
     }
+    setSpatialView(true);
+    const unsigned diagrams = plot == Plot::Shear    ? Canvas3D::ShearForce
+                              : plot == Plot::Moment ? Canvas3D::BendingMoment
+                              : plot == Plot::Axial  ? Canvas3D::AxialForce
+                                                     : 0;
+    if (plot != Plot::Structure && !document_->spatialResults() && !document_->analyze()) {
+        keep(Plot::Structure);
+        return false;
+    }
+    if (plot != Plot::Structure) findChild<QAction*>("toolSelect")->trigger();
+    view3d_->canvas()->setDiagrams(diagrams);
+    if (plot == Plot::Deformed) view3d_->canvas()->setShowDeformed(true);
+    keep(plot);
+    return true;
+}
+
+bool MainWindow::showPlot(Plot plot) {
+    // Estrutura 3D: os resultados aparecem na própria vista 3D.
+    if (document_->model().spatial()) return showSpatialPlot(plot);
     if (spatialView() && plot != Plot::Structure) setSpatialView(false);
     if (plot == Plot::Buckling && (!document_->results() || document_->results()->modes.empty())) {
         // Os modos só existem na análise de flambagem.

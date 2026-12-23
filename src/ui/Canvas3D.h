@@ -12,10 +12,13 @@ namespace viga::ui {
 class Canvas3D : public QWidget {
     Q_OBJECT
 public:
+    static constexpr double kNodePx = 10;  // raio de captura de um nó
     // Campos da barra de coordenadas.
     enum Field { X, Y, Z, Length, Angle, Slope, kFields };
     // O que aparece na vista. O cálculo é sempre o da estrutura toda.
     enum class Show { All, Plan, ElevationY, ElevationX, Isolated };
+    // Esforços desenhados sobre a estrutura depois do cálculo 3D (combináveis).
+    enum Diagram { AxialForce = 1, ShearForce = 2, TorsionMoment = 4, BendingMoment = 8 };
 
     explicit Canvas3D(Document* document, QWidget* parent = nullptr);
 
@@ -41,6 +44,12 @@ public:
     bool showDeformed() const { return showDeformed_; }
     void setShowDeformed(bool on);
     double deformedScale() const;  // quanto a deformada é ampliada
+    unsigned diagrams() const { return diagrams_; }
+    void setDiagrams(unsigned diagrams);
+    void setDiagramScale(double factor);
+    int hiddenLabels() const { return hidden_; }  // valores sem espaço no último desenho
+    QStringList shownLabels() const { return labels_; }  // valores escritos no último desenho
+    QStringList readout() const { return readout_; }     // esforços no ponto sob o mouse
     QList<std::pair<int, QRectF>> loadAreas() const { return loadAreas_; }  // onde clicar em cada carga
     bool objectSnap() const { return objectSnap_; }
     void setObjectSnap(bool on);
@@ -68,6 +77,7 @@ signals:
     void typed(const QString& text);  // digitação sobre o desenho vai para um campo
     void confirmRequested();
     void cursorMoved(double x, double y, double z);
+    void diagramsChanged();
 
 protected:
     bool event(QEvent* event) override;
@@ -103,7 +113,21 @@ private:
     void drawAxes(QPainter& p) const;
     void drawCursor(QPainter& p) const;
     void drawSupports(QPainter& p) const;
-    void drawResults(QPainter& p) const;
+    void drawResults(QPainter& p) const;    // deformada
+    void drawReactions(QPainter& p) const;
+    void drawDiagrams(QPainter& p) const;      // as formas, atrás da estrutura
+    void drawDiagramValues(QPainter& p) const;
+    void drawLabels(QPainter& p) const;
+    void drawLegend(QPainter& p) const;
+    void reserveLegend(QPainter& p) const;  // nenhum rótulo sobre a legenda
+    std::vector<std::pair<QColor, QString>> legend() const;
+    void drawReadout(QPainter& p) const;
+    // Deslocamento na tela de um valor de esforço, a partir do eixo da barra.
+    QPointF diagramOffset(int element, int effort, double value) const;
+    double diagramLength(int effort) const;  // metros por unidade de esforço
+    // Escreve perto do ponto, onde não cubra outro texto; sem lugar, devolve falso
+    // (salvo "always"). "used" recebe a caixa escolhida ou a preferida.
+    bool label(QPainter& p, QPointF anchor, const QString& text, bool always, QRectF* used = nullptr) const;
     void drawTarget(QPainter& p) const;
 
     Document* document_;
@@ -126,5 +150,17 @@ private:
     bool showReactions_ = true, showDeformed_ = true;
     const Canvas* options_ = nullptr;
     mutable QList<std::pair<int, QRectF>> loadAreas_;  // refeitas a cada desenho
+    mutable QList<QRectF> written_;                    // textos já no desenho
+    struct Label {
+        QPointF anchor;
+        QRectF box;
+        QString text;
+        QColor color;
+    };
+    mutable std::vector<Label> queued_;
+    mutable QStringList labels_, readout_;
+    mutable int hidden_ = 0;
+    unsigned diagrams_ = 0;
+    double diagramFactor_ = 1;
 };
 }

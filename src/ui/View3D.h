@@ -3,10 +3,13 @@
 
 #include <QWidget>
 #include <array>
+#include <utility>
+#include <vector>
 
 class QCheckBox;
 class QComboBox;
 class QLineEdit;
+class QSlider;
 
 namespace viga::ui {
 // Vista 3D completa: botões de vista, filtro por plano, desenho e barra de coordenadas.
@@ -35,5 +38,9 @@ private:
     QCheckBox* relative_ = nullptr;
     QComboBox* show_ = nullptr;
     QComboBox* level_ = nullptr;
+    QWidget* coordinates_ = nullptr;
+    std::vector<std::pair<unsigned, QCheckBox*>> diagramBoxes_;
+    QCheckBox* deformed_ = nullptr;
+    QSlider* scale_ = nullptr;
 };
 }

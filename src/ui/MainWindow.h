@@ -38,6 +38,7 @@ protected:
     void closeEvent(QCloseEvent*) override;
 
 private:
+    bool showSpatialPlot(Plot plot);
     void buildActions();
     bool saveProject(bool askPath);
     void updateState();

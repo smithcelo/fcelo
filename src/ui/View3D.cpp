@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QVBoxLayout>
 #include <cmath>
 #include <set>
@@ -74,18 +75,61 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     snap->setToolTip(tr("Apontar para um nó ou barra vale mais que a cota Z. As outras travas continuam valendo."));
     connect(snap, &QCheckBox::toggled, this, [this](bool on) { canvas_->setObjectSnap(on); });
     top->addWidget(snap);
-    auto* deformed = new QCheckBox(tr("Deformada"));
+    auto* deformed = deformed_ = new QCheckBox(tr("Deformada"));
     deformed->setObjectName("view3dDeformed");
     deformed->setFocusPolicy(Qt::NoFocus);
     deformed->setChecked(true);
     deformed->setToolTip(tr("Aparece depois de Calcular (F5)."));
-    connect(deformed, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowDeformed(on); });
+    connect(deformed, &QCheckBox::clicked, this, [this](bool on) { canvas_->setShowDeformed(on); });
     top->addWidget(deformed);
     top->addStretch();
     layout->addLayout(top);
+
+    // Segunda linha: o que desenhar sobre a estrutura depois de calcular.
+    auto* results = new QHBoxLayout;
+    results->setContentsMargins(4, 0, 4, 0);
+    results->addWidget(new QLabel(tr("Diagramas:")));
+    const std::tuple<const char*, QString, unsigned, const char*, QString> kinds[] = {
+        {"view3dDiagramN", tr("N (normal)"), Canvas3D::AxialForce, "#007d87", tr("Força normal. Positivo é tração.")},
+        {"view3dDiagramV", tr("V (cortante)"), Canvas3D::ShearForce, "#1e5fc8", tr("Cortantes Vy e Vz.")},
+        {"view3dDiagramT", tr("T (torção)"), Canvas3D::TorsionMoment, "#a56900", tr("Momento de torção.")},
+        {"view3dDiagramM", tr("M (fletor)"), Canvas3D::BendingMoment, "#af1e82",
+         tr("Momentos Mz e My, desenhados no lado tracionado.")}};
+    for (const auto& [name, text, bit, color, tip] : kinds) {
+        auto* box = new QCheckBox(text);
+        box->setObjectName(name);
+        box->setFocusPolicy(Qt::NoFocus);
+        box->setStyleSheet(QString("QCheckBox:enabled { color: %1; font-weight: bold; }").arg(color));
+        box->setToolTip(tip);
+        results->addWidget(box);
+        diagramBoxes_.push_back({bit, box});
+        connect(box, &QCheckBox::clicked, this, [this, bit = bit](bool on) {
+            // Marcar já calcula, como os botões DEC e DMF no desenho 2D.
+            if (on && !document_->spatialResults() && !document_->analyze()) {
+                refresh();
+                return;
+            }
+            canvas_->setDiagrams(on ? canvas_->diagrams() | bit : canvas_->diagrams() & ~bit);
+            refresh();
+        });
+    }
+    results->addSpacing(12);
+    results->addWidget(new QLabel(tr("Escala:")));
+    scale_ = new QSlider(Qt::Horizontal);
+    scale_->setObjectName("view3dDiagramScale");
+    scale_->setRange(25, 300);
+    scale_->setValue(100);
+    scale_->setMaximumWidth(140);
+    scale_->setFocusPolicy(Qt::NoFocus);
+    connect(scale_, &QSlider::valueChanged, this, [this](int value) { canvas_->setDiagramScale(value / 100.0); });
+    results->addWidget(scale_);
+    results->addStretch();
+    layout->addLayout(results);
     layout->addWidget(canvas_, 1);
 
-    auto* bar = new QGridLayout;
+    coordinates_ = new QWidget;
+    coordinates_->setObjectName("view3dCoordinates");
+    auto* bar = new QGridLayout(coordinates_);
     bar->setContentsMargins(4, 0, 4, 4);
     bar->setHorizontalSpacing(4);
     bar->setVerticalSpacing(2);
@@ -132,9 +176,11 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     bar->addWidget(relative_, 0, 9);
     connect(relative_, &QCheckBox::clicked, this, [this](bool on) { canvas_->setRelative(on); });
     bar->setColumnStretch(10, 1);
-    layout->addLayout(bar);
+    layout->addWidget(coordinates_);
 
     connect(canvas_, &Canvas3D::stateChanged, this, &View3D::refresh);
+    connect(canvas_, &Canvas3D::diagramsChanged, this, &View3D::refresh);
+    connect(document_, &Document::changed, this, &View3D::refresh);
     connect(canvas_, &Canvas3D::typed, this, &View3D::type);
     connect(canvas_, &Canvas3D::confirmRequested, this, [this] {
         canvas_->confirm();
@@ -176,6 +222,15 @@ void View3D::refresh() {
     }
     const QSignalBlocker block(relative_);
     relative_->setChecked(canvas_->relative());
+    const bool spatial = document_->model().spatial();
+    for (const auto& [bit, box] : diagramBoxes_) {
+        box->setEnabled(spatial);
+        box->setChecked(canvas_->diagrams() & bit);
+    }
+    scale_->setEnabled(spatial && canvas_->diagrams());
+    deformed_->setChecked(canvas_->showDeformed());
+    // Quem está lendo diagramas não precisa das coordenadas: o desenho ganha o espaço.
+    coordinates_->setVisible(!(spatial && canvas_->diagrams() && canvas_->tool() == Canvas::Tool::Select));
     if (show_->currentIndex() != static_cast<int>(canvas_->show())) {
         show_->setCurrentIndex(static_cast<int>(canvas_->show()));
         fillLevels();

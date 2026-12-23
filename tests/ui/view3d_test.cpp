@@ -6,6 +6,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QMouseEvent>
+#include <QRegularExpression>
 #include <QWheelEvent>
 #include <QCheckBox>
 #include <QComboBox>
@@ -533,4 +534,136 @@ TEST(View3dUi, SupportLocksAreEditedInThePanel) {
     QApplication::processEvents();
     s.w.findChild<QAbstractButton*>("presetNone")->click();
     EXPECT_TRUE(s.doc().model().supports().empty());
+}
+
+namespace {
+using solverEffort = viga::solver::Effort;
+QCheckBox* diagram(Screen& s, const char* name) { return s.w.findChild<QCheckBox*>(name); }
+// Os textos escritos no último desenho.
+QStringList written(Screen& s) {
+    QApplication::processEvents();
+    s.view().grab();
+    return s.view().shownLabels();
+}
+// Sacada em L: 4 m em X, 2 m em Y, engaste na origem, 10 kN para baixo na ponta.
+void balcony(Screen& s) {
+    ASSERT_TRUE(s.doc().addBar({0, 0, 0}, {4, 0, 0}));  // E1
+    ASSERT_TRUE(s.doc().addBar({4, 0, 0}, {4, 2, 0}));  // E2
+    s.doc().select({}, {1, 2});
+    ASSERT_TRUE(s.doc().assignToSelection(2, 1));
+    ASSERT_TRUE(s.doc().setSupport({1}, viga::model::kFixed3d));
+    viga::model::Load load{0, viga::model::LoadType::PointForce, -10e3};
+    ASSERT_TRUE(s.doc().addLoadOnNode(load, 3));
+    s.doc().clearSelection();
+    s.w.findChild<QCheckBox*>("selfWeight")->setChecked(false);
+    s.action("actionView3d");
+    s.view().fit();
+}
+}
+
+TEST(View3dUi, DiagramBoxesCalculateAndWriteTheValuesOnTheBars) {
+    Screen s;
+    s.open3d("toolSelect");
+    balcony(s);
+    ASSERT_TRUE(diagram(s, "view3dDiagramT")->isEnabled());
+    ASSERT_FALSE(s.doc().spatialResults());
+    diagram(s, "view3dDiagramT")->click();  // calcula sozinho
+    ASSERT_TRUE(s.doc().spatialResults());
+    EXPECT_EQ(s.view().diagrams(), unsigned(Canvas3D::TorsionMoment));
+    EXPECT_FALSE(s.view().showDeformed()) << "a deformada sai da frente";
+    auto texts = written(s);
+    EXPECT_EQ(texts.filter(QRegularExpression("^T -?20,00$")).size(), 1) << texts.join('|').toStdString();
+    EXPECT_TRUE(texts.filter(QRegularExpression("^Mz ")).isEmpty());
+    // Combinar com o fletor: -40 no engaste (a viga AB) e -20 na segunda.
+    diagram(s, "view3dDiagramM")->click();
+    texts = written(s);
+    EXPECT_TRUE(texts.contains("Mz -40,00")) << texts.join('|').toStdString();
+    EXPECT_TRUE(texts.contains("Mz -20,00"));
+    EXPECT_FALSE(texts.filter(QRegularExpression("^T ")).isEmpty());
+    EXPECT_FALSE(texts.filter("FZ 10,00").isEmpty()) << "reações continuam";
+    EXPECT_FALSE(texts.filter("10,00 kN (Z)").isEmpty()) << "a carga, com o eixo";
+    shot(&s.w, "3d-diagramas");
+    diagram(s, "view3dDiagramT")->click();
+    diagram(s, "view3dDiagramM")->click();
+    EXPECT_EQ(s.view().diagrams(), 0u);
+    EXPECT_TRUE(s.view().showDeformed());
+}
+
+TEST(View3dUi, ToolbarDiagramButtonsWorkOnSpatialStructures) {
+    Screen s;
+    s.open3d("toolSelect");
+    balcony(s);
+    s.action("plotShear");
+    EXPECT_TRUE(s.w.spatialView());
+    EXPECT_TRUE(s.doc().spatialResults());
+    EXPECT_EQ(s.view().diagrams(), unsigned(Canvas3D::ShearForce));
+    EXPECT_TRUE(diagram(s, "view3dDiagramV")->isChecked());
+    EXPECT_TRUE(written(s).contains("Vy 10,00"));
+    EXPECT_FALSE(s.w.findChild<QWidget*>("view3dCoordinates")->isVisible()) << "mais espaço para o desenho";
+    s.action("plotMoment");
+    EXPECT_EQ(s.view().diagrams(), unsigned(Canvas3D::BendingMoment));
+    diagram(s, "view3dDiagramN")->click();
+    EXPECT_TRUE(s.w.findChild<QAction*>("plotStructure")->isChecked()) << "combinados: nenhum botão sozinho";
+    s.action("plotBuckling");
+    EXPECT_TRUE(s.w.spatialView());
+    s.action("plotStructure");
+    EXPECT_EQ(s.view().diagrams(), 0u);
+    EXPECT_TRUE(s.w.findChild<QWidget*>("view3dCoordinates")->isVisible());
+    // Mudar o modelo descarta os resultados; nada fica desenhado.
+    s.action("plotMoment");
+    ASSERT_TRUE(s.doc().addNode3d({0, 0, 3}));
+    EXPECT_FALSE(s.doc().spatialResults());
+    EXPECT_TRUE(written(s).filter("Mz ").isEmpty());
+    s.action("actionNew");
+    EXPECT_EQ(s.view().diagrams(), 0u);
+}
+
+TEST(View3dUi, PointingAtABarReadsEveryEffortThere) {
+    Screen s;
+    s.open3d("toolSelect");
+    balcony(s);
+    s.action("plotMoment");
+    const auto point = [&](Point3 at) {
+        QApplication::processEvents();
+        const QPointF where = s.view().screenOf(at);
+        QMouseEvent move(QEvent::MouseMove, where, s.view().mapToGlobal(where), Qt::NoButton, Qt::NoButton,
+                         Qt::NoModifier);
+        QApplication::sendEvent(&s.view(), &move);
+        s.view().grab();
+        return s.view().readout();
+    };
+    const auto middle = point({2, 0, 0});
+    ASSERT_EQ(middle.size(), 6) << middle.join('|').toStdString();
+    EXPECT_EQ(middle[0], "E1, a 2,00 m de N1");
+    EXPECT_EQ(middle[2], "Vy 10,00 kN · Vz 0,00 kN");
+    EXPECT_TRUE(middle[3] == "T -20,00 kN·m" || middle[3] == "T 20,00 kN·m") << middle[3].toStdString();
+    EXPECT_EQ(middle[4], "Mz -20,00 kN·m · My 0,00 kN·m");
+    shot(&s.w, "3d-leitura");
+    EXPECT_TRUE(point({2, 1, 0}).isEmpty()) << "fora das barras não há leitura";
+}
+
+TEST(View3dUi, LabelsMoveApartAndTheHiddenOnesAreCounted) {
+    Screen s;
+    ASSERT_TRUE(s.example());
+    s.action("plotMoment");
+    const auto texts = written(s);
+    EXPECT_GT(texts.size(), 20);
+    shot(&s.w, "3d-predio-momentos");
+    // Na planta, o plano dos momentos está de frente: os diagramas são rebatidos.
+    s.view().setShow(Canvas3D::Show::Plan, 6);
+    s.view().setPreset(viga::view::Preset::Top);
+    EXPECT_FALSE(written(s).filter(QRegularExpression("^Mz ")).isEmpty());
+    shot(&s.w, "3d-predio-planta");
+    s.view().setShow(Canvas3D::Show::All, 0);
+    s.view().setPreset(viga::view::Preset::Isometric);
+    s.view().zoom(0.3);
+    written(s);
+    EXPECT_GT(s.view().hiddenLabels(), 0);
+    // A barra selecionada mostra os valores mesmo sem espaço.
+    s.action("plotStructure");
+    s.action("plotMoment");
+    const int before = written(s).size();
+    s.doc().select({}, {1});
+    EXPECT_GE(written(s).size(), before);
+    EXPECT_FALSE(written(s).filter(QRegularExpression("^M[yz] ")).isEmpty());
 }

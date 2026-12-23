@@ -43,6 +43,7 @@ struct Displacement3d {
 
 struct Span {
     double max = 0, min = 0;
+    double atMax = 0, atMin = 0;  // onde ocorrem, em m a partir do nó inicial
 };
 
 // Extremos de um elemento.

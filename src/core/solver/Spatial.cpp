@@ -399,8 +399,9 @@ void summarize(Results3d& r, double forceScale) {
             for (double x : at) {
                 double value = evaluate(c, x);
                 if (std::abs(value) < zero) value = 0;
-                member.effort[i].max = std::max(member.effort[i].max, value);
-                member.effort[i].min = std::min(member.effort[i].min, value);
+                Span& span = member.effort[i];
+                if (value > span.max) span.max = value, span.atMax = piece.s0 + x;
+                if (value < span.min) span.min = value, span.atMin = piece.s0 + x;
             }
         }
         for (int i = 0; i <= 20; ++i) {

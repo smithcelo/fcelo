@@ -1,4 +1,4 @@
-Análise de Vigas 0.18.0
+Análise de Vigas 0.19.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em AnaliseDeVigas.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -95,14 +95,34 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - Linear, com flexão nos dois sentidos, força normal e torção. O peso próprio
     entra se a caixa estiver ligada.
   - Na vista: deformada ampliada (tracejado roxo, caixa "Deformada") e reações
-    em verde (V mostra ou esconde). Valores que cairiam sobre outros ficam de
-    fora: clique no nó para ver no painel.
+    em verde (V mostra ou esconde).
   - Painel: com um nó selecionado, as reações; com uma barra, máximos e mínimos
     de N, cortantes, torção e momentos.
   - Aba Resultados: reações (com a soma), esforços por barra e deslocamentos.
   - "Girar seção" (painel da barra): gira a seção em torno do próprio eixo, em
     graus. Sem girar, a altura da viga fica na vertical e a altura do pilar
     fica alinhada com X, como no 2D.
+
+  Diagramas sobre a estrutura
+  - Depois de calcular, marque N, V, T e/ou M na linha "Diagramas" (marcar já
+    calcula). Os botões DEC (2), DMF (3) e DEN (4) mostram um de cada vez;
+    Estrutura (1) tira todos e volta a deformada.
+  - N em verde-azulado (positivo é tração), V em azul, T em marrom, M em
+    magenta, no lado tracionado. Cheio: plano da altura da seção (Vy, Mz);
+    tracejado: plano lateral (Vz, My).
+  - Escritos os valores das pontas e dos picos de cada barra.
+  - Passe o mouse sobre uma barra: os seis esforços e o deslocamento naquele
+    ponto. Sem diagrama marcado, a leitura aparece na barra selecionada.
+  - "Escala" aumenta ou reduz o desenho, sem mudar os valores. T e M marcados
+    juntos usam a mesma escala.
+  - Quando o plano de um diagrama fica de frente para a vista (por exemplo,
+    momentos verticais vistos de cima), ele é rebatido para o papel.
+  - Valores que cairiam uns sobre os outros se afastam, com um fio até o ponto.
+    Sem lugar, ficam de fora e o programa conta quantos no canto: aproxime com
+    a roda, marque menos diagramas, desligue "Cargas" ou clique na barra (a
+    selecionada mostra tudo).
+  - Com um diagrama na tela, as cargas ficam mais claras e a barra de
+    coordenadas sai, para o desenho ter mais espaço.
 
   Sinais no 3D
   - Forças e reações: positivas no sentido do eixo (Z para cima).
@@ -118,9 +138,8 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - Nas seções por medidas, a inércia lateral e a constante de torção J são
     calculadas. Na "Personalizada", informe as duas em Propriedades > Seções.
 
-  Ainda não existem em 3D: diagramas desenhados sobre a estrutura (próxima
-  entrega), segunda ordem e flambagem, avisos de tensão e de flecha e
-  detalhamento de concreto.
+  Ainda não existem em 3D: segunda ordem e flambagem, avisos de tensão e de
+  flecha e detalhamento de concreto.
 
 
   Barras (ferramenta Elemento)

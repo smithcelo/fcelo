@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.18.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.19.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,7 +58,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json PRIVATE Eige
 
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/AnalysisDialog.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
-  src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
+  src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/Canvas3DResults.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
   src/ui/DetailViews.cpp src/ui/DetailDialog.cpp
   resources/app.qrc)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})

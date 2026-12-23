@@ -44,6 +44,16 @@ int main(int argc, char** argv) {
                     QCoreApplication::processEvents();
                     ok = ok && window.grab().save(base + suffix);
                 }
+                // Os diagramas sobre a isométrica: momentos e normal.
+                window.view3d()->canvas()->setShow(Show::All);
+                for (auto [action, suffix] : {std::pair{"plotMoment", "-momentos.png"},
+                                              std::pair{"plotAxial", "-normal.png"}}) {
+                    window.findChild<QAction*>(action)->trigger();
+                    window.view3d()->canvas()->fit();
+                    QCoreApplication::processEvents();
+                    ok = ok && window.grab().save(base + suffix);
+                }
+                window.findChild<QAction*>("plotStructure")->trigger();
                 // As tabelas do cálculo 3D, ampliadas.
                 auto* dock = window.findChild<QDockWidget*>("messagesDock");
                 window.view3d()->canvas()->setShow(Show::All);

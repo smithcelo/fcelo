@@ -2570,6 +2570,76 @@
       "gtest": null,
       "criterion": "Ligar nós de cotas diferentes sem mexer no campo Z.",
       "reference": "Pedido do usuário de 23/12/2026"
+    },
+    {
+      "id": "T-G3D-016-01",
+      "name": "Caixas calculam e escrevem os valores",
+      "objective": "Caixas calculam e escrevem os valores",
+      "type": "interface",
+      "featureId": "G3D-016",
+      "gtest": "View3dUi.DiagramBoxesCalculateAndWriteTheValuesOnTheBars",
+      "criterion": "Sacada em L: T 20, Mz 40 e 20, reações e carga visíveis.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-G3D-016-02",
+      "name": "Botões DEC, DMF e DEN em 3D",
+      "objective": "Botões DEC, DMF e DEN em 3D",
+      "type": "interface",
+      "featureId": "G3D-016",
+      "gtest": "View3dUi.ToolbarDiagramButtonsWorkOnSpatialStructures",
+      "criterion": "Mostram o diagrama na vista 3D; Estrutura limpa; modelo alterado não mostra resultado antigo.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-G3D-016-03",
+      "name": "Picos com posição",
+      "objective": "Picos com posição",
+      "type": "validacao_estrutural",
+      "featureId": "G3D-016",
+      "gtest": "Spatial.ExtremesAreReportedWithTheirPosition",
+      "criterion": "Biengastada: qL²/24 no meio e -qL²/12 numa ponta.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-G3D-017-01",
+      "name": "Apontar para o meio da barra",
+      "objective": "Apontar para o meio da barra",
+      "type": "interface",
+      "featureId": "G3D-017",
+      "gtest": "View3dUi.PointingAtABarReadsEveryEffortThere",
+      "criterion": "Valores iguais aos da estática; fora das barras não há leitura.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-G3D-018-01",
+      "name": "Afastar, contar e mostrar a barra selecionada",
+      "objective": "Afastar, contar e mostrar a barra selecionada",
+      "type": "interface",
+      "featureId": "G3D-018",
+      "gtest": "View3dUi.LabelsMoveApartAndTheHiddenOnesAreCounted",
+      "criterion": "Com zoom afastado há valores ocultos contados; diagramas rebatidos na planta.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-VAL-010-01",
+      "name": "Ler os diagramas no esqueleto",
+      "objective": "Ler os diagramas no esqueleto",
+      "type": "manual",
+      "featureId": "VAL-010",
+      "gtest": null,
+      "criterion": "Diagramas e valores legíveis numa estrutura do usuário.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
+    },
+    {
+      "id": "T-VAL-010-02",
+      "name": "Conferir esforços no ponto",
+      "objective": "Conferir esforços no ponto",
+      "type": "manual",
+      "featureId": "VAL-010",
+      "gtest": null,
+      "criterion": "Leitura sob o mouse coerente com a conta do usuário.",
+      "reference": "Pedido do usuário de 22/12/2026 (esforços na isométrica); entrega 3"
     }
   ]
 }

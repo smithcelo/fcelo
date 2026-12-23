@@ -1562,10 +1562,69 @@
       "description": "Uso no PC do usuário, com mouse de verdade e conferência dos resultados.",
       "category": "Validação",
       "introducedIn": "0.18.0",
-      "status": "NOT_TESTED",
+      "status": "PARTIAL",
       "testIds": [
         "T-VAL-009-01",
         "T-VAL-009-02"
+      ],
+      "lastRun": "2026-12-23T04:46:28Z",
+      "testedCommit": "a295cc645537172dedf4c785e6690f5f5e8c6071",
+      "notes": ""
+    },
+    {
+      "id": "G3D-016",
+      "name": "Diagramas de N, V, T e M sobre a isométrica",
+      "description": "Seis esforços nos planos locais das barras; combináveis; botões DEC, DMF e DEN em 3D; escala.",
+      "category": "Diagramas",
+      "introducedIn": "0.19.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-016-01",
+        "T-G3D-016-02",
+        "T-G3D-016-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-017",
+      "name": "Leitura dos esforços no ponto sob o mouse",
+      "description": "N, Vy, Vz, T, Mz, My e deslocamento no ponto apontado.",
+      "category": "Resultados",
+      "introducedIn": "0.19.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-017-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-018",
+      "name": "Rótulos sem sobreposição na vista 3D",
+      "description": "Valores de cargas, reações e diagramas se afastam; os sem lugar são contados.",
+      "category": "Visualização",
+      "introducedIn": "0.19.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-018-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-010",
+      "name": "Conferência dos diagramas 3D pelo usuário",
+      "description": "Uso no PC do usuário, com a tela e o mouse dele.",
+      "category": "Validação",
+      "introducedIn": "0.19.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-010-01",
+        "T-VAL-010-02"
       ],
       "lastRun": null,
       "testedCommit": null,
