@@ -38,6 +38,8 @@ gravado como 5.0. Sem isso, continua sendo 3.2 ou 4.0.
 | `supports[].ud`, `.rx`, `.rv` | travas fora do plano: força na profundidade (Y na tela), giro em torno de X e giro em torno da vertical (Z na tela). `ux`, `uy` e `rz` continuam sendo X, vertical e giro visto de frente |
 | `loads[].direction` = `depth` | força na profundidade |
 | `loads[].axis` = `x` ou `z` | momento em torno de X ou da vertical (os eixos como aparecem na tela). Sem o campo: momento visto de frente |
+| `groups[]` | grupos de barras: `id` (a partir de 1) e `name`. O grupo 0, Padrão, não é gravado |
+| `elements[].group` | grupo da barra; ausente = Padrão. Só para exibição, não entra no cálculo |
 | `elements[].roll` | giro da seção em torno do eixo da barra, rad |
 | `materials[].poisson` | coeficiente de Poisson (0 ou ausente = 0,2 na torção) |
 | `sections[].inertiaWeak`, `.torsion` | inércia lateral (m⁴) e constante de torção J (m⁴), só na seção livre |

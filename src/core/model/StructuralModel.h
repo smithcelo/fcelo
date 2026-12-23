@@ -52,6 +52,7 @@ struct Element {
     unsigned releaseStart = 0, releaseEnd = 0;
     // Ligação semirrígida: rigidez à rotação na ponta (N·m/rad); 0 = rígida.
     double springStart = 0, springEnd = 0;
+    int group = 0;    // grupo de exibição; 0 = Padrão. Não entra no cálculo
     double roll = 0;  // giro da seção em torno da barra (rad), usado no cálculo 3D
     bool operator==(const Element&) const = default;
 };
@@ -116,6 +117,17 @@ public:
     void removeDetail(int id) { details_.erase(id); }
     int detailOf(ElementId element) const;  // 0 = sem detalhamento
     bool insertDetail(const concrete::BeamDetail& detail);  // ao abrir arquivos
+    // Grupos de barras, só para exibir e selecionar (id -> nome). O grupo 0, Padrão,
+    // sempre existe e não está na lista.
+    const std::map<int, std::string>& groups() const { return groups_; }
+    std::string groupName(int id) const;
+    // id 0 cria; outro id renomeia. Nomes não se repetem.
+    std::optional<std::string> putGroup(int id, const std::string& name, int* created = nullptr);
+    void removeGroup(int id);  // as barras voltam ao Padrão
+    std::optional<std::string> setGroup(const std::vector<ElementId>& elements, int group);
+    bool insertGroup(int id, const std::string& name);  // ao abrir arquivos
+    // Iguais em tudo que entra no cálculo: só os grupos podem diferir.
+    bool sameExceptGroups(const StructuralModel& other) const;
     // Lajes (L1, L2...). id 0 cria; outro id altera. Sai junto com um nó de canto.
     const std::map<int, Slab>& slabs() const { return slabs_; }
     std::optional<std::string> putSlab(Slab slab, int* created = nullptr);
@@ -207,5 +219,6 @@ private:
     std::map<int, Load> loads_;
     std::map<int, concrete::BeamDetail> details_;
     std::map<int, Slab> slabs_;
+    std::map<int, std::string> groups_;
 };
 }

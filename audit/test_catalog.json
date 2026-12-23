@@ -3740,6 +3740,126 @@
       "gtest": null,
       "criterion": "Abre sem mudar; depois de ligar, resultados coerentes.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VIS-006-01",
+      "name": "Estrutura (1) sem a deformada",
+      "objective": "Estrutura (1) sem a deformada",
+      "type": "interface",
+      "featureId": "VIS-006",
+      "gtest": "Skeleton.StructureViewNeverBringsTheDeformedShapeBack",
+      "criterion": "Depois do F5 e de trocar de diagrama, a deformada não volta sozinha.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VIS-006-02",
+      "name": "Esqueleto em 3D",
+      "objective": "Esqueleto em 3D",
+      "type": "interface",
+      "featureId": "VIS-006",
+      "gtest": "Skeleton.SpatialSkeletonIsTheSameDrawingBeforeAndAfterCalculating",
+      "criterion": "Desenho idêntico, ponto a ponto, antes e depois de calcular.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VIS-006-03",
+      "name": "Esqueleto em 2D",
+      "objective": "Esqueleto em 2D",
+      "type": "interface",
+      "featureId": "VIS-006",
+      "gtest": "Skeleton.PlaneDrawingHidesEverythingAndGoesBackToTheDiagram",
+      "criterion": "Nada de resultados; a mesma tecla volta ao diagrama.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-GRP-001-01",
+      "name": "Grupo no modelo e no arquivo",
+      "objective": "Grupo no modelo e no arquivo",
+      "type": "unitario",
+      "featureId": "GRP-001",
+      "gtest": "Model.GroupsFollowSplitCopyAndTheFile",
+      "criterion": "Mantido ao dividir, colar, salvar e abrir; não altera o cálculo.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-GRP-001-02",
+      "name": "Painel de grupos",
+      "objective": "Painel de grupos",
+      "type": "interface",
+      "featureId": "GRP-001",
+      "gtest": "Groups.PanelCreatesHidesAndIsolatesWithoutChangingTheResults",
+      "criterion": "Ocultar não muda reações; o oculto não é selecionado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-GRP-001-03",
+      "name": "Grupo no painel da barra",
+      "objective": "Grupo no painel da barra",
+      "type": "interface",
+      "featureId": "GRP-001",
+      "gtest": "Groups.PropertiesPanelMovesBarsAndNewBarsAreShown",
+      "criterion": "Troca de grupo, grupo novo e barra nova sempre à vista.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-GRP-001-04",
+      "name": "Grupos no desenho 2D",
+      "objective": "Grupos no desenho 2D",
+      "type": "interface",
+      "featureId": "GRP-001",
+      "gtest": "Groups.PlaneDrawingHidesBarsLoadsSupportsAndDiagrams",
+      "criterion": "Barras e diagramas ocultos somem, na mesma escala.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VIS-007-01",
+      "name": "Cor do pilar detalhado",
+      "objective": "Cor do pilar detalhado",
+      "type": "interface",
+      "featureId": "VIS-007",
+      "gtest": "ColumnColours.DetailedColumnsUseTheUtilizationScale",
+      "criterion": "Cor igual à da razão calculada do lance.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-REL-003-01",
+      "name": "Resolução das figuras",
+      "objective": "Resolução das figuras",
+      "type": "interface",
+      "featureId": "REL-003",
+      "gtest": "Report.FiguresAreDrawnAtPrintResolutionAndShowTheWholeStructure",
+      "criterion": "2700 pontos na largura, sem JPEG, sem efeito de grupos ocultos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VAL-014-01",
+      "name": "Memorial nítido na tela e impresso",
+      "objective": "Memorial nítido na tela e impresso",
+      "type": "manual",
+      "featureId": "VAL-014",
+      "gtest": null,
+      "criterion": "Letras e números das figuras legíveis com zoom.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VAL-014-02",
+      "name": "Esqueleto depois do F5",
+      "objective": "Esqueleto depois do F5",
+      "type": "manual",
+      "featureId": "VAL-014",
+      "gtest": null,
+      "criterion": "Só a estrutura, sem deformada nem resultados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
+    },
+    {
+      "id": "T-VAL-014-03",
+      "name": "Grupo 'vigas externas'",
+      "objective": "Grupo 'vigas externas'",
+      "type": "manual",
+      "featureId": "VAL-014",
+      "gtest": null,
+      "criterion": "Criar, isolar e mostrar tudo como esperado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.23.0)"
     }
   ]
 }

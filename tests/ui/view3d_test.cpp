@@ -586,7 +586,7 @@ TEST(View3dUi, DiagramBoxesCalculateAndWriteTheValuesOnTheBars) {
     diagram(s, "view3dDiagramT")->click();
     diagram(s, "view3dDiagramM")->click();
     EXPECT_EQ(s.view().diagrams(), 0u);
-    EXPECT_TRUE(s.view().showDeformed());
+    EXPECT_FALSE(s.view().showDeformed()) << "a deformada só aparece a pedido (0.23.0)";
 }
 
 TEST(View3dUi, ToolbarDiagramButtonsWorkOnSpatialStructures) {

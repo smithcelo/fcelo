@@ -44,6 +44,7 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     connect(document_, &Document::selectionChanged, this, [this] { redraw(); });
     connect(document_, &Document::pasteChanged, this, [this] { update(); });
     connect(document_, &Document::resultsChanged, this, [this] { redraw(); });
+    connect(document_, &Document::visibilityChanged, this, [this] { redraw(); });
     connect(document_, &Document::changed, this, [this] {
         // Desfazer a última barra encerra o desenho encadeado.
         if (start_ && last_ && *start_ == *last_ && !document_->model().nodeAtPoint(*start_)) start_.reset();
@@ -419,6 +420,7 @@ void Canvas3D::setShow(Show show, double level) {
 }
 
 bool Canvas3D::visibleNode(int id) const {
+    if (!document_->nodeShown(id)) return false;
     const Point3 p = document_->model().point3d(id);
     switch (show_) {
     case Show::Plan: return std::abs(p.z - level_) <= model::kCoincidence;
@@ -430,6 +432,7 @@ bool Canvas3D::visibleNode(int id) const {
 }
 
 bool Canvas3D::visibleElement(int id) const {
+    if (!document_->elementShown(id)) return false;
     if (show_ == Show::All) return true;
     if (show_ == Show::Isolated) return isolatedElements_.contains(id);
     const auto& e = document_->model().elements().at(id);
@@ -442,7 +445,7 @@ QList<std::pair<int, model::Point3>> Canvas3D::columnMarks() const {
     const auto& m = document_->model();
     for (const auto& [id, e] : m.elements()) {
         const Point3 a = m.point3d(e.start), b = m.point3d(e.end);
-        if (m.level(id) || level_ < std::min(a.z, b.z) - model::kCoincidence ||
+        if (!document_->elementShown(id) || m.level(id) || level_ < std::min(a.z, b.z) - model::kCoincidence ||
             level_ > std::max(a.z, b.z) + model::kCoincidence)
             continue;
         out << std::pair{id, a + (b - a) * ((level_ - a.z) / (b.z - a.z))};
@@ -822,6 +825,15 @@ void Canvas3D::drawScene(QPainter& p) {
     queued_.clear();
     labels_.clear();
     hidden_ = 0;
+    if (skeleton_) {
+        colors_.clear();
+        barShares_.clear();
+        loadAreas_.clear();
+        drawGrid(p);
+        drawStructure(p);
+        drawAxes(p);
+        return;
+    }
     if (!shape_.empty()) {
         colors_.clear();
         barShares_.clear();
@@ -855,6 +867,15 @@ void Canvas3D::drawScene(QPainter& p) {
     drawLabels(p);
     drawLegend(p);
     drawAxes(p);
+}
+
+void Canvas3D::paintScene(QPainter& p) {
+    camera_.setViewport(size());
+    p.fillRect(rect(), Qt::white);
+    p.setFont(font());
+    p.setRenderHint(QPainter::Antialiasing);
+    drawScene(p);
+    sceneStale_ = true;
 }
 
 void Canvas3D::setShape(std::vector<solver::Piece3d> shape, const QString& title) {
@@ -956,6 +977,7 @@ void Canvas3D::drawSlabs(QPainter& p) const {
         for (const auto& d : document_->slabDesigns())
             if (!d.ok()) failing.insert(d.id);
     for (const auto& [id, slab] : m.slabs()) {
+        if (!document_->slabShown(slab)) continue;
         QPolygonF outline;
         for (model::NodeId node : slab.corners)
             if (visibleNode(node)) outline << camera_.toScreen(m.point3d(node));
@@ -1001,7 +1023,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
     }
     // Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
     const auto warningColour = [this](int id) -> std::optional<QColor> {
-        if (!showAlerts_) return std::nullopt;
+        if (!showAlerts_ || skeleton_) return std::nullopt;
         for (const auto& w : document_->stressWarnings())
             if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
         for (const auto& w : document_->deflectionWarnings())
@@ -1029,12 +1051,14 @@ void Canvas3D::drawStructure(QPainter& p) const {
         if (const auto share = barShares_.find(id); share != barShares_.end() && share->second > 0)
             colour = Canvas::stressColor(share->second), width = 4;
         double offset = 0;
-        if (const auto* design = designOf(id, &offset); design && stressColors_) {
+        if (const auto* design = designOf(id, &offset); design && stressColors_ && !skeleton_) {
             double worst = design->ok() ? 0 : 2;
             for (const auto& st : design->stations)
                 if (st.x >= offset - 1e-9 && st.x <= offset + m.length(id) + 1e-9)
                     worst = std::max({worst, st.momentRatio(), st.shearRatio(), st.torsionRatio()});
             colour = utilizationColor(worst), width = 6;
+        } else if (const double use = columnUse(id); use >= 0 && stressColors_ && !skeleton_) {
+            colour = utilizationColor(use), width = 6;
         }
         // Sem a escala de cores, a própria barra leva a cor do aviso.
         if (const auto warning = warningColour(id); warning && barShares_.empty()) colour = *warning, width = 7;
@@ -1256,8 +1280,10 @@ void Canvas3D::setShowReactions(bool on) {
 }
 
 void Canvas3D::setShowDeformed(bool on) {
+    if (showDeformed_ == on) return;
     showDeformed_ = on;
     redraw();
+    emit diagramsChanged();
 }
 
 void Canvas3D::drawCursor(QPainter& p) const {

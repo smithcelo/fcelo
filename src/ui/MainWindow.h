@@ -7,6 +7,7 @@
 #include <functional>
 
 class QLabel;
+class QDockWidget;
 class QCheckBox;
 class QComboBox;
 class QStackedWidget;
@@ -16,6 +17,7 @@ class QLineEdit;
 
 namespace viga::ui {
 class PropertiesPanel;
+class GroupPanel;
 class PasteBar;
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -66,6 +68,9 @@ private:
     // Modos de flambagem e de vibração, desenhados na vista 3D.
     void showMode(int index);
     void hideShape();
+    void setSkeleton(bool on);
+    void leaveSkeleton();  // outra vista foi pedida
+    void updateGroupBanner();
     void askVibration();
     void showVibration(const solver::VibrationSettings& settings);
     Plot currentPlot() const;
@@ -81,6 +86,11 @@ private:
     QStackedWidget* views_ = nullptr;
     QLabel* hiddenBanner_ = nullptr;
     QLabel* spatialBanner_ = nullptr;
+    QLabel* groupBanner_ = nullptr;  // há grupos ocultos
+    GroupPanel* groups_ = nullptr;
+    QDockWidget* groupDock_ = nullptr;
+    QAction* skeletonAction_ = nullptr;
+    Plot beforeSkeleton_ = Plot::Structure;  // no desenho 2D, para onde voltar
     PasteBar* pasteBar_ = nullptr;
     QAction* spatialAction_ = nullptr;
     QLabel* banners_[3] = {};  // flambagem, tensão, flecha

@@ -132,6 +132,9 @@ Project fromJson(const std::string& text) {
         // Antes do formato 4 não havia terceira dimensão.
         if (std::stoi(version) < 4 && !p.model.planar())
             throw std::runtime_error("Geometria inválida no arquivo: há nó fora do plano em um projeto 2D.");
+        for (const auto& g : j.value("groups", Json::array()))
+            if (!p.model.insertGroup(g.at("id"), g.at("name")))
+                throw std::runtime_error("Grupo repetido ou sem nome.");
         for (const auto& e : j.at("elements")) {
             if (e.at("type") != Json("beam_eb"))
                 throw std::runtime_error("Tipo de elemento desconhecido.");
@@ -140,6 +143,7 @@ Project fromJson(const std::string& text) {
                                         e.value("material", 0), e.value("section", 0),
                                         e.value("releaseStart", 0u), e.value("releaseEnd", 0u),
                                         e.value("springStart", 0.0), e.value("springEnd", 0.0),
+                                        p.model.groups().count(e.value("group", 0)) ? e.value("group", 0) : 0,
                                         e.value("roll", 0.0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
         }
@@ -304,6 +308,8 @@ std::string toJson(const Project& p) {
         item["springEnd"] = e.springEnd;
         if (e.roll != 0) item["roll"] = e.roll;
         else item.erase("roll");
+        if (e.group) item["group"] = e.group;
+        else item.erase("group");
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();
@@ -393,6 +399,8 @@ std::string toJson(const Project& p) {
         item["barsH"] = d.barsH;
     }
     j["details"] = details;
+    j.erase("groups");
+    for (const auto& [id, name] : p.model.groups()) j["groups"].push_back({{"id", id}, {"name", name}});
     if (!p.model.slabs().empty()) {
         Json floors = Json::array();
         for (const auto& [id, s] : p.model.slabs())

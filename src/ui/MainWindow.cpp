@@ -5,6 +5,7 @@
 #include "core/units/Number.h"
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
+#include "ui/GroupPanel.h"
 #include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
@@ -105,6 +106,14 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     spatialBanner_->setStyleSheet("background:#4a5568; color:white; padding:3px;");
     spatialBanner_->hide();
     stack->addWidget(spatialBanner_);
+    groupBanner_ = new QLabel;
+    groupBanner_->setObjectName("hiddenGroupsBanner");
+    groupBanner_->setWordWrap(true);
+    groupBanner_->setAlignment(Qt::AlignCenter);
+    groupBanner_->setStyleSheet("background:#eef3fb; color:#23406b; padding:2px;");
+    groupBanner_->hide();
+    connect(groupBanner_, &QLabel::linkActivated, this, [this] { document_->setHiddenGroups({}); });
+    stack->addWidget(groupBanner_);
     // O que os diagramas mostram; só aparece depois de calcular com combinações. Fica
     // junto do desenho, e não nas barras, que em tela estreita escondem o fim.
     shownBar_ = new QWidget;
@@ -147,6 +156,21 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     scroll->setWidget(panel_);
     properties->setWidget(scroll);
     addDockWidget(Qt::RightDockWidgetArea, properties);
+    groupDock_ = new QDockWidget(tr("Grupos"), this);
+    groupDock_->setObjectName("groupsDock");
+    groups_ = new GroupPanel(document_);
+    groups_->setObjectName("groupPanel");
+    groupDock_->setWidget(groups_);
+    addDockWidget(Qt::RightDockWidgetArea, groupDock_);
+    tabifyDockWidget(properties, groupDock_);
+    properties->raise();
+    connect(panel_, &PropertiesPanel::newGroupRequested, this, [this] {
+        groupDock_->show();
+        groupDock_->raise();
+        groups_->createGroup();
+    }, Qt::QueuedConnection);
+    connect(document_, &Document::visibilityChanged, this, &MainWindow::updateGroupBanner);
+    connect(document_, &Document::changed, this, &MainWindow::updateGroupBanner);
 
     auto* messages = new QDockWidget(tr("Mensagens e resultados"), this);
     messages->setObjectName("messagesDock");
@@ -210,11 +234,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     // Os botões DEC, DMF e DEN acompanham o que está marcado na vista 3D.
     connect(view3d_->canvas(), &Canvas3D::diagramsChanged, this, [this] {
         if (view3d_->canvas()->diagrams()) hideShape();  // diagramas e modo não se misturam
+        if (view3d_->canvas()->diagrams() || view3d_->canvas()->showDeformed()) leaveSkeleton();
         if (!document_->model().spatial()) return;
         const unsigned shown = view3d_->canvas()->diagrams();
         const Plot plot = shown == Canvas3D::ShearForce      ? Plot::Shear
                           : shown == Canvas3D::BendingMoment ? Plot::Moment
                           : shown == Canvas3D::AxialForce    ? Plot::Axial
+                          : !shown && view3d_->canvas()->showDeformed() ? Plot::Deformed
                                                              : Plot::Structure;
         plotActions_[static_cast<int>(plot)]->setChecked(true);
     });
@@ -299,8 +325,10 @@ void MainWindow::buildActions() {
                                document_->selectElements();
                                // Tudo mesmo: também os nós e os apoios, para copiar ou excluir.
                                QSet<int> nodes, supports;
-                               for (const auto& [id, n] : document_->model().nodes()) nodes.insert(id);
-                               for (const auto& [id, s] : document_->model().supports()) supports.insert(id);
+                               for (const auto& [id, n] : document_->model().nodes())
+                                   if (document_->nodeShown(id)) nodes.insert(id);
+                               for (const auto& [id, s] : document_->model().supports())
+                                   if (document_->nodeShown(id)) supports.insert(id);
                                document_->select(nodes, document_->selectedElements(), {}, supports);
                            }));
     edit->addAction(action(tr("Selecionar as vigas"), "actionSelectBeams",
@@ -373,7 +401,20 @@ void MainWindow::buildActions() {
         view3d_->canvas()->setShowAlerts(on);
         showBanners();
     });
-    view->addActions({values, warnings});
+    skeletonAction_ = action(tr("Só o esqueleto da estrutura"), "actionSkeleton", {QKeySequence(Qt::Key_K)}, [] {});
+    skeletonAction_->setIconText(tr("Esqueleto (K)"));
+    skeletonAction_->setToolTip(tr("Só barras, nós e apoios: sem deformada, diagramas, cargas, reações, cores ou avisos. "
+                                   "De novo, volta ao que estava."));
+    skeletonAction_->setCheckable(true);
+    connect(skeletonAction_, &QAction::toggled, this, [this](bool on) { setSkeleton(on); });
+    view->addActions({values, warnings, skeletonAction_});
+    view->addSeparator();
+    view->addAction(action(tr("Grupos de barras..."), "actionGroups", {QKeySequence(Qt::CTRL | Qt::Key_G)}, [this] {
+        groupDock_->show();
+        groupDock_->raise();
+    }));
+    view->addAction(action(tr("Mostrar todos os grupos"), "actionShowAllGroups", {},
+                           [this] { document_->setHiddenGroups({}); }));
 
     auto* props = menuBar()->addMenu(tr("&Propriedades"));
     const auto library = [this](LibraryDialog::Kind kind) {
@@ -516,7 +557,7 @@ void MainWindow::buildActions() {
     toolbar->setObjectName("editToolBar");
     toolbar->addActions({undo, redo, remove, copy, paste});
     toolbar->addSeparator();
-    toolbar->addActions({turn, fit, reactions, values, warnings});
+    toolbar->addActions({turn, fit, skeletonAction_, reactions, values, warnings});
     toolbar->addSeparator();
 
     snapBox_ = new QCheckBox(tr("Snap"));
@@ -821,6 +862,30 @@ void MainWindow::hideShape() {
     for (auto* a : modeOptions_) a->setVisible(false);
 }
 
+void MainWindow::setSkeleton(bool on) {
+    const Plot back = std::exchange(beforeSkeleton_, on ? canvas_->plot() : Plot::Structure);
+    if (on && canvas_->plot() != Plot::Structure) showPlot(Plot::Structure);
+    canvas_->setSkeleton(on);
+    view3d_->canvas()->setSkeleton(on);
+    showBanners();
+    if (!on && back != Plot::Structure && !spatialView()) showPlot(back);
+}
+
+void MainWindow::leaveSkeleton() {
+    beforeSkeleton_ = Plot::Structure;
+    if (skeletonAction_) skeletonAction_->setChecked(false);
+}
+
+void MainWindow::updateGroupBanner() {
+    const auto& hidden = document_->hiddenGroups();
+    int bars = 0;
+    for (const auto& [id, e] : document_->model().elements()) bars += hidden.contains(e.group);
+    groupBanner_->setVisible(bars > 0);
+    if (bars)
+        groupBanner_->setText(tr("%1 barra(s) de grupos ocultos fora do desenho; continuam no cálculo. "
+                                 "<a href=\"tudo\">Mostrar tudo</a>").arg(bars));
+}
+
 void MainWindow::askVibration() {
     auto* dialog = new QDialog(this);
     dialog->setObjectName("vibrationDialog");
@@ -861,6 +926,7 @@ void MainWindow::askVibration() {
 void MainWindow::showVibration(const solver::VibrationSettings& settings) {
     hideShape();
     if (!document_->vibrate(settings)) return;
+    leaveSkeleton();
     showPlot(Plot::Structure);
     setSpatialView(true);
     Canvas3D* view = view3d_->canvas();
@@ -964,13 +1030,15 @@ bool MainWindow::showSpatialPlot(Plot plot) {
     }
     if (plot != Plot::Structure) findChild<QAction*>("toolSelect")->trigger();
     view3d_->canvas()->setDiagrams(diagrams);
-    if (plot == Plot::Deformed) view3d_->canvas()->setShowDeformed(true);
+    // Em "Estrutura" fica só a estrutura: a deformada é da vista Elástica.
+    if (!diagrams) view3d_->canvas()->setShowDeformed(plot == Plot::Deformed);
     keep(plot);
     return true;
 }
 
 bool MainWindow::showPlot(Plot plot) {
     hideShape();
+    if (plot != Plot::Structure) leaveSkeleton();
     // Estrutura 3D: os resultados aparecem na própria vista 3D.
     if (document_->model().spatial()) return showSpatialPlot(plot);
     if (spatialView() && plot != Plot::Structure) setSpatialView(false);
@@ -1017,7 +1085,7 @@ void MainWindow::showBanners() {
         banners_[i]->setText(text);
         banners_[i]->setVisible(!text.isEmpty());
     }
-    hiddenBanner_->setVisible(!canvas_->showAlerts() && (document_->overload() || !document_->stressWarnings().empty() ||
+    hiddenBanner_->setVisible((!canvas_->showAlerts() || canvas_->skeleton()) && (document_->overload() || !document_->stressWarnings().empty() ||
                                                           !document_->deflectionWarnings().empty()));
 }
 
@@ -1106,6 +1174,7 @@ void MainWindow::updateToolOptions() {
     const auto tool = canvas_->tool();
     const bool load = tool == Canvas::Tool::AddForce || tool == Canvas::Tool::AddMoment ||
                       tool == Canvas::Tool::AddDistributed;
+    if (load) leaveSkeleton();  // quem lança uma carga precisa vê-la
     // O apoio é configurado no painel da direita.
     if (tool == Canvas::Tool::AddSupport) document_->clearSelection();
     panel_->setSupportTool(tool == Canvas::Tool::AddSupport);

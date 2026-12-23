@@ -166,6 +166,19 @@ public:
     bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
     bool editSlabs(const QSet<int>& ids, const model::Slab& model);
     bool removeSlabs(const QSet<int>& ids);
+    // Grupos de exibição. Ocultar não muda o cálculo; o que está oculto também não é
+    // selecionado. A visibilidade não é gravada no projeto.
+    int putGroup(int id, const QString& name);  // devolve o id; 0 se recusado
+    int groupWith(const QString& name, const QSet<int>& elements);  // cria e põe as barras, num passo só
+    bool removeGroup(int id);
+    bool setGroup(const QSet<int>& elements, int group);
+    bool groupShown(int id) const { return !hiddenGroups_.contains(id); }
+    void setHiddenGroups(QSet<int> hidden);
+    const QSet<int>& hiddenGroups() const { return hiddenGroups_; }
+    void showOnlyGroup(int id);
+    bool elementShown(int id) const;
+    bool nodeShown(int id) const;  // tem alguma barra visível, ou nenhuma barra
+    bool slabShown(const model::Slab& slab) const;  // com as vigas de todos os lados visíveis
     // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
     // troca só as que o programa criou.
     const actions::WindSettings& windSettings() const { return project_.wind; }
@@ -197,6 +210,7 @@ signals:
     void analysisChanged();
     void pasteChanged();
     void message(const QString& text);
+    void visibilityChanged();
 
 private:
     bool commit(const model::StructuralModel& next, const QString& text);
@@ -222,6 +236,8 @@ private:
     std::map<int, concrete::Design> designs_;
     std::map<int, concrete::ColumnDesign> columns_;
     mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
+    QSet<int> hiddenGroups_;
+    mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_;
     QString path_;

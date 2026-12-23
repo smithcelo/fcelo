@@ -2272,6 +2272,83 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "VIS-006",
+      "name": "Vista só do esqueleto (K)",
+      "description": "Só barras, nós e apoios, em 2D e 3D, também depois do cálculo. A deformada só aparece a pedido.",
+      "category": "Visualização",
+      "introducedIn": "0.23.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-006-01",
+        "T-VIS-006-02",
+        "T-VIS-006-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "GRP-001",
+      "name": "Grupos de barras",
+      "description": "Grupos com nome para mostrar, ocultar, isolar e selecionar barras; o cálculo usa sempre todas.",
+      "category": "Visualização",
+      "introducedIn": "0.23.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-GRP-001-01",
+        "T-GRP-001-02",
+        "T-GRP-001-03",
+        "T-GRP-001-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-007",
+      "name": "Pilares detalhados na escala de aproveitamento",
+      "description": "Pilar detalhado colorido pelo aproveitamento, como as vigas, e legenda com as duas escalas.",
+      "category": "Visualização",
+      "introducedIn": "0.23.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-007-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "REL-003",
+      "name": "Memorial em alta resolução",
+      "description": "Figuras a 380 pontos por polegada, sem perda, com a estrutura inteira.",
+      "category": "Relatórios",
+      "introducedIn": "0.23.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-REL-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-014",
+      "name": "Conferência da 0.23.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.23.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-014-01",
+        "T-VAL-014-02",
+        "T-VAL-014-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

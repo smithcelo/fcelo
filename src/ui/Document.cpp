@@ -303,14 +303,125 @@ bool Document::removeWalls(const QSet<int>& beams) {
 bool Document::loadShown(const model::Load& load) const {
     const auto action = static_cast<std::size_t>(load.action);
     if (loads_.contains(load.id)) return true;
+    if (!hiddenGroups_.isEmpty() &&
+        (load.node ? !nodeShown(load.node)
+                   : std::none_of(load.segments.begin(), load.segments.end(),
+                                  [this](const auto& s) { return elementShown(s.element); })))
+        return false;
     if (combined_ && shown_ >= 0) return combined_->list[static_cast<std::size_t>(shown_)].factors[action] != 0;
     if (combined_ && shown_ == kCharacteristic) return combined_->base.factors[action] != 0;
     const bool mirrored = load.action == model::Action::WindXMinus || load.action == model::Action::WindYMinus;
     return !(mirrored && load.origin == model::LoadOrigin::Wind);
 }
 
+int Document::putGroup(int id, const QString& name) {
+    auto next = project_.model;
+    int created = 0;
+    if (const auto error = next.putGroup(id, name.trimmed().toStdString(), &created)) {
+        refuse(*error);
+        return 0;
+    }
+    commit(next, id ? tr("Renomear grupo") : tr("Criar grupo"));
+    return created;
+}
+
+int Document::groupWith(const QString& name, const QSet<int>& elements) {
+    auto next = project_.model;
+    int created = 0;
+    auto error = next.putGroup(0, name.trimmed().toStdString(), &created);
+    if (!error) error = next.setGroup({elements.begin(), elements.end()}, created);
+    if (error) {
+        refuse(*error);
+        return 0;
+    }
+    commit(next, tr("Criar grupo"));
+    return created;
+}
+
+bool Document::removeGroup(int id) {
+    auto next = project_.model;
+    next.removeGroup(id);
+    return commit(next, tr("Excluir grupo"));
+}
+
+bool Document::setGroup(const QSet<int>& elements, int group) {
+    auto next = project_.model;
+    if (const auto error = next.setGroup({elements.begin(), elements.end()}, group)) return refuse(*error);
+    return commit(next, tr("Mudar de grupo"));
+}
+
+void Document::setHiddenGroups(QSet<int> hidden) {
+    if (hidden == hiddenGroups_) return;
+    hiddenGroups_ = std::move(hidden);
+    shownNodes_.reset();
+    // Nada invisível fica selecionado: um Delete não pode apagar o que não se vê.
+    QSet<int> nodes = nodes_, elements = elements_, loads = loads_, supports = supports_;
+    nodes.removeIf([this](int id) { return !nodeShown(id); });
+    elements.removeIf([this](int id) { return !elementShown(id); });
+    supports.removeIf([this](int id) { return !nodeShown(id); });
+    loads.removeIf([this](int id) {
+        const auto& l = project_.model.loads().at(id);
+        return l.node ? !nodeShown(l.node)
+                      : std::none_of(l.segments.begin(), l.segments.end(),
+                                     [this](const auto& s) { return elementShown(s.element); });
+    });
+    emit visibilityChanged();
+    select(nodes, elements, loads, supports);
+}
+
+void Document::showOnlyGroup(int id) {
+    QSet<int> hidden;
+    if (id) hidden.insert(0);
+    for (const auto& [other, name] : project_.model.groups())
+        if (other != id) hidden.insert(other);
+    setHiddenGroups(hidden);
+}
+
+bool Document::elementShown(int id) const {
+    if (hiddenGroups_.isEmpty()) return true;
+    const auto found = project_.model.elements().find(id);
+    return found == project_.model.elements().end() || !hiddenGroups_.contains(found->second.group);
+}
+
+bool Document::nodeShown(int id) const {
+    if (hiddenGroups_.isEmpty()) return true;
+    if (!shownNodes_) {
+        shownNodes_.emplace();
+        QSet<int> joined;
+        for (const auto& [element, e] : project_.model.elements()) {
+            joined << e.start << e.end;
+            if (elementShown(element)) *shownNodes_ << e.start << e.end;
+        }
+        for (const auto& [node, n] : project_.model.nodes())
+            if (!joined.contains(node)) *shownNodes_ << node;
+    }
+    return shownNodes_->contains(id);
+}
+
+bool Document::slabShown(const model::Slab& slab) const {
+    if (hiddenGroups_.isEmpty()) return true;
+    const auto r = slabs::rectangle(project_.model, slab.corners);
+    if (!r) return false;
+    for (int edge = 0; edge < 4; ++edge)
+        for (int bar : slabs::edgeBars(project_.model, *r, edge))
+            if (!elementShown(bar)) return false;
+    return true;
+}
+
 void Document::restore(const model::StructuralModel& m) {
+    // Mudar só os grupos não invalida o cálculo.
+    const bool onlyGroups = project_.model.sameExceptGroups(m);
     project_.model = m;
+    shownNodes_.reset();
+    const auto gone = hiddenGroups_.removeIf([&](int id) { return id && !m.groups().count(id); });
+    if (gone) emit visibilityChanged();
+    if (onlyGroups) {
+        elements_.removeIf([&](int id) { return !elementShown(id); });
+        nodes_.removeIf([&](int id) { return !nodeShown(id); });
+        emit changed();
+        emit selectionChanged();
+        return;
+    }
     floors_.reset();
     // A seleção é limpa antes de qualquer aviso: quem escuta não pode encontrar
     // um item que já não existe.
@@ -325,6 +436,13 @@ void Document::restore(const model::StructuralModel& m) {
 
 bool Document::commit(const model::StructuralModel& next, const QString& text) {
     if (next == project_.model) return true;
+    // O que acaba de ser criado aparece: o grupo dele deixa de estar oculto.
+    if (!hiddenGroups_.isEmpty()) {
+        auto hidden = hiddenGroups_;
+        for (const auto& [id, e] : next.elements())
+            if (!project_.model.elements().count(id)) hidden.remove(e.group);
+        setHiddenGroups(hidden);
+    }
     undo_.push(new Snapshot(this, project_.model, next, text));
     return true;
 }
@@ -791,6 +909,7 @@ bool Document::setSpring(const QSet<int>& elements, bool atStart, double stiffne
 void Document::selectElements(std::optional<bool> vertical) {
     QSet<int> chosen;
     for (const auto& [id, e] : project_.model.elements()) {
+        if (!elementShown(id)) continue;
         if (!vertical || (*vertical ? project_.model.vertical(id) : project_.model.level(id))) chosen.insert(id);
     }
     select({}, chosen);
@@ -805,6 +924,9 @@ void Document::reset() {
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
     path_.clear();
+    hiddenGroups_.clear();
+    shownNodes_.reset();
+    emit visibilityChanged();
     floors_.reset();
     settingsModified_ = false;
     undo_.clear();
@@ -822,6 +944,7 @@ bool Document::open(const QString& path) {
         auto loaded = persistence::load(toPath(path));
         reset();
         project_ = std::move(loaded);
+        shownNodes_.reset();
         floors_.reset();
         path_ = path;
         emit analysisChanged();

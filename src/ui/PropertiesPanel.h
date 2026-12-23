@@ -16,6 +16,7 @@ public:
     void setSpatial(bool spatial);
 
 signals:
+    void newGroupRequested();
     void detailRequested();
     void newSupportChanged(const viga::model::Support& support);
 

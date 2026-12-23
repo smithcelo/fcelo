@@ -12,6 +12,8 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QAbstractTextDocumentLayout>
+#include <QPainter>
 #include <QSaveFile>
 #include <QTextDocument>
 #include <algorithm>
@@ -232,10 +234,17 @@ QString columnSections(const Document& doc) {
     return out;
 }
 
-QImage grabCanvas(QWidget& canvas) {
-    QImage image(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+constexpr int kFigureDetail = 3;  // 2700 pontos na largura da página: 380 por polegada
+// A figura é desenhada já na resolução do papel (e não uma cópia da tela).
+template <class C>
+QImage grabCanvas(C& canvas) {
+    QImage image(canvas.size() * kFigureDetail, QImage::Format_RGB32);
+    image.setDevicePixelRatio(kFigureDetail);
     image.fill(Qt::white);
-    canvas.render(&image);
+    QPainter p(&image);
+    canvas.paintScene(p);
+    p.end();
+    image.setDevicePixelRatio(1);
     return image;
 }
 }
@@ -248,7 +257,10 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     const auto nodes = document.selectedNodes(), elements = document.selectedElements(),
                loads = document.selectedLoads(), supports = document.selectedSupports();
     document.clearSelection();
-    const QSize size(1100, 720);
+    // O memorial é da estrutura inteira, também com grupos ocultos na tela.
+    const auto hidden = document.hiddenGroups();
+    document.setHiddenGroups({});
+    const QSize size(m.spatial() ? QSize(900, 1000) : QSize(900, 580));
     // A figura da estrutura traz todas as cargas; as outras, o que está na tela e a
     // envoltória das combinações.
     const int shown = document.shownCombination();
@@ -325,6 +337,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
             }
         }
     }
+    document.setHiddenGroups(hidden);
     document.select(nodes, elements, loads, supports);
     return out;
 }
@@ -441,9 +454,12 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     // Figuras.
     out += "<h2 style='page-break-before:always'>5. Figuras</h2>";
-    for (std::size_t i = 0; i < figures.size(); ++i)
-        out += "<p><b>" + figures[i].title + "</b><br><img src='figura" + QString::number(i) + "' width='" +
-               QString::number(width) + "'></p>";
+    for (std::size_t i = 0; i < figures.size(); ++i) {
+        // O título nunca se separa da figura: uma por página se for alta, senão duas.
+        const bool tall = figures[i].image.height() > 0.75 * figures[i].image.width();
+        out += (i && (tall || i % 2 == 0) ? "<p style='page-break-before:always'><b>" : "<p><b>") + figures[i].title +
+               "</b><br><img src='figura" + QString::number(i) + "' width='" + QString::number(width) + "'></p>";
+    }
 
     // 6. Resultados.
     out += "<h2 style='page-break-before:always'>6. Resultados da análise</h2>";
@@ -491,11 +507,14 @@ QString writeReport(Document& document, const QString& path) {
         QPdfWriter pdf(&file);
         pdf.setPageSize(QPageSize(QPageSize::A4));
         pdf.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
-        pdf.setResolution(96);
+        pdf.setResolution(600);
         pdf.setTitle("Memorial de cálculo");
         pdf.setCreator(QString("SIGMA ") + QString::fromUtf8(build::kVersion));
-        const QSizeF page = pdf.pageLayout().paintRectPixels(pdf.resolution()).size();
+        // O texto é composto a 96 por polegada e ampliado: as letras são vetores.
+        constexpr int kLayout = 96;
+        const QSizeF page = pdf.pageLayout().paintRectPixels(kLayout).size();
         QTextDocument text;
+        text.setUseDesignMetrics(true);
         QFont font = text.defaultFont();
         font.setPointSizeF(9);
         text.setDefaultFont(font);
@@ -503,7 +522,25 @@ QString writeReport(Document& document, const QString& path) {
             text.addResource(QTextDocument::ImageResource, QUrl("figura" + QString::number(i)), figures[i].image);
         text.setHtml(reportHtml(document, figures, static_cast<int>(page.width()) - 4));
         text.setPageSize(page);
-        text.print(&pdf);
+        QPainter p(&pdf);
+        // Sem isto as figuras são gravadas em JPEG, com borrões em volta das letras.
+        p.setRenderHint(QPainter::LosslessImageRendering);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        const double zoom = static_cast<double>(pdf.resolution()) / kLayout;
+        p.scale(zoom, zoom);
+        const int pages = text.pageCount();
+        for (int i = 0; i < pages; ++i) {
+            if (i) pdf.newPage();
+            p.save();
+            p.translate(0, -i * page.height());
+            const QRectF area(0, i * page.height(), page.width(), page.height());
+            p.setClipRect(area);
+            QAbstractTextDocumentLayout::PaintContext context;
+            context.clip = area;
+            context.palette.setColor(QPalette::Text, Qt::black);
+            text.documentLayout()->draw(&p, context);
+            p.restore();
+        }
     }
     if (!file.commit()) return "Não foi possível gravar o arquivo: " + file.errorString();
     return {};

@@ -36,6 +36,7 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
     connect(document_, &Document::changed, this, [this] { fitted_ = false; });
     connect(document_, &Document::selectionChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::resultsChanged, this, QOverload<>::of(&QWidget::update));
+    connect(document_, &Document::visibilityChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::pasteChanged, this, QOverload<>::of(&QWidget::update));
 }
 
@@ -89,11 +90,33 @@ void Canvas::setBucklingMode(int mode) {
 
 DiagramLayout Canvas::diagram() const {
     if (!document_->results()) return {};
-    if (const auto* envelope = document_->shownEnvelope(); envelope && stressorOf(plot_))
-        return layoutEnvelope(document_->model(), *document_->results(), *envelope, plot_, camera_, diagramScale_,
-                              QFontMetricsF(font()));
-    auto out = layoutDiagram(document_->model(), *document_->results(), plot_, camera_, diagramScale_,
-                             QFontMetricsF(font()), bucklingMode_);
+    // Com grupos ocultos, só os trechos à vista; a escala continua a da estrutura inteira.
+    std::optional<solver::Results> visible;
+    const bool some = !document_->hiddenGroups().isEmpty();
+    const auto gone = [this](const auto& piece) { return !document_->elementShown(piece.element); };
+    if (some) {
+        visible = *document_->results();
+        std::erase_if(visible->pieces, gone);
+        for (auto& mode : visible->modes) std::erase_if(mode.pieces, gone);
+    }
+    const auto& results = some ? *visible : *document_->results();
+    if (const auto* envelope = document_->shownEnvelope(); envelope && stressorOf(plot_)) {
+        if (!some)
+            return layoutEnvelope(document_->model(), results, *envelope, plot_, camera_, diagramScale_,
+                                  QFontMetricsF(font()));
+        solver::Envelope part;
+        const auto& all = document_->results()->pieces;
+        for (std::size_t i = 0; i < all.size() && i < envelope->high.size(); ++i)
+            if (!gone(all[i])) {
+                part.high.push_back(envelope->high[i]);
+                part.low.push_back(envelope->low[i]);
+            }
+        for (const auto& bar : envelope->bars)
+            if (!gone(bar)) part.bars.push_back(bar);
+        return layoutEnvelope(document_->model(), results, part, plot_, camera_, diagramScale_, QFontMetricsF(font()));
+    }
+    auto out = layoutDiagram(document_->model(), results, plot_, camera_, diagramScale_, QFontMetricsF(font()),
+                             bucklingMode_);
     if (const int shown = document_->shownCombination(); shown >= 0 && !out.title.isEmpty()) {
         const auto& c = document_->combined()->list[static_cast<std::size_t>(shown)];
         out.title << QString::fromStdString(c.name() + ": " + c.formula());
@@ -144,8 +167,8 @@ model::Point Canvas::gridPoint(QPointF screen) const {
 model::Point Canvas::placement(QPointF screen) const {
     const auto& m = document_->model();
     // Cargas "grudam" no nó com folga, para não ficarem um pouco fora dele.
-    if (const auto node = view::nodeAt(m, camera_, screen, 14)) return m.position(*node);
-    const auto element = view::elementAt(m, camera_, screen, 2 * view::kElementRadiusPx);
+    if (const auto node = nodeUnder(screen, 14)) return m.position(*node);
+    const auto element = elementUnder(screen, 2 * view::kElementRadiusPx);
     if (!element) return gridPoint(screen);
     // Sobre a barra: o snap vale para X, para Y ou para a distância, conforme a direção.
     const model::Point a = m.position(m.elements().at(*element).start), t = m.direction(*element);
@@ -156,6 +179,19 @@ model::Point Canvas::placement(QPointF screen) const {
     else if (std::abs(t.x) < 1e-9) s = (grid.apply(world.y()) - a.y) / t.y;
     else s = grid.apply(s);
     return m.pointOn(*element, std::clamp(s, 0.0, m.length(*element)));
+}
+
+std::optional<int> Canvas::nodeUnder(QPointF screen, double radius) const {
+    return view::nodeAt(document_->model(), camera_, screen, radius, [this](int id) { return document_->nodeShown(id); });
+}
+
+std::optional<int> Canvas::elementUnder(QPointF screen, double radius) const {
+    return view::elementAt(document_->model(), camera_, screen, radius,
+                           [this](int id) { return document_->elementShown(id); });
+}
+
+bool Canvas::detailShown(const std::vector<int>& elements) const {
+    return std::any_of(elements.begin(), elements.end(), [this](int id) { return document_->elementShown(id); });
 }
 
 QPointF Canvas::nodeOnScreen(int node) const {
@@ -173,6 +209,7 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
     const auto& m = document_->model();
     QList<std::pair<QString, QPointF>> out;
     for (const auto& [id, n] : m.nodes()) {
+        if (!document_->nodeShown(id)) continue;
         const auto s = m.supports().count(id) ? m.supports().at(id) : model::Support{};
         const bool leftSymbol = s.ux && !s.uy && m.supportFacing(id) == model::Facing::Left;
         out.append({QString("N%1").arg(id),
@@ -181,6 +218,7 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
                                                                 : QPointF(-37, 18))});
     }
     for (const auto& [id, e] : m.elements()) {
+        if (!document_->elementShown(id)) continue;
         const auto t = m.direction(id);
         const QPointF middle = (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2;
         out.append({QString::fromStdString(m.elementName(id)), middle - QPointF(-t.y, -t.x) * 34 + QPointF(-8, 0)});
@@ -190,6 +228,11 @@ QList<std::pair<QString, QPointF>> Canvas::labels() const {
 
 void Canvas::paintEvent(QPaintEvent*) {
     QPainter p(this);
+    paintScene(p);
+}
+
+void Canvas::paintScene(QPainter& p) {
+    p.setFont(font());
     p.fillRect(rect(), kPaper);
     p.setRenderHint(QPainter::Antialiasing);
     // Por cima de tudo, seja qual for a vista: a prévia da colagem e a janela.
@@ -232,6 +275,7 @@ void Canvas::paintEvent(QPaintEvent*) {
     const bool faded = plot_ == Plot::Deformed || plot_ == Plot::Buckling;  // a original fica ao fundo
     const auto shares = stressShares();
     for (const auto& [id, e] : m.elements()) {
+        if (!document_->elementShown(id)) continue;
         const bool selected = document_->selectedElements().contains(id);
         const auto alerts = alertsOf(id);
         const bool status = plot_ == Plot::Detailing;
@@ -255,6 +299,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         }
     }
     for (const auto& [id, e] : m.elements()) {
+        if (!document_->elementShown(id)) continue;
         const QPointF along = nodeOnScreen(e.end) - nodeOnScreen(e.start);
         drawReleases(p, nodeOnScreen(e.start), along, e.releaseStart);
         drawReleases(p, nodeOnScreen(e.end), -along, e.releaseEnd);
@@ -262,6 +307,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         if (e.springEnd > 0) drawSpring(p, nodeOnScreen(e.end), -along);
     }
     for (const auto& [id, s] : m.supports()) {
+        if (!document_->nodeShown(id)) continue;
         const QPointF at = nodeOnScreen(id);
         p.setOpacity(editing ? 1.0 : 0.45);
         drawSupport(p, at, s, m.supportFacing(id));
@@ -272,12 +318,13 @@ void Canvas::paintEvent(QPaintEvent*) {
             p.drawRect(supportArea(at, s, m.supportFacing(id)));
         }
     }
-    for (const auto& shape : editing ? shownLoads(*document_, camera_) : QList<LoadShape>{}) {
+    for (const auto& shape : editing && !skeleton_ ? shownLoads(*document_, camera_) : QList<LoadShape>{}) {
         const bool selected = document_->selectedLoads().contains(shape.id);
         drawLoad(p, m.loads().at(shape.id), shape,
                  !m.loadInside(shape.id) ? kWrong : selected ? kSelected : actionColor(m.loads().at(shape.id).action, kLoad));
     }
     for (const auto& [id, n] : m.nodes()) {
+        if (!document_->nodeShown(id)) continue;
         const bool selected = document_->selectedNodes().contains(id);
         const bool first = firstNode_ == id;
         p.setPen(QPen(selected ? kSelected : first ? kPreview : kInk, 2));
@@ -291,9 +338,10 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
         }
     }
-    if (const auto& results = document_->results(); results && editing && showReactions_ &&
+    if (const auto& results = document_->results(); results && editing && !skeleton_ && showReactions_ &&
         document_->shownCombination() != Document::kEnvelope) {
         for (const auto& r : results->reactions) {
+            if (!document_->nodeShown(r.node)) continue;
             // Com força vertical no mesmo nó, a reação fica embaixo para não encobri-la.
             // Havendo força no nó na mesma direção, fica do lado de sempre para não cobri-la.
             const auto force = [&](model::LoadDirection direction) {
@@ -408,6 +456,7 @@ QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
             }
         }
         const auto& bars = m.details().at(id).elements;
+        if (!detailShown(bars)) continue;
         QString text = bars.size() > 3 ? QString::fromStdString(m.elementName(bars.front()) + "…" + m.elementName(bars.back()))
                                        : QString::fromStdString(m.elementNames(bars));
         const auto design = document_->designs().find(id);
@@ -429,7 +478,7 @@ QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
         out.append({text, camera_.toScreen({(left + right) / 2, y}) + QPointF(0, -26)});
     }
     for (const auto& [id, e] : m.elements()) {
-        if (m.detailOf(id) || std::abs(m.direction(id).y) > 1e-6) continue;
+        if (!document_->elementShown(id) || m.detailOf(id) || std::abs(m.direction(id).y) > 1e-6) continue;
         out.append({tr("%1: sem detalhamento").arg(QString::fromStdString(m.elementName(id))),
                     (nodeOnScreen(e.start) + nodeOnScreen(e.end)) / 2 + QPointF(0, 30)});
     }
@@ -466,7 +515,7 @@ void Canvas::drawCapacity(QPainter& p, double pixels) const {
     const auto& m = document_->model();
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
-        if (design.stations.empty()) continue;
+        if (design.stations.empty() || !detailShown(design.elements)) continue;
         const double gamma = document_->designDivisor(m.details().at(id).params.gammaF);
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         const auto at = [&](double x, double value) {  // momento positivo para baixo
@@ -515,7 +564,7 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
     const auto& m = document_->model();
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
-        if (design.stations.empty()) continue;
+        if (design.stations.empty() || !detailShown(design.elements)) continue;
         const double gamma = document_->designDivisor(m.details().at(id).params.gammaF);
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         // Um rótulo no ponto crítico de cada vão: momento positivo, negativo ou cortante.
@@ -615,7 +664,7 @@ QColor Canvas::alertColor(Alert type) {
 
 std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
     std::vector<Alert> out;
-    if (!showAlerts_) return out;
+    if (!showAlerts_ || skeleton_) return out;
     const auto& overload = document_->overload();
     if (overload && std::any_of(overload->bars.begin(), overload->bars.end(),
                                 [element](const auto& bar) { return bar.element == element; }))
@@ -634,7 +683,7 @@ std::vector<Canvas::Alert> Canvas::alertsOf(int element) const {
 }
 
 QList<Canvas::AlertBox> Canvas::alertBoxes() const {
-    if (!showAlerts_) return {};
+    if (!showAlerts_ || skeleton_) return {};
     const auto& m = document_->model();
     struct Entry { Alert type; QStringList lines; model::Point at, along; QString bar; };
     QList<Entry> entries;
@@ -645,7 +694,7 @@ QList<Canvas::AlertBox> Canvas::alertBoxes() const {
     };
     if (const auto& overload = document_->overload())
         for (const auto& bar : overload->bars)
-            entries.append({Alert::Buckling,
+            if (document_->elementShown(bar.element)) entries.append({Alert::Buckling,
                             {tr("N máximo permitido: %1 kN").arg(decimal(units::toKilo(bar.critical), 1)),
                              tr("N atuante: %1 kN").arg(decimal(units::toKilo(bar.axial), 1))},
                             middle(bar.element), m.direction(bar.element), name(bar.element)});
@@ -658,12 +707,13 @@ QList<Canvas::AlertBox> Canvas::alertBoxes() const {
                 worst[w.element] = w;
         }
         for (const auto& [id, w] : worst)
-            entries.append({Alert::Stress,
+            if (document_->elementShown(id)) entries.append({Alert::Stress,
                             {tr("σ máxima permitida: %1 MPa").arg(decimal(units::toMega(w.limit), 1)),
                              tr("σ atuante: %1 MPa (%2)")
                                  .arg(decimal(units::toMega(w.stress), 1), w.tension ? tr("tração") : tr("compressão"))},
                             middle(id), m.direction(id), name(id)});
         for (const auto& w : document_->deflectionWarnings()) {
+            if (!detailShown(w.elements)) continue;
             // No meio do vão, que pode ter vários elementos.
             double s = w.length / 2;
             int element = w.elements.front();
@@ -738,7 +788,7 @@ void Canvas::drawAlerts(QPainter& p) const {
 }
 
 QString Canvas::alertBanner(Alert type) const {
-    if (!showAlerts_) return {};
+    if (!showAlerts_ || skeleton_) return {};
     const auto names = [this](const std::set<int>& ids) {
         return QString::fromStdString(document_->model().elementNames({ids.begin(), ids.end()}));
     };
@@ -839,7 +889,7 @@ void Canvas::drawStress(QPainter& p, double pixels) const {
     p.save();
     p.setPen(Qt::NoPen);
     for (const auto& piece : document_->results()->pieces) {
-        if (!stressStyled(piece.element)) continue;
+        if (!stressStyled(piece.element) || !document_->elementShown(piece.element)) continue;
         const QPointF normal(-piece.cy, -piece.cx);
         const auto base = [&](double s) {
             return camera_.toScreen({piece.ox + piece.cx * s, piece.oy + piece.cy * s});
@@ -877,7 +927,7 @@ void Canvas::resizeEvent(QResizeEvent*) {
 void Canvas::pointPaste(QPointF screen) {
     const auto& m = document_->model();
     const auto& fragment = *document_->clipboard();
-    const auto node = view::nodeAt(m, camera_, screen);
+    const auto node = nodeUnder(screen);
     std::optional<model::Point3> target;
     if (node) target = m.point3d(*node);
     const model::Point grid = gridPoint(screen);
@@ -902,16 +952,17 @@ void Canvas::selectWindow(QPointF from, QPointF to, bool additive) {
         supports = document_->selectedSupports();
     }
     for (const auto& [id, e] : m.elements()) {
+        if (!document_->elementShown(id)) continue;
         const QPointF a = nodeOnScreen(e.start), b = nodeOnScreen(e.end);
         if (crossing ? segmentTouches(box, a, b) : box.contains(a) && box.contains(b)) elements.insert(id);
     }
     if (plot_ == Plot::Structure) {
         for (const auto& [id, n] : m.nodes())
-            if (box.contains(nodeOnScreen(id))) {
+            if (document_->nodeShown(id) && box.contains(nodeOnScreen(id))) {
                 nodes.insert(id);
                 if (m.supports().count(id)) supports.insert(id);
             }
-        for (const auto& shape : shownLoads(*document_, camera_)) {
+        for (const auto& shape : skeleton_ ? QList<LoadShape>{} : shownLoads(*document_, camera_)) {
             const QRectF area = shape.outline.boundingRect();
             if (crossing ? box.intersects(area) : box.contains(area)) loads.insert(shape.id);
         }
@@ -933,7 +984,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton && plot_ == Plot::Detailing) {
         // Um clique escolhe a viga detalhada inteira; Shift junta barras.
-        const auto element = view::elementAt(document_->model(), camera_, pos, 2 * view::kElementRadiusPx);
+        const auto element = elementUnder(pos, 2 * view::kElementRadiusPx);
         QSet<int> chosen = event->modifiers() & Qt::ShiftModifier ? document_->selectedElements() : QSet<int>{};
         if (element) {
             const int detail = document_->model().detailOf(*element);
@@ -948,14 +999,14 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() != Qt::LeftButton || plot_ != Plot::Structure) return;
     const auto& m = document_->model();
-    const auto node = view::nodeAt(m, camera_, pos);
+    const auto node = nodeUnder(pos);
 
     const bool needsNode = tool_ == Tool::AddElement || tool_ == Tool::AddSupport || tool_ == Tool::AddHinge;
     if (needsNode && !node) {
         emit document_->message(tr("Clique em um nó existente."));
     } else if (tool_ == Tool::AddNode) {
         // Perto de uma barra, o nó cai exatamente sobre ela (e a divide).
-        const model::Point at = view::elementAt(m, camera_, pos) ? placement(pos) : gridPoint(pos);
+        const model::Point at = elementUnder(pos) ? placement(pos) : gridPoint(pos);
         document_->addNode(at.x, at.y);
     } else if (tool_ == Tool::AddElement) {
         if (!firstNode_) {
@@ -1006,14 +1057,14 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         };
         // Prioridade: nó, carga, apoio, elemento.
         std::optional<int> load, support;
-        for (const auto& shape : shownLoads(*document_, camera_))
+        for (const auto& shape : skeleton_ ? QList<LoadShape>{} : shownLoads(*document_, camera_))
             if (shape.outline.containsPoint(pos, Qt::OddEvenFill)) load = shape.id;
         for (const auto& [id, s] : m.supports())
-            if (supportArea(nodeOnScreen(id), s, m.supportFacing(id)).contains(pos)) support = id;
+            if (document_->nodeShown(id) && supportArea(nodeOnScreen(id), s, m.supportFacing(id)).contains(pos)) support = id;
         if (node) toggle(nodes, *node);
         else if (load) toggle(loads, *load);
         else if (support) toggle(supports, *support);
-        else if (const auto element = view::elementAt(m, camera_, pos)) toggle(elements, *element);
+        else if (const auto element = elementUnder(pos)) toggle(elements, *element);
         else windowFrom_ = pos;  // no vazio: arrastar abre a janela
         document_->select(nodes, elements, loads, supports);
     }

@@ -1,9 +1,13 @@
 #include "core/model/StructuralModel.h"
+#include "core/model/Fragment.h"
 #include "core/units/Number.h"
+#include "persistence/ProjectSerializer.h"
 #include "visualization/Camera.h"
 #include "visualization/SnapGrid.h"
 
 #include <gtest/gtest.h>
+
+#include <filesystem>
 
 using namespace viga;
 using model::StructuralModel;
@@ -123,4 +127,40 @@ TEST(Model, BeamsAreNamedVAndColumnsP) {
     EXPECT_EQ(m.elementNames({1, 2, 3, 4, 5}), "P1, V1, P2, V2, E1");
     m.remove({}, {1});
     EXPECT_EQ(m.elementName(3), "P1");
+}
+
+TEST(Model, GroupsFollowSplitCopyAndTheFile) {
+    viga::persistence::Project p;
+    auto& m = p.model;
+    m.addNode3d({0, 0, 0}, false);
+    m.addNode3d({6, 0, 0}, false);
+    ASSERT_FALSE(m.addElement(1, 2));
+    int group = 0;
+    ASSERT_FALSE(m.putGroup(0, "Vigas externas", &group));
+    EXPECT_TRUE(m.putGroup(0, "Vigas externas"));
+    EXPECT_TRUE(m.putGroup(0, " "));
+    EXPECT_TRUE(m.setGroup({1}, 99));
+    ASSERT_FALSE(m.setGroup({1}, group));
+    // As duas partes de uma barra dividida continuam no grupo.
+    ASSERT_FALSE(m.addNode3d({2, 0, 0}, true));
+    ASSERT_EQ(m.elements().size(), 2u);
+    for (const auto& [id, e] : m.elements()) EXPECT_EQ(e.group, group);
+    // Só os grupos mudaram: o cálculo continua valendo.
+    auto other = m;
+    other.removeGroup(group);
+    EXPECT_FALSE(other == m);
+    EXPECT_TRUE(other.sameExceptGroups(m));
+    EXPECT_EQ(other.elements().begin()->second.group, 0);
+    other.setRoll(1, 0.5);
+    EXPECT_FALSE(other.sameExceptGroups(m));
+    // Cópia colada fica no mesmo grupo.
+    const auto fragment = viga::model::copyFragment(m, {{}, {1, 2}, {}, {}});
+    const auto pasted = viga::model::paste(m, fragment, {0, 0, 3});
+    ASSERT_EQ(pasted.elements.size(), 2u);
+    for (const auto& [id, e] : m.elements()) EXPECT_EQ(e.group, group);
+    // Ida e volta pelo arquivo.
+    const auto file = std::filesystem::temp_directory_path() / "sigma_grupos.viga";
+    viga::persistence::save(file, p);
+    EXPECT_TRUE(viga::persistence::load(file).model == m);
+    std::filesystem::remove(file);
 }

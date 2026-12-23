@@ -135,11 +135,20 @@ const concrete::Design* Canvas3D::designOf(int element, double* offset) const {
     return &design;
 }
 
+double Canvas3D::columnUse(int element) const {
+    const int detail = document_->model().detailOf(element);
+    const auto found = document_->columnDesigns().find(detail);
+    if (!detail || found == document_->columnDesigns().end()) return -1;
+    const auto* lance = found->second.lanceOf(element);
+    if (!lance || !found->second.errors.empty()) return 2;
+    // Um lance que atende não fica vermelho por causa de outro.
+    return lance->bars() ? lance->worst : 2;
+}
+
 void Canvas3D::setDiagrams(unsigned diagrams) {
     if (diagrams == diagrams_) return;
-    // Com diagramas, a deformada sai da frente; sem eles, volta.
-    if (!diagrams_) showDeformed_ = false;
-    if (!diagrams) showDeformed_ = true;
+    // Com diagramas, a deformada sai da frente. Ela só volta se for pedida.
+    if (diagrams && !diagrams_) showDeformed_ = false;
     diagrams_ = diagrams;
     redraw();
     emit diagramsChanged();
@@ -401,7 +410,11 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
                     QColor colour = Canvas::stressColor(shareAt(what, piece, (a + b) / 2));
                     colour.setAlpha(look.line == Qt::SolidLine ? 95 : 60);
                     double offset = 0;
-                    if (const auto* design = designOf(piece.element, &offset)) {
+                    if (const double use = columnUse(piece.element);
+                        use >= 0 && (what == solver::Stressor::Moment || what == solver::Stressor::Axial)) {
+                        colour = utilizationColor(use);
+                        colour.setAlpha(150);
+                    } else if (const auto* design = designOf(piece.element, &offset)) {
                         const auto& st = design->at(offset + (a + b) / 2);
                         double ratio = -1;
                         if (look.effort == Effort::MomentZ) ratio = st.momentUnresisted() ? 2 : st.momentRatio();
@@ -507,13 +520,48 @@ std::vector<std::pair<QColor, QString>> Canvas3D::legend() const {
         if (scale.what == barStressor() && scale.largest > 0)
             lines.push_back({QColor(35, 40, 50),
                              Canvas::stressLegend(scale.intensity, scale.what, scale.largest)
-                                 .replace(". Azul", ".\nAzul")});
-    if (std::any_of(document_->designs().begin(), document_->designs().end(),
-                    [](const auto& entry) { return !entry.second.stations.empty(); }))
-        lines.push_back({QColor(35, 40, 50), tr("Vigas detalhadas, pelo aproveitamento: verde < 60% · verde-amarelado "
-                                                "60–80% · amarelo 80–100%\nvermelho: passa do permitido ou o "
-                                                "detalhamento não atende.")});
+                                 .section(" Azul", 0, 0) + tr(" É comparação, não verificação.")});
     return lines;
+}
+
+namespace {
+bool anyDetailed(const Document& d) {
+    return !d.columnDesigns().empty() ||
+           std::any_of(d.designs().begin(), d.designs().end(),
+                       [](const auto& entry) { return !entry.second.stations.empty(); });
+}
+}
+
+// As duas escalas, com a amostra de cada cor.
+void Canvas3D::drawColourKey(QPainter& p, double y) const {
+    if (!stressColors_) return;
+    const auto line = [&](const QString& title, const std::vector<std::pair<QColor, QString>>& items) {
+        const double h = p.fontMetrics().height();
+        double x = 10;
+        double width = p.fontMetrics().horizontalAdvance(title) + 8;
+        for (const auto& [colour, text] : items) width += 12 + 5 + p.fontMetrics().horizontalAdvance(text) + 12;
+        p.fillRect(QRectF(x - 3, y - h + 3, width, h + 1), QColor(255, 255, 255, 225));
+        p.setPen(QColor(35, 40, 50));
+        p.drawText(QPointF(x, y), title);
+        x += p.fontMetrics().horizontalAdvance(title) + 8;
+        for (const auto& [colour, text] : items) {
+            p.fillRect(QRectF(x, y - 10, 12, 12), colour);
+            x += 17;
+            p.drawText(QPointF(x, y), text);
+            x += p.fontMetrics().horizontalAdvance(text) + 12;
+        }
+        y += h + 2;
+    };
+    const bool detailed = anyDetailed(*document_);
+    if (!colors_.empty())
+        line(detailed ? tr("Sem detalhamento, % da maior:") : tr("% da maior:"),
+             {{Canvas::stressColor(0.1), "< 20"}, {Canvas::stressColor(0.3), "20–40"},
+              {Canvas::stressColor(0.5), "40–60"}, {Canvas::stressColor(0.7), "60–80"},
+              {Canvas::stressColor(0.9), "> 80"}});
+    if (detailed)
+        line(tr("Detalhadas, % do permitido:"),
+             {{utilizationColor(0.3), "< 60"}, {utilizationColor(0.7), "60–80"}, {utilizationColor(0.9), "80–100"},
+              {utilizationColor(1.5), tr("> 100 ou não atende")}});
 }
 
 void Canvas3D::reserveLegend(QPainter& p) const {
@@ -524,6 +572,7 @@ void Canvas3D::reserveLegend(QPainter& p) const {
             written_ << QRectF(p.fontMetrics().boundingRect(line)).translated(10, y);
             y += p.fontMetrics().height() + 2;
         }
+    if (stressColors_) written_ << QRectF(8, y - p.fontMetrics().height(), 480, 2 * p.fontMetrics().height() + 6);
     // O canto do aviso de valores sem espaço.
     written_ << QRectF(width() - 470, height() - 26, 470, 26);
 }
@@ -540,8 +589,10 @@ void Canvas3D::drawLegend(QPainter& p) const {
             p.drawText(QPointF(10, y), line);
             y += p.fontMetrics().height() + 2;
         }
+    drawColourKey(p, y);
     if (hidden_ > 0) {
-        const QString text = tr("%1 valor(es) sem espaço: aproxime com a roda ou clique na barra.").arg(hidden_);
+        const QString text = (isVisible() ? tr("%1 valor(es) sem espaço: aproxime com a roda ou clique na barra.")
+                                          : tr("%1 valor(es) sem espaço na figura: veja as tabelas.")).arg(hidden_);
         const double x = width() - p.fontMetrics().horizontalAdvance(text) - 10;
         p.setPen(QColor(110, 110, 110));
         p.drawText(QPointF(x, height() - 10), text);
@@ -551,7 +602,7 @@ void Canvas3D::drawLegend(QPainter& p) const {
 // Todos os esforços no ponto da barra sob o mouse.
 void Canvas3D::drawReadout(QPainter& p) const {
     const auto& r = document_->spatialResults();
-    if (!r || !shape_.empty() || tool_ != Canvas::Tool::Select || !cursor_ || !hovering_ || pan_ || orbit_) return;
+    if (!r || skeleton_ || !shape_.empty() || tool_ != Canvas::Tool::Select || !cursor_ || !hovering_ || pan_ || orbit_) return;
     const auto& m = document_->model();
     if (nodeUnder(*cursor_, kNodePx)) return;
     const auto element = elementUnder(*cursor_, 10);

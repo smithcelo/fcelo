@@ -39,6 +39,14 @@ public:
         showAlerts_ = show;
         update();
     }
+    // Só barras, nós e apoios: nada de cargas, reações ou avisos.
+    bool skeleton() const { return skeleton_; }
+    void setSkeleton(bool on) {
+        skeleton_ = on;
+        update();
+    }
+    // Desenha em outro lugar, na resolução dele (figuras do memorial).
+    void paintScene(QPainter& p);
     // Avisos, cada tipo com sua cor: flambagem, tensão e flecha.
     enum class Alert { Buckling, Stress, Deflection };
     static QColor alertColor(Alert type);
@@ -99,6 +107,9 @@ private:
     model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QPointF nodeOnScreen(int node) const;
+    std::optional<int> nodeUnder(QPointF screen, double radius = 8) const;  // só o que está à vista
+    std::optional<int> elementUnder(QPointF screen, double radius = 6) const;
+    bool detailShown(const std::vector<int>& elements) const;
     void drawAlerts(QPainter& p) const;
     void drawCapacity(QPainter& p, double pixels) const;
     void drawCapacityText(QPainter& p) const;
@@ -120,7 +131,7 @@ private:
     Plot plot_ = Plot::Structure;
     double diagramScale_ = 1;
     int bucklingMode_ = 0;
-    bool showReactions_ = true;
+    bool showReactions_ = true, skeleton_ = false;
     bool showValues_ = true, showAlerts_ = true;
     bool fitted_ = false;  // vista enquadrada e não mexida: acompanha o tamanho da área
     std::optional<int> firstNode_;      // criação de elemento

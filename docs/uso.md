@@ -1,4 +1,4 @@
-SIGMA 0.22.0
+SIGMA 0.23.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -126,8 +126,8 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   Cálculo 3D (F5)
   - Linear, com flexão nos dois sentidos, força normal e torção. O peso próprio
     entra se a caixa estiver ligada.
-  - Na vista: deformada ampliada (tracejado roxo, caixa "Deformada") e reações
-    em verde (V mostra ou esconde).
+  - Na vista: reações em verde (V mostra ou esconde). A deformada ampliada
+    (tracejado roxo) só aparece em Elástica (5) ou na caixa "Deformada".
   - Painel: com um nó selecionado, as reações; com uma barra, máximos e mínimos
     de N, cortantes, torção e momentos.
   - Aba Resultados: reações (com a soma), esforços por barra e deslocamentos.
@@ -138,7 +138,7 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   Diagramas sobre a estrutura
   - Depois de calcular, marque N, V, T e/ou M na linha "Diagramas" (marcar já
     calcula). Os botões DEC (2), DMF (3) e DEN (4) mostram um de cada vez;
-    Estrutura (1) tira todos e volta a deformada.
+    Estrutura (1) tira todos, e também a deformada.
   - N em verde-azulado (positivo é tração), V em azul, T em marrom, M em
     magenta, no lado tracionado. Cheio: plano da altura da seção (Vy, Mz);
     tracejado: plano lateral (Vz, My).
@@ -175,6 +175,10 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     causa, em comparação com a barra mais solicitada: azul < 20%, ciano 20 a
     40%, verde 40 a 60%, laranja 60 a 80%, vermelho > 80%. Usa o momento (ou o
     primeiro diagrama marcado). Os diagramas são preenchidos com a mesma escala.
+    É uma comparação entre barras: vermelho aqui não quer dizer que não passa.
+  - Vigas e pilares detalhados usam outra escala, a do aproveitamento (atuante
+    sobre permitido): verde < 60%, verde-amarelado 60 a 80%, amarelo 80 a 100%,
+    vermelho > 100% ou não atende. A legenda na tela mostra as duas.
   - Tensão acima da resistência (roxo) e flecha acima do limite (marrom):
     faixa no alto e, sem diagramas na tela, contorno na barra (a cor de tensão
     continua por dentro) e caixas com o permitido e o atuante. Com a escala
@@ -224,11 +228,31 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - Só a seleção: isola o que estiver selecionado.
   - O filtro é apenas da vista: nada é excluído.
 
+ESQUELETO E GRUPOS
+  Esqueleto (K): só barras, nós e apoios, em 2D e 3D, mesmo depois de calcular.
+  Somem deformada, diagramas, cargas, reações, cores, lajes e avisos. K de novo
+  volta ao que estava; pedir um diagrama também sai do esqueleto.
+
+  Grupos (aba ao lado de Propriedades, ou Ctrl+G): toda barra nasce no grupo
+  "Padrão". Para criar "Vigas externas", selecione as barras, clique em "Novo
+  grupo" e digite o nome.
+  - Desmarcar a caixa de um grupo tira as barras dele do desenho, com os nós,
+    apoios, cargas, reações e diagramas delas. "Ver só este" oculta os outros.
+  - O cálculo usa SEMPRE todas as barras. Uma faixa acima do desenho avisa que
+    há barras ocultas e tem o atalho "Mostrar tudo".
+  - O que está oculto não é selecionado nem apagado sem aviso. Uma laje só
+    aparece se todas as vigas do contorno estiverem à vista.
+  - A barra também troca de grupo no painel dela, em "Grupo". Dividir, copiar e
+    colar mantêm o grupo. Excluir um grupo não exclui barras.
+  - Os grupos ficam no projeto; o que está oculto, não: ao abrir, tudo aparece.
+  - O memorial traz sempre a estrutura inteira.
+
 ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).
   - "Exportar memorial de cálculo (PDF)": critérios, materiais, geometria,
     cargas, figuras com os diagramas, resultados, detalhamento de vigas,
     pilares e lajes e o quantitativo. Se faltar cálculo, ele calcula antes.
+    As figuras saem a 380 pontos por polegada; o texto é vetorial.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).

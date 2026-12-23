@@ -78,7 +78,6 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     auto* deformed = deformed_ = new QCheckBox(tr("Deformada"));
     deformed->setObjectName("view3dDeformed");
     deformed->setFocusPolicy(Qt::NoFocus);
-    deformed->setChecked(true);
     deformed->setToolTip(tr("Aparece depois de Calcular (F5)."));
     connect(deformed, &QCheckBox::clicked, this, [this](bool on) { canvas_->setShowDeformed(on); });
     top->addWidget(deformed);

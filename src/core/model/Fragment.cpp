@@ -203,6 +203,7 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             if (p.springStart > 0) m.setSpring(id, true, p.springStart);
             if (p.springEnd > 0) m.setSpring(id, false, p.springEnd);
             m.setRoll(id, p.roll);
+            if (m.groups().count(p.group)) m.setGroup({id}, p.group);
         }
 
         for (std::size_t i = 0; i < f.vertices.size(); ++i) {

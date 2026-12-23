@@ -67,6 +67,14 @@ public:
         showAlerts_ = on;
         redraw();
     }
+    // Só barras, nós e apoios: nada de resultados, cargas, avisos ou cores.
+    bool skeleton() const { return skeleton_; }
+    void setSkeleton(bool on) {
+        skeleton_ = on;
+        redraw();
+    }
+    // Desenha a cena em outro lugar, na resolução dele (figuras do memorial).
+    void paintScene(QPainter& p);
     int sceneRenders() const { return renders_; }  // quantas vezes a imagem guardada foi refeita
     // Forma de um modo (flambagem ou vibração) no lugar dos resultados; vazia:
     // volta ao normal. Com animação, a forma vai e volta.
@@ -182,6 +190,9 @@ private:
     void drawAlerts(QPainter& p) const;
     // Viga detalhada: a cor passa a ser o aproveitamento (atuante/permitido).
     const concrete::Design* designOf(int element, double* offset = nullptr) const;
+    // Aproveitamento do pilar detalhado nesta barra; -1 sem detalhamento calculado.
+    double columnUse(int element) const;
+    void drawColourKey(QPainter& p, double y) const;
     void drawTarget(QPainter& p) const;
 
     Document* document_;
@@ -204,7 +215,7 @@ private:
     bool objectSnap_ = true;  // apontar para um nó ou barra vale mais que a cota Z
     bool hovering_ = false;
     bool showLoads_ = true;
-    bool showReactions_ = true, showDeformed_ = true;
+    bool showReactions_ = true, showDeformed_ = false, skeleton_ = false;
     const Canvas* options_ = nullptr;
     mutable QList<std::pair<int, QRectF>> loadAreas_;  // refeitas a cada desenho
     mutable QList<QRectF> written_;                    // textos já no desenho

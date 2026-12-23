@@ -138,6 +138,23 @@ void PropertiesPanel::refresh() {
     const auto propertyRows = [&] {
         form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
         form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
+        // Grupo de exibição.
+        auto* group = new QComboBox;
+        group->setObjectName("elementGroup");
+        group->setToolTip(tr("Serve para mostrar e ocultar barras no desenho (aba Grupos). Não muda o cálculo."));
+        group->addItem(tr("Padrão"), 0);
+        for (const auto& [id, name] : m.groups()) group->addItem(QString::fromStdString(name), id);
+        QSet<int> groups;
+        for (int id : document_->selectedElements()) groups.insert(m.elements().at(id).group);
+        if (groups.size() > 1) group->insertItem(0, tr("Valores variados"), -1);
+        group->setCurrentIndex(groups.size() > 1 ? 0 : group->findData(*groups.begin()));
+        group->addItem(tr("Novo grupo..."), -2);
+        connect(group, &QComboBox::activated, this, [this, group](int index) {
+            const int id = group->itemData(index).toInt();
+            if (id == -2) emit newGroupRequested();
+            else if (id >= 0) document_->setGroup(document_->selectedElements(), id);
+        });
+        form->addRow(tr("Grupo"), group);
         // Concreto armado: de qual detalhamento faz parte e o botão para abrir.
         QSet<int> details;
         bool horizontal = true, upright = true;

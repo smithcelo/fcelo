@@ -77,6 +77,50 @@ std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElemen
     return std::nullopt;
 }
 
+std::string StructuralModel::groupName(int id) const {
+    const auto found = groups_.find(id);
+    return found == groups_.end() ? "Padrão" : found->second;
+}
+
+std::optional<std::string> StructuralModel::putGroup(int id, const std::string& name, int* created) {
+    if (name.find_first_not_of(" \t") == std::string::npos) return "Dê um nome ao grupo.";
+    if (id && !groups_.count(id)) return "Grupo inexistente.";
+    if (name == "Padrão") return "O nome Padrão é o do grupo inicial.";
+    for (const auto& [other, text] : groups_)
+        if (other != id && text == name) return "Já existe um grupo com este nome.";
+    const int target = id ? id : groups_.empty() ? 1 : groups_.rbegin()->first + 1;
+    groups_[target] = name;
+    if (created) *created = target;
+    return std::nullopt;
+}
+
+void StructuralModel::removeGroup(int id) {
+    if (!groups_.erase(id)) return;
+    for (auto& [element, e] : elements_)
+        if (e.group == id) e.group = 0;
+}
+
+std::optional<std::string> StructuralModel::setGroup(const std::vector<ElementId>& elements, int group) {
+    if (group && !groups_.count(group)) return "Grupo inexistente.";
+    for (ElementId id : elements)
+        if (!elements_.count(id)) return "Barra inexistente.";
+    for (ElementId id : elements) elements_.at(id).group = group;
+    return std::nullopt;
+}
+
+bool StructuralModel::insertGroup(int id, const std::string& name) {
+    return id > 0 && !name.empty() && groups_.emplace(id, name).second;
+}
+
+bool StructuralModel::sameExceptGroups(const StructuralModel& other) const {
+    const auto plain = [](StructuralModel m) {
+        m.groups_.clear();
+        for (auto& [id, e] : m.elements_) e.group = 0;
+        return m;
+    };
+    return plain(*this) == plain(other);
+}
+
 std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, ElementId* created) {
     if (!nodes_.count(a) || !nodes_.count(b)) return "Nó inexistente.";
     if (a == b) return "Um elemento precisa de dois nós diferentes.";
