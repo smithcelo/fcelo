@@ -21,6 +21,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QDialogButtonBox>
 #include <QDialog>
 #include <QCloseEvent>
@@ -104,6 +105,25 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     spatialBanner_->setStyleSheet("background:#4a5568; color:white; padding:3px;");
     spatialBanner_->hide();
     stack->addWidget(spatialBanner_);
+    // O que os diagramas mostram; só aparece depois de calcular com combinações. Fica
+    // junto do desenho, e não nas barras, que em tela estreita escondem o fim.
+    shownBar_ = new QWidget;
+    auto* shownLine = new QHBoxLayout(shownBar_);
+    shownLine->setContentsMargins(6, 2, 6, 2);
+    shownBox_ = new QComboBox;
+    shownBox_->setObjectName("shownCombination");
+    shownBox_->setMinimumContentsLength(34);
+    shownBox_->setMaxVisibleItems(30);
+    shownBox_->setToolTip(tr("Combinação mostrada na tela, nos diagramas e nos resultados. O dimensionamento usa sempre "
+                             "todas as combinações últimas."));
+    shownLine->addWidget(new QLabel(tr("Combinação na tela:")));
+    shownLine->addWidget(shownBox_);
+    shownLine->addStretch(1);
+    shownBar_->hide();
+    stack->addWidget(shownBar_);
+    connect(shownBox_, &QComboBox::activated, this, [this](int index) {
+        if (!document_->showCombination(shownBox_->itemData(index).toInt())) updateShown();
+    });
     pasteBar_ = new PasteBar(document_);
     stack->addWidget(pasteBar_);
     views_ = new QStackedWidget;
@@ -490,19 +510,6 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(calculate);
     toolbar->addWidget(analysisBox_);
-
-    // O que os diagramas mostram; só aparece depois de calcular com combinações.
-    shownBox_ = new QComboBox;
-    shownBox_->setObjectName("shownCombination");
-    shownBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    shownBox_->setToolTip(tr("Combinação mostrada na tela, nos diagramas e nos resultados. O dimensionamento usa sempre "
-                             "todas as combinações últimas."));
-    shownOptions_ = {toolbar->addSeparator(), toolbar->addWidget(new QLabel(tr(" Mostrar: "))),
-                     toolbar->addWidget(shownBox_)};
-    for (auto* a : shownOptions_) a->setVisible(false);
-    connect(shownBox_, &QComboBox::activated, this, [this](int index) {
-        if (!document_->showCombination(shownBox_->itemData(index).toInt())) updateShown();
-    });
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -1034,7 +1041,7 @@ void MainWindow::openWalls() {
 
 void MainWindow::updateShown() {
     const auto& all = document_->combined();
-    for (auto* a : shownOptions_) a->setVisible(all.has_value());
+    shownBar_->setVisible(all.has_value());
     if (!all) return;
     const QSignalBlocker block(shownBox_);
     shownBox_->clear();

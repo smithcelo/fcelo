@@ -359,7 +359,7 @@ AÇÕES E COMBINAÇÕES (F7)
   Dimensionamento: vigas, pilares e lajes atendem à pior das últimas em cada
   ponto; a janela do detalhamento diz qual combinação manda. O γf de cada
   detalhamento deixa de valer (fica cinza).
-  "Mostrar", ao lado do tipo de análise: escolhe o que aparece na tela.
+  "Combinação na tela", logo acima do desenho: escolhe o que aparece.
   - "Característico: G + Q": sem coeficientes e sem vento (é o que abre).
   - "Envoltória ELU": o maior e o menor valor entre as últimas, em duas curvas.
   - Uma combinação: diagramas, reações, deslocamentos e só as cargas dela.

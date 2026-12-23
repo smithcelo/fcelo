@@ -96,7 +96,7 @@ private:
     QComboBox* axisBox_ = nullptr;
     QComboBox* actionBox_ = nullptr;
     QComboBox* shownBox_ = nullptr;
-    QList<QAction*> shownOptions_;
+    QWidget* shownBar_ = nullptr;
     QLineEdit* endEdit_ = nullptr;
     QAction* unitLabel_ = nullptr;
     QStringList problems_;

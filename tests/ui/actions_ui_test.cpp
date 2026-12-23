@@ -184,6 +184,13 @@ TEST(ActionsUi, WindAndWallsReachTheCombinationsAndTheDesign) {
     EXPECT_EQ(s.shown()->count(), 2 + static_cast<int>(s.doc().combined()->list.size()));
     shot(&s.w, "combinado");
     EXPECT_TRUE(s.shown()->isVisible());
+    // Também em tela estreita.
+    const QSize before = s.w.size();
+    s.w.resize(1000, 700);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(s.shown()->isVisible());
+    EXPECT_FALSE(s.shown()->visibleRegion().isEmpty());
+    s.w.resize(before);
 
     // Detalhar uma viga e um pilar: a combinação que manda aparece.
     const int beam = *s.beamsAt(3).begin();
