@@ -13,6 +13,8 @@ double mpa(double pascal) { return pascal / 1e6; }
 }
 
 std::string paramError(const Params& p) {
+    if (!(p.camber >= 0 && p.camber <= 0.2)) return "A contraflecha deve ficar entre 0 e 20 cm.";
+    if (!(p.crackLimit >= 0 && p.crackLimit <= 0.001)) return "O limite de fissura deve ficar entre 0 e 1 mm.";
     if (!(p.fck >= 20e6 && p.fck <= kMaxFck)) return "O fck deve estar entre 20 e 50 MPa.";
     if (!(p.fyk >= 250e6 && p.fyk <= 600e6) || !(p.fywk >= 250e6 && p.fywk <= 600e6))
         return "O fyk do aço deve estar entre 250 e 600 MPa.";

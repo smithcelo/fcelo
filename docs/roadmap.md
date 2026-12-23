@@ -15,7 +15,10 @@ pedidos pelo usuário (0.14.0), E (0.17.0 a 0.21.0) e F (0.21.0, com o
 detalhamento de pilares e as lajes). Depois do roteiro original: ações e
 combinações, vento e paredes (0.22.0); esqueleto, grupos de barras e memorial
 em alta resolução, pedidos pelo usuário (0.23.0); sapatas isoladas, itens prontos,
-carga das lajes no painel e exibição por tipo (0.24.0).
+carga das lajes no painel e exibição por tipo (0.24.0); flecha e fissuração das
+vigas, diafragma rígido, alternância e combinações mais rápidas (0.25.0).
+Combinado com o usuário para a 0.26.0: apoio elástico das sapatas e recalque,
+armadura dupla e de suspensão, sugestão de seções e padronização.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, punção, recalque e sapatas associadas ou de divisa. Sugestão para depois: pranchas

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/model/StructuralModel.h"
 
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -45,12 +46,17 @@ double totalLoad(const model::StructuralModel& m, const model::Slab& slab, bool 
 // entre apoios iguais, 60° a partir do lado engastado).
 double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge, double t);
 
+// Nós de cada piso ligados por lajes, para o diafragma rígido. Lajes vizinhas (com
+// pelo menos dois nós em comum) formam um só.
+std::vector<std::vector<model::NodeId>> diaphragms(const model::StructuralModel& m);
+
 // O modelo com as cargas das lajes aplicadas nas vigas, sem as lajes.
 struct Loaded {
     model::StructuralModel model;
     double total = 0;        // N levados às vigas
     double selfWeight = 0;   // dos quais, peso próprio das lajes
     std::vector<std::string> errors;
+    std::map<int, int> origin;  // carga acidental criada -> laje
 };
 Loaded loaded(const model::StructuralModel& m, bool selfWeight);
 }

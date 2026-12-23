@@ -1,5 +1,6 @@
 #pragma once
 #include "core/concrete/Params.h"
+#include "core/concrete/Service.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
 #include "core/results/Results3d.h"
@@ -121,6 +122,11 @@ struct Design {
     std::vector<Option> bottomOptions, topOptions, stirrupOptions;
     double steelMass = 0, stirrupMass = 0;  // kg
     int stirrupCount = 0;
+    // Serviço; vazios se não foi verificado.
+    std::vector<ServiceSpan> spans;
+    std::array<Crack, 2> cracks;         // a pior embaixo e em cima
+    double crackLimit = 0;
+    bool crackSteel = false;             // aço aumentado para limitar as fissuras
     double momentRatio = 0, shearRatio = 0;
     bool momentUnresisted = false, shearUnresisted = false;
 
@@ -135,10 +141,11 @@ struct Design {
 std::string checkBeam(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
 // Com várias combinações, cada ponto é dimensionado para a pior delas.
+// Sem service, a flecha e as fissuras não são verificadas.
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
-              const BeamDetail& detail);
+              const BeamDetail& detail, const ServiceLoads<solver::Results>& service = {});
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
-              const BeamDetail& detail);
+              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service = {});
 // Um só conjunto de esforços característicos, multiplicado pelo γf do detalhamento.
 Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
 Design design(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);

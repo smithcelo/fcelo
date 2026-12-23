@@ -183,7 +183,8 @@
       "aggregate": 0.019,
       "phiBottom": 0.0,
       "phiTop": 0.0,
-      "phiStirrup": 0.0
+      "phiStirrup": 0.0,
+      "camber": 0.01
     }
   ]
 }

@@ -7,7 +7,7 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1), `plumbAxis` (0 = X, 1 = Y), `physicalNonlinearity` (ausente = falso), `gammaF` (do γz; ausente = 1,4) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1), `plumbAxis` (0 = X, 1 = Y), `physicalNonlinearity` (ausente = falso), `gammaF` (do γz; ausente = 1,4), `diaphragm` (lajes como diafragma rígido; ausente = falso) |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada), `unitWeight` (N/m³; 0 = não informado) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y` (vertical: a cota, "Z" na tela), `z` (profundidade, "Y" na tela; 0 nos projetos planos) |
@@ -66,7 +66,8 @@ uniformStirrups}`, em SI (Pa, m). Bitola 0 = escolha automática.
 das seções T. Seções T: `shape` `t` ou `t_inverted`, `dimensions` = [h, bf, bw, hf];
 versões anteriores à 0.20.0 não as desenham.
 `straightBars` e `uniformStirrups` (3.2; ausentes = falso): barras corridas e
-espaçamento único de estribos. Só os dados e as escolhas são gravados; as barras são
+espaçamento único de estribos. `crackLimit` (m; ausente = 0,0003; 0 = não verificar)
+e `camber` (contraflecha, m), da 0.25.0. Só os dados e as escolhas são gravados; as barras são
 recalculadas a cada análise. Versões anteriores à 0.14.0 abrem o arquivo, mas
 ignoram o detalhamento e o peso próprio.
 
@@ -103,7 +104,7 @@ anteriores somariam os dois sentidos do vento.
   `wind_y_minus`. Sem o campo: permanente.
 - `loads[].origin`: `wall` ou `wind` nas cargas criadas pelo programa. Sem o
   campo: desenhada pelo usuário.
-- `settings.analysis.combinations`: `{enabled, gammaG, gammaGFavourable, gammaQ,
+- `settings.analysis.combinations`: `{enabled, alternate (0.25.0; ausente = falso), gammaG, gammaGFavourable, gammaQ,
   gammaW, psi0, psi1, psi2, psi0Wind, psi1Wind, psi2Wind}`. Sem o campo, as
   combinações ficam desligadas.
 - `settings.wind`: os últimos dados usados no vento: `{v0 (m/s), s1, category (1 a

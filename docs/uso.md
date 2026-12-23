@@ -1,4 +1,4 @@
-SIGMA 0.24.0
+SIGMA 0.25.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -400,8 +400,12 @@ AÇÕES E COMBINAÇÕES (F7)
   H/1700 no topo e Hi/850 entre pavimentos (NBR 6118, tabela 13.3).
   Avisos: a tensão usa a pior das combinações raras. A flecha usa a quase
   permanente nas barras de concreto e a pior das raras nas demais.
-  Não entram: ações excepcionais, de construção, temperatura, recalque e a
-  alternância da sobrecarga (Q atua em todos os vãos ao mesmo tempo).
+  Alternância da sobrecarga: marque a caixa na janela. Entram combinações com Q em
+  vãos alternados (xadrez entre vãos e pisos) e em vãos vizinhos, em X e em Y,
+  pelos eixos dos pilares. A NBR 6118 (14.6.6.3) dispensa quando a sobrecarga é de
+  até 5 kN/m² e no máximo metade da carga total; acima disso, os Resultados avisam.
+  Vale para vigas, pilares e sapatas; as lajes são calculadas com tudo carregado.
+  Não entram: ações excepcionais, de construção, temperatura e recalque.
 
 VENTO (Analisar > Vento, NBR 6123:2023)
   Informe a velocidade básica V0 (mapa da norma), o terreno, o uso e o relevo. A
@@ -421,8 +425,18 @@ VENTO (Analisar > Vento, NBR 6123:2023)
   - Os sentidos − são o espelho dos +: só aparecem no desenho ao mostrar uma
     combinação deles.
   Não entram: excentricidade da força (torção do prédio), vizinhança, efeitos
-  dinâmicos, platibanda e cobertura. O programa não tem diafragma rígido: cada
-  fila recebe a sua parte e as vigas repartem o resto.
+  dinâmicos, platibanda e cobertura.
+
+DIAFRAGMA RÍGIDO (Analisar > Lajes como diafragma rígido)
+  Ligado, os nós de cada piso com lajes se movem juntos no plano horizontal, como
+  um corpo rígido: a laje reparte o vento entre os pórticos conforme a rigidez, e o
+  piso gira se a planta for assimétrica. Vale em toda análise 3D, na P-Delta, na
+  flambagem e nas frequências. Projetos novos já vêm com ele; os antigos continuam
+  como estavam, até você ligar.
+  - Lajes vizinhas formam um só diafragma. Um nó preso por apoio fica de fora.
+  - As vigas sob as lajes ficam sem força normal, que passa pela laje.
+  - Desligado (ou sem lajes), as vigas repartem o vento sozinhas.
+  - Não use em pisos com aberturas grandes ou muito alongados.
 
 PAREDES (Analisar > Paredes sobre vigas, NBR 6120:2019)
   Selecione as vigas e escolha a alvenaria e o revestimento (tabela 2 da norma),
@@ -546,7 +560,7 @@ LAJES MACIÇAS (tecla L)
   - Copiar um pavimento (Ctrl+C) leva as lajes junto.
   Limites: só lajes retangulares, maciças, apoiadas nos quatro lados em vigas
   consideradas indeformáveis; a flecha das vigas se soma à da laje; a carga é
-  aplicada em todos os vãos ao mesmo tempo (sem alternância); sem paredes sobre
+  aplicada em todos os vãos ao mesmo tempo; sem paredes sobre
   a laje, balanços, aberturas ou punção.
 
 SAPATAS (tecla B)
@@ -583,10 +597,18 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   ligação mesa-alma. A Emenda 1:2026 da norma
   NÃO foi incorporada (ela altera o cortante do modelo I e a armadura junto
   aos apoios, entre outros pontos).
-  Não faz: armadura dupla, fck acima de 50 MPa, fissuração, flecha com seção
-  fissurada e fluência (nas vigas), armadura de suspensão, emendas e
-  comprimento de apoio. A flecha mostrada usa a seção bruta: não
-  serve para aprovar a flecha de uma viga de concreto.
+  Serviço, nas vigas detalhadas:
+  - Flecha (17.3.2): a da análise na combinação quase permanente, vezes Ic/Ieq
+    (Branson, com as barras escolhidas, média dos trechos de momento positivo e
+    negativo) e vezes 1 + αf (fluência, carga aplicada a 1 mês). O limite é o do
+    campo "Flecha máx.". "Contraflecha" desconta até vão/350.
+  - Fissuras (17.3.3): abertura nas combinações frequentes, contra 0,4 mm (classe
+    I), 0,3 (II e III) ou 0,2 (IV). Se passar, o programa põe mais aço.
+  - Sem detalhamento, a flecha de uma viga de concreto é a da seção bruta, MENOR
+    que a real: não serve para aprovar a viga. Os Resultados avisam.
+  - Projetos sem combinações usam o carregamento lançado inteiro nas duas contas.
+  Não faz: armadura dupla, fck acima de 50 MPa, armadura de suspensão, emendas,
+  comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 

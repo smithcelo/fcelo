@@ -507,6 +507,12 @@ void MainWindow::buildActions() {
     }));
     analyzeMenu->addAction(action(tr("Rigidez à torção (3D)..."), "actionTorsionStiffness", {},
                                   [this] { askTorsionStiffness(); }));
+    diaphragmAction_ = action(tr("Lajes como diafragma rígido (3D)"), "actionDiaphragm", {}, [] {});
+    diaphragmAction_->setCheckable(true);
+    diaphragmAction_->setToolTip(tr("Os nós de cada piso com lajes se movem juntos no plano horizontal: a laje "
+                                    "distribui o vento entre os pórticos."));
+    connect(diaphragmAction_, &QAction::triggered, this, [this](bool on) { setDiaphragm(on); });
+    analyzeMenu->addAction(diaphragmAction_);
     syncAnalysis();
 
     auto* plots = new QActionGroup(this);
@@ -735,6 +741,16 @@ void MainWindow::setSelfWeight(bool on) {
     if (had && document_->analyze()) showPlot(plot);
 }
 
+void MainWindow::setDiaphragm(bool on) {
+    auto options = document_->analysisOptions();
+    if (options.diaphragm == on) return;
+    const bool had = document_->solved() || document_->overload().has_value();
+    const Plot plot = currentPlot();
+    options.diaphragm = on;
+    document_->setAnalysisOptions(options);
+    if (had && document_->analyze()) showPlot(plot);
+}
+
 void MainWindow::openDetail() {
     const auto& m = document_->model();
     std::vector<int> elements(document_->selectedElements().begin(), document_->selectedElements().end());
@@ -833,6 +849,7 @@ void MainWindow::syncAnalysis() {
         const QSignalBlocker block(weightBox_);
         weightBox_->setChecked(document_->analysisOptions().selfWeight);
     }
+    if (diaphragmAction_) diaphragmAction_->setChecked(document_->analysisOptions().diaphragm);
     if (deflectionEdit_) {
         const double ratio = document_->analysisOptions().deflectionRatio;
         deflectionEdit_->setText(ratio > 0 ? QString::number(ratio, 'g', 6).replace('.', ',') : QString());

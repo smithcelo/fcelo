@@ -248,6 +248,8 @@ private:
     bool commit(const model::StructuralModel& next, const QString& text);
     bool refuse(const std::string& reason);
     template <class R> std::vector<concrete::LoadCase<R>> designCases() const;
+    template <class R> concrete::ServiceLoads<R> serviceLoads() const;
+    void mergeBeamDeflections();  // a flecha das vigas detalhadas passa a ser a do detalhamento
     // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não
     // mudam, então os outros detalhamentos são reaproveitados.
     void analyzeAgain(const model::StructuralModel& before, std::map<int, concrete::Design> beams,

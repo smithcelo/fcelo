@@ -2,6 +2,7 @@
 
 #include "core/materials/Material.h"
 #include "core/results/Checks.h"
+#include "core/slabs/Slabs.h"
 #include "core/solver/Expanded.h"
 #include "core/units/Number.h"
 
@@ -285,6 +286,7 @@ std::string Combination::formula() const {
             out += units::formatDecimal(std::round(k * 1000) / 1000) + " ";
         out += actionSymbol(static_cast<Action>(i));
     }
+    if (!arrangement.empty()) out += " (Q em " + arrangement + ")";
     return out.empty() ? "sem cargas" : out;
 }
 
@@ -295,7 +297,83 @@ std::array<bool, kActions> actionsIn(const StructuralModel& m) {
     return out;
 }
 
-std::vector<Combination> combinationsFor(const std::array<bool, kActions>& present, const CombinationOptions& o) {
+std::vector<int> needAlternation(const StructuralModel& m, bool selfWeight) {
+    std::vector<int> out;
+    for (const auto& [id, slab] : m.slabs())
+        if (slab.live > 5000 * (1 + 1e-9) || slab.live > 0.5 * slabs::totalLoad(m, slab, selfWeight) * (1 + 1e-9))
+            out.push_back(id);
+    return out;
+}
+
+// Vãos pelos eixos dos pilares e apoios. Em cada direção: xadrez entre vãos e
+// pisos (máximo momento no vão) e dois vãos vizinhos carregados, um não (máximo
+// sobre o apoio).
+std::vector<Pattern> patternsFor(const StructuralModel& original, const Expanded& expanded) {
+    const StructuralModel& m = expanded.model;
+    std::set<long> lines[2], floors;
+    const auto key = [](double v) { return std::lround(v * 1000); };  // milímetros
+    const auto addNode = [&](model::NodeId node) {
+        const auto p = m.point3d(node);
+        lines[0].insert(key(p.x)), lines[1].insert(key(p.y));
+    };
+    for (const auto& [node, support] : m.supports()) addNode(node);
+    for (const auto& [id, e] : m.elements()) {
+        if (m.vertical(id)) addNode(e.start);
+        else if (m.level(id)) floors.insert(key(m.point3d(e.start).z));
+    }
+    const auto place = [&](const std::set<long>& at, double v) {
+        return static_cast<int>(std::distance(at.begin(), at.lower_bound(key(v))));
+    };
+    struct Item {
+        int load = 0, floor = 0;
+        std::array<int, 2> bay{-1, -1};  // −1: sempre carregada nesta direção
+    };
+    std::vector<Item> items;
+    for (const auto& [id, load] : m.loads()) {
+        if (load.action != Action::Live || load.node || load.segments.empty()) continue;
+        Item item{id, 0, {-1, -1}};
+        if (const auto slab = expanded.slabOf.find(id); slab != expanded.slabOf.end()) {
+            const auto r = slabs::rectangle(original, original.slabs().at(slab->second).corners);
+            if (!r) continue;
+            item.floor = place(floors, r->z);
+            item.bay = {place(lines[0], (r->x0 + r->x1) / 2), place(lines[1], (r->y0 + r->y1) / 2)};
+        } else {
+            const auto& s = load.segments[load.segments.size() / 2];
+            if (!m.level(s.element)) continue;
+            const auto& e = m.elements().at(s.element);
+            const auto p = m.point3d(e.start), q = m.point3d(e.end), at = m.pointOn3d(s.element, (s.a + s.b) / 2);
+            item.floor = place(floors, p.z);
+            if (std::abs(p.y - q.y) < 1e-6) item.bay[0] = place(lines[0], at.x);
+            else if (std::abs(p.x - q.x) < 1e-6) item.bay[1] = place(lines[1], at.y);
+        }
+        items.push_back(item);
+    }
+    std::vector<Pattern> out;
+    const auto keep = [&](Pattern p) {
+        const bool repeated = std::any_of(out.begin(), out.end(), [&](const auto& o) { return o.unloaded == p.unloaded; });
+        if (!p.unloaded.empty() && p.unloaded.size() < items.size() && !repeated) out.push_back(std::move(p));
+    };
+    for (int axis = 0; axis < 2; ++axis) {
+        const auto a = static_cast<std::size_t>(axis);
+        for (int parity = 0; parity < 2; ++parity) {
+            Pattern p{std::string("vãos alternados em ") + "XY"[axis] + ", " + "AB"[parity], {}};
+            for (const auto& item : items)
+                if (item.bay[a] >= 0 && (item.bay[a] + item.floor + parity) % 2) p.unloaded.insert(item.load);
+            keep(std::move(p));
+        }
+        if (lines[a].size() < 4) continue;  // com dois vãos, os vizinhos são todos
+        for (int shift = 0; shift < 3; ++shift) {
+            Pattern p{std::string("vãos vizinhos em ") + "XY"[axis] + ", " + "ABC"[shift], {}};
+            for (const auto& item : items)
+                if (item.bay[a] >= 0 && (item.bay[a] + shift) % 3 == 0) p.unloaded.insert(item.load);
+            keep(std::move(p));
+        }
+    }
+    return out;
+}
+
+std::vector<Combination> combinationsFor(const std::array<bool, kActions>& present, const CombinationOptions& o,
+                                         const std::vector<Pattern>& patterns) {
     std::vector<Combination> out;
     std::map<LimitState, int> numbers;
     const bool live = present[at(Action::Live)];
@@ -332,6 +410,17 @@ std::vector<Combination> combinationsFor(const std::array<bool, kActions>& prese
             }
             add(LimitState::Ultimate, g, 0, w, o.gammaW);
         }
+    if (live)
+        for (std::size_t i = 0; i < patterns.size(); ++i)
+            for (double g : permanents) {
+                Combination c;
+                if (present[at(Action::Permanent)]) c.factors[at(Action::Permanent)] = g;
+                c.factors[at(Action::Live)] = o.gammaQ;
+                c.pattern = static_cast<int>(i) + 1;
+                c.arrangement = patterns[i].name;
+                c.number = ++numbers[LimitState::Ultimate];
+                out.push_back(c);
+            }
     // De serviço.
     add(LimitState::QuasiPermanent, 1, o.psi2);
     if (live) add(LimitState::Frequent, 1, o.psi1);
@@ -362,7 +451,10 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
         return out;
     }
     const auto present = actionsIn(expanded.model);
-    out.list = combinationsFor(present, options.combinations);
+    if (options.combinations.alternate) out.patterns = patternsFor(original, expanded);
+    out.list = combinationsFor(present, options.combinations, out.patterns);
+    // A rigidez não depende das cargas: é fatorada uma vez para todas.
+    const auto shared = sharedSpatial();
 
     // Permanente + acidental; se só houver vento, o primeiro sentido.
     out.base.state = LimitState::Characteristic;
@@ -379,8 +471,13 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
     const auto solve = [&](const Combination& c) {
         Expanded own = expanded;
         own.model.scaleLoads(c.factors);
+        if (c.pattern) {
+            const auto& unloaded = out.patterns[static_cast<std::size_t>(c.pattern) - 1].unloaded;
+            own.model.remove({}, {}, {unloaded.begin(), unloaded.end()});
+        }
         Options o = options;
         SolveScope scope;
+        scope.shared = shared;
         if (c.state != LimitState::Characteristic) {
             scope.stability = false;
             if (o.type == AnalysisType::Buckling) o.type = AnalysisType::Linear;
@@ -422,6 +519,16 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
         mergeWarnings(original, out, *flat,
                       [](const Analysis& a) { return a.results ? &*a.results : nullptr; });
     out.drift = driftOf(out);
+    if (!options.combinations.alternate)
+        if (const auto floors = needAlternation(original, options.selfWeight); !floors.empty()) {
+            std::string names;
+            for (int id : floors) names += (names.empty() ? "L" : ", L") + std::to_string(id);
+            const std::string note = "Sobrecarga acima de 5 kN/m² ou de metade da carga total em " + names +
+                                     ": a NBR 6118 (14.6.6.3) pede a alternância de sobrecarga. Ligue em Analisar > "
+                                     "Ações e combinações.";
+            if (out.characteristic.spatial) out.characteristic.spatial->notes.push_back(note);
+            if (out.characteristic.results) out.characteristic.results->notes.push_back(note);
+        }
     return out;
 }
 }

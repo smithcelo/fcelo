@@ -40,7 +40,7 @@ private:
     concrete::BeamDetail draft_;
     concrete::Design design_;
     bool stored_ = false;
-    QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_;
+    QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_, *camber_;
     QComboBox *bars_, *spacing_;
     QTableWidget *bottom_, *top_, *stirrups_;
     BeamElevation* elevation_;

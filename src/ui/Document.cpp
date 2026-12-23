@@ -33,6 +33,7 @@ Document::Document(QObject* parent) : QObject(parent) {
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;
     project_.analysis.combinations.enabled = true;
+    project_.analysis.diaphragm = true;
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -116,6 +117,47 @@ std::vector<concrete::LoadCase<R>> Document::designCases() const {
     return out;
 }
 
+template <class R>
+concrete::ServiceLoads<R> Document::serviceLoads() const {
+    const auto of = [](const auto& a) -> const R* {
+        if constexpr (std::is_same_v<R, solver::Results>) return a.results ? &*a.results : nullptr;
+        else return a.spatial ? &*a.spatial : nullptr;
+    };
+    concrete::ServiceLoads<R> out;
+    if (!combined_) {
+        // Sem combinações, o carregamento lançado vale como quase permanente.
+        if constexpr (std::is_same_v<R, solver::Results>) out.quasi = results_ ? &*results_ : nullptr;
+        else out.quasi = spatial_ ? &*spatial_ : nullptr;
+        if (out.quasi) out.crack.push_back({out.quasi, 1, "carregamento lançado"});
+        return out;
+    }
+    for (std::size_t i = 0; i < combined_->list.size(); ++i) {
+        const auto& c = combined_->list[i];
+        const R* results = of(combined_->analyses[i]);
+        if (!results) continue;
+        if (c.state == solver::LimitState::QuasiPermanent) out.quasi = results;
+        if (c.state == solver::LimitState::QuasiPermanent || c.state == solver::LimitState::Frequent)
+            out.crack.push_back({results, 1, c.name()});
+    }
+    return out;
+}
+
+void Document::mergeBeamDeflections() {
+    const auto merge = [this](auto& r) {
+        for (auto& w : r.spans) {
+            if (w.elastic > 0) w.deflection = w.elastic, w.elastic = 0;
+            for (const auto& [id, d] : designs_)
+                for (const auto& span : d.spans)
+                    if (span.elements == w.elements) w.elastic = span.elastic, w.deflection = span.net();
+        }
+        r.deflectionWarnings.clear();
+        for (const auto& w : r.spans)
+            if (w.deflection > w.limit * (1 + 1e-9)) r.deflectionWarnings.push_back(w);
+    };
+    if (results_) merge(*results_);
+    if (spatial_) merge(*spatial_);
+}
+
 std::string Document::designBlocked() const {
     if (!combined_) return {};
     for (int index : combined_->ultimate()) {
@@ -148,10 +190,17 @@ concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
         none.errors.push_back(blocked);
         return none;
     }
-    if (combined_ && results_) return concrete::design(project_.model, designCases<solver::Results>(), detail);
-    if (combined_ && spatial_) return concrete::design(project_.model, designCases<solver::Results3d>(), detail);
-    if (results_) return concrete::design(project_.model, *results_, detail);
-    if (spatial_) return concrete::design(project_.model, *spatial_, detail);
+    if (combined_ && results_) 
+        return concrete::design(project_.model, designCases<solver::Results>(), detail, serviceLoads<solver::Results>());
+    if (combined_ && spatial_) 
+        return concrete::design(project_.model, designCases<solver::Results3d>(), detail, serviceLoads<solver::Results3d>());
+    // Um conjunto só, com o γf do detalhamento.
+    if (results_)
+        return concrete::design(project_.model, {{&*results_, detail.params.gammaF, {}}}, detail,
+                                serviceLoads<solver::Results>());
+    if (spatial_)
+        return concrete::design(project_.model, {{&*spatial_, detail.params.gammaF, {}}}, detail,
+                                serviceLoads<solver::Results3d>());
     none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
     return none;
 }
@@ -233,6 +282,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
                 for (std::size_t i = next++; i < jobs.size(); i = next++) jobs[i]();
             }));
         for (auto& r : running) r.get();
+        mergeBeamDeflections();
     }
     emit resultsChanged();
     for (const auto& error : analysis.errors)
@@ -248,6 +298,7 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     settings.planar = !project_.model.spatial();
     settings.torsionStiffness = project_.analysis.torsionStiffness;
     settings.physicalNonlinearity = project_.analysis.physicalNonlinearity;
+    settings.diaphragm = project_.analysis.diaphragm;
     auto result = solver::vibrate(project_.model, settings);
     for (const auto& error : result.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -504,7 +555,11 @@ bool Document::loadShown(const model::Load& load) const {
                    : std::none_of(load.segments.begin(), load.segments.end(),
                                   [this](const auto& s) { return elementShown(s.element); })))
         return false;
-    if (combined_ && shown_ >= 0) return combined_->list[static_cast<std::size_t>(shown_)].factors[action] != 0;
+    if (combined_ && shown_ >= 0) {
+        const auto& c = combined_->list[static_cast<std::size_t>(shown_)];
+        if (c.pattern && combined_->patterns[static_cast<std::size_t>(c.pattern) - 1].unloaded.count(load.id)) return false;
+        return c.factors[action] != 0;
+    }
     if (combined_ && shown_ == kCharacteristic) return combined_->base.factors[action] != 0;
     const bool mirrored = load.action == model::Action::WindXMinus || load.action == model::Action::WindYMinus;
     return !(mirrored && load.origin == model::LoadOrigin::Wind);
@@ -1174,6 +1229,7 @@ void Document::reset() {
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
+    project_.analysis.diaphragm = true;             // com as lajes travando os pisos
     path_.clear();
     hiddenGroups_.clear();
     hiddenKinds_.clear();

@@ -3,6 +3,7 @@
 #include "core/results/Results3d.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -19,6 +20,11 @@ struct LocalAxes {
 };
 LocalAxes localAxes(const model::StructuralModel& model, model::ElementId element);
 
+// O que não depende das cargas (rigidez fatorada e a conferência de mecanismos),
+// guardado entre cálculos do mesmo modelo: as combinações só trocam as cargas.
+struct SpatialShared;
+std::shared_ptr<SpatialShared> sharedSpatial();
+
 struct SpatialSettings {
     AnalysisType type = AnalysisType::Linear;  // LargeDisplacement não existe em 3D
     double torsionStiffness = 1.0;
@@ -29,6 +35,9 @@ struct SpatialSettings {
     bool checkStability = true;          // procura flambagem abaixo das cargas atuais
     double gammaF = 1.4;                 // coeficiente das cargas no γz
     bool gammaZ = true;
+    // Nós que se movem como um corpo rígido no plano horizontal (lajes).
+    std::vector<std::vector<model::NodeId>> diaphragms;
+    std::shared_ptr<SpatialShared> shared;  // vazio: cada cálculo faz tudo
 };
 
 struct SpatialAnalysis {
@@ -47,6 +56,7 @@ struct VibrationSettings {
     bool planar = false;
     double torsionStiffness = 1.0;
     bool physicalNonlinearity = false;
+    bool diaphragm = false;    // as lajes como diafragma rígido
 };
 
 struct VibrationMode {

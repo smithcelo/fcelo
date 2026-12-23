@@ -2,6 +2,7 @@
 
 #include "core/units/Number.h"
 #include "ui/DetailViews.h"
+#include "ui/ResultsText.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -98,6 +99,23 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
            &concrete::Params::straightBars);
     choice(spacing_, "detailStirrups", tr("Estribos"), {tr("Por trecho"), tr("Espaçamento único")},
            &concrete::Params::uniformStirrups);
+    field(camber_, "detailCamber", tr("Contraflecha (cm)"), p.camber * 100);
+    camber_->setToolTip(tr("Descontada da flecha nos vãos que passam do limite, até vão/350 (NBR 6118, 13.3)."));
+    auto* exposure = new QComboBox;
+    exposure->setObjectName("detailCrackLimit");
+    exposure->addItem(tr("Classe I: 0,4 mm"), 0.0004);
+    exposure->addItem(tr("Classe II ou III: 0,3 mm"), 0.0003);
+    exposure->addItem(tr("Classe IV: 0,2 mm"), 0.0002);
+    exposure->addItem(tr("Não verificar"), 0.0);
+    exposure->setToolTip(tr("Abertura máxima pela classe de agressividade (NBR 6118, tabela 13.4). Se passar, o programa "
+                            "põe mais aço."));
+    for (int i = 0; i < exposure->count(); ++i)
+        if (std::abs(exposure->itemData(i).toDouble() - draft_.params.crackLimit) < 1e-9) exposure->setCurrentIndex(i);
+    form->addRow(tr("Fissuras"), exposure);
+    connect(exposure, &QComboBox::currentIndexChanged, this, [this, exposure](int index) {
+        draft_.params.crackLimit = exposure->itemData(index).toDouble();
+        recompute();
+    });
     const auto& shape = model.sections().at(model.elements().at(elements.front()).section).shape;
     if (shape == "t" || shape == "t_inverted") {
         const auto check = [&](const char* name, const QString& label, bool concrete::Params::* target,
@@ -211,7 +229,7 @@ void DetailDialog::readParams() {
         {fck_, &concrete::Params::fck, 1e6},       {fyk_, &concrete::Params::fyk, 1e6},
         {cover_, &concrete::Params::cover, 1e-2},  {gammaF_, &concrete::Params::gammaF, 1},
         {gammaC_, &concrete::Params::gammaC, 1},   {gammaS_, &concrete::Params::gammaS, 1},
-        {aggregate_, &concrete::Params::aggregate, 1e-3}};
+        {aggregate_, &concrete::Params::aggregate, 1e-3}, {camber_, &concrete::Params::camber, 1e-2}};
     for (const auto& [edit, member, factor] : fields) {
         // Texto não alterado mantém o valor exato; texto inválido vira zero e é recusado.
         if (edit->text() == plain(next.*member / factor)) continue;
@@ -262,6 +280,19 @@ void DetailDialog::fillOptions(QTableWidget* table, const std::vector<concrete::
     }
 }
 
+namespace {
+QString serviceSummary(const concrete::Design& d) {
+    double sag = 0;
+    for (const auto& s : d.spans) sag = std::max(sag, s.net() / s.limit);
+    QString out;
+    if (sag > 0) out += DetailDialog::tr(" Flecha até %1% do limite.").arg(decimal(100 * sag, 0));
+    if (d.crackLimit > 0)
+        out += DetailDialog::tr(" Fissura até %1 mm.")
+                   .arg(decimal(1000 * std::max(d.cracks[0].width, d.cracks[1].width), 2));
+    return out;
+}
+}
+
 void DetailDialog::showReport() {
     QStringList problems;
     for (const auto& text : design_.errors) problems << QString::fromStdString(text);
@@ -271,7 +302,7 @@ void DetailDialog::showReport() {
                              .arg(decimal(100 * design_.momentRatio, 0), decimal(100 * design_.shearRatio, 0)) +
                          (design_.torsionRatio > 0
                               ? tr(" Torção até %1%.").arg(decimal(100 * design_.torsionRatio, 0))
-                              : QString()));
+                              : QString()) + serviceSummary(design_));
     else
         status_->setText("<b style='color:#c81e1e'>" + tr("Não atende: ") + "</b>" + problems.join(" ").toHtmlEscaped());
 
@@ -323,11 +354,11 @@ void DetailDialog::showReport() {
     html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
                         .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),
                              decimal(design_.shift * 100, 1)) + "</p>";
+    html += serviceHtml(document_->model(), design_);
     for (const auto& note : design_.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     html += "<p><i>" +
             tr("Baseado na NBR 6118:2023 (flexão simples, cortante pelo modelo I e torção). A Emenda 1:2026 "
-               "não foi incorporada. Não verifica flexão composta, flexão lateral, fissuração, flecha com "
-               "fissuração, suspensão nem emendas. Confira antes de executar.") +
+               "não foi incorporada. Não verifica suspensão nem emendas. Confira antes de executar.") +
             "</i></p>";
     report_->setHtml(html);
 }

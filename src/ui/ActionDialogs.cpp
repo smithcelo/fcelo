@@ -53,6 +53,7 @@ CombinationDialog::CombinationDialog(Document* document, QWidget* parent) : QDia
     const auto& options = document_->analysisOptions();
     const auto expanded = solver::expand(document_->model(), options);
     present_ = solver::actionsIn(expanded.model);
+    if (expanded.errors.empty()) patterns_ = solver::patternsFor(document_->model(), expanded);
 
     auto* layout = new QVBoxLayout(this);
     enabled_ = new QCheckBox(tr("Dimensionar pelas combinações da norma (NBR 8681 e NBR 6118)"));
@@ -61,6 +62,12 @@ CombinationDialog::CombinationDialog(Document* document, QWidget* parent) : QDia
     layout->addWidget(enabled_);
     layout->addWidget(wrapped(tr("Vigas, pilares e lajes são dimensionados pela pior combinação. Desligado, todas as "
                                  "cargas atuam juntas e o γf é o de cada detalhamento.")));
+    alternate_ = new QCheckBox(tr("Alternar a sobrecarga entre os vãos (NBR 6118, 14.6.6.3)"));
+    alternate_->setObjectName("combinationsAlternate");
+    alternate_->setChecked(options.combinations.alternate);
+    alternate_->setToolTip(tr("Acrescenta combinações com a sobrecarga em vãos alternados e em vãos vizinhos. A norma "
+                              "dispensa quando ela é de até 5 kN/m² e no máximo metade da carga total."));
+    layout->addWidget(alternate_);
     use_ = new QComboBox;
     use_->setObjectName("combinationUse");
     for (const auto& use : kUses) use_->addItem(QString::fromUtf8(use.name));
@@ -115,6 +122,7 @@ CombinationDialog::CombinationDialog(Document* document, QWidget* parent) : QDia
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
     connect(enabled_, &QCheckBox::toggled, this, [this] { refresh(); });
+    connect(alternate_, &QCheckBox::toggled, this, [this] { refresh(); });
     connect(use_, &QComboBox::activated, this, [this](int index) { chooseUse(index); });
     resize(560, 620);
     refresh();
@@ -135,6 +143,7 @@ void CombinationDialog::chooseUse(int index) {
 std::optional<solver::CombinationOptions> CombinationDialog::read(QString* problem) const {
     solver::CombinationOptions out;
     out.enabled = enabled_->isChecked();
+    out.alternate = alternate_->isChecked();
     for (const auto& [edit, member] : fields_) {
         const auto value = parse(edit);
         const bool gamma = edit->objectName().startsWith("gamma");
@@ -169,7 +178,9 @@ void CombinationDialog::refresh() {
             use = i;
     use_->setCurrentIndex(use);
     table_->setEnabled(options->enabled);
-    const auto list = solver::combinationsFor(present_, *options);
+    alternate_->setEnabled(options->enabled);
+    const auto list = solver::combinationsFor(present_, *options,
+                                              options->alternate ? patterns_ : std::vector<solver::Pattern>{});
     for (const auto& c : list) {
         const int row = table_->rowCount();
         table_->insertRow(row);

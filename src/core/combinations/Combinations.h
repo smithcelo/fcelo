@@ -3,6 +3,7 @@
 
 #include <array>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,8 @@ struct Combination {
     LimitState state = LimitState::Ultimate;
     int number = 0;        // dentro do seu estado limite, a partir de 1
     ActionFactors factors{};
+    int pattern = 0;       // 0 = sobrecarga em tudo; senão, Combined::patterns[pattern − 1]
+    std::string arrangement;  // o nome do arranjo
     std::string name() const;     // "ELU 3", "ELS-QP 1"...
     std::string formula() const;  // "1,4 G + 1,4 Q + 0,84 W+X"
 };
@@ -32,9 +35,24 @@ const char* actionName(model::Action action);
 // Quais ações têm alguma carga diferente de zero.
 std::array<bool, model::kActions> actionsIn(const model::StructuralModel& m);
 
-// As combinações que essas ações pedem, sem repetição.
+// Arranjo da sobrecarga: as cargas acidentais que ficam de fora.
+struct Pattern {
+    std::string name;
+    std::set<int> unloaded;  // números das cargas
+};
+
+struct Expanded;  // core/solver/Expanded.h
+// Vãos alternados e vãos vizinhos, em cada direção, pelos eixos dos pilares.
+std::vector<Pattern> patternsFor(const model::StructuralModel& original, const Expanded& expanded);
+
+// As combinações que essas ações pedem, sem repetição. Os arranjos entram nas
+// últimas sem vento.
 std::vector<Combination> combinationsFor(const std::array<bool, model::kActions>& present,
-                                         const CombinationOptions& options);
+                                         const CombinationOptions& options,
+                                         const std::vector<Pattern>& patterns = {});
+// Lajes em que a NBR 6118 (14.6.6.3) não dispensa a alternância: sobrecarga acima de
+// 5 kN/m² ou de metade da carga total.
+std::vector<int> needAlternation(const model::StructuralModel& m, bool selfWeight);
 
 // Deslocamento horizontal só do vento, na combinação frequente (NBR 6118, tabela
 // 13.3): H/1700 no topo e Hi/850 entre pavimentos.
@@ -73,6 +91,7 @@ struct Combined {
     Combination base;            // o que "characteristic" soma
     Analysis characteristic;     // também guarda os avisos de tensão e flecha de todas
     std::vector<Combination> list;
+    std::vector<Pattern> patterns;
     std::vector<Analysis> analyses;        // uma por combinação
     std::vector<std::string> failures;     // combinações sem resultado, com o motivo
     Envelope envelope;

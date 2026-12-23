@@ -4,6 +4,7 @@
 #include "core/results/Results.h"
 
 #include <Eigen/Sparse>
+#include <Eigen/SparseCholesky>
 
 #include <array>
 #include <map>
@@ -101,6 +102,20 @@ bool freeDofs(const Mesh& mesh, const Sparse& k, const Eigen::VectorXd& f, doubl
 struct Solution {
     std::optional<Eigen::VectorXd> d;  // vazio: sistema singular ou mal condicionado
     bool positive = true;              // falso: a rigidez não é positiva definida
+};
+// A rigidez fatorada: serve a quantos carregamentos forem precisos, também de
+// várias tarefas ao mesmo tempo.
+class Factor {
+public:
+    Factor(const Sparse& k, std::vector<int> free);
+    Solution solve(const Eigen::VectorXd& f) const;
+
+private:
+    std::vector<int> free_;
+    Eigen::VectorXd scale_;
+    Sparse reduced_;
+    Eigen::SimplicialLDLT<Sparse> ldlt_;
+    bool factored_ = false, positive_ = false;
 };
 Solution solveSystem(const Sparse& k, const Eigen::VectorXd& f, const std::vector<int>& free);
 

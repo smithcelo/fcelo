@@ -55,6 +55,10 @@ struct Screen {
         doc().setSupport({2, 3}, model::kRoller);
         EXPECT_TRUE(doc().addLoad(model::LoadType::Distributed, 0, 10, -load));
         doc().clearSelection();
+        // Com fissuração e fluência, o vão de 6 m passa de L/250: aqui interessa a armadura.
+        auto options = doc().analysisOptions();
+        options.deflectionRatio = 200;
+        doc().setAnalysisOptions(options);
         w.canvas()->fitToModel();
     }
     DetailDialog* open() {

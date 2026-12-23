@@ -29,6 +29,8 @@ private:
 
     Document* document_;
     QCheckBox* enabled_;
+    QCheckBox* alternate_;
+    std::vector<solver::Pattern> patterns_;
     QComboBox* use_;
     std::vector<std::pair<QLineEdit*, double solver::CombinationOptions::*>> fields_;
     QTableWidget* table_;

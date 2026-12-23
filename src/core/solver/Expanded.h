@@ -1,6 +1,9 @@
 #pragma once
 #include "core/solver/Solver.h"
+#include "core/solver/Spatial.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,6 +18,8 @@ struct Expanded {
     double barWeight = 0;              // peso próprio das barras (N)
     std::string withoutWeight;         // barras cujo material não tem peso específico
     bool slabs = false, weighted = false;
+    std::vector<std::vector<model::NodeId>> diaphragms;  // vazio se a opção está desligada
+    std::map<int, int> slabOf;         // carga acidental vinda de laje -> laje
     std::vector<std::string> errors;
 };
 
@@ -23,6 +28,7 @@ struct SolveScope {
     bool stability = true;  // procurar flambagem abaixo das cargas atuais
     bool limits = true;     // avisos de tensão e flecha
     bool gammaZ = true;
+    std::shared_ptr<SpatialShared> shared;  // rigidez reaproveitada entre combinações
 };
 
 Expanded expand(const model::StructuralModel& model, const Options& options);

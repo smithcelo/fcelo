@@ -57,6 +57,7 @@ private:
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
     void applyDeflectionLimit();
     void setSelfWeight(bool on);
+    void setDiaphragm(bool on);
     void openDetail();
     void openSlabs();
     void openFootings();
@@ -98,6 +99,7 @@ private:
     QLineEdit* deflectionEdit_ = nullptr;
     QCheckBox* snapBox_ = nullptr;
     QCheckBox* weightBox_ = nullptr;
+    QAction* diaphragmAction_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.
     PropertiesPanel* panel_ = nullptr;

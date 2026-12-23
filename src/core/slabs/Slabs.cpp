@@ -253,6 +253,35 @@ double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge,
                                    weight(continuous, last) * (length - t) / own, cap}));
 }
 
+std::vector<std::vector<NodeId>> diaphragms(const StructuralModel& m) {
+    std::vector<std::set<NodeId>> floors;
+    for (const auto& [id, slab] : m.slabs()) {
+        const auto r = rectangle(m, slab.corners);
+        if (!r) continue;
+        std::set<NodeId> own;
+        for (const auto& [node, n] : m.nodes()) {
+            const auto p = m.point3d(node);
+            if (same(p.z, r->z) && p.x > r->x0 - kTol && p.x < r->x1 + kTol && p.y > r->y0 - kTol && p.y < r->y1 + kTol)
+                own.insert(node);
+        }
+        // Junta com todos os pisos que ela toca.
+        for (std::size_t i = 0; i < floors.size();) {
+            const auto common = std::count_if(own.begin(), own.end(), [&](NodeId n) { return floors[i].count(n) > 0; });
+            if (common < 2) {
+                ++i;
+                continue;
+            }
+            own.insert(floors[i].begin(), floors[i].end());
+            floors.erase(floors.begin() + static_cast<std::ptrdiff_t>(i));
+            i = 0;
+        }
+        floors.push_back(std::move(own));
+    }
+    std::vector<std::vector<NodeId>> out;
+    for (const auto& floor : floors) out.emplace_back(floor.begin(), floor.end());
+    return out;
+}
+
 Loaded loaded(const StructuralModel& m, bool selfWeight) {
     Loaded out{m};
     for (const auto& [id, slab] : m.slabs()) out.model.removeSlab(id);
@@ -308,6 +337,7 @@ Loaded loaded(const StructuralModel& m, bool selfWeight) {
                         load.valueEnd = -value * w1;
                         load.segments = {{line.id, s0, std::min(s1, m.length(line.id))}};
                         load.action = action;
+                        if (action == model::Action::Live) out.origin[load.id] = id;
                         out.model.insertLoad(load);
                     }
                     out.total += q * (wa + wb) / 2 * (b - a);

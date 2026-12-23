@@ -75,10 +75,12 @@ Project fromJson(const std::string& text) {
             p.analysis.plumbAxis = a.value("plumbAxis", 0) == 1 ? 1 : 0;
             p.analysis.physicalNonlinearity = a.value("physicalNonlinearity", false);
             p.analysis.gammaF = a.value("gammaF", 1.4);
+            p.analysis.diaphragm = a.value("diaphragm", false);
             if (a.contains("combinations")) {
                 const auto& c = a.at("combinations");
                 solver::CombinationOptions& o = p.analysis.combinations;
                 o.enabled = c.value("enabled", false);
+                o.alternate = c.value("alternate", false);
                 for (const auto& [name, field] : combinationFields(o)) {
                     *field = c.value(name, *field);
                     const bool factor = std::string(name).rfind("gamma", 0) == 0;
@@ -234,6 +236,11 @@ Project fromJson(const std::string& text) {
             params.uniformStirrups = d.value("uniformStirrups", false);
             params.effectiveFlange = d.value("effectiveFlange", true);
             params.flangeBars = d.value("flangeBars", false);
+            params.crackLimit = d.value("crackLimit", params.crackLimit);
+            params.camber = d.value("camber", 0.0);
+            if (!(params.camber >= 0 && params.camber <= 0.2)) throw std::runtime_error("Contraflecha inválida.");
+            if (!(params.crackLimit >= 0 && params.crackLimit <= 0.001))
+                throw std::runtime_error("Detalhamento com valor inválido.");
             detail.column = d.value("column", false);
             detail.barsB = d.value("barsB", 0);
             detail.barsH = d.value("barsH", 0);
@@ -291,6 +298,8 @@ std::string toJson(const Project& p) {
     analysis["gammaF"] = p.analysis.gammaF;
     auto coefficients = p.analysis.combinations;
     analysis["combinations"]["enabled"] = coefficients.enabled;
+    analysis["combinations"]["alternate"] = coefficients.alternate;
+    analysis["diaphragm"] = p.analysis.diaphragm;
     for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
     // Só quando há o que lembrar: projetos sem vento não ganham o campo.
     if (p.wind != actions::WindSettings{} || j["settings"].contains("wind"))
@@ -401,7 +410,8 @@ std::string toJson(const Project& p) {
                            {"straightBars", d.params.straightBars},
                            {"uniformStirrups", d.params.uniformStirrups},
                            {"effectiveFlange", d.params.effectiveFlange},
-                           {"flangeBars", d.params.flangeBars}});
+                           {"flangeBars", d.params.flangeBars}, {"crackLimit", d.params.crackLimit},
+                           {"camber", d.params.camber}});
     for (auto& item : details) {
         const auto& d = p.model.details().at(item.at("id").get<int>());
         if (!d.column) continue;

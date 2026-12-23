@@ -512,42 +512,52 @@ bool freeDofs(const Mesh& mesh, const Sparse& k, const Eigen::VectorXd& f, doubl
     return true;
 }
 
-Solution solveSystem(const Sparse& k, const Eigen::VectorXd& f, const std::vector<int>& free) {
+Factor::Factor(const Sparse& k, std::vector<int> free) : free_(std::move(free)) {
+    const int n = static_cast<int>(free_.size());
+    if (!n) return;
+    std::vector<int> position(static_cast<std::size_t>(k.rows()), -1);
+    for (int i = 0; i < n; ++i) position[static_cast<std::size_t>(free_[static_cast<std::size_t>(i)])] = i;
+    // Escala pela diagonal, para que graus diferentes tenham o mesmo peso numérico.
+    scale_.resize(n);
+    for (int i = 0; i < n; ++i) {
+        const int dof = free_[static_cast<std::size_t>(i)];
+        const double diagonal = std::abs(k.coeff(dof, dof));
+        scale_(i) = diagonal > 0 ? 1 / std::sqrt(diagonal) : 1;
+    }
+    std::vector<Eigen::Triplet<double>> entries;
+    entries.reserve(static_cast<std::size_t>(k.nonZeros()));
+    for (int column = 0; column < k.outerSize(); ++column)
+        for (Sparse::InnerIterator it(k, column); it; ++it) {
+            const int i = position[static_cast<std::size_t>(it.row())], j = position[static_cast<std::size_t>(it.col())];
+            if (i >= 0 && j >= 0) entries.emplace_back(i, j, scale_(i) * it.value() * scale_(j));
+        }
+    reduced_.resize(n, n);
+    reduced_.setFromTriplets(entries.begin(), entries.end());
+    ldlt_.compute(reduced_);
+    factored_ = ldlt_.info() == Eigen::Success;
+    positive_ = factored_ && ldlt_.vectorD().minCoeff() > 0;
+}
+
+Solution Factor::solve(const Eigen::VectorXd& f) const {
     Solution out;
-    const int n = static_cast<int>(free.size());
+    const int n = static_cast<int>(free_.size());
     Eigen::VectorXd d = Eigen::VectorXd::Zero(f.size());
     if (!n) {
         out.d = d;
         return out;
     }
-    std::vector<int> position(f.size(), -1);
-    for (int i = 0; i < n; ++i) position[free[i]] = i;
-    // Escala pela diagonal, para que graus diferentes tenham o mesmo peso numérico.
-    Eigen::VectorXd scale(n), rhs(n);
-    for (int i = 0; i < n; ++i) {
-        const double diagonal = std::abs(k.coeff(free[i], free[i]));
-        scale(i) = diagonal > 0 ? 1 / std::sqrt(diagonal) : 1;
-        rhs(i) = scale(i) * f(free[i]);
-    }
-    std::vector<Eigen::Triplet<double>> entries;
-    entries.reserve(k.nonZeros());
-    for (int column = 0; column < k.outerSize(); ++column)
-        for (Sparse::InnerIterator it(k, column); it; ++it) {
-            const int i = position[it.row()], j = position[it.col()];
-            if (i >= 0 && j >= 0) entries.emplace_back(i, j, scale(i) * it.value() * scale(j));
-        }
-    Sparse reduced(n, n);
-    reduced.setFromTriplets(entries.begin(), entries.end());
-    Eigen::SimplicialLDLT<Sparse> ldlt(reduced);
-    if (ldlt.info() != Eigen::Success) {
-        out.positive = false;
-        return out;
-    }
-    out.positive = ldlt.vectorD().minCoeff() > 0;
-    const Eigen::VectorXd y = ldlt.solve(rhs);
-    if (!y.allFinite() || (reduced * y - rhs).norm() > 1e-6 * std::max(rhs.norm(), 1e-30)) return out;
-    for (int i = 0; i < n; ++i) d(free[i]) = scale(i) * y(i);
+    out.positive = positive_;
+    if (!factored_) return out;
+    Eigen::VectorXd rhs(n);
+    for (int i = 0; i < n; ++i) rhs(i) = scale_(i) * f(free_[static_cast<std::size_t>(i)]);
+    const Eigen::VectorXd y = ldlt_.solve(rhs);
+    if (!y.allFinite() || (reduced_ * y - rhs).norm() > 1e-6 * std::max(rhs.norm(), 1e-30)) return out;
+    for (int i = 0; i < n; ++i) d(free_[static_cast<std::size_t>(i)]) = scale_(i) * y(i);
     out.d = d;
     return out;
+}
+
+Solution solveSystem(const Sparse& k, const Eigen::VectorXd& f, const std::vector<int>& free) {
+    return Factor(k, free).solve(f);
 }
 }

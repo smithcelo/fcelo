@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 
 #include <cmath>
+#include <algorithm>
 #include <functional>
 
 namespace viga::ui {
@@ -161,6 +162,15 @@ QString checksHtml(const model::StructuralModel& m, const Result& r) {
     } else if (r.spansChecked) {
         html += "<p>Flechas das vigas dentro do limite.</p>";
     }
+    const bool full = std::any_of(r.spans.begin(), r.spans.end(), [](const auto& w) { return w.elastic > 0; });
+    const bool rough = std::any_of(r.spans.begin(), r.spans.end(), [&](const auto& w) {
+        const auto material = m.materials().find(m.elements().at(w.elements.front()).material);
+        return w.elastic <= 0 && material != m.materials().end() && model::looksConcrete(material->second);
+    });
+    if (full) html += "<p>Nas vigas detalhadas, a flecha inclui fissuração e fluência (NBR 6118, 17.3.2).</p>";
+    if (rough)
+        html += "<p><b>Vigas de concreto sem detalhamento: a flecha é a da seção bruta, menor que a real.</b> "
+                "Detalhe a viga (D) para incluir fissuração e fluência.</p>";
     return html + "<br>";
 }
 
@@ -350,10 +360,54 @@ QString vibrationHtml(const solver::Vibration& v) {
     return html;
 }
 
+namespace {
+QString short_(double v, int places) { return QString::number(v, 'f', places).replace('.', ','); }
+QString worstDeflection(const concrete::Design& d) {
+    const concrete::ServiceSpan* worst = nullptr;
+    for (const auto& s : d.spans)
+        if (!worst || s.net() / s.limit > worst->net() / worst->limit) worst = &s;
+    return worst ? short_(worst->net() * 1000, 1) + " / " + short_(worst->limit * 1000, 1) : QString("—");
+}
+QString crackText(const concrete::Design& d) {
+    if (!(d.crackLimit > 0)) return "—";
+    return short_(1000 * std::max(d.cracks[0].width, d.cracks[1].width), 2);
+}
+}
+
+QString serviceHtml(const model::StructuralModel& m, const concrete::Design& d) {
+    QString out;
+    if (!d.spans.empty()) {
+        out += "<p><b>Flecha</b> (combinação quase permanente)</p><table cellspacing='0'>" +
+               row({"Vão", "Elástica, seção bruta (mm)", "Fissuração Ic/Ieq", "Fluência αf", "Total (mm)",
+                    "Contraflecha (mm)", "Limite (mm)"}, "th");
+        for (const auto& s : d.spans)
+            out += row({QString::fromStdString(m.elementNames(s.elements)) + (s.cantilever ? " (balanço)" : ""),
+                        short_(s.elastic * 1000, 2), short_(s.inertiaRatio, 2), short_(s.creep, 2),
+                        QString(s.ok() ? "<b>%1</b>" : "<b style='color:#c81e1e'>%1</b>").arg(short_(s.total * 1000, 1)),
+                        s.camber > 0 ? short_(s.camber * 1000, 0) : QString("—"), short_(s.limit * 1000, 1)});
+        out += "</table>";
+    }
+    if (d.crackLimit > 0) {
+        QStringList parts;
+        for (int face = 0; face < 2; ++face) {
+            const auto& c = d.cracks[static_cast<std::size_t>(face)];
+            const QString where = face ? "em cima" : "embaixo";
+            parts << (c.width > 0 ? QString("%1 %2 mm (x = %3 m, M = %4 kN·m, σs = %5 MPa)")
+                                        .arg(where, short_(c.width * 1000, 2), short_(c.x, 2),
+                                             short_(c.moment / 1000, 1), short_(c.stress / 1e6, 0))
+                                  : where + " sem fissura prevista");
+        }
+        out += "<p><b>Fissuras</b> (combinações frequentes): " + parts.join("; ") + ". Limite " +
+               short_(d.crackLimit * 1000, 1) + " mm.</p>";
+    }
+    return out;
+}
+
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs) {
     if (designs.empty()) return {};
     QString out = "<h3>Detalhamento das vigas</h3><table cellspacing='0'>";
-    out += row({"Viga (barras)", "Situação", "Momento", "Cortante", "Torção", "Aço (kg)"}, "th");
+    out += row({"Viga (barras)", "Situação", "Momento", "Cortante", "Torção", "Flecha / limite (mm)",
+                "Fissura (mm)", "Aço (kg)"}, "th");
     for (const auto& [id, design] : designs) {
         QStringList bars;
         const auto detail = model.details().find(id);
@@ -366,6 +420,7 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
                     design.momentUnresisted ? QString("—") : percent(design.momentRatio),
                     design.shearUnresisted ? QString("—") : percent(design.shearRatio),
                     design.torsionRatio > 0 ? percent(design.torsionRatio) : QString("—"),
+                    worstDeflection(design), crackText(design),
                     number(std::round(10 * (design.steelMass + design.stirrupMass)) / 10)});
     }
     return out + "</table><p><i>Momento, cortante e torção: atuante / permitido (NBR 6118:2023; Emenda 1:2026 não "

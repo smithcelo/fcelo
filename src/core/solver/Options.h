@@ -20,6 +20,7 @@ struct CombinationOptions {
     double gammaW = 1.4;      // vento
     double psi0 = 0.5, psi1 = 0.4, psi2 = 0.3;          // acidentais
     double psi0Wind = 0.6, psi1Wind = 0.3, psi2Wind = 0;  // vento
+    bool alternate = false;   // sobrecarga também em vãos alternados (NBR 6118, 14.6.6.3)
     bool operator==(const CombinationOptions&) const = default;
 };
 
@@ -41,6 +42,8 @@ struct Options {
     // concreto reduzido a 0,8 nos pilares e 0,4 nas demais.
     bool physicalNonlinearity = false;
     double gammaF = 1.4;  // coeficiente das cargas no γz
+    // 3D: cada piso com lajes se move como um corpo rígido no plano horizontal.
+    bool diaphragm = false;
     CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };

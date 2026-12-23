@@ -169,6 +169,7 @@ QString beamSections(const Document& doc) {
             out += "<p>Estribos φ" + trimmed(d.phiStirrup * 1000) + " mm, " + QString::number(d.legs) +
                    " ramos: " + zones.join("; ") + ".</p>";
         }
+        out += serviceHtml(m, d);
         for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     }
     return out;
@@ -365,6 +366,11 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     criteria << (options.selfWeight ? "Peso próprio das barras e lajes incluído." : "Peso próprio NÃO incluído.");
     if (spatial && options.torsionStiffness < 1)
         criteria << QString("Rigidez à torção reduzida a %1%.").arg(num(100 * options.torsionStiffness, 0));
+    if (spatial && !m.slabs().empty())
+        criteria << (options.diaphragm ? "Lajes consideradas como diafragma rígido no plano de cada piso."
+                                       : "Lajes sem efeito de diafragma: só levam carga às vigas.");
+    if (options.combinations.enabled && options.combinations.alternate)
+        criteria << "Sobrecarga também em vãos alternados e em vãos vizinhos (NBR 6118, 14.6.6.3).";
     if (options.physicalNonlinearity)
         criteria << "Não linearidade física aproximada (NBR 6118, 15.7.3): EI reduzido (0,8 pilares, 0,4 demais).";
     if (options.plumb > 0) criteria << "Desaprumo de 1/" + trimmed(std::round(1 / options.plumb)) + ".";
@@ -498,11 +504,12 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
-           "verificação de recalque das fundações, ligações, escadas, sismo, fogo nem fissuração das vigas e pilares. As lajes "
-           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. " +
+           "verificação de recalque das fundações, ligações, escadas, sismo, fogo nem fissuração dos pilares. As lajes "
+           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. A flecha das vigas "
+           "detalhadas inclui fissuração e fluência; a das outras é a da seção bruta. " +
            QString(options.combinations.enabled
                        ? "As combinações são as normais de edifícios: sem ações excepcionais, de construção, recalques, "
-                         "temperatura nem alternância de sobrecarga."
+                         "temperatura nem, se desligada, alternância de sobrecarga."
                        : "As combinações de ações estão desligadas: vale o carregamento lançado, com os coeficientes "
                          "informados.") + "</p>";
     return out;

@@ -20,6 +20,8 @@ QString spatialResultsHtml(const model::StructuralModel& model, const solver::Re
 QString combinationsHtml(const model::StructuralModel& model, const solver::Combined& all, int shown);
 // Resumo das vigas detalhadas (vazio se não houver nenhuma).
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
+// Flecha com fissuração e fluência e abertura de fissuras de uma viga detalhada.
+QString serviceHtml(const model::StructuralModel& model, const concrete::Design& design);
 QString columnsHtml(const model::StructuralModel& model, const std::map<int, concrete::ColumnDesign>& designs);
 // Resumo das lajes (vazio se não houver) e o cálculo detalhado de uma.
 QString slabsHtml(const std::vector<slabs::SlabDesign>& floors);

@@ -108,6 +108,9 @@ struct DeflectionWarning {
     double deflection = 0, limit = 0;  // m, positivos
     double length = 0;                 // vão medido (m)
     bool cantilever = false;
+    // Viga detalhada: deflection inclui fissuração e fluência, e elastic guarda a da
+    // seção bruta. 0 nas demais.
+    double elastic = 0;
 };
 
 // Barra que participa de um modo de flambagem já ultrapassado.

@@ -485,13 +485,14 @@ QList<std::pair<QString, QPointF>> Canvas::detailLabels() const {
         } else {
             text += tr(": momento %1%, cortante %2%")
                         .arg(whole(100 * design->second.momentRatio), whole(100 * design->second.shearRatio));
-            // Flecha do pior vão desta viga, calculada com a seção bruta.
+            // Flecha do pior vão desta viga, com fissuração e fluência se verificada.
+            bool full = false;
             double sag = 0;
             if (results)
                 for (const auto& span : results->spans)
                     if (span.limit > 0 && m.detailOf(span.elements.front()) == id)
-                        sag = std::max(sag, span.deflection / span.limit);
-            if (sag > 0) text += tr(", flecha %1% (seção bruta)").arg(whole(100 * sag));
+                        sag = std::max(sag, span.deflection / span.limit), full = full || span.elastic > 0;
+            if (sag > 0) text += (full ? tr(", flecha %1%") : tr(", flecha %1% (seção bruta)")).arg(whole(100 * sag));
         }
         out.append({text, camera_.toScreen({(left + right) / 2, y}) + QPointF(0, -26)});
     }

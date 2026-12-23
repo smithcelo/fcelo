@@ -819,6 +819,8 @@ Expanded expand(const StructuralModel& original, const Options& options) {
             return out;
         }
         out.model = std::move(floor.model);
+        out.slabOf = std::move(floor.origin);
+        if (options.diaphragm) out.diaphragms = slabs::diaphragms(original);
         out.slabLoad = floor.total, out.slabWeight = floor.selfWeight, out.slabs = true;
     }
     if (options.selfWeight) {
@@ -838,12 +840,22 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
         SpatialSettings settings = spatialSettings(options);
         settings.checkStability = scope.stability;
         settings.gammaZ = scope.gammaZ;
+        settings.diaphragms = expanded.diaphragms;
+        settings.shared = scope.shared;
         SpatialAnalysis spatial = analyzeSpatial(m, settings);
         out.errors = std::move(spatial.errors);
         out.spatial = std::move(spatial.results);
         out.overload = std::move(spatial.overload);
         if (out.spatial) {
             describe(expanded, *out.spatial);
+            if (!expanded.diaphragms.empty())
+                out.spatial->notes.push_back(
+                    "Lajes como diafragma rígido em " + std::to_string(expanded.diaphragms.size()) +
+                    " piso(s): os nós do piso se movem juntos no plano. Por isso as vigas sob as lajes ficam sem força "
+                    "normal; ela passa pela laje.");
+            else if (expanded.slabs)
+                out.spatial->notes.push_back("As lajes só levam carga às vigas: o travamento do piso por elas "
+                                             "(diafragma rígido) está desligado em Analisar.");
             if (options.torsionStiffness < 1)
                 out.spatial->notes.push_back(
                     "Rigidez à torção reduzida a " +
@@ -863,6 +875,7 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
         planar.type = AnalysisType::Linear;
         planar.planar = true;
         planar.checkStability = false;
+        planar.shared = scope.shared;
         if (scope.gammaZ)
             if (const auto spatial = analyzeSpatial(m, planar); spatial.results)
                 out.results->gammaZ = spatial.results->gammaZ;

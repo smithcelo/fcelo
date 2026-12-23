@@ -600,10 +600,14 @@
       "description": "Positivo acima da viga, com valores nos extremos e saltos.",
       "category": "Diagramas",
       "introducedIn": "0.7.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DIA-001-01",
-        "T-DIA-001-02"
+        "T-DIA-001-02",
+        "T-DIA-001-03",
+        "T-DIA-001-04",
+        "T-DIA-001-05",
+        "T-DIA-001-06"
       ],
       "lastRun": "2026-12-23T12:20:04Z",
       "testedCommit": "e5efeca272c080852ce8fbc2f3a9985aa8dfc6f5",
@@ -2444,6 +2448,72 @@
         "T-VAL-015-02",
         "T-VAL-015-03",
         "T-VAL-015-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SRV-001",
+      "name": "Flecha e fissuração das vigas",
+      "description": "Flecha com Branson e fluência, abertura de fissuras e contraflecha (NBR 6118, 17.3 e 13.3).",
+      "category": "Concreto armado",
+      "introducedIn": "0.25.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SRV-001-01",
+        "T-SRV-001-02",
+        "T-SRV-001-03",
+        "T-SRV-001-04",
+        "T-SRV-001-05",
+        "T-SRV-001-06",
+        "T-SRV-001-07",
+        "T-SRV-001-08"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-010",
+      "name": "Alternância de sobrecarga",
+      "description": "Vãos alternados e vizinhos, e aviso quando a norma exige.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.25.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-010-01",
+        "T-ACO-010-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-010",
+      "name": "Combinações mais rápidas",
+      "description": "A rigidez é fatorada uma vez para todas as combinações.",
+      "category": "Desempenho",
+      "introducedIn": "0.25.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-010-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-016",
+      "name": "Conferência da 0.25.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.25.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-016-01",
+        "T-VAL-016-02",
+        "T-VAL-016-03"
       ],
       "lastRun": null,
       "testedCommit": null,

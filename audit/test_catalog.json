@@ -4070,6 +4070,186 @@
       "gtest": null,
       "criterion": "Acesso rápido, como pedido.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.24.0)"
+    },
+    {
+      "id": "T-SRV-001-01",
+      "name": "Seção no estádio II",
+      "objective": "Seção no estádio II",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.CrackedSectionMatchesTheClosedForm",
+      "criterion": "Linha neutra e inércia iguais às fórmulas, retangular e T.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-02",
+      "name": "Branson e abertura de fissura",
+      "objective": "Branson e abertura de fissura",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.BransonAndCrackWidthFollowTheNorm",
+      "criterion": "Iguais às expressões da norma.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-03",
+      "name": "Viga biapoiada refeita passo a passo",
+      "objective": "Viga biapoiada refeita passo a passo",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.SimpleBeamDeflectionIsReproducedByHand",
+      "criterion": "Elástica, Mr, Ic/Ieq, fluência e total iguais à conta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-04",
+      "name": "Viga esbelta",
+      "objective": "Viga esbelta",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.SlenderBeamPassesInStrengthButFailsInDeflection",
+      "criterion": "Passa na resistência e na flecha elástica, reprova na flecha total.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-05",
+      "name": "Contraflecha",
+      "objective": "Contraflecha",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.CamberIsLimitedToTheSpanOver350",
+      "criterion": "Limitada a vão/350.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-06",
+      "name": "Balanço",
+      "objective": "Balanço",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.CantileverUsesTheSectionAtTheSupport",
+      "criterion": "Usa a seção do engaste; fissura em cima.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-07",
+      "name": "Limite de fissura",
+      "objective": "Limite de fissura",
+      "type": "unitario",
+      "featureId": "SRV-001",
+      "gtest": "Service.CrackLimitAddsSteelOrSaysWhyNot",
+      "criterion": "Põe mais aço ou diz por que não atende.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-SRV-001-08",
+      "name": "Flecha na tela e no memorial",
+      "objective": "Flecha na tela e no memorial",
+      "type": "interface",
+      "featureId": "SRV-001",
+      "gtest": "ServiceUi.DetailedBeamReplacesTheRoughDeflectionEverywhere",
+      "criterion": "Troca a da seção bruta, sem acumular.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-DIA-001-03",
+      "name": "Corpo rígido e equilíbrio",
+      "objective": "Corpo rígido e equilíbrio",
+      "type": "unitario",
+      "featureId": "DIA-001",
+      "gtest": "Diaphragm.FloorMovesAsARigidBodyAndEquilibriumHolds",
+      "criterion": "Distâncias mantidas, reações somam a força e o momento.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-DIA-001-04",
+      "name": "Comparação com contravento rígido",
+      "objective": "Comparação com contravento rígido",
+      "type": "unitario",
+      "featureId": "DIA-001",
+      "gtest": "Diaphragm.MatchesVeryStiffBracingInThePlaneOfTheFloor",
+      "criterion": "Mesmo deslocamento em dois modelos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-DIA-001-05",
+      "name": "P-Delta e frequências",
+      "objective": "P-Delta e frequências",
+      "type": "unitario",
+      "featureId": "DIA-001",
+      "gtest": "Diaphragm.SecondOrderAndVibrationUseIt",
+      "criterion": "Piso unido; frequência não diminui.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-DIA-001-06",
+      "name": "Opções no menu",
+      "objective": "Opções no menu",
+      "type": "interface",
+      "featureId": "DIA-001",
+      "gtest": "ServiceUi.DiaphragmAndAlternationAreInTheMenus",
+      "criterion": "Ligar e desligar recalcula; projeto novo já ligado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-ACO-010-01",
+      "name": "Viga contínua de três vãos",
+      "objective": "Viga contínua de três vãos",
+      "type": "unitario",
+      "featureId": "ACO-010",
+      "gtest": "Combinations.AlternatingLiveLoadRaisesTheSpanMoment",
+      "criterion": "Coeficientes iguais aos das tabelas (0,101; 0,075; −0,117).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-ACO-010-02",
+      "name": "Lajes alternadas e aviso",
+      "objective": "Lajes alternadas e aviso",
+      "type": "unitario",
+      "featureId": "ACO-010",
+      "gtest": "Combinations.SlabPatternsAndTheReminderOfTheNorm",
+      "criterion": "Xadrez cobre tudo; aviso acima de 5 kN/m² ou 50%.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-PER-010-01",
+      "name": "Rigidez reaproveitada",
+      "objective": "Rigidez reaproveitada",
+      "type": "unitario",
+      "featureId": "PER-010",
+      "gtest": "Combinations.SharedStiffnessGivesTheSameNumbers",
+      "criterion": "Mesmos esforços de cada combinação refeita sozinha.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-VAL-016-01",
+      "name": "Flecha de uma viga conferida com conta própria",
+      "objective": "Flecha de uma viga conferida com conta própria",
+      "type": "manual",
+      "featureId": "VAL-016",
+      "gtest": null,
+      "criterion": "Ic/Ieq, fluência e total coerentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-VAL-016-02",
+      "name": "Vento com e sem diafragma",
+      "objective": "Vento com e sem diafragma",
+      "type": "manual",
+      "featureId": "VAL-016",
+      "gtest": null,
+      "criterion": "Diferença nos pilares como esperado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
+    },
+    {
+      "id": "T-VAL-016-03",
+      "name": "Alternância de sobrecarga",
+      "objective": "Alternância de sobrecarga",
+      "type": "manual",
+      "featureId": "VAL-016",
+      "gtest": null,
+      "criterion": "Momentos nos vãos maiores, como esperado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.25.0)"
     }
   ]
 }

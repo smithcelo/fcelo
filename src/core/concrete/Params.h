@@ -14,6 +14,13 @@ struct LoadCase {
     std::string name;
 };
 
+// Resultados de serviço, para a flecha e as fissuras das vigas.
+template <class R>
+struct ServiceLoads {
+    const R* quasi = nullptr;         // quase permanente: flecha (com os vãos verificados)
+    std::vector<LoadCase<R>> crack;   // frequentes: fissuras
+};
+
 struct Params {
     double fck = 25e6;
     double fyk = 500e6;    // armadura longitudinal
@@ -30,6 +37,10 @@ struct Params {
     // tracionadas também na mesa, fora da alma.
     bool effectiveFlange = true;
     bool flangeBars = false;
+    // Abertura de fissura permitida (tabela 13.4: 0,4 mm na classe I, 0,3 na II e
+    // III, 0,2 na IV); 0 = não verificar.
+    double crackLimit = 0.0003;
+    double camber = 0;  // contraflecha (m), até vão/350 em cada vão que precisar
     bool operator==(const Params&) const = default;
 };
 

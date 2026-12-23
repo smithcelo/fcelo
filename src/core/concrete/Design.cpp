@@ -2,6 +2,7 @@
 
 #include "core/concrete/Formulas.h"
 #include "core/concrete/Section.h"
+#include "core/materials/Presets.h"
 #include "core/results/Checks.h"
 #include "core/sections/Shapes.h"
 
@@ -52,6 +53,8 @@ struct Sample {
     double t = 0, my = 0;        // em módulo
     int highCase = 0, lowCase = 0, shearCase = 0;
     std::vector<Acting> cases;   // um por combinação
+    double quasi = 0;                      // momentos de serviço
+    double crackHigh = 0, crackLow = 0;
     double largest() const { return std::max(std::abs(high), std::abs(low)); }
     void add(const Acting& a) {
         const int index = static_cast<int>(cases.size());
@@ -257,6 +260,7 @@ struct Context {
     double endShear;    // maior Vd nas extremidades apoiadas
     double noise;       // momento desprezível (N·m)
     bool combined;      // normal alta ou momento lateral: flexão composta
+    std::array<double, 2> extra;  // aço a mais, embaixo e em cima, pelas fissuras
 };
 
 Layout layout(const Context& c, Face face, double phi) {
@@ -327,6 +331,7 @@ Layout layout(const Context& c, Face face, double phi) {
                 const double couple = bothFaces ? moments[i] / (fyd(p) * std::max(2 * d - h, 0.5 * h)) : 0;
                 out.required[i] = std::max(tension / (2 * fyd(p)) + couple + lateral, minimum);
             }
+            out.required[i] *= c.extra[bottom ? 0 : 1];
             out.required[i] += c.torsion[i];  // a parcela da torção soma-se à da flexão
             largest = std::max(largest, out.required[i]);
         }
@@ -640,6 +645,9 @@ struct BeamInput {
     std::vector<double> starts;    // x do início de cada elemento
     std::vector<double> supports;  // x de cada apoio
     double length = 0;
+    std::array<double, 2> extra{1, 1};
+    std::vector<ServiceSpan> spans;
+    bool service = false;
 };
 
 // Largura colaborante (NBR 6118, 14.6.2.2): 10% da distância entre pontos de
@@ -663,6 +671,143 @@ double effectiveWidth(const Geometry& g, const BeamInput& in, double largestMome
         }
     }
     return std::min(g.bf, g.bw + 2 * 0.1 * a);
+}
+
+// Aço de uma face em x: área, distância do centro à face e a maior bitola.
+struct FaceSteel {
+    double area = 0, cover = 0, diameter = 0, farthest = 0;
+    int first = 0;  // barras na camada de fora
+};
+FaceSteel steelAt(const Design& design, Face face, double h, double x) {
+    FaceSteel out;
+    for (const auto& bar : design.bars) {
+        if (bar.face != face || x < bar.effective0 - 1e-9 || x > bar.effective1 + 1e-9) continue;
+        const double a = barArea(bar.diameter), at = face == Face::Bottom ? bar.height : h - bar.height;
+        out.area += a, out.cover += a * at;
+        out.diameter = std::max(out.diameter, bar.diameter);
+        out.farthest = std::max(out.farthest, at);
+        out.first += bar.layer == 1;
+    }
+    if (out.area > 0) out.cover /= out.area;
+    return out;
+}
+
+// Flecha com fissuração (Branson, 17.3.2.1.1) e fluência (17.3.2.1.2), e abertura de
+// fissuras (17.3.3.2), com as barras escolhidas.
+void checkService(const Params& p, const Geometry& g, const std::vector<Sample>& samples,
+                  const std::vector<ServiceSpan>& spans, bool combined, Design& out) {
+    if (out.phiBottom <= 0 || out.phiTop <= 0) return;  // sem barras não há o que verificar
+    if (combined) {
+        out.notes.push_back("Flecha com fissuração e abertura de fissuras não verificadas: a viga está em flexão "
+                            "composta.");
+        return;
+    }
+    const double alphaE = kSteelModulus / model::concreteSecantModulus(p.fck / 1e6);
+    // positive: traciona embaixo.
+    const auto stageTwo = [&](bool positive, double x, FaceSteel& pulled) {
+        pulled = steelAt(out, positive ? Face::Bottom : Face::Top, g.h, x);
+        const FaceSteel other = steelAt(out, positive ? Face::Top : Face::Bottom, g.h, x);
+        const Flange flange = g.flanged() && positive == g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
+        return crackedSection(g.bw, flange, g.h - pulled.cover, pulled.area, other.cover, other.area, alphaE);
+    };
+    // 1,5 em seção retangular; nas T, 1,2 ou 1,3 conforme a mesa (17.3.1).
+    const auto cracking = [&](bool positive, double fct) {
+        const double alpha = !g.flanged() ? 1.5 : g.flangeTop ? 1.2 : 1.3;
+        return alpha * fct * g.inertia / (positive ? g.yBottom : g.yTop);
+    };
+    const auto inertiaAt = [&](bool positive, double x, double moment) {
+        FaceSteel pulled;
+        const auto section = stageTwo(positive, x, pulled);
+        return equivalentInertia(g.inertia, section.inertia, moment, cracking(positive, fctm(p.fck)));
+    };
+    for (ServiceSpan span : spans) {
+        // Momento quase permanente nas pontas e o maior positivo, com o ponto.
+        double left = 0, right = 0, most = 0, at = (span.x0 + span.x1) / 2, a1 = 0, a2 = 0;
+        bool first = true, rising = true;
+        for (const auto& s : samples) {
+            if (s.x < span.x0 - 1e-9 || s.x > span.x1 + 1e-9) continue;
+            if (first) left = s.quasi;
+            first = false;
+            right = s.quasi;
+            if (s.quasi > most) most = s.quasi, at = s.x;
+            if (rising && s.quasi < 0) a1 = s.x - span.x0;
+            else rising = false;
+        }
+        bool open = false;
+        for (const auto& s : samples)
+            if (s.x >= span.x0 - 1e-9 && s.x <= span.x1 + 1e-9) {
+                if (s.quasi >= 0) open = false;
+                else if (!open) open = true, a2 = span.x1 - s.x;
+            }
+        if (!open) a2 = 0;
+        const double length = span.x1 - span.x0;
+        double inertia = g.inertia, critical = at;
+        bool positive = true;
+        if (span.cantilever || most <= 0) {
+            // Balanço (ou vão todo com tração em cima): manda a seção do apoio.
+            const bool start = std::abs(left) >= std::abs(right);
+            const double moment = start ? left : right;
+            critical = start ? span.x0 : span.x1;
+            positive = moment > 0;
+            span.moment = std::abs(moment);
+            inertia = inertiaAt(positive, critical, span.moment);
+        } else {
+            // Média ponderada dos trechos de momento negativo e positivo.
+            span.moment = most;
+            a1 = std::min(a1, length), a2 = std::min(a2, length - a1);
+            const double middle = inertiaAt(true, at, most);
+            const double begin = a1 > 0 ? inertiaAt(false, span.x0, -left) : middle;
+            const double end = a2 > 0 ? inertiaAt(false, span.x1, -right) : middle;
+            inertia = (begin * a1 + middle * (length - a1 - a2) + end * a2) / length;
+        }
+        span.cracking = cracking(positive, fctm(p.fck));
+        span.inertiaRatio = g.inertia / inertia;
+        const FaceSteel pressed = steelAt(out, positive ? Face::Top : Face::Bottom, g.h, critical);
+        const FaceSteel pulled = steelAt(out, positive ? Face::Bottom : Face::Top, g.h, critical);
+        span.creep = kCreepGrowth / (1 + 50 * pressed.area / (g.bw * (g.h - pulled.cover)));
+        span.total = span.elastic * span.inertiaRatio * (1 + span.creep);
+        // NBR 6118, 13.3: a contraflecha compensa parte da flecha, sem passar de vão/350.
+        const double most_ = length / 350;
+        if (span.total > span.limit && p.camber > 0) span.camber = std::min(p.camber, most_);
+        if (!span.ok())
+            out.failures.push_back("Flecha de " + fixed(span.total * 1000, 1) + " mm no vão de " + fixed(length, 2) +
+                                   " m, com fissuração e fluência (limite " + fixed(span.limit * 1000, 1) +
+                                   " mm): " +
+                                   (span.total - most_ <= span.limit
+                                        ? "aumente a altura da viga ou use contraflecha de " +
+                                              fixed(std::ceil((span.total - span.limit) * 200 - 1e-9) / 2, 1) + " cm."
+                                        : std::string("aumente a altura da viga.")));
+        if (span.camber > 0)
+            out.notes.push_back("Contraflecha de " + fixed(span.camber * 100, 1) + " cm no vão de " + fixed(length, 2) +
+                                " m: precisa constar no desenho de fôrmas.");
+        out.spans.push_back(std::move(span));
+    }
+
+    out.crackLimit = p.crackLimit;
+    if (!(p.crackLimit > 0)) return;
+    // Só abre fissura onde a tração passa da resistência inferior do concreto.
+    for (const auto& s : samples)
+        for (const bool positive : {true, false}) {
+            const double moment = positive ? s.crackHigh : -s.crackLow;
+            if (moment <= cracking(positive, 0.7 * fctm(p.fck))) continue;
+            FaceSteel pulled;
+            const auto section = stageTwo(positive, s.x, pulled);
+            if (!(pulled.area > 0)) continue;  // já é falha na resistência
+            const double stress = alphaE * moment * (g.h - pulled.cover - section.x) / section.inertia;
+            const double reach = 7.5 * pulled.diameter;
+            const double width = std::min(g.bw, std::max(1, pulled.first) * 2 * reach);
+            const double height = std::min(pulled.farthest + reach, g.h / 2);
+            const double opening = crackWidth(pulled.diameter, stress, pulled.area / (width * height), fctm(p.fck));
+            auto& worst = out.cracks[positive ? 0 : 1];
+            if (opening > worst.width) worst = {s.x, positive ? moment : -moment, stress, opening};
+        }
+    for (int face = 0; face < 2; ++face) {
+        const auto& crack = out.cracks[static_cast<std::size_t>(face)];
+        if (crack.width > p.crackLimit * (1 + 1e-6))
+            out.failures.push_back("Fissura de " + fixed(crack.width * 1000, 2) + " mm " +
+                                   (face ? "em cima" : "embaixo") + ", em x = " + fixed(crack.x, 2) + " m (limite " +
+                                   fixed(p.crackLimit * 1000, 2) + " mm): use barras mais finas ou aumente a seção.");
+    }
 }
 
 Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out, BeamInput in) {
@@ -792,7 +937,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     const bool axial = largestAxial > 0.1 * g.area * fcd(p);
     const bool combined = lateral || axial;
     const Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
-                          std::max(1.0, 1e-3 * largestMoment), combined};
+                          std::max(1.0, 1e-3 * largestMoment), combined, in.extra};
     Layout faces[2];
     for (const Face face : {Face::Bottom, Face::Top}) {
         auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
@@ -1053,6 +1198,8 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     if (!axial && largestAxial > 1000 && !combined)
         out.notes.push_back("A força normal da viga é pequena e foi desprezada.");
 
+    if (in.service) checkService(p, g, samples, in.spans, combined, out);
+
     // Recados sobre ancoragem, emendas e o que não é verificado.
     if (twisted && trd2 > 0) {
         out.notes.push_back("Torção dimensionada pela NBR 6118 (17.5), bielas a 45°: estribos fechados, barras nos "
@@ -1093,7 +1240,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
 // Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
 template <class R, class Sampler, class Holds>
 Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
-                  Sampler sample, Holds holds) {
+                  const ServiceLoads<R>& service, Sampler sample, Holds holds) {
     Design out;
     out.elements.assign(detail.elements.begin(), detail.elements.end());
     if (auto error = checkBeam(m, out.elements); !error.empty()) {
@@ -1112,6 +1259,14 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
         for (std::size_t c = 0; c < cases.size(); ++c)
             for (const auto& piece : cases[c].results->pieces)
                 if (piece.element == id) own[c].push_back(&piece);
+        // Serviço: a quase permanente e, depois, as das fissuras.
+        std::vector<std::vector<const typename decltype(R::pieces)::value_type*>> used;
+        if (service.quasi) {
+            used.resize(1 + service.crack.size());
+            for (std::size_t c = 0; c < used.size(); ++c)
+                for (const auto& piece : (c ? service.crack[c - 1].results : service.quasi)->pieces)
+                    if (piece.element == id) used[c].push_back(&piece);
+        }
         if (cases.empty() || std::any_of(own.begin(), own.end(), [&](const auto& list) {
                 return list.empty() || list.size() != own.front().size();
             })) {
@@ -1131,6 +1286,13 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
                     for (double* part : {&value.m, &value.v, &value.n, &value.t, &value.my}) *part *= cases[c].factor;
                     point.add(value);
                 }
+                for (std::size_t c = 0; c < used.size(); ++c) {
+                    if (k >= used[c].size()) continue;
+                    const double moment = sample(*used[c][k], s).m;
+                    if (c == 0) point.quasi = moment;
+                    else point.crackHigh = std::max(point.crackHigh, moment),
+                         point.crackLow = std::min(point.crackLow, moment);
+                }
                 in.samples.push_back(std::move(point));
             }
         }
@@ -1144,14 +1306,54 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
         if (holds(m, i < out.elements.size() ? e.start : e.end, id))
             in.supports.push_back(i < out.elements.size() ? in.starts[i] : in.length);
     }
-    return designBeam(m, detail, std::move(out), std::move(in));
+    in.service = service.quasi != nullptr;
+    if (service.quasi)
+        for (const auto& w : service.quasi->spans) {
+            ServiceSpan span;
+            span.elements = w.elements, span.cantilever = w.cantilever, span.limit = w.limit;
+            span.elastic = w.elastic > 0 ? w.elastic : w.deflection;
+            span.x0 = HUGE_VAL;
+            bool inside = true;
+            for (int id : w.elements) {
+                const auto at = std::find(out.elements.begin(), out.elements.end(), id);
+                if (at == out.elements.end()) {
+                    inside = false;
+                    break;
+                }
+                const double start = in.starts[static_cast<std::size_t>(at - out.elements.begin())];
+                span.x0 = std::min(span.x0, start), span.x1 = std::max(span.x1, start + m.length(id));
+            }
+            if (inside) in.spans.push_back(std::move(span));
+        }
+    const Design plain = designBeam(m, detail, out, in);
+    // Fissura acima do limite: mais barras, em passos, enquanto isso resolver.
+    const auto beyond = [&](const Design& d, int face) {
+        return d.crackLimit > 0 ? d.cracks[static_cast<std::size_t>(face)].width / d.crackLimit : 0.0;
+    };
+    if (std::max(beyond(plain, 0), beyond(plain, 1)) <= 1 + 1e-6) return plain;
+    Design tried = plain;
+    for (int step = 0; step < 8; ++step) {
+        for (int face = 0; face < 2; ++face)
+            if (const double ratio = beyond(tried, face); ratio > 1 + 1e-6)
+                in.extra[static_cast<std::size_t>(face)] *= std::clamp(std::pow(ratio, 0.7), 1.08, 1.5);
+        if (in.extra[0] > 2.5 || in.extra[1] > 2.5) break;
+        tried = designBeam(m, detail, out, in);
+        if (tried.phiBottom <= 0 || tried.phiTop <= 0) break;
+        if (std::max(beyond(tried, 0), beyond(tried, 1)) > 1 + 1e-6) continue;
+        // Mais aço não pode ter criado outro problema.
+        if (tried.failures.size() >= plain.failures.size()) break;
+        tried.crackSteel = true;
+        tried.notes.push_back("Aço aumentado para limitar a abertura das fissuras.");
+        return tried;
+    }
+    return plain;
 }
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
-              const BeamDetail& detail) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results>& service) {
     return designFrom(
-        m, cases, detail,
+        m, cases, detail, service,
         [](const solver::Piece& piece, double s) {
             return Acting{piece.moment(s), piece.shear(s), piece.axial(s)};
         },
@@ -1159,10 +1361,10 @@ Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Resul
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
-              const BeamDetail& detail) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service) {
     using solver::Effort;
     return designFrom(
-        m, cases, detail,
+        m, cases, detail, service,
         [](const solver::Piece3d& piece, double s) {
             return Acting{piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
                           piece.at(Effort::Torsion, s), piece.at(Effort::MomentY, s)};

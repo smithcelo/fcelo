@@ -260,6 +260,8 @@ Point3 displaced(const LocalAxes& frame, const Piece3d& piece, double s) {
 
 void checkDeflection3d(const StructuralModel& m, const Options& options, Results3d& r) {
     if (!(options.deflectionRatio > 0)) return;
+    std::map<ElementId, std::vector<const Piece3d*>> own;
+    for (const auto& p : r.pieces) own[p.element].push_back(&p);
     for (const Span& span : spans3d(m)) {
         const bool heldFirst = held3d(m, span.first, span.elements.front());
         const bool heldLast = held3d(m, span.last, span.elements.back());
@@ -277,8 +279,7 @@ void checkDeflection3d(const StructuralModel& m, const Options& options, Results
         for (ElementId id : span.elements) {
             const bool reversed = m.elements().at(id).start != at;
             const auto frame = localAxes(m, id);
-            for (const auto& p : r.pieces)
-                if (p.element == id) parts.push_back({&p, frame, length, reversed});
+            for (const Piece3d* p : own[id]) parts.push_back({p, frame, length, reversed});
             length += m.length(id);
             at = other(m, id, at);
         }
@@ -332,6 +333,8 @@ void checkStress3d(const StructuralModel& m, Results3d& r) {
     std::set<std::string> missing;
     std::vector<std::string> skipped;
     bool detailed = false;
+    std::map<ElementId, std::vector<const Piece3d*>> own;
+    for (const auto& p : r.pieces) own[p.element].push_back(&p);
     for (const auto& member : r.members) {
         const ElementId id = member.element;
         if (m.detailOf(id)) {
@@ -349,8 +352,8 @@ void checkStress3d(const StructuralModel& m, Results3d& r) {
         const auto corners = sections::corners(section.shape, section.dimensions);
         const double iy = section.inertiaWeak > 0 ? section.inertiaWeak : shape->inertiaWeak;
         double tension = 0, compression = 0;
-        for (const auto& piece : r.pieces) {
-            if (piece.element != id) continue;
+        for (const Piece3d* one : own[id]) {
+            const Piece3d& piece = *one;
             for (int i = 0; i <= 64; ++i) {
                 const double s = piece.s0 + (piece.s1 - piece.s0) * i / 64;
                 const double normal = piece.at(Effort::Axial, s) / section.area;
