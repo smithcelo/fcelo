@@ -1814,6 +1814,140 @@
       "lastRun": "2026-12-23T07:08:53Z",
       "testedCommit": "734152f",
       "notes": ""
+    },
+    {
+      "id": "VIS-004",
+      "name": "Desempenho da vista 3D",
+      "description": "Imagem guardada da estrutura: mover o mouse não redesenha tudo.",
+      "category": "Interface",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-005",
+      "name": "Ocultar valores e avisos",
+      "description": "Botões Valores e Avisos, em 2D e 3D.",
+      "category": "Interface",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-005-01",
+        "T-VIS-005-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "GEO-008",
+      "name": "Nomes V, P e E por tipo de barra",
+      "description": "Vigas V, pilares P e inclinadas E, numerados por tipo.",
+      "category": "Modelo",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-GEO-008-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-019",
+      "name": "Flambagem em 3D",
+      "description": "Fatores críticos, comprimentos de flambagem, modos desenhados e aviso de carga acima da crítica.",
+      "category": "3D",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-019-01",
+        "T-G3D-019-02",
+        "T-G3D-019-03",
+        "T-G3D-019-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-020",
+      "name": "Segunda ordem (P-Delta) e imperfeições em 3D",
+      "description": "Equilíbrio na posição deslocada, desaprumo em X ou Y e forma do 1º modo.",
+      "category": "3D",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-020-01",
+        "T-G3D-020-02",
+        "T-G3D-020-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-021",
+      "name": "Coeficiente γz",
+      "description": "NBR 6118, 15.5.3, em X e Y, com rigidez reduzida.",
+      "category": "3D",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-021-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "G3D-022",
+      "name": "Não linearidade física aproximada",
+      "description": "EI 0,8 nos pilares e 0,4 nas demais barras de concreto (NBR 6118, 15.7.3).",
+      "category": "3D",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-G3D-022-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DYN-001",
+      "name": "Frequências naturais e modos",
+      "description": "Vibração livre, massa mobilizada por direção e modos animados.",
+      "category": "Dinâmica",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DYN-001-01",
+        "T-DYN-001-02",
+        "T-DYN-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "EDIT-003",
+      "name": "Excluir depois de calcular",
+      "description": "Excluir o que está selecionado com resultados na tela não derruba o programa.",
+      "category": "Interface",
+      "introducedIn": "0.21.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-EDIT-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -2930,6 +2930,176 @@
       "gtest": null,
       "criterion": "Ícone do SVG no .exe, janela e barra.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.20.0)"
+    },
+    {
+      "id": "T-VIS-004-01",
+      "name": "Mover o mouse não redesenha a cena",
+      "objective": "Mover o mouse não redesenha a cena",
+      "type": "interface",
+      "featureId": "VIS-004",
+      "gtest": "DisplayUi.MovingTheMouseDoesNotRedrawTheWhole3dScene",
+      "criterion": "A cena só é refeita quando algo muda.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VIS-005-01",
+      "name": "Ocultar os valores dos diagramas",
+      "objective": "Ocultar os valores dos diagramas",
+      "type": "interface",
+      "featureId": "VIS-005",
+      "gtest": "DisplayUi.ValuesCanBeHiddenIn3dAndIn2d",
+      "criterion": "Sem números; formas e cores permanecem.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-VIS-005-02",
+      "name": "Ocultar os avisos",
+      "objective": "Ocultar os avisos",
+      "type": "interface",
+      "featureId": "VIS-005",
+      "gtest": "DisplayUi.WarningsCanBeHidden",
+      "criterion": "Sem faixas nem destaques, com um lembrete discreto.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-GEO-008-01",
+      "name": "Nomes por tipo de barra",
+      "objective": "Nomes por tipo de barra",
+      "type": "unitario",
+      "featureId": "GEO-008",
+      "gtest": "Model.BeamsAreNamedVAndColumnsP",
+      "criterion": "Numeração por tipo, na ordem das barras.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-019-01",
+      "name": "Carga de Euler nas duas direções",
+      "objective": "Carga de Euler nas duas direções",
+      "type": "unitario",
+      "featureId": "G3D-019",
+      "gtest": "Stability3d.CantileverColumnBucklesAtEulerLoadInBothDirections",
+      "criterion": "Erro menor que 0,1% da solução fechada.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-019-02",
+      "name": "Aviso de carga acima da crítica",
+      "objective": "Aviso de carga acima da crítica",
+      "type": "unitario",
+      "featureId": "G3D-019",
+      "gtest": "Stability3d.LoadAboveCriticalIsFlaggedEvenInLinearAnalysis",
+      "criterion": "Barra apontada com a carga crítica correta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-019-03",
+      "name": "Sem compressão não há flambagem",
+      "objective": "Sem compressão não há flambagem",
+      "type": "unitario",
+      "featureId": "G3D-019",
+      "gtest": "Stability3d.BucklingNeedsSomeCompression",
+      "criterion": "Mensagem clara, sem resultado inventado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-019-04",
+      "name": "Modos de flambagem na vista 3D",
+      "objective": "Modos de flambagem na vista 3D",
+      "type": "interface",
+      "featureId": "G3D-019",
+      "gtest": "Stability3dUi.BucklingModesAreDrawnOnThe3dView",
+      "criterion": "Modos listados, desenhados e animados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-020-01",
+      "name": "Pilar em flexocompressão",
+      "objective": "Pilar em flexocompressão",
+      "type": "unitario",
+      "featureId": "G3D-020",
+      "gtest": "Stability3d.BeamColumnSecondOrderMatchesClosedForm",
+      "criterion": "Momento e flecha iguais à solução fechada (0,1%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-020-02",
+      "name": "Desaprumo",
+      "objective": "Desaprumo",
+      "type": "unitario",
+      "featureId": "G3D-020",
+      "gtest": "Stability3d.OutOfPlumbActsLikeAHorizontalForce",
+      "criterion": "Igual à força horizontal equivalente (0,5%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-020-03",
+      "name": "Tabelas de 2ª ordem, pavimentos e γz",
+      "objective": "Tabelas de 2ª ordem, pavimentos e γz",
+      "type": "interface",
+      "featureId": "G3D-020",
+      "gtest": "Stability3dUi.SecondOrderAndGammaZAppearInTheResults",
+      "criterion": "Aparecem na aba Resultados.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-021-01",
+      "name": "γz de um pilar",
+      "objective": "γz de um pilar",
+      "type": "unitario",
+      "featureId": "G3D-021",
+      "gtest": "Stability3d.GammaZUsesTheReducedStiffnessOfTheColumn",
+      "criterion": "Igual à conta à mão, no 2D e no 3D.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-G3D-022-01",
+      "name": "EI reduzido",
+      "objective": "EI reduzido",
+      "type": "unitario",
+      "featureId": "G3D-022",
+      "gtest": "Stability3d.PhysicalNonlinearityReducesColumnStiffness",
+      "criterion": "Flecha igual a HL³/(3·0,8EI), no 2D e no 3D.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DYN-001-01",
+      "name": "Frequências de um balanço",
+      "objective": "Frequências de um balanço",
+      "type": "unitario",
+      "featureId": "DYN-001",
+      "gtest": "Vibration.CantileverFrequenciesMatchBeamTheory",
+      "criterion": "Erro menor que 0,1% da teoria de vigas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DYN-001-02",
+      "name": "Massa na ponta",
+      "objective": "Massa na ponta",
+      "type": "unitario",
+      "featureId": "DYN-001",
+      "gtest": "Vibration.TipMassFromVerticalLoadLowersTheFrequency",
+      "criterion": "Erro menor que 0,5% da fórmula aproximada.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-DYN-001-03",
+      "name": "Frequências na janela, 3D e plano",
+      "objective": "Frequências na janela, 3D e plano",
+      "type": "interface",
+      "featureId": "DYN-001",
+      "gtest": "Stability3dUi.NaturalFrequenciesFor3dAndPlaneStructures",
+      "criterion": "Tabela, modos na vista 3D e descarte ao editar.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-EDIT-003-01",
+      "name": "Excluir barra selecionada após calcular",
+      "objective": "Excluir barra selecionada após calcular",
+      "type": "interface",
+      "featureId": "EDIT-003",
+      "gtest": "Stability3dUi.DeletingTheSelectionAfterCalculatingKeepsTheWindowAlive",
+      "criterion": "Sem exceção; a barra é removida.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
     }
   ]
 }
