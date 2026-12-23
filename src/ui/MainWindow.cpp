@@ -5,6 +5,7 @@
 #include "core/units/Number.h"
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
+#include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
 #include "ui/LibraryDialog.h"
@@ -377,6 +378,23 @@ void MainWindow::buildActions() {
     auto* floors = action(tr("Lajes..."), "actionSlabs", {QKeySequence(Qt::Key_L)}, [this] { openSlabs(); });
     floors->setIconText(tr("Lajes (L)"));
     analyzeMenu->addAction(floors);
+    auto* wind = action(tr("Vento (NBR 6123)..."), "actionWind", {}, [this] {
+        auto* dialog = new WindDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    });
+    auto* walls = action(tr("Paredes sobre vigas..."), "actionWalls", {}, [this] { openWalls(); });
+    auto* combinations = action(tr("Ações e combinações..."), "actionCombinations", {QKeySequence(Qt::Key_F7)}, [this] {
+        auto* dialog = new CombinationDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    });
+    combinations->setIconText(tr("Combinações (F7)"));
+    wind->setIconText(tr("Vento"));
+    walls->setIconText(tr("Paredes"));
+    analyzeMenu->addSeparator();
+    analyzeMenu->addActions({combinations, wind, walls});
+    analyzeMenu->addSeparator();
     analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F6},
                                   [this] { askVibration(); }));
     analyzeMenu->addSeparator();
@@ -473,6 +491,19 @@ void MainWindow::buildActions() {
     toolbar->addAction(calculate);
     toolbar->addWidget(analysisBox_);
 
+    // O que os diagramas mostram; só aparece depois de calcular com combinações.
+    shownBox_ = new QComboBox;
+    shownBox_->setObjectName("shownCombination");
+    shownBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    shownBox_->setToolTip(tr("Combinação mostrada na tela, nos diagramas e nos resultados. O dimensionamento usa sempre "
+                             "todas as combinações últimas."));
+    shownOptions_ = {toolbar->addSeparator(), toolbar->addWidget(new QLabel(tr(" Mostrar: "))),
+                     toolbar->addWidget(shownBox_)};
+    for (auto* a : shownOptions_) a->setVisible(false);
+    connect(shownBox_, &QComboBox::activated, this, [this](int index) {
+        if (!document_->showCombination(shownBox_->itemData(index).toInt())) updateShown();
+    });
+
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
     toolbar->setObjectName("editToolBar");
@@ -552,7 +583,12 @@ void MainWindow::buildActions() {
     endOptions_ = {toolbar->addWidget(new QLabel(tr(" a "))), toolbar->addWidget(endEdit_)};
     unitLabel_ = toolbar->addWidget(unit);
     axisOptions_ = {toolbar->addWidget(axisBox_)};
-    loadOptions_ << unitLabel_ << toolbar->addWidget(senseBox_);
+    actionBox_ = new QComboBox;
+    actionBox_->setObjectName("newLoadAction");
+    actionBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    actionBox_->setToolTip(tr("Natureza da carga: decide em que combinações ela entra."));
+    fillActions(actionBox_, false);
+    loadOptions_ << unitLabel_ << toolbar->addWidget(senseBox_) << toolbar->addWidget(actionBox_);
     weightBox_ = new QCheckBox(tr("Peso próprio"));
     weightBox_->setObjectName("selfWeight");
     weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
@@ -560,6 +596,7 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(detail);
     toolbar->addAction(floors);
+    toolbar->addActions({walls, wind, combinations});
     toolbar->addSeparator();
     toolbar->addWidget(weightBox_);
     connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
@@ -569,7 +606,7 @@ void MainWindow::buildActions() {
         document_->cancelPaste();
         if (!spatialView()) showPlot(Plot::Structure);
     });
-    for (auto* box : {senseBox_, axisBox_})
+    for (auto* box : {senseBox_, axisBox_, actionBox_})
         connect(box, &QComboBox::currentIndexChanged, this, [this] { updateToolOptions(); });
     for (auto* edit : {loadEdit_, endEdit_})
         connect(edit, &QLineEdit::textChanged, this, [this] { updateToolOptions(); });
@@ -977,7 +1014,41 @@ void MainWindow::showBanners() {
                                                           !document_->deflectionWarnings().empty()));
 }
 
+void MainWindow::openWalls() {
+    QSet<int> beams;
+    for (int id : document_->selectedElements())
+        if (document_->model().level(id)) beams.insert(id);
+    if (beams.isEmpty()) {
+        const QString why = tr("Selecione as vigas que recebem a parede e abra de novo.");
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Paredes"), why, QMessageBox::Ok, this);
+        box->setObjectName("wallsRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return;
+    }
+    auto* dialog = new WallDialog(document_, beams, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
+void MainWindow::updateShown() {
+    const auto& all = document_->combined();
+    for (auto* a : shownOptions_) a->setVisible(all.has_value());
+    if (!all) return;
+    const QSignalBlocker block(shownBox_);
+    shownBox_->clear();
+    const auto text = [](const solver::Combination& c) {
+        return QString::fromStdString(c.name() + ": " + c.formula());
+    };
+    shownBox_->addItem(text(all->base), Document::kCharacteristic);
+    if (!all->envelope.high.empty()) shownBox_->addItem(tr("Envoltória ELU"), Document::kEnvelope);
+    for (std::size_t i = 0; i < all->list.size(); ++i) shownBox_->addItem(text(all->list[i]), static_cast<int>(i));
+    shownBox_->setCurrentIndex(std::max(0, shownBox_->findData(document_->shownCombination())));
+}
+
 void MainWindow::showResults() {
+    updateShown();
     updateModes();
     // Sem resultados não há diagrama.
     if (!document_->results() && canvas_->plot() != Plot::Structure && canvas_->plot() != Plot::Detailing)
@@ -995,7 +1066,11 @@ void MainWindow::showResults() {
     }
     const auto& overload = document_->overload();
     showBanners();
-    const QString warning = overload ? overloadHtml(document_->model(), *overload) : QString();
+    const auto& all = document_->combined();
+    const QString warning = (overload ? overloadHtml(document_->model(), *overload) : QString()) +
+                            (all && document_->solved()
+                                 ? combinationsHtml(document_->model(), *all, document_->shownCombination())
+                                 : QString());
     if (const auto& results = document_->results()) {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
@@ -1102,6 +1177,14 @@ void MainWindow::updateToolOptions() {
     const auto v = units::parseDecimal(loadEdit_->text().toStdString());
     const bool hasEnd = spread && !endEdit_->text().trimmed().isEmpty();
     const auto end = hasEnd ? units::parseDecimal(endEdit_->text().toStdString()) : std::nullopt;
+    if (actionBox_->property("space").toBool() != space) {
+        const QSignalBlocker block(actionBox_);
+        const int chosen = actionBox_->currentData().toInt();
+        fillActions(actionBox_, space);
+        actionBox_->setProperty("space", space);
+        actionBox_->setCurrentIndex(std::max(0, actionBox_->findData(chosen)));
+    }
+    canvas_->loadAction = static_cast<model::Action>(actionBox_->currentData().toInt());
     canvas_->loadValue.reset();
     canvas_->loadValueEnd.reset();
     canvas_->loadDirection = axis;

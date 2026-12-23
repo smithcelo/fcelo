@@ -12,10 +12,12 @@ Entregas em pares, cada uma testada pelo usuário: A+B (versão 0.10.0, feita),
 C+D (versão 0.11.0, ajustes do usuário na 0.12.0), avisos de tensão e flecha
 pedidos pelo usuário (0.13.0), peso próprio e detalhamento de vigas de concreto
 pedidos pelo usuário (0.14.0), E (0.17.0 a 0.21.0) e F (0.21.0, com o
-detalhamento de pilares e as lajes).
+detalhamento de pilares e as lajes). Depois do roteiro original: ações e
+combinações, vento e paredes (0.22.0).
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-combinações automáticas de ações, vento e sismo, fundações e punção.
+sismo, fundações e punção. Sugestões para depois: fundações (sapatas) e pranchas
+de armação em DXF.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

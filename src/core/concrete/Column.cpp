@@ -182,14 +182,55 @@ void dress(const Params& p, Lance& l, const Arrangement& a, double phi, bool las
     l.stirrupMass = l.stirrups * (closed + ties) * barMass(l.phiStirrup);
 }
 
+// Tira os casos que outro cobre: mesmo lugar, quase a mesma normal e momentos
+// iguais ou maiores. Com muitas combinações sobram poucos.
+void prune(std::vector<ColumnCase>& cases) {
+    std::stable_sort(cases.begin(), cases.end(),
+                     [](const ColumnCase& a, const ColumnCase& b) { return a.mh + a.mb > b.mh + b.mb; });
+    std::vector<ColumnCase> kept;
+    for (const auto& c : cases) {
+        const bool covered = std::any_of(kept.begin(), kept.end(), [&](const ColumnCase& k) {
+            return k.name == c.name && std::abs(k.n - c.n) <= 0.005 * std::max(std::abs(k.n), 1000.0) &&
+                   c.mh <= k.mh * 1.001 + 1 && c.mb <= k.mb * 1.001 + 1;
+        });
+        if (!covered) kept.push_back(c);
+    }
+    cases = std::move(kept);
+}
+
+// Ordem de apresentação: base, topo e meio.
+void sortCases(std::vector<ColumnCase>& cases) {
+    const auto place = [](const std::string& name) { return name == "base" ? 0 : name == "topo" ? 1 : 2; };
+    std::stable_sort(cases.begin(), cases.end(),
+                     [&](const ColumnCase& a, const ColumnCase& b) { return place(a.name) < place(b.name); });
+}
+
+// O lance mostra os esforços da combinação do caso mais solicitado.
+void govern(Lance& l) {
+    const ColumnCase* worst = nullptr;
+    for (const auto& c : l.cases)
+        if (!worst || c.ratio > worst->ratio) worst = &c;
+    if (!worst || l.efforts.empty()) return;
+    l.combination = worst->combination;
+    const LanceEfforts& e = l.efforts.at(static_cast<std::size_t>(l.combination));
+    l.nBase = e.nBase, l.nTop = e.nTop, l.direction = e.direction;
+}
+
 // Maior razão entre os casos; para de calcular no primeiro que reprova, se pedido.
 double check(const Params& p, Lance& l, bool stopEarly) {
     const Section2d section = sectionOf(l, p.cover);
     double worst = 0;
-    for (auto& c : l.cases) {
+    for (std::size_t i = 0; i < l.cases.size(); ++i) {
+        auto& c = l.cases[i];
         c.ratio = symmetricRatio(p, section, c.n, c.mh, c.mb);
         worst = std::max(worst, c.ratio);
-        if (stopEarly && worst > 1 + 1e-6) break;
+        if (stopEarly && worst > 1 + 1e-6) {
+            // O caso que reprovou vai para a frente: costuma reprovar também o
+            // próximo arranjo, e aí não é preciso calcular os outros.
+            std::rotate(l.cases.begin(), l.cases.begin() + static_cast<std::ptrdiff_t>(i),
+                        l.cases.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+            break;
+        }
     }
     return worst;
 }
@@ -219,8 +260,10 @@ bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool 
         if (a.area > most + 1e-9) break;
         last_ = &a;
         dress(p, trial, a, phi, last);
-        if (check(p, trial, true) <= 1 + 1e-6) {
-            trial.worst = check(p, trial, false);
+        if (const double worst = check(p, trial, true); worst <= 1 + 1e-6) {
+            trial.worst = worst;  // sem parar antes, já é o maior de todos
+            sortCases(trial.cases);
+            govern(trial);
             l = trial;
             return true;
         }
@@ -229,8 +272,9 @@ bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool 
     return false;
 }
 
-template <class Results, class Sampler>
-ColumnDesign designFrom(const StructuralModel& m, const Results& results, const BeamDetail& detail, Sampler sample) {
+template <class R, class Sampler>
+ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
+                        Sampler sample) {
     ColumnDesign out;
     out.elements.assign(detail.elements.begin(), detail.elements.end());
     if (auto error = checkColumn(m, out.elements); !error.empty()) {
@@ -272,6 +316,11 @@ ColumnDesign designFrom(const StructuralModel& m, const Results& results, const 
         if (id != out.elements.back() && (e.start == topNode(out.elements.back()) || e.end == topNode(out.elements.back())))
             freeTop = false;
 
+    if (cases.empty()) {
+        out.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
+        return out;
+    }
+    for (const auto& c : cases) out.combinations.push_back(c.name);
     bool slender = false, reduced = false;
     for (std::size_t n = 0; n < spans.size(); ++n) {
         Lance l;
@@ -296,67 +345,79 @@ ColumnDesign designFrom(const StructuralModel& m, const Results& results, const 
         if (largest > 5 * smallest + kTolerance)
             out.failures.push_back(where + "um lado passa de 5 vezes o outro (pilar-parede), não coberto.");
 
-        // Esforços de cálculo.
-        const double factor = p.gammaF * l.gammaN;
-        const Efforts e = effortsOf(m, results, l.elements, sample);
-        const Point bottom = e.bottom, top = e.top, middle = e.middle;
-        const double alongH = e.mh, alongB = e.mb;
-        l.nBase = -bottom.n * factor, l.nTop = -top.n * factor, l.nMax = std::max(0.0, -e.nMin * factor);
+        // Esforços de cálculo, uma combinação de cada vez.
         const double fc = fcd(p), ac = l.b * l.h;
-        const double nu = l.nMax / (ac * fc);
-        for (int axis = 0; axis < 2; ++axis) {
-            ColumnDirection& d = l.direction[static_cast<std::size_t>(axis)];
-            d.side = axis == 0 ? l.h : l.b;
-            const double mBase = (axis == 0 ? bottom.mh : bottom.mb) * factor;
-            const double mTop = (axis == 0 ? top.mh : top.mb) * factor;
-            const double mMiddle = (axis == 0 ? middle.mh : middle.mb) * factor;
-            const double along = (axis == 0 ? alongH : alongB) * factor;
-            d.base = std::abs(mBase), d.top = std::abs(mTop);
-            d.minimum = l.nMax * (0.015 + 0.03 * d.side);
-            d.alphaB = alphaB(mBase, mTop, mMiddle, along, d.minimum, l.cantilever);
-            d.lambda = l.le * std::sqrt(12.0) / d.side;
-            const double e1 = l.nMax > 1 ? std::max(d.base, d.top) / l.nMax : 0;
-            d.lambda1 = std::clamp((25 + 12.5 * e1 / d.side) / d.alphaB, 35.0, 90.0);
-            if (d.lambda > d.lambda1 + 1e-9 && l.nMax > 1) {
-                const double curvature = 0.005 / (d.side * std::max(nu + 0.5, 1.0));
-                d.second = l.nMax * l.le * l.le / 10 * curvature;
-                slender = true;
+        double slenderest = 0;
+        for (std::size_t k = 0; k < cases.size(); ++k) {
+            const int index = static_cast<int>(k);
+            const double factor = cases[k].factor * l.gammaN;
+            const Efforts e = effortsOf(m, *cases[k].results, l.elements, sample);
+            const Point bottom = e.bottom, top = e.top, middle = e.middle;
+            const double alongH = e.mh, alongB = e.mb;
+            LanceEfforts own;
+            own.nBase = -bottom.n * factor, own.nTop = -top.n * factor;
+            own.nMax = std::max(0.0, -e.nMin * factor);
+            const double nu = own.nMax / (ac * fc);
+            for (int axis = 0; axis < 2; ++axis) {
+                ColumnDirection& d = own.direction[static_cast<std::size_t>(axis)];
+                d.side = axis == 0 ? l.h : l.b;
+                const double mBase = (axis == 0 ? bottom.mh : bottom.mb) * factor;
+                const double mTop = (axis == 0 ? top.mh : top.mb) * factor;
+                const double mMiddle = (axis == 0 ? middle.mh : middle.mb) * factor;
+                const double along = (axis == 0 ? alongH : alongB) * factor;
+                d.base = std::abs(mBase), d.top = std::abs(mTop);
+                d.minimum = own.nMax * (0.015 + 0.03 * d.side);
+                d.alphaB = alphaB(mBase, mTop, mMiddle, along, d.minimum, l.cantilever);
+                d.lambda = l.le * std::sqrt(12.0) / d.side;
+                const double e1 = own.nMax > 1 ? std::max(d.base, d.top) / own.nMax : 0;
+                d.lambda1 = std::clamp((25 + 12.5 * e1 / d.side) / d.alphaB, 35.0, 90.0);
+                if (d.lambda > d.lambda1 + 1e-9 && own.nMax > 1) {
+                    const double curvature = 0.005 / (d.side * std::max(nu + 0.5, 1.0));
+                    d.second = own.nMax * l.le * l.le / 10 * curvature;
+                    slender = true;
+                }
+                if (own.nMax > 0.1 * ac * fc) slenderest = std::max(slenderest, d.lambda);
             }
-            if (d.lambda > 200 && l.nMax > 0.1 * ac * fc) {
-                out.errors.push_back(where + "esbeltez λ = " + fixed(d.lambda, 0) +
-                                     ": a NBR 6118 não admite pilar com λ acima de 200.");
-                return out;
-            }
-            if (d.lambda > 90 && l.nMax > 0.1 * ac * fc)
-                out.failures.push_back(where + "esbeltez λ = " + fixed(d.lambda, 0) +
-                                       " acima de 90: o método aproximado não vale; aumente a seção.");
+            // Casos: nas pontas, o mínimo vale em uma direção de cada vez; no meio
+            // entra a 2ª ordem.
+            const auto& H = own.direction[0];
+            const auto& B = own.direction[1];
+            const auto end = [&](const char* name, double force, double mh, double mb) {
+                const double compression = std::max(force, 0.0);
+                const double minH = compression * (0.015 + 0.03 * H.side),
+                             minB = compression * (0.015 + 0.03 * B.side);
+                l.cases.push_back({name, force, std::max(mh, minH), mb, 0, index});
+                l.cases.push_back({name, force, mh, std::max(mb, minB), 0, index});
+            };
+            end("base", own.nBase, H.base, B.base);
+            end("topo", own.nTop, H.top, B.top);
+            // A 2ª ordem entra na direção do momento mínimo do caso e nas que têm
+            // momento de 1ª ordem de verdade.
+            const auto middleMoment = [&](const ColumnDirection& d, bool minimum, double along) {
+                double first = std::max(d.base, d.top);
+                if (minimum) first = std::max(first, d.minimum);
+                else if (first <= 0.1 * d.minimum && along <= 0.1 * d.minimum) return first;
+                const double inside = std::max(d.alphaB * first, along);
+                return std::max(inside + d.second, first);
+            };
+            const double inH = alongH * factor > 1.05 * std::max(H.base, H.top) ? alongH * factor : 0;
+            const double inB = alongB * factor > 1.05 * std::max(B.base, B.top) ? alongB * factor : 0;
+            const double nMid = std::max(own.nMax, 0.0);
+            l.cases.push_back({"meio", nMid, middleMoment(H, true, inH), middleMoment(B, false, inB), 0, index});
+            l.cases.push_back({"meio", nMid, middleMoment(H, false, inH), middleMoment(B, true, inB), 0, index});
+            l.nMax = std::max(l.nMax, own.nMax);
+            l.efforts.push_back(own);
         }
-        // Casos: nas pontas, o mínimo vale em uma direção de cada vez; no meio
-        // entra a 2ª ordem.
-        const auto& H = l.direction[0];
-        const auto& B = l.direction[1];
-        const auto end = [&](const char* name, double force, double mh, double mb) {
-            const double compression = std::max(force, 0.0);
-            const double minH = compression * (0.015 + 0.03 * H.side), minB = compression * (0.015 + 0.03 * B.side);
-            l.cases.push_back({name, force, std::max(mh, minH), mb, 0});
-            l.cases.push_back({name, force, mh, std::max(mb, minB), 0});
-        };
-        end("base", l.nBase, H.base, B.base);
-        end("topo", l.nTop, H.top, B.top);
-        // A 2ª ordem entra na direção do momento mínimo do caso e nas que têm
-        // momento de 1ª ordem de verdade.
-        const auto middleMoment = [&](const ColumnDirection& d, bool minimum, double along) {
-            double first = std::max(d.base, d.top);
-            if (minimum) first = std::max(first, d.minimum);
-            else if (first <= 0.1 * d.minimum && along <= 0.1 * d.minimum) return first;
-            const double inside = std::max(d.alphaB * first, along);
-            return std::max(inside + d.second, first);
-        };
-        const double inH = alongH * factor > 1.05 * std::max(H.base, H.top) ? alongH * factor : 0;
-        const double inB = alongB * factor > 1.05 * std::max(B.base, B.top) ? alongB * factor : 0;
-        const double nMid = std::max(l.nMax, 0.0);
-        l.cases.push_back({"meio", nMid, middleMoment(H, true, inH), middleMoment(B, false, inB), 0});
-        l.cases.push_back({"meio", nMid, middleMoment(H, false, inH), middleMoment(B, true, inB), 0});
+        if (slenderest > 200) {
+            out.errors.push_back(where + "esbeltez λ = " + fixed(slenderest, 0) +
+                                 ": a NBR 6118 não admite pilar com λ acima de 200.");
+            return out;
+        }
+        if (slenderest > 90)
+            out.failures.push_back(where + "esbeltez λ = " + fixed(slenderest, 0) +
+                                   " acima de 90: o método aproximado não vale; aumente a seção.");
+        if (cases.size() > 1) prune(l.cases);
+        govern(l);
         l.minimumArea = std::max(0.15 * l.nMax / fyd(p), 0.004 * ac);
         out.lances.push_back(std::move(l));
     }
@@ -406,6 +467,7 @@ ColumnDesign designFrom(const StructuralModel& m, const Results& results, const 
             if (largest) {
                 dress(p, l, *largest, diameter, n + 1 == chosen.size());
                 l.worst = check(p, l, false);
+                govern(l);
             }
             out.failures.push_back(where + "nenhuma armadura atende (" + why[n] +
                                    "). Aumente a seção ou o fck.");
@@ -434,13 +496,17 @@ ColumnDesign designFrom(const StructuralModel& m, const Results& results, const 
 }
 
 // γz acima de 1,1 com análise linear: os efeitos globais ficaram de fora.
-template <class Results>
-void globalNote(const Results& results, ColumnDesign& out) {
+template <class R>
+void globalNote(const std::vector<LoadCase<R>>& cases, ColumnDesign& out) {
     double largest = 0;
-    for (const auto& g : results.gammaZ)
-        if (g) largest = std::max(largest, g->value);
-    if (largest > 1.1 && results.type != solver::AnalysisType::PDelta &&
-        results.type != solver::AnalysisType::LargeDisplacement)
+    bool second = false;
+    for (const auto& c : cases) {
+        for (const auto& g : c.results->gammaZ)
+            if (g) largest = std::max(largest, g->value);
+        second = second || c.results->type == solver::AnalysisType::PDelta ||
+                 c.results->type == solver::AnalysisType::LargeDisplacement;
+    }
+    if (largest > 1.1 && !second)
         out.notes.push_back("γz = " + fixed(largest, 2) +
                             " (estrutura de nós móveis) e a análise é linear: calcule em segunda ordem (P-Delta) "
                             "antes de aceitar os pilares.");
@@ -533,30 +599,41 @@ std::string checkColumn(const StructuralModel& m, std::vector<ElementId>& elemen
     return {};
 }
 
-ColumnDesign designColumn(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
-    ColumnDesign out = designFrom(m, results, detail, [](const solver::Piece& piece, double s) {
+ColumnDesign designColumn(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
+                          const BeamDetail& detail) {
+    ColumnDesign out = designFrom(m, cases, detail, [](const solver::Piece& piece, double s) {
         return Point{piece.axial(s), piece.moment(s), 0};
     });
-    globalNote(results, out);
+    globalNote(cases, out);
     if (out.errors.empty())
         out.notes.push_back("Estrutura plana: fora do plano do desenho valem só os momentos mínimos e a 2ª ordem, com "
                             "o mesmo comprimento de flambagem.");
     return out;
 }
 
-ColumnDesign designColumn(const StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail) {
+ColumnDesign designColumn(const StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
+                          const BeamDetail& detail) {
     using solver::Effort;
-    ColumnDesign out = designFrom(m, results, detail, [](const solver::Piece3d& piece, double s) {
+    ColumnDesign out = designFrom(m, cases, detail, [](const solver::Piece3d& piece, double s) {
         return Point{piece.at(Effort::Axial, s), piece.at(Effort::MomentZ, s), piece.at(Effort::MomentY, s)};
     });
-    globalNote(results, out);
+    globalNote(cases, out);
     double torsion = 0;
-    for (const auto& piece : results.pieces)
-        if (std::count(out.elements.begin(), out.elements.end(), piece.element))
-            torsion = std::max(torsion, std::abs(piece.at(Effort::Torsion, piece.s0)));
-    if (out.errors.empty() && torsion > 1000)
-        out.notes.push_back("Há torção no pilar (até " + fixed(detail.params.gammaF * torsion / 1000, 1) +
+    for (const auto& c : cases)
+        for (const auto& piece : c.results->pieces)
+            if (std::count(out.elements.begin(), out.elements.end(), piece.element))
+                torsion = std::max(torsion, c.factor * std::abs(piece.at(Effort::Torsion, piece.s0)));
+    if (out.errors.empty() && torsion > 1000 * detail.params.gammaF)
+        out.notes.push_back("Há torção no pilar (até " + fixed(torsion / 1000, 1) +
                             " kN·m, de cálculo), que o detalhamento não verifica.");
     return out;
+}
+
+ColumnDesign designColumn(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
+    return designColumn(m, std::vector<LoadCase<solver::Results>>{{&results, detail.params.gammaF, {}}}, detail);
+}
+
+ColumnDesign designColumn(const StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail) {
+    return designColumn(m, std::vector<LoadCase<solver::Results3d>>{{&results, detail.params.gammaF, {}}}, detail);
 }
 }

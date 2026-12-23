@@ -1,6 +1,7 @@
 #include "persistence/ProjectSerializer.h"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -11,8 +12,23 @@ using Json = nlohmann::ordered_json;
 constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
 constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y", "depth"};
 constexpr const char* kAxisNames[] = {"front", "x", "z"};
+constexpr const char* kActionNames[] = {"permanent", "live", "wind_x_plus", "wind_x_minus", "wind_y_plus", "wind_y_minus"};
+constexpr const char* kOriginNames[] = {"user", "wall", "wind"};
 constexpr const char* kFacingNames[] = {"down", "left", "up", "right"};
 constexpr const char* kAnalysisNames[] = {"linear", "p_delta", "large_displacement", "buckling"};
+
+std::array<std::pair<const char*, double*>, 10> combinationFields(solver::CombinationOptions& o) {
+    return {{{"gammaG", &o.gammaG}, {"gammaGFavourable", &o.gammaGFavourable}, {"gammaQ", &o.gammaQ},
+             {"gammaW", &o.gammaW}, {"psi0", &o.psi0}, {"psi1", &o.psi1}, {"psi2", &o.psi2},
+             {"psi0Wind", &o.psi0Wind}, {"psi1Wind", &o.psi1Wind}, {"psi2Wind", &o.psi2Wind}}};
+}
+
+// Posição de um nome em uma lista; -1 se não estiver.
+template <std::size_t N>
+int indexOf(const char* const (&names)[N], const std::string& name) {
+    const auto found = std::find(std::begin(names), std::end(names), name);
+    return found == std::end(names) ? -1 : static_cast<int>(found - std::begin(names));
+}
 
 // Objeto original com o mesmo id, para não perder campos desconhecidos.
 Json previous(const Json& source, const char* key, int id) {
@@ -35,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFloors)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorActions)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -59,6 +75,17 @@ Project fromJson(const std::string& text) {
             p.analysis.plumbAxis = a.value("plumbAxis", 0) == 1 ? 1 : 0;
             p.analysis.physicalNonlinearity = a.value("physicalNonlinearity", false);
             p.analysis.gammaF = a.value("gammaF", 1.4);
+            if (a.contains("combinations")) {
+                const auto& c = a.at("combinations");
+                solver::CombinationOptions& o = p.analysis.combinations;
+                o.enabled = c.value("enabled", false);
+                for (const auto& [name, field] : combinationFields(o)) {
+                    *field = c.value(name, *field);
+                    const bool factor = std::string(name).rfind("gamma", 0) == 0;
+                    if (!(*field >= 0) || !(*field <= (factor ? 3 : 1)))
+                        throw std::runtime_error("Coeficiente de combinação inválido.");
+                }
+            }
             if (!(p.analysis.gammaF >= 1 && p.analysis.gammaF <= 3))
                 throw std::runtime_error("Coeficiente das cargas inválido.");
             if (!(p.analysis.torsionStiffness > 0 && p.analysis.torsionStiffness <= 1))
@@ -67,6 +94,15 @@ Project fromJson(const std::string& text) {
             if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
                 p.analysis.steps > 1000)
                 throw std::runtime_error("Configuração de análise inválida.");
+        }
+        if (settings.contains("wind")) {
+            const auto& w = settings.at("wind");
+            actions::WindSettings& o = p.wind;
+            o.v0 = w.value("v0", o.v0), o.s1 = w.value("s1", o.s1), o.s3 = w.value("s3", o.s3);
+            o.category = std::clamp(w.value("category", o.category), 1, 5);
+            o.drag = w.value("drag", o.drag);
+            o.influence = w.value("influence", o.influence), o.facade = w.value("facade", o.facade);
+            o.directions = w.value("directions", o.directions);
         }
         if (!j.contains("materials") && !j.contains("sections")) {
             // Formato 1.0: ganha a biblioteca de exemplo, sem atribuir nada aos elementos.
@@ -147,6 +183,11 @@ Project fromJson(const std::string& text) {
                 if (around == kAxisNames[i]) turn = i;
             if (turn < 0) throw std::runtime_error("Eixo de momento desconhecido.");
             load.axis = static_cast<model::MomentAxis>(turn);
+            const int action = indexOf(kActionNames, l.value("action", "permanent"));
+            const int origin = indexOf(kOriginNames, l.value("origin", "user"));
+            if (action < 0 || origin < 0) throw std::runtime_error("Tipo de ação desconhecido.");
+            load.action = static_cast<model::Action>(action);
+            load.origin = static_cast<model::LoadOrigin>(origin);
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
         for (const auto& s : j.value("slabs", Json::array())) {
@@ -206,11 +247,14 @@ std::string toJson(const Project& p) {
     const bool spatial = outOfPlane || !p.model.planar();
     bool floors = !p.model.slabs().empty();
     for (const auto& [id, d] : p.model.details()) floors = floors || d.column;
-    const int major = floors       ? kFormatMajorFloors
+    bool actions = false;
+    for (const auto& [id, l] : p.model.loads()) actions = actions || l.action != model::Action::Permanent;
+    const int major = actions      ? kFormatMajorActions
+                      : floors     ? kFormatMajorFloors
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = floors || spatial ? 0 : kFormatMinor;
+              minor = actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -230,6 +274,14 @@ std::string toJson(const Project& p) {
     analysis["plumbAxis"] = p.analysis.plumbAxis;
     analysis["physicalNonlinearity"] = p.analysis.physicalNonlinearity;
     analysis["gammaF"] = p.analysis.gammaF;
+    auto coefficients = p.analysis.combinations;
+    analysis["combinations"]["enabled"] = coefficients.enabled;
+    for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
+    // Só quando há o que lembrar: projetos sem vento não ganham o campo.
+    if (p.wind != actions::WindSettings{} || j["settings"].contains("wind"))
+        j["settings"]["wind"] = {{"v0", p.wind.v0}, {"s1", p.wind.s1}, {"category", p.wind.category},
+                                 {"s3", p.wind.s3}, {"drag", p.wind.drag}, {"influence", p.wind.influence},
+                                 {"facade", p.wind.facade}, {"directions", p.wind.directions}};
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {
         Json item = previous(p.source, "nodes", id);
@@ -305,6 +357,10 @@ std::string toJson(const Project& p) {
         item["offset"] = l.offset;
         if (l.axis != model::MomentAxis::Front) item["axis"] = kAxisNames[static_cast<int>(l.axis)];
         else item.erase("axis");
+        if (l.action != model::Action::Permanent) item["action"] = kActionNames[static_cast<int>(l.action)];
+        else item.erase("action");
+        if (l.origin != model::LoadOrigin::User) item["origin"] = kOriginNames[static_cast<int>(l.origin)];
+        else item.erase("origin");
         item["node"] = l.node;
         Json segments = Json::array();
         for (const auto& s : l.segments) segments.push_back({{"element", s.element}, {"a", s.a}, {"b", s.b}});

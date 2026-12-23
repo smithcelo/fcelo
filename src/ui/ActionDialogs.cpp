@@ -1,0 +1,517 @@
+#include "ui/ActionDialogs.h"
+
+#include "core/solver/Expanded.h"
+#include "core/units/Number.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTextEdit>
+#include <QVBoxLayout>
+
+namespace viga::ui {
+namespace {
+QString plain(double v) { return QString::fromStdString(units::formatDecimal(v)); }
+QString fixed(double v, int places) { return QString::number(v, 'f', places).replace('.', ','); }
+std::optional<double> parse(const QLineEdit* edit) { return units::parseDecimal(edit->text().trimmed().toStdString()); }
+
+QLabel* wrapped(const QString& text) {
+    auto* label = new QLabel(text);
+    label->setWordWrap(true);
+    return label;
+}
+
+struct Use {
+    const char* name;
+    double psi0, psi1, psi2;
+};
+// NBR 6118:2023, tabela 11.2.
+constexpr Use kUses[] = {{"Residencial", 0.5, 0.4, 0.3},
+                         {"Comercial, escritório, público", 0.7, 0.6, 0.4},
+                         {"Biblioteca, arquivo, oficina, garagem", 0.8, 0.7, 0.6}};
+}
+
+void fillActions(QComboBox* box, bool spatial) {
+    box->clear();
+    for (int i = 0; i < model::kActions; ++i) {
+        const auto action = static_cast<model::Action>(i);
+        if (!spatial && action >= model::Action::WindYPlus) break;
+        box->addItem(QString::fromUtf8(solver::actionName(action)), i);
+    }
+}
+
+CombinationDialog::CombinationDialog(Document* document, QWidget* parent) : QDialog(parent), document_(document) {
+    setObjectName("combinationDialog");
+    setWindowTitle(tr("Ações e combinações"));
+    const auto& options = document_->analysisOptions();
+    const auto expanded = solver::expand(document_->model(), options);
+    present_ = solver::actionsIn(expanded.model);
+
+    auto* layout = new QVBoxLayout(this);
+    enabled_ = new QCheckBox(tr("Dimensionar pelas combinações da norma (NBR 8681 e NBR 6118)"));
+    enabled_->setObjectName("combinationsEnabled");
+    enabled_->setChecked(options.combinations.enabled);
+    layout->addWidget(enabled_);
+    layout->addWidget(wrapped(tr("Vigas, pilares e lajes são dimensionados pela pior combinação. Desligado, todas as "
+                                 "cargas atuam juntas e o γf é o de cada detalhamento.")));
+    use_ = new QComboBox;
+    use_->setObjectName("combinationUse");
+    for (const auto& use : kUses) use_->addItem(QString::fromUtf8(use.name));
+    use_->addItem(tr("Personalizado"));
+    auto* useRow = new QFormLayout;
+    useRow->addRow(tr("Uso do prédio"), use_);
+    layout->addLayout(useRow);
+
+    auto* grid = new QGridLayout;
+    const auto field = [&](int line, int column, const char* name, double solver::CombinationOptions::* member) {
+        auto* edit = new QLineEdit(plain(options.combinations.*member));
+        edit->setObjectName(name);
+        edit->setMaximumWidth(70);
+        grid->addWidget(edit, line, column);
+        fields_.emplace_back(edit, member);
+        connect(edit, &QLineEdit::textEdited, this, [this] { refresh(); });
+    };
+    const QStringList heads{QString(), tr("γ"), tr("γ favorável"), "ψ0", "ψ1", "ψ2"};
+    for (int i = 0; i < heads.size(); ++i) grid->addWidget(new QLabel(heads[i]), 0, i);
+    grid->addWidget(new QLabel(tr("Permanente (G)")), 1, 0);
+    field(1, 1, "gammaG", &solver::CombinationOptions::gammaG);
+    field(1, 2, "gammaGFavourable", &solver::CombinationOptions::gammaGFavourable);
+    grid->addWidget(new QLabel(tr("Acidental (Q)")), 2, 0);
+    field(2, 1, "gammaQ", &solver::CombinationOptions::gammaQ);
+    field(2, 3, "psi0", &solver::CombinationOptions::psi0);
+    field(2, 4, "psi1", &solver::CombinationOptions::psi1);
+    field(2, 5, "psi2", &solver::CombinationOptions::psi2);
+    grid->addWidget(new QLabel(tr("Vento (W)")), 3, 0);
+    field(3, 1, "gammaW", &solver::CombinationOptions::gammaW);
+    field(3, 3, "psi0Wind", &solver::CombinationOptions::psi0Wind);
+    field(3, 4, "psi1Wind", &solver::CombinationOptions::psi1Wind);
+    field(3, 5, "psi2Wind", &solver::CombinationOptions::psi2Wind);
+    grid->setColumnStretch(6, 1);
+    layout->addLayout(grid);
+
+    table_ = new QTableWidget(0, 2);
+    table_->setObjectName("combinationTable");
+    table_->setHorizontalHeaderLabels({tr("Combinação"), tr("Soma")});
+    table_->horizontalHeader()->setStretchLastSection(true);
+    table_->verticalHeader()->hide();
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->setColumnWidth(0, 190);
+    layout->addWidget(table_, 1);
+    error_ = new QLabel;
+    error_->setObjectName("combinationError");
+    error_->setWordWrap(true);
+    layout->addWidget(error_);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancelar"));
+    connect(buttons, &QDialogButtonBox::accepted, this, &CombinationDialog::apply);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(buttons);
+    connect(enabled_, &QCheckBox::toggled, this, [this] { refresh(); });
+    connect(use_, &QComboBox::activated, this, [this](int index) { chooseUse(index); });
+    resize(560, 620);
+    refresh();
+}
+
+void CombinationDialog::chooseUse(int index) {
+    if (index < static_cast<int>(std::size(kUses))) {
+        const Use& use = kUses[index];
+        for (const auto& [edit, member] : fields_) {
+            if (member == &solver::CombinationOptions::psi0) edit->setText(plain(use.psi0));
+            if (member == &solver::CombinationOptions::psi1) edit->setText(plain(use.psi1));
+            if (member == &solver::CombinationOptions::psi2) edit->setText(plain(use.psi2));
+        }
+    }
+    refresh();
+}
+
+std::optional<solver::CombinationOptions> CombinationDialog::read(QString* problem) const {
+    solver::CombinationOptions out;
+    out.enabled = enabled_->isChecked();
+    for (const auto& [edit, member] : fields_) {
+        const auto value = parse(edit);
+        const bool gamma = edit->objectName().startsWith("gamma");
+        if (!value || *value < 0 || *value > (gamma ? 3 : 1)) {
+            if (problem)
+                *problem = gamma ? tr("Os coeficientes γ vão de 0 a 3.") : tr("Os fatores ψ vão de 0 a 1.");
+            return std::nullopt;
+        }
+        out.*member = *value;
+    }
+    // Reduzir o que a norma pede só por engano: o mínimo desfavorável é 1.
+    if (out.gammaG < 1 || out.gammaQ < 1 || out.gammaW < 1) {
+        if (problem) *problem = tr("Os γ desfavoráveis não podem ser menores que 1.");
+        return std::nullopt;
+    }
+    return out;
+}
+
+void CombinationDialog::refresh() {
+    QString problem;
+    const auto options = read(&problem);
+    error_->setStyleSheet(options ? "" : "color: #b02020");
+    table_->setRowCount(0);
+    if (!options) {
+        error_->setText(problem);
+        return;
+    }
+    int use = static_cast<int>(std::size(kUses));
+    for (int i = 0; i < static_cast<int>(std::size(kUses)); ++i)
+        if (std::abs(options->psi0 - kUses[i].psi0) < 1e-9 && std::abs(options->psi1 - kUses[i].psi1) < 1e-9 &&
+            std::abs(options->psi2 - kUses[i].psi2) < 1e-9)
+            use = i;
+    use_->setCurrentIndex(use);
+    table_->setEnabled(options->enabled);
+    const auto list = solver::combinationsFor(present_, *options);
+    for (const auto& c : list) {
+        const int row = table_->rowCount();
+        table_->insertRow(row);
+        table_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(c.name())));
+        table_->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(c.formula())));
+    }
+    QStringList names;
+    for (int i = 0; i < model::kActions; ++i)
+        if (present_[static_cast<std::size_t>(i)])
+            names << QString::fromUtf8(solver::actionSymbol(static_cast<model::Action>(i)));
+    error_->setText(names.isEmpty()
+                        ? tr("Ainda não há cargas. A natureza de cada carga é escolhida ao criá-la ou no painel.")
+                        : tr("%1 combinações com as ações do projeto: %2. A natureza de cada carga está no painel "
+                             "da direita, em \"Natureza\".")
+                              .arg(list.size())
+                              .arg(names.join(", ")));
+}
+
+void CombinationDialog::apply() {
+    const auto options = read(nullptr);
+    if (!options) return;
+    auto next = document_->analysisOptions();
+    next.combinations = *options;
+    const bool had = document_->solved();
+    if (next != document_->analysisOptions()) {
+        document_->setAnalysisOptions(next);
+        if (had) document_->analyze();
+    }
+    accept();
+}
+
+// ---------------------------------------------------------------- vento
+
+WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), document_(document) {
+    setObjectName("windDialog");
+    setWindowTitle(tr("Vento (NBR 6123:2023)"));
+    const auto& w = document_->windSettings();
+    auto* layout = new QVBoxLayout(this);
+    auto* form = new QFormLayout;
+    layout->addLayout(form);
+    const auto field = [&](const char* name, const QString& label, const QString& text, const QString& hint) {
+        auto* edit = new QLineEdit(text);
+        edit->setObjectName(name);
+        edit->setMaximumWidth(120);
+        edit->setPlaceholderText(hint);
+        form->addRow(label, edit);
+        connect(edit, &QLineEdit::textEdited, this, [this] { refresh(); });
+        return edit;
+    };
+    v0_ = field("windV0", tr("Velocidade básica V0 (m/s), do mapa da norma"), plain(w.v0), {});
+    category_ = new QComboBox;
+    category_->setObjectName("windCategory");
+    category_->addItems({tr("I: mar calmo, lagos, pântanos"), tr("II: campo aberto, fazenda sem muros"),
+                         tr("III: casas baixas e esparsas, granjas"),
+                         tr("IV: cidade pequena, subúrbio denso, área industrial"),
+                         tr("V: centro de cidade grande, muitos prédios altos")});
+    category_->setCurrentIndex(w.category - 1);
+    form->addRow(tr("Terreno (rugosidade, S2)"), category_);
+    s3_ = new QComboBox;
+    s3_->setObjectName("windS3");
+    for (const auto& [text, value] :
+         {std::pair{tr("Hospital, bombeiros, controle, risco químico (1,11)"), 1.11},
+          std::pair{tr("Mais de 300 pessoas, creche, escola (1,06)"), 1.06},
+          std::pair{tr("Residência, hotel, comércio, indústria (1,00)"), 1.0},
+          std::pair{tr("Sem ocupação humana: depósito, silo (0,95)"), 0.95},
+          std::pair{tr("Temporária ou em construção (0,83)"), 0.83}}) {
+        s3_->addItem(text, value);
+        if (std::abs(value - w.s3) < 1e-9) s3_->setCurrentIndex(s3_->count() - 1);
+    }
+    form->addRow(tr("Uso do prédio (S3)"), s3_);
+    s1_ = field("windS1", tr("Relevo, S1 (1 em terreno plano)"), plain(w.s1), {});
+    dragX_ = field("windDragX", tr("Coeficiente Ca, vento em X"), w.drag[0] > 0 ? plain(w.drag[0]) : QString(),
+                   tr("automático"));
+    const bool flat = !document_->model().spatial() && document_->model().planar();
+    dragY_ = field("windDragY", tr("Coeficiente Ca, vento em Y"), w.drag[1] > 0 ? plain(w.drag[1]) : QString(),
+                   tr("automático"));
+    form->setRowVisible(dragY_, !flat);
+    for (auto* edit : {dragX_, dragY_})
+        edit->setToolTip(tr("Vazio: soma dos coeficientes de forma das duas fachadas (tabela da norma). Se preferir o "
+                            "gráfico de Ca da Figura 4, digite o valor lido."));
+    influence_ = field("windInfluence", tr("Faixa de fachada no pórtico (m)"), plain(w.influence), {});
+    facade_ = field("windFacade", tr("Largura total da fachada (m)"), w.facade > 0 ? plain(w.facade) : QString(),
+                    tr("igual à faixa"));
+    form->setRowVisible(influence_, flat);
+    form->setRowVisible(facade_, flat);
+    auto* boxes = new QHBoxLayout;
+    const char* names[] = {"+X", "−X", "+Y", "−Y"};
+    for (int i = 0; i < 4; ++i) {
+        auto* box = new QCheckBox(QString::fromUtf8(names[i]));
+        box->setObjectName(QString("windDirection%1").arg(i));
+        box->setChecked(w.directions[static_cast<std::size_t>(i)]);
+        box->setVisible(i < 2 || !flat);
+        boxes->addWidget(box);
+        directions_[static_cast<std::size_t>(i)] = box;
+    }
+    boxes->addStretch(1);
+    form->addRow(tr("Sentidos"), boxes);
+
+    report_ = new QTextEdit;
+    report_->setObjectName("windReport");
+    report_->setReadOnly(true);
+    layout->addWidget(report_, 1);
+    status_ = new QLabel;
+    status_->setObjectName("windStatus");
+    status_->setWordWrap(true);
+    layout->addWidget(status_);
+    auto* create = new QPushButton(tr("Aplicar vento"));
+    create->setObjectName("windApply");
+    auto* clear = new QPushButton(tr("Remover vento"));
+    clear->setObjectName("windRemove");
+    auto* close = new QPushButton(tr("Fechar"));
+    for (auto* b : {create, clear, close}) b->setAutoDefault(false);
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch(1);
+    for (auto* b : {create, clear, close}) buttons->addWidget(b);
+    layout->addLayout(buttons);
+    connect(create, &QPushButton::clicked, this, [this] { apply(); });
+    connect(clear, &QPushButton::clicked, this, [this] {
+        status_->setText(document_->removeWind() ? tr("Vento removido.") : tr("Não há vento criado pelo programa."));
+    });
+    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    for (auto* box : {category_, s3_}) connect(box, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+    resize(680, 700);
+    refresh();
+}
+
+std::optional<actions::WindSettings> WindDialog::read(QString* problem) const {
+    actions::WindSettings out;
+    out.category = category_->currentIndex() + 1;
+    out.s3 = s3_->currentData().toDouble();
+    const auto need = [&](const QLineEdit* edit, double& target, bool optional, const QString& name) {
+        if (optional && edit->text().trimmed().isEmpty()) {
+            target = 0;
+            return true;
+        }
+        const auto value = parse(edit);
+        if (!value || !(*value > 0)) {
+            if (problem) *problem = tr("Valor inválido em \"%1\".").arg(name);
+            return false;
+        }
+        target = *value;
+        return true;
+    };
+    if (!need(v0_, out.v0, false, tr("Velocidade básica")) || !need(s1_, out.s1, false, tr("Relevo, S1")) ||
+        !need(dragX_, out.drag[0], true, tr("Ca em X")) || !need(dragY_, out.drag[1], true, tr("Ca em Y")) ||
+        !need(influence_, out.influence, false, tr("Faixa de fachada")) ||
+        !need(facade_, out.facade, true, tr("Largura da fachada")))
+        return std::nullopt;
+    for (const double c : out.drag)
+        if (c > 3) {
+            if (problem) *problem = tr("O coeficiente Ca passa de 3: confira a leitura do gráfico.");
+            return std::nullopt;
+        }
+    for (std::size_t i = 0; i < 4; ++i) out.directions[i] = directions_[i]->isChecked();
+    return out;
+}
+
+void WindDialog::refresh() {
+    QString problem;
+    const auto settings = read(&problem);
+    status_->setStyleSheet("color: #b02020");
+    report_->clear();
+    if (!settings) {
+        status_->setText(problem);
+        return;
+    }
+    const auto wind = actions::computeWind(document_->model(), *settings);
+    if (!wind.errors.empty()) {
+        status_->setText(QString::fromStdString(wind.errors.front()));
+        return;
+    }
+    status_->setStyleSheet({});
+    status_->setText({});
+    QString html;
+    for (const auto& c : wind.cases) {
+        html += "<p><b>" + tr("Vento em %1").arg(c.alongX ? "X" : "Y") + "</b>: " +
+                tr("fachada de %1 m, prédio com %2 m na direção do vento e %3 m de altura, classe %4.")
+                    .arg(fixed(c.across, 2), fixed(c.along, 2), fixed(wind.height, 2))
+                    .arg(QChar(c.buildingClass)) +
+                " " +
+                (c.given ? tr("Ca = %1 (informado).").arg(fixed(c.coefficient, 2))
+                         : tr("Coeficiente %1 = %2 a barlavento + %3 a sotavento.")
+                               .arg(fixed(c.coefficient, 2), fixed(c.windward, 2), fixed(c.leeward, 2))) +
+                "</p><table cellspacing='0' cellpadding='3'><tr>";
+        for (const auto& head : {tr("Cota (m)"), QString("S2"), tr("Vk (m/s)"), tr("q (kN/m²)"), tr("Fachada (m²)"),
+                                 tr("Força (kN)")})
+            html += "<th align='left'>" + head + "</th>";
+        html += "</tr>";
+        for (auto level = c.levels.rbegin(); level != c.levels.rend(); ++level)
+            html += QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td><b>%6</b></td></tr>")
+                        .arg(fixed(level->z, 2), fixed(level->s2, 3), fixed(level->speed, 1),
+                             fixed(level->pressure / 1000, 3), fixed(level->width * level->height, 2),
+                             fixed(level->force / 1000, 2));
+        html += "</table><p>" + tr("Total %1 kN; momento de tombamento na base %2 kN·m.")
+                                    .arg(fixed(c.total / 1000, 1), fixed(c.moment / 1000, 1)) + "</p>";
+    }
+    for (const auto& note : wind.notes) html += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
+    report_->setHtml(html);
+}
+
+void WindDialog::apply() {
+    QString problem;
+    const auto settings = read(&problem);
+    if (!settings) {
+        status_->setText(problem);
+        return;
+    }
+    if (std::none_of(settings->directions.begin(), settings->directions.end(), [](bool b) { return b; })) {
+        status_->setText(tr("Escolha pelo menos um sentido."));
+        return;
+    }
+    if (!document_->applyWind(*settings)) {
+        refresh();
+        return;
+    }
+    status_->setText(document_->analysisOptions().combinations.enabled
+                         ? tr("Vento aplicado nos nós. Calcule (F5) para ver as combinações.")
+                         : tr("Vento aplicado, mas as combinações estão desligadas: ligue em Ações e combinações, ou "
+                              "todos os sentidos atuarão juntos."));
+}
+
+// ---------------------------------------------------------------- paredes
+
+WallDialog::WallDialog(Document* document, QSet<int> beams, QWidget* parent)
+    : QDialog(parent), document_(document), beams_(std::move(beams)) {
+    setObjectName("wallDialog");
+    setWindowTitle(tr("Paredes sobre vigas (NBR 6120)"));
+    auto* layout = new QVBoxLayout(this);
+    std::vector<int> ids(beams_.begin(), beams_.end());
+    std::sort(ids.begin(), ids.end());
+    const QString names = ids.size() > 12 ? tr("%1 vigas").arg(ids.size())
+                                          : QString::fromStdString(document_->model().elementNames(ids));
+    layout->addWidget(wrapped(tr("Vigas selecionadas: <b>%1</b>").arg(names)));
+    auto* form = new QFormLayout;
+    layout->addLayout(form);
+    masonry_ = new QComboBox;
+    masonry_->setObjectName("wallMasonry");
+    for (const auto& m : actions::masonryTable())
+        masonry_->addItem(tr("%1, %2 cm").arg(QString::fromUtf8(m.name), plain(m.thickness)));
+    masonry_->addItem(tr("Outra (digite o peso)"));
+    masonry_->setCurrentIndex(2);
+    form->addRow(tr("Alvenaria"), masonry_);
+    finish_ = new QComboBox;
+    finish_->setObjectName("wallFinish");
+    finish_->addItems({tr("sem revestimento"), tr("1 cm por face"), tr("2 cm por face")});
+    finish_->setCurrentIndex(2);
+    form->addRow(tr("Revestimento"), finish_);
+    const auto field = [&](const char* name, const QString& label, const QString& hint) {
+        auto* edit = new QLineEdit;
+        edit->setObjectName(name);
+        edit->setMaximumWidth(140);
+        edit->setPlaceholderText(hint);
+        form->addRow(label, edit);
+        connect(edit, &QLineEdit::textChanged, this, [this] { refresh(); });
+        return edit;
+    };
+    weight_ = field("wallWeight", tr("Peso da parede (kN/m²)"), {});
+    height_ = field("wallHeight", tr("Altura (m)"), tr("até a viga de cima"));
+    openings_ = field("wallOpenings", tr("Desconto de portas e janelas (%)"), "0");
+    status_ = new QLabel;
+    status_->setObjectName("wallStatus");
+    status_->setWordWrap(true);
+    layout->addWidget(status_);
+    auto* create = new QPushButton(tr("Aplicar parede"));
+    create->setObjectName("wallApply");
+    auto* clear = new QPushButton(tr("Remover parede"));
+    clear->setObjectName("wallRemove");
+    auto* close = new QPushButton(tr("Fechar"));
+    for (auto* b : {create, clear, close}) b->setAutoDefault(false);
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch(1);
+    for (auto* b : {create, clear, close}) buttons->addWidget(b);
+    layout->addLayout(buttons);
+    const auto fromTable = [this] {
+        const auto& all = actions::masonryTable();
+        const int index = masonry_->currentIndex();
+        const bool listed = index < static_cast<int>(all.size());
+        finish_->setEnabled(listed);
+        weight_->setReadOnly(listed);
+        if (listed)
+            weight_->setText(plain(all[static_cast<std::size_t>(index)]
+                                       .weight[static_cast<std::size_t>(finish_->currentIndex())] / 1000));
+        refresh();
+    };
+    for (auto* box : {masonry_, finish_}) connect(box, &QComboBox::currentIndexChanged, this, fromTable);
+    connect(create, &QPushButton::clicked, this, [this] {
+        QString problem;
+        const auto settings = read(&problem);
+        if (!settings) return refresh();
+        if (document_->applyWalls(beams_, *settings)) accept();
+        else refresh();
+    });
+    connect(clear, &QPushButton::clicked, this, [this] {
+        if (document_->removeWalls(beams_)) accept();
+        else status_->setText(tr("Não há parede criada pelo programa nessas vigas."));
+    });
+    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    resize(480, sizeHint().height());
+    fromTable();
+}
+
+std::optional<actions::WallSettings> WallDialog::read(QString* problem) const {
+    actions::WallSettings out;
+    const auto weight = parse(weight_);
+    const auto optional = [](const QLineEdit* edit) {
+        return edit->text().trimmed().isEmpty() ? std::optional<double>(0) : parse(edit);
+    };
+    const auto height = optional(height_), openings = optional(openings_);
+    if (!weight || !(*weight > 0)) *problem = tr("Informe o peso da parede, em kN/m².");
+    else if (!height || *height < 0) *problem = tr("Altura inválida.");
+    else if (!openings || *openings < 0 || *openings >= 100) *problem = tr("O desconto vai de 0 a 99%.");
+    else {
+        out.weight = units::fromKilo(*weight), out.height = *height, out.openings = *openings / 100;
+        return out;
+    }
+    return std::nullopt;
+}
+
+void WallDialog::refresh() {
+    QString problem;
+    const auto settings = read(&problem);
+    status_->setStyleSheet("color: #b02020");
+    if (!settings) {
+        status_->setText(problem);
+        return;
+    }
+    auto trial = document_->model();
+    std::vector<int> ids(beams_.begin(), beams_.end());
+    std::sort(ids.begin(), ids.end());
+    const auto report = actions::applyWalls(trial, ids, *settings);
+    if (!report.errors.empty()) {
+        status_->setText(QString::fromStdString(report.errors.front()));
+        return;
+    }
+    status_->setStyleSheet({});
+    // Uma carga por viga: mostra o menor e o maior valor.
+    double least = 1e30, most = 0;
+    for (const auto& [id, load] : trial.loads())
+        if (load.origin == model::LoadOrigin::Wall && beams_.contains(load.segments.front().element))
+            least = std::min(least, -load.value), most = std::max(most, -load.value);
+    const QString value = most - least < 1 ? fixed(most / 1000, 2) : fixed(least / 1000, 2) + tr(" a ") + fixed(most / 1000, 2);
+    status_->setText(tr("Carga permanente de %1 kN/m; %2 kN no total. Se já houver parede do programa na viga, ela é "
+                        "substituída.").arg(value, fixed(report.total / 1000, 1)));
+}
+}

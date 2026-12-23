@@ -70,7 +70,7 @@ void Canvas3D::prepareColors() {
     colors_.clear();
     barShares_.clear();
     const auto& r = document_->spatialResults();
-    if (!r || !stressColors_) return;
+    if (!r || !stressColors_ || document_->shownEnvelope()) return;  // a envoltória usa a cor de cada esforço
     for (const auto what : {solver::Stressor::Axial, solver::Stressor::Shear, solver::Stressor::Moment,
                             solver::Stressor::Torsion}) {
         ColorScale scale{solver::Intensity(document_->model(), what), what, 0};
@@ -206,7 +206,7 @@ void Canvas3D::drawResults(QPainter& p) const {
     if (!r) return;
     const auto& m = document_->model();
     const double scale = deformedScale();
-    if (!showDeformed_ || !(scale > 0)) return;
+    if (!showDeformed_ || !(scale > 0) || document_->shownEnvelope()) return;
     p.setPen(QPen(QColor(130, 60, 170), 2, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
     std::map<int, solver::LocalAxes> axes;
@@ -228,7 +228,7 @@ void Canvas3D::drawResults(QPainter& p) const {
 
 void Canvas3D::drawReactions(QPainter& p) const {
     const auto& r = document_->spatialResults();
-    if (!r || !showReactions_) return;
+    if (!r || !showReactions_ || document_->shownEnvelope()) return;
     const auto& m = document_->model();
     const QColor green(20, 120, 70);
     const Point3 axis[] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
@@ -264,6 +264,23 @@ void Canvas3D::drawReactions(QPainter& p) const {
     }
 }
 
+// Máximos e mínimos de cada barra no que está sendo mostrado.
+std::vector<solver::Member3d> Canvas3D::shownMembers() const {
+    const auto& r = document_->spatialResults();
+    if (!r) return {};
+    const auto* envelope = document_->shownEnvelope();
+    if (!envelope) return r->members;
+    std::vector<solver::Member3d> out;
+    for (const auto& bar : envelope->bars) {
+        solver::Member3d member;
+        member.element = bar.element;
+        for (std::size_t e = 0; e < solver::kEfforts; ++e)
+            member.effort[e] = {bar.max[e].value, bar.min[e].value, bar.max[e].at, bar.min[e].at};
+        out.push_back(member);
+    }
+    return out;
+}
+
 double Canvas3D::diagramLength(int effort) const {
     const auto& r = document_->spatialResults();
     const auto& m = document_->model();
@@ -276,7 +293,7 @@ double Canvas3D::diagramLength(int effort) const {
     constexpr unsigned moments = TorsionMoment | BendingMoment;
     if ((group & moments) && (diagrams_ & moments) == moments) group = moments;
     double largest = 0;
-    for (const auto& member : r->members)
+    for (const auto& member : shownMembers())
         for (const auto& look : kLooks) {
             if (!(look.group & group)) continue;
             const auto& span = member.effort[index(look.effort)];
@@ -335,14 +352,22 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
                                       : look.effort == Effort::ShearY || look.effort == Effort::ShearZ
                                           ? solver::Stressor::Shear
                                           : solver::Stressor::Moment;
-        for (const auto& piece : r->pieces) {
+        // Na envoltória, duas curvas por barra: a dos máximos e a dos mínimos.
+        const auto* envelope = document_->shownEnvelope();
+        for (int pass = 0; pass < (envelope ? 2 : 1); ++pass)
+        for (std::size_t index_ = 0; index_ < r->pieces.size(); ++index_) {
+            const auto& piece = r->pieces[index_];
             if (!visibleElement(piece.element)) continue;
             QPolygonF shape;
             bool any = false;
             shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s0));
             for (int i = 0; i <= 16; ++i) {
                 const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
-                const double value = piece.at(look.effort, s);
+                static_assert(solver::kEnvelopeSamples == 17);
+                const double value =
+                    envelope ? (pass ? envelope->low : envelope->high)[index_][static_cast<std::size_t>(look.effort)]
+                                                                               [static_cast<std::size_t>(i)]
+                             : piece.at(look.effort, s);
                 any = any || std::abs(value) >= kNothing;
                 shape << camera_.toScreen(m.pointOn3d(piece.element, s)) +
                              diagramOffset(piece.element, index(look.effort), value);
@@ -411,7 +436,8 @@ void Canvas3D::drawDiagramValues(QPainter& p) const {
         if (!added) found->second.second = &piece;
     }
     // As barras selecionadas escolhem lugar primeiro e aparecem de qualquer jeito.
-    auto members = r->members;
+    auto members = shownMembers();
+    const bool envelope = document_->shownEnvelope();
     std::stable_partition(members.begin(), members.end(), [this](const solver::Member3d& member) {
         return document_->selectedElements().contains(member.element);
     });
@@ -437,8 +463,10 @@ void Canvas3D::drawDiagramValues(QPainter& p) const {
                 };
                 add(span.atMax, span.max);
                 add(span.atMin, span.min);
-                add(0, ends.at(id).first->at(look.effort, 0));
-                add(length, ends.at(id).second->at(look.effort, length));
+                if (!envelope) {
+                    add(0, ends.at(id).first->at(look.effort, 0));
+                    add(length, ends.at(id).second->at(look.effort, length));
+                }
             }
             p.setPen(look.color);
             for (const auto& [s, v] : values) {
@@ -457,7 +485,15 @@ std::vector<std::pair<QColor, QString>> Canvas3D::legend() const {
     const auto& r = document_->spatialResults();
     std::vector<std::pair<QColor, QString>> lines;
     if (!r) return lines;
-    if (showDeformed_ && deformedScale() > 0)
+    if (const auto& all = document_->combined(); all && (diagrams_ || !document_->shownEnvelope())) {
+        const int shown = document_->shownCombination();
+        const auto& c = shown >= 0 ? all->list[static_cast<std::size_t>(shown)] : all->base;
+        lines.push_back({QColor(35, 40, 50),
+                         shown == Document::kEnvelope
+                             ? tr("Envoltória ELU: maior e menor valor entre as combinações últimas (de cálculo)")
+                             : tr("%1: %2").arg(QString::fromStdString(c.name()), QString::fromStdString(c.formula()))});
+    }
+    if (showDeformed_ && deformedScale() > 0 && !document_->shownEnvelope())
         lines.push_back({QColor(130, 60, 170),
                          tr("Deformada ampliada %1 vezes · maior deslocamento %2 mm (%3)")
                              .arg(decimal(deformedScale(), 0), decimal(units::toMilli(r->maxDisplacement), 3))
@@ -529,7 +565,7 @@ void Canvas3D::drawReadout(QPainter& p) const {
     double s = std::round(share * length * 100) / 100;
     // Perto de uma ponta ou de um pico, o ponto é exatamente ele.
     const auto near = [&](double at) { return std::abs(share * length - at) / length * pixels < 7; };
-    for (const auto& member : r->members) {
+    for (const auto& member : shownMembers()) {
         if (member.element != *element) continue;
         for (const auto& look : kLooks) {
             const auto& span = member.effort[index(look.effort)];
@@ -545,18 +581,30 @@ void Canvas3D::drawReadout(QPainter& p) const {
     for (const auto& candidate : r->pieces)
         if (candidate.element == *element && (!piece || candidate.s0 <= s + 1e-9)) piece = &candidate;
     if (!piece) return;
+    const auto* envelope = document_->shownEnvelope();
     const auto value = [&](Effort effort) {
+        QString shown = decimal(units::toKilo(piece->at(effort, s)));
+        if (envelope) {
+            // Entre as amostras, em linha reta.
+            const auto i = static_cast<std::size_t>(piece - r->pieces.data()), e = static_cast<std::size_t>(effort);
+            const double t = (s - piece->s0) / (piece->s1 - piece->s0) * (solver::kEnvelopeSamples - 1);
+            const auto k = static_cast<std::size_t>(std::clamp(t, 0.0, solver::kEnvelopeSamples - 2.0));
+            const double f = t - static_cast<double>(k);
+            const auto mix = [&](const auto& curve) { return curve[k] + (curve[k + 1] - curve[k]) * f; };
+            shown = tr("%1 a %2").arg(decimal(units::toKilo(mix(envelope->low[i][e]))),
+                                      decimal(units::toKilo(mix(envelope->high[i][e]))));
+        }
         return QString("%1 %2 %3").arg(kLooks[effort == Effort::Axial ? 0
                                               : effort == Effort::ShearY ? 1
                                               : effort == Effort::ShearZ ? 2
                                               : effort == Effort::Torsion ? 3
                                               : effort == Effort::MomentZ ? 4 : 5].name,
-                                       decimal(units::toKilo(piece->at(effort, s))), unit(effort));
+                                       shown, unit(effort));
     };
     const auto moved = piece->moved(s);
     const double axial = piece->at(Effort::Axial, s);
     readout_ << tr("%1, a %2 m de N%3").arg(QString::fromStdString(m.elementName(*element))).arg(decimal(s)).arg(e.start)
-             << value(Effort::Axial) + (axial > kNothing ? tr(" (tração)")
+             << value(Effort::Axial) + (envelope ? QString() : axial > kNothing ? tr(" (tração)")
                                         : axial < -kNothing ? tr(" (compressão)") : QString())
              << value(Effort::ShearY) + " · " + value(Effort::ShearZ)
              << value(Effort::Torsion)

@@ -45,5 +45,20 @@ double capacityRatio(const Params& p, const Section2d& section, double n, double
 // O mesmo, mais rápido, para seção e armadura simétricas nos dois eixos.
 double symmetricRatio(const Params& p, const Section2d& section, double n, double mz, double my);
 
+// O mesmo, com o contorno já calculado.
+double contourRatio(const std::vector<std::array<double, 2>>& contour, double mz, double my);
+
+// Contornos para uma faixa de normais. Entre dois níveis interpola em linha reta: o
+// domínio de resistência é convexo, então o valor fica do lado seguro.
+class InteractionTable {
+public:
+    InteractionTable(const Params& p, const Section2d& section, double least, double most, int points = 72);
+    std::vector<std::array<double, 2>> at(double n) const;
+
+private:
+    std::vector<double> levels_;
+    std::vector<std::vector<std::array<double, 2>>> contours_;
+};
+
 inline constexpr double kBeyond = 9.99;  // razão informada quando não há equilíbrio
 }

@@ -3,8 +3,11 @@
 #include "persistence/GlobalLibrary.h"
 
 #include <QUndoCommand>
+#include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <future>
+#include <thread>
 
 namespace viga::ui {
 namespace {
@@ -27,6 +30,7 @@ std::filesystem::path toPath(const QString& s) { return std::filesystem::path(s.
 Document::Document(QObject* parent) : QObject(parent) {
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;
+    project_.analysis.combinations.enabled = true;
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -44,6 +48,8 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 
 void Document::discardResults() {
     if (!results_ && !overload_ && !spatial_ && !vibration_) return;
+    shown_ = kCharacteristic;
+    combined_.reset();
     vibration_.reset();
     results_.reset();
     spatial_.reset();
@@ -53,36 +59,144 @@ void Document::discardResults() {
     emit resultsChanged();
 }
 
+template <class R>
+std::vector<concrete::LoadCase<R>> Document::designCases() const {
+    std::vector<concrete::LoadCase<R>> out;
+    for (int index : combined_->ultimate()) {
+        const auto& analysis = combined_->analyses[static_cast<std::size_t>(index)];
+        const R* results = nullptr;
+        if constexpr (std::is_same_v<R, solver::Results>) results = analysis.results ? &*analysis.results : nullptr;
+        else results = analysis.spatial ? &*analysis.spatial : nullptr;
+        const auto& c = combined_->list[static_cast<std::size_t>(index)];
+        if (results) out.push_back({results, 1, c.name() + " (" + c.formula() + ")"});
+    }
+    return out;
+}
+
+std::string Document::designBlocked() const {
+    if (!combined_) return {};
+    for (int index : combined_->ultimate()) {
+        const auto& a = combined_->analyses[static_cast<std::size_t>(index)];
+        if (a.results || a.spatial) continue;
+        const auto& c = combined_->list[static_cast<std::size_t>(index)];
+        return "A combinação " + c.name() + " (" + c.formula() + ") não tem resultado: " +
+               (a.errors.empty() ? "sem solução." : a.errors.front());
+    }
+    return {};
+}
+
 concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) const {
+    concrete::ColumnDesign none;
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        none.errors.push_back(blocked);
+        return none;
+    }
+    if (combined_ && results_) return concrete::designColumn(project_.model, designCases<solver::Results>(), detail);
+    if (combined_ && spatial_) return concrete::designColumn(project_.model, designCases<solver::Results3d>(), detail);
     if (results_) return concrete::designColumn(project_.model, *results_, detail);
     if (spatial_) return concrete::designColumn(project_.model, *spatial_, detail);
-    concrete::ColumnDesign none;
     none.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
     return none;
 }
 
 concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
+    concrete::Design none;
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        none.errors.push_back(blocked);
+        return none;
+    }
+    if (combined_ && results_) return concrete::design(project_.model, designCases<solver::Results>(), detail);
+    if (combined_ && spatial_) return concrete::design(project_.model, designCases<solver::Results3d>(), detail);
     if (results_) return concrete::design(project_.model, *results_, detail);
     if (spatial_) return concrete::design(project_.model, *spatial_, detail);
-    concrete::Design none;
     none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
     return none;
 }
 
-bool Document::analyze() {
-    auto analysis = solver::analyze(project_.model, project_.analysis);
+bool Document::showCombination(int index) {
+    if (!combined_ || !solved()) return false;
+    if (index >= static_cast<int>(combined_->list.size()) || index < kEnvelope) return false;
+    if (index >= 0) {
+        const auto& a = combined_->analyses[static_cast<std::size_t>(index)];
+        if (!a.results && !a.spatial) {
+            const auto& c = combined_->list[static_cast<std::size_t>(index)];
+            return refuse(c.name() + " não tem resultado: " + (a.errors.empty() ? "sem solução." : a.errors.front()));
+        }
+    }
+    if (index == shown_) return true;
+    shown_ = index;
+    emit resultsChanged();
+    return true;
+}
+
+double Document::designDivisor(double gammaF) const {
+    if (!combined_) return gammaF;
+    if (shown_ == kEnvelope) return 1;
+    if (shown_ >= 0 && combined_->list[static_cast<std::size_t>(shown_)].state == solver::LimitState::Ultimate) return 1;
+    return project_.analysis.combinations.gammaG;
+}
+
+bool Document::analyze() { return analyzeKeeping({}, {}); }
+
+void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, concrete::Design> beams,
+                            std::map<int, concrete::ColumnDesign> columns) {
+    const auto& now = project_.model.details();
+    const auto changed = [&](int id) {
+        const auto old = before.details().find(id), current = now.find(id);
+        return old == before.details().end() || current == now.end() || !(old->second == current->second);
+    };
+    std::erase_if(beams, [&](const auto& item) { return changed(item.first); });
+    std::erase_if(columns, [&](const auto& item) { return changed(item.first); });
+    analyzeKeeping(std::move(beams), std::move(columns));
+}
+
+bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
+    solver::Analysis analysis;
+    shown_ = kCharacteristic;
+    combined_.reset();
+    if (project_.analysis.combinations.enabled) {
+        auto all = solver::analyzeCombinations(project_.model, project_.analysis);
+        analysis = std::move(all.characteristic);
+        all.characteristic = {};
+        if (analysis.results || analysis.spatial) combined_ = std::move(all);
+    } else {
+        analysis = solver::analyze(project_.model, project_.analysis);
+    }
     results_ = std::move(analysis.results);
     spatial_ = std::move(analysis.spatial);
     overload_ = std::move(analysis.overload);
-    designs_.clear();
-    columns_.clear();
-    if (solved())
-        for (const auto& [id, detail] : project_.model.details())
-            if (detail.column) columns_[id] = columnFor(detail);
-            else designs_[id] = designFor(detail);
+    designs_ = std::move(beams);
+    columns_ = std::move(columns);
+    if (!solved()) designs_.clear(), columns_.clear();
+    if (solved()) {
+        // Cada viga e cada pilar é independente: um núcleo para cada parte. Os lugares
+        // são criados antes, e cada tarefa só escreve nos seus.
+        std::vector<std::function<void()>> jobs;
+        for (const auto& [id, detail] : project_.model.details()) {
+            const auto* what = &detail;
+            if (designs_.count(id) || columns_.count(id)) continue;
+            if (detail.column)
+                jobs.emplace_back([this, what, place = &columns_[id]] { *place = columnFor(*what); });
+            else
+                jobs.emplace_back([this, what, place = &designs_[id]] { *place = designFor(*what); });
+        }
+        const std::size_t workers =
+            std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size());
+        std::atomic<std::size_t> next{0};
+        std::vector<std::future<void>> running;
+        for (std::size_t w = 0; w < workers; ++w)
+            running.push_back(std::async(std::launch::async, [&] {
+                for (std::size_t i = next++; i < jobs.size(); i = next++) jobs[i]();
+            }));
+        for (auto& r : running) r.get();
+    }
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
+    if (combined_ && !combined_->failures.empty())
+        emit message(tr("%1 combinação(ões) sem resultado. A primeira: %2")
+                         .arg(combined_->failures.size())
+                         .arg(QString::fromStdString(combined_->failures.front())));
     return solved();
 }
 
@@ -100,7 +214,11 @@ bool Document::vibrate(solver::VibrationSettings settings) {
 }
 
 const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
-    if (!floors_) floors_ = slabs::designSlabs(project_.model, project_.analysis.selfWeight);
+    if (!floors_) {
+        const auto& c = project_.analysis.combinations;
+        floors_ = c.enabled ? slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ)
+                            : slabs::designSlabs(project_.model, project_.analysis.selfWeight);
+    }
     return *floors_;
 }
 
@@ -139,6 +257,56 @@ bool Document::removeSlabs(const QSet<int>& ids) {
     auto next = project_.model;
     for (int id : ids) next.removeSlab(id);
     return commit(next, tr("Excluir lajes"));
+}
+
+bool Document::applyWind(const actions::WindSettings& settings) {
+    const auto wind = actions::computeWind(project_.model, settings);
+    if (!wind.errors.empty()) return refuse(wind.errors.front());
+    auto next = project_.model;
+    const int created = actions::applyWind(next, wind, settings);
+    if (settings != project_.wind) project_.wind = settings, settingsModified_ = true;
+    if (!commit(next, tr("Vento"))) return false;
+    emit changed();
+    emit message(tr("Vento: %1 força(s) nos nós, nos sentidos escolhidos.").arg(created));
+    return true;
+}
+
+bool Document::removeWind() {
+    auto next = project_.model;
+    actions::Wind nothing;
+    nothing.errors.push_back("remover");
+    actions::applyWind(next, nothing, project_.wind);
+    if (next == project_.model) return refuse("Não há vento criado pelo programa.");
+    return commit(next, tr("Remover vento"));
+}
+
+bool Document::applyWalls(const QSet<int>& beams, const actions::WallSettings& settings) {
+    std::vector<int> ids(beams.begin(), beams.end());
+    std::sort(ids.begin(), ids.end());
+    auto next = project_.model;
+    const auto report = actions::applyWalls(next, ids, settings);
+    if (!report.errors.empty()) return refuse(report.errors.front());
+    if (!commit(next, tr("Paredes"))) return false;
+    emit message(tr("Parede em %1 viga(s): %2 kN no total.")
+                     .arg(report.created)
+                     .arg(QString::number(report.total / 1000, 'f', 1).replace('.', ',')));
+    return true;
+}
+
+bool Document::removeWalls(const QSet<int>& beams) {
+    auto next = project_.model;
+    if (!actions::removeWalls(next, {beams.begin(), beams.end()}))
+        return refuse("Não há parede criada pelo programa nessas vigas.");
+    return commit(next, tr("Remover paredes"));
+}
+
+bool Document::loadShown(const model::Load& load) const {
+    const auto action = static_cast<std::size_t>(load.action);
+    if (loads_.contains(load.id)) return true;
+    if (combined_ && shown_ >= 0) return combined_->list[static_cast<std::size_t>(shown_)].factors[action] != 0;
+    if (combined_ && shown_ == kCharacteristic) return combined_->base.factors[action] != 0;
+    const bool mirrored = load.action == model::Action::WindXMinus || load.action == model::Action::WindYMinus;
+    return !(mirrored && load.origin == model::LoadOrigin::Wind);
 }
 
 void Document::restore(const model::StructuralModel& m) {
@@ -486,8 +654,11 @@ bool Document::setDetail(const concrete::BeamDetail& detail) {
     auto next = project_.model;
     if (const auto error = next.setDetail(detail)) return refuse(*error);
     const bool had = solved();
+    const auto before = project_.model;
+    auto beams = designs_;
+    auto columns = columns_;
     if (!commit(next, tr("Detalhamento"))) return false;
-    if (had && !solved()) analyze();
+    if (had && !solved()) analyzeAgain(before, std::move(beams), std::move(columns));
     return true;
 }
 
@@ -495,8 +666,11 @@ bool Document::removeDetail(int id) {
     auto next = project_.model;
     next.removeDetail(id);
     const bool had = solved();
+    const auto before = project_.model;
+    auto beams = designs_;
+    auto columns = columns_;
     if (!commit(next, tr("Remover detalhamento"))) return false;
-    if (had && !solved()) analyze();
+    if (had && !solved()) analyzeAgain(before, std::move(beams), std::move(columns));
     return true;
 }
 
@@ -629,6 +803,7 @@ void Document::reset() {
     project_ = {};
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
+    project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
     path_.clear();
     floors_.reset();
     settingsModified_ = false;
@@ -652,6 +827,9 @@ bool Document::open(const QString& path) {
         emit analysisChanged();
         emit changed();
         emit selectionChanged();
+        if (!project_.analysis.combinations.enabled && !project_.model.loads().empty())
+            emit message(tr("Este projeto está sem combinações de ações: todas as cargas atuam juntas. Para usá-las, "
+                            "ligue em Analisar > Ações e combinações."));
         return true;
     } catch (const std::exception& e) {
         return refuse(e.what());

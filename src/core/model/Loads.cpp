@@ -294,6 +294,14 @@ std::vector<std::string> StructuralModel::diagnose() const {
     return out;
 }
 
+void StructuralModel::scaleLoads(const std::array<double, kActions>& factors) {
+    for (auto& [id, load] : loads_) {
+        const double k = factors[static_cast<std::size_t>(load.action)];
+        load.value *= k;
+        if (load.valueEnd) *load.valueEnd *= k;
+    }
+}
+
 void StructuralModel::splitLoads(ElementId left, ElementId right, NodeId node, double at) {
     for (auto& [id, load] : loads_) {
         std::vector<Segment> result;

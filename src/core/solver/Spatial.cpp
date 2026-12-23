@@ -1056,7 +1056,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
     Results3d linear;
     linear.notes = p.notes;
     complete(linear, m, p.whole, first.plain, first.f, *solution.d, nullptr, scale);
-    linear.gammaZ = gammaZWithCracking(m, settings);
+    if (settings.gammaZ) linear.gammaZ = gammaZWithCracking(m, settings);
     linear.storeys = storeys(m, p.whole, *solution.d);
 
     const int divisions = divisionsFor(p.members.size());
@@ -1064,8 +1064,9 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
     std::optional<Buckled> check;
     Mesh fine;
     const bool wanted = settings.type != AnalysisType::Linear || settings.checkStability;
-    if (wanted) {
-        fine = buildMesh(m, p.members, divisions);
+    if (wanted) fine = buildMesh(m, p.members, divisions);
+    if (settings.checkStability || settings.type == AnalysisType::Buckling || settings.bow != 0) {
+        if (!wanted) fine = buildMesh(m, p.members, divisions);
         check = buckle(m, fine, p.nodal, settings.planar, scale, 4);
         if (check) out.overload = overloadOf(fine, *check, zero);
         else linear.notes.push_back("Não foi possível verificar se as cargas passam da crítica de flambagem.");

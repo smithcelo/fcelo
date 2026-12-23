@@ -1,5 +1,7 @@
 #include "visualization/Symbols.h"
 
+#include "core/combinations/Combinations.h"
+
 #include "core/units/Number.h"
 
 #include <QSet>
@@ -209,6 +211,18 @@ QString amountText(double si) {
 }
 }
 
+QColor actionColor(model::Action action, const QColor& permanent) {
+    if (action == model::Action::Permanent) return permanent;
+    QColor out = action == model::Action::Live ? QColor(140, 55, 165) : QColor(0, 135, 140);
+    out.setAlpha(permanent.alpha());
+    return out;
+}
+
+QString actionTag(model::Action action) {
+    return action == model::Action::Permanent ? QString()
+                                              : " · " + QString::fromUtf8(solver::actionSymbol(action));
+}
+
 QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera& c) {
     QList<LoadShape> out;
     const auto screen = [&](model::Point q) { return c.toScreen({q.x, q.y}); };
@@ -383,6 +397,6 @@ void drawLoad(QPainter& p, const model::Load& load, const LoadShape& shape, cons
         QPointF tangent(-std::sin(end), -std::cos(end));  // anti-horário na tela
         arrowHead(p, at, counterclockwise ? tangent : -tangent);
     }
-    p.drawText(shape.textAt, shape.text);
+    p.drawText(shape.textAt, shape.text + actionTag(load.action));
 }
 }

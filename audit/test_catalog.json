@@ -3460,6 +3460,286 @@
       "gtest": "Audit.JoinKeepsBothBuildsAndTheChain",
       "criterion": "Mantém as linhas existentes, anexa as novas e a cadeia de hashes segue íntegra.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.21.0)"
+    },
+    {
+      "id": "T-ACO-001-01",
+      "name": "Escolher a natureza",
+      "objective": "Escolher a natureza",
+      "type": "interface",
+      "featureId": "ACO-001",
+      "gtest": "ActionsUi.LoadNatureIsChosenWhenDrawingAndInThePanel",
+      "criterion": "Vale ao desenhar e no painel; desfazer volta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-002-01",
+      "name": "Fatores das combinações",
+      "objective": "Fatores das combinações",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "Combinations.FactorsFollowTheNorm",
+      "criterion": "Conjuntos iguais aos da norma; sentidos do vento nunca juntos.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-002-02",
+      "name": "Viga biapoiada",
+      "objective": "Viga biapoiada",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "Combinations.SimpleBeamByHand",
+      "criterion": "M = soma(fator·q)·L²/8 em cada combinação; envoltória 1,4(G+Q).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-002-03",
+      "name": "Equilíbrio no pórtico espacial",
+      "objective": "Equilíbrio no pórtico espacial",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "Combinations.EveryCombinationBalancesItsOwnLoads",
+      "criterion": "Reações iguais às cargas multiplicadas, nas três direções e em todas as combinações.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-002-04",
+      "name": "2ª ordem com cargas de cálculo",
+      "objective": "2ª ordem com cargas de cálculo",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "Combinations.SecondOrderUsesTheFactoredLoads",
+      "criterion": "Igual à análise direta e à solução exata H·tan(kL)/k (0,2%).",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-002-05",
+      "name": "Janela de combinações",
+      "objective": "Janela de combinações",
+      "type": "interface",
+      "featureId": "ACO-002",
+      "gtest": "ActionsUi.CombinationDialogEditsCoefficients",
+      "criterion": "Uso preenche os ψ; valor inválido é recusado; OK recalcula.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-003-01",
+      "name": "Só permanentes",
+      "objective": "Só permanentes",
+      "type": "unitario",
+      "featureId": "ACO-003",
+      "gtest": "Combinations.OnlyPermanentLoadsDesignAsBefore",
+      "criterion": "Mesma armadura do dimensionamento sem combinações.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-003-02",
+      "name": "Permanente favorável",
+      "objective": "Permanente favorável",
+      "type": "unitario",
+      "featureId": "ACO-003",
+      "gtest": "Combinations.FavourablePermanentGovernsUplift",
+      "criterion": "Sucção: mínimo com 1,0 G + 1,4 W; armadura nas duas faces.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-003-03",
+      "name": "Pior caso",
+      "objective": "Pior caso",
+      "type": "unitario",
+      "featureId": "ACO-003",
+      "gtest": "Combinations.DesignCoversEveryCombination",
+      "criterion": "Viga e pilar iguais ao pior dos 27 cálculos individuais.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-003-04",
+      "name": "Lajes",
+      "objective": "Lajes",
+      "type": "unitario",
+      "featureId": "ACO-003",
+      "gtest": "Combinations.SlabLoadsAreSplitByNature",
+      "criterion": "Revestimento em G e sobrecarga em Q; momentos com γg e γq próprios.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-004-01",
+      "name": "Deslocamento do vento",
+      "objective": "Deslocamento do vento",
+      "type": "unitario",
+      "featureId": "ACO-004",
+      "gtest": "Combinations.WindDriftUsesOnlyTheFrequentWind",
+      "criterion": "0,3·F·h³/(3EI), sem a parte que não é vento.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-004-02",
+      "name": "Combinação da flecha",
+      "objective": "Combinação da flecha",
+      "type": "unitario",
+      "featureId": "ACO-004",
+      "gtest": "Combinations.DeflectionCombinationDependsOnTheMaterial",
+      "criterion": "Concreto: G + ψ2 Q; demais: rara G + Q.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-005-01",
+      "name": "Prédio com paredes, vento e detalhamento",
+      "objective": "Prédio com paredes, vento e detalhamento",
+      "type": "interface",
+      "featureId": "ACO-005",
+      "gtest": "ActionsUi.WindAndWallsReachTheCombinationsAndTheDesign",
+      "criterion": "27 combinações últimas na viga e no pilar; envoltória e combinação na tela.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-005-02",
+      "name": "Envoltória no 2D",
+      "objective": "Envoltória no 2D",
+      "type": "interface",
+      "featureId": "ACO-005",
+      "gtest": "ActionsUi.PlaneFrameShowsTheEnvelope",
+      "criterion": "Pórtico plano com vento continua plano e mostra a envoltória.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-006-01",
+      "name": "Fator S2",
+      "objective": "Fator S2",
+      "type": "unitario",
+      "featureId": "ACO-006",
+      "gtest": "Wind.S2MatchesTheNormTable",
+      "criterion": "Valores da tabela da norma com duas casas.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-006-02",
+      "name": "Coeficientes de forma",
+      "objective": "Coeficientes de forma",
+      "type": "unitario",
+      "featureId": "ACO-006",
+      "gtest": "Wind.FacadeCoefficientsFromTheTable",
+      "criterion": "Tabela da norma e interpolação em a/b.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-006-03",
+      "name": "Exemplo publicado",
+      "objective": "Exemplo publicado",
+      "type": "unitario",
+      "featureId": "ACO-006",
+      "gtest": "Wind.PublishedExample",
+      "criterion": "Prédio de 30 x 15 x 12 m: 67,0; 70,1; 77,6 e 41,7 kN; 256 kN; 1820 kN·m.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-006-04",
+      "name": "Forças nos nós",
+      "objective": "Forças nos nós",
+      "type": "unitario",
+      "featureId": "ACO-006",
+      "gtest": "Wind.NodalForcesAddUpAndAreReplaced",
+      "criterion": "Soma igual ao total; reaplicar não acumula; carga do usuário intacta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-006-05",
+      "name": "Pórtico plano",
+      "objective": "Pórtico plano",
+      "type": "unitario",
+      "featureId": "ACO-006",
+      "gtest": "Wind.PlaneFrameUsesTheGivenStrip",
+      "criterion": "Usa a faixa informada; fora da tabela pede o Ca.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-007-01",
+      "name": "Carga da parede",
+      "objective": "Carga da parede",
+      "type": "unitario",
+      "featureId": "ACO-007",
+      "gtest": "Walls.WeightTimesHeight",
+      "criterion": "1,9 kN/m² x 2,5 m; troca, desconto, cobertura sem altura recusada.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-008-01",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "ACO-008",
+      "gtest": "Combinations.FileKeepsNatureCoefficientsAndWind",
+      "criterion": "Ida e volta completa; só permanentes continua 3.2; antigo abre desligado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-008-02",
+      "name": "Projeto antigo",
+      "objective": "Projeto antigo",
+      "type": "integracao",
+      "featureId": "ACO-008",
+      "gtest": "ActionsUi.OldProjectsKeepWorkingWithoutCombinations",
+      "criterion": "Abre e calcula como antes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-ACO-008-03",
+      "name": "Memorial e CSV",
+      "objective": "Memorial e CSV",
+      "type": "integracao",
+      "featureId": "ACO-008",
+      "gtest": "ActionsUi.ReportAndCsvCarryTheCombinations",
+      "criterion": "Critérios, vento, envoltórias e figuras.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VAL-013-01",
+      "name": "Combinações conferidas com conta própria",
+      "objective": "Combinações conferidas com conta própria",
+      "type": "manual",
+      "featureId": "VAL-013",
+      "gtest": null,
+      "criterion": "Esforços de uma combinação e da envoltória iguais aos da conta.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VAL-013-02",
+      "name": "Vento conferido com conta própria",
+      "objective": "Vento conferido com conta própria",
+      "type": "manual",
+      "featureId": "VAL-013",
+      "gtest": null,
+      "criterion": "Forças por nível iguais às da conta do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VAL-013-03",
+      "name": "Paredes sobre vigas",
+      "objective": "Paredes sobre vigas",
+      "type": "manual",
+      "featureId": "VAL-013",
+      "gtest": null,
+      "criterion": "Carga e troca de parede como esperado.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VAL-013-04",
+      "name": "Mostrar envoltória e combinações na tela",
+      "objective": "Mostrar envoltória e combinações na tela",
+      "type": "manual",
+      "featureId": "VAL-013",
+      "gtest": null,
+      "criterion": "Legível e fluido no modelo do usuário.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
+    },
+    {
+      "id": "T-VAL-013-05",
+      "name": "Projeto antigo aberto e com combinações ligadas",
+      "objective": "Projeto antigo aberto e com combinações ligadas",
+      "type": "manual",
+      "featureId": "VAL-013",
+      "gtest": null,
+      "criterion": "Abre sem mudar; depois de ligar, resultados coerentes.",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.22.0)"
     }
   ]
 }

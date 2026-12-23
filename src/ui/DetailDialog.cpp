@@ -73,6 +73,10 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     field(fyk_, "detailFyk", tr("fyk das barras (MPa)"), units::toMega(p.fyk));
     field(cover_, "detailCover", tr("Cobrimento (cm)"), p.cover * 100);
     field(gammaF_, "detailGammaF", tr("γf (cargas)"), p.gammaF);
+    if (document_->analysisOptions().combinations.enabled) {
+        gammaF_->setEnabled(false);
+        gammaF_->setToolTip(tr("Não vale aqui: os coeficientes são os de Analisar > Ações e combinações."));
+    }
     field(gammaC_, "detailGammaC", tr("γc (concreto)"), p.gammaC);
     field(gammaS_, "detailGammaS", tr("γs (aço)"), p.gammaS);
     field(aggregate_, "detailAggregate", tr("Agregado máximo (mm)"), units::toMilli(p.aggregate));

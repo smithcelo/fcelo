@@ -2127,6 +2127,151 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "ACO-001",
+      "name": "Natureza das cargas",
+      "description": "Permanente, acidental ou vento em quatro sentidos, na criação e no painel.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-001-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-002",
+      "name": "Combinações ELU e ELS",
+      "description": "NBR 8681 e NBR 6118 (tabelas 11.1 e 11.2), uma análise por combinação, inclusive em 2ª ordem.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-002-01",
+        "T-ACO-002-02",
+        "T-ACO-002-03",
+        "T-ACO-002-04",
+        "T-ACO-002-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-003",
+      "name": "Dimensionamento pela envoltória",
+      "description": "Vigas, pilares e lajes pela pior combinação última, com a combinação que manda.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-003-01",
+        "T-ACO-003-02",
+        "T-ACO-003-03",
+        "T-ACO-003-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-004",
+      "name": "Verificações de serviço",
+      "description": "Deslocamento do vento (H/1700 e Hi/850), flecha e tensão nas combinações de serviço.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-004-01",
+        "T-ACO-004-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-005",
+      "name": "Mostrar combinação ou envoltória",
+      "description": "Seletor na barra, diagramas 2D e 3D, reações, tabelas e avisos.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-005-01",
+        "T-ACO-005-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-006",
+      "name": "Vento pela NBR 6123:2023",
+      "description": "S2, pressão, coeficientes das fachadas e forças nos nós de cada nível.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-006-01",
+        "T-ACO-006-02",
+        "T-ACO-006-03",
+        "T-ACO-006-04",
+        "T-ACO-006-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-007",
+      "name": "Paredes sobre vigas",
+      "description": "Peso da NBR 6120:2019 (tabela 2) vezes a altura, com desconto de vãos.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-007-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ACO-008",
+      "name": "Combinações no arquivo, memorial e planilha",
+      "description": "Formato 7.0, projetos antigos sem mudança, memorial e CSV com envoltória.",
+      "category": "Ações e combinações",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ACO-008-01",
+        "T-ACO-008-02",
+        "T-ACO-008-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-013",
+      "name": "Conferência da 0.22.0 pelo usuário",
+      "description": "Uso no PC do usuário, com os modelos dele.",
+      "category": "Validação",
+      "introducedIn": "0.22.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-013-01",
+        "T-VAL-013-02",
+        "T-VAL-013-03",
+        "T-VAL-013-04",
+        "T-VAL-013-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

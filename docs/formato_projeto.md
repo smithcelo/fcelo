@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D) e 6.0 (lajes e pilares)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares) e 7.0 (ações)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -88,3 +88,18 @@ versões anteriores o recusem em vez de perder as cargas ou os dados.
   `point_moment` (N·m, + anti-horário) ou `distributed` (N/m, + para cima).
   Carga em nó usa `node`; as demais usam `segments` = `{element, a, b}`, em metros desde
   o nó inicial (pontual: a = b).
+
+## Ações, combinações e vento (7.0)
+
+Um projeto com alguma carga acidental ou de vento é gravado como 7.0: versões
+anteriores somariam os dois sentidos do vento.
+
+- `loads[].action`: `live`, `wind_x_plus`, `wind_x_minus`, `wind_y_plus` ou
+  `wind_y_minus`. Sem o campo: permanente.
+- `loads[].origin`: `wall` ou `wind` nas cargas criadas pelo programa. Sem o
+  campo: desenhada pelo usuário.
+- `settings.analysis.combinations`: `{enabled, gammaG, gammaGFavourable, gammaQ,
+  gammaW, psi0, psi1, psi2, psi0Wind, psi1Wind, psi2Wind}`. Sem o campo, as
+  combinações ficam desligadas.
+- `settings.wind`: os últimos dados usados no vento: `{v0 (m/s), s1, category (1 a
+  5), s3, drag: [X, Y] (0 = tabela), influence (m), facade (m), directions}`.

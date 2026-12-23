@@ -630,6 +630,7 @@ void Canvas3D::place(QPointF screen) {
                                                            : model::LoadType::Distributed,
                      *options_->loadValue};
     load.direction = options_->loadDirection;
+    load.action = options_->loadAction;
     if (tool_ == Canvas::Tool::AddMoment) load.axis = options_->loadAxis;
     std::optional<view::Placed> bar;
     if (!node) bar = onBar(screen, {});
@@ -1192,17 +1193,19 @@ void Canvas3D::drawLoads(QPainter& p) const {
     };
     // O eixo vai escrito junto do valor.
     const auto about = [](const model::Load& load) {
+        const QString tag = actionTag(load.action);
         if (load.type == model::LoadType::PointMoment)
-            return load.axis == model::MomentAxis::X ? " (X)" : load.axis == model::MomentAxis::Z ? " (Z)" : " (Y)";
-        if (load.direction == model::LoadDirection::X) return " (X)";
-        if (load.direction == model::LoadDirection::Depth) return " (Y)";
-        if (load.direction == model::LoadDirection::Local) return " (⊥)";
-        return " (Z)";
+            return (load.axis == model::MomentAxis::X ? " (X)" : load.axis == model::MomentAxis::Z ? " (Z)" : " (Y)") + tag;
+        if (load.direction == model::LoadDirection::X) return " (X)" + tag;
+        if (load.direction == model::LoadDirection::Depth) return " (Y)" + tag;
+        if (load.direction == model::LoadDirection::Local) return " (⊥)" + tag;
+        return " (Z)" + tag;
     };
     for (const auto& [id, load] : m.loads()) {
+        if (!document_->loadShown(load)) continue;
         current = id;
         const bool selected = document_->selectedLoads().contains(id);
-        const QColor ink = selected ? kSelected : color;
+        const QColor ink = selected ? kSelected : actionColor(load.action, color);
         p.setPen(QPen(ink, selected ? 2.5 : 1.5));
         const double value = units::toKilo(load.value);
         if (load.node) {

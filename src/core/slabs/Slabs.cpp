@@ -267,7 +267,7 @@ Loaded loaded(const StructuralModel& m, bool selfWeight) {
     for (const auto& [id, slab] : m.slabs()) {
         const Rect r = *rectangle(m, slab.corners);
         const auto continuous = continuity(m, slab);
-        const double q = totalLoad(m, slab, selfWeight);
+        const double live = slab.live, dead = totalLoad(m, slab, selfWeight) - live, q = dead + live;
         if (selfWeight) out.selfWeight += selfLoad(m, slab) * r.lx() * r.ly();
         if (!(q > 0)) continue;
         for (int edge = 0; edge < 4; ++edge) {
@@ -298,12 +298,18 @@ Loaded loaded(const StructuralModel& m, bool selfWeight) {
                     const auto start = m.point3d(e.start);
                     const double origin = s.alongX ? start.x : start.y;
                     double s0 = std::abs(s.from + a - origin), s1 = std::abs(s.from + b - origin);
-                    double v0 = -q * wa, v1 = -q * wb;
-                    if (s0 > s1) std::swap(s0, s1), std::swap(v0, v1);
-                    model::Load load{next++, model::LoadType::Distributed, v0};
-                    load.valueEnd = v1;
-                    load.segments = {{line.id, s0, std::min(s1, m.length(line.id))}};
-                    out.model.insertLoad(load);
+                    double w0 = wa, w1 = wb;
+                    if (s0 > s1) std::swap(s0, s1), std::swap(w0, w1);
+                    // Permanente e acidental em cargas separadas, para as combinações.
+                    for (const auto& [value, action] : {std::pair{dead, model::Action::Permanent},
+                                                        std::pair{live, model::Action::Live}}) {
+                        if (!(value > 0)) continue;
+                        model::Load load{next++, model::LoadType::Distributed, -value * w0};
+                        load.valueEnd = -value * w1;
+                        load.segments = {{line.id, s0, std::min(s1, m.length(line.id))}};
+                        load.action = action;
+                        out.model.insertLoad(load);
+                    }
                     out.total += q * (wa + wb) / 2 * (b - a);
                     break;
                 }

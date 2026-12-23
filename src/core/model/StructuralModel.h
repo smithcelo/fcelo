@@ -6,6 +6,7 @@
 #include "core/model/Ids.h"
 #include "core/sections/Section.h"
 #include "core/supports/Support.h"
+#include <array>
 #include <map>
 #include <optional>
 #include <set>
@@ -141,6 +142,9 @@ public:
     // Altera valores, direção e excentricidade sem mudar a posição.
     std::optional<std::string> changeLoad(const Load& changed);
     std::optional<std::string> setLoadValue(int id, double value);
+    // Multiplica cada carga pelo fator da sua ação (inclusive zero). Só para as
+    // cópias usadas no cálculo das combinações.
+    void scaleLoads(const std::array<double, kActions>& factors);
     std::pair<Point, Point> loadEnds(int id) const;    // posição global atual
     std::pair<double, double> loadSpan(int id) const {
         const auto [a, b] = loadEnds(id);

@@ -28,6 +28,7 @@ struct SpatialSettings {
     int plumbAxis = 0;                   // 0 = X, 1 = Y
     bool checkStability = true;          // procura flambagem abaixo das cargas atuais
     double gammaF = 1.4;                 // coeficiente das cargas no γz
+    bool gammaZ = true;
 };
 
 struct SpatialAnalysis {

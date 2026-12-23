@@ -1,14 +1,25 @@
 #pragma once
+#include <string>
 #include <vector>
 
 // Dados do detalhamento de uma viga de concreto armado. Valores em SI.
 namespace viga::concrete {
+
+// Um conjunto de esforços para dimensionar: os resultados vezes factor são os
+// valores de cálculo. Nas combinações o fator é 1, pois as cargas já o trazem.
+template <class R>
+struct LoadCase {
+    const R* results = nullptr;
+    double factor = 1;
+    std::string name;
+};
 
 struct Params {
     double fck = 25e6;
     double fyk = 500e6;    // armadura longitudinal
     double fywk = 500e6;   // estribos
     double cover = 0.03;   // cobrimento nominal (m)
+    // gammaF não vale quando se dimensiona por combinações de ações.
     double gammaF = 1.4, gammaC = 1.4, gammaS = 1.15;
     double aggregate = 0.019;  // diâmetro máximo do agregado (m)
     // Bitolas escolhidas (m); 0 = o programa escolhe.

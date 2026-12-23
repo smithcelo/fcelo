@@ -1,4 +1,7 @@
 #pragma once
+#include "core/actions/Walls.h"
+#include "core/actions/Wind.h"
+#include "core/combinations/Combinations.h"
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
@@ -114,10 +117,28 @@ public:
 
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
-    const std::optional<solver::Results>& results() const { return results_; }
+    // Os resultados mostrados: os característicos ou os da combinação escolhida.
+    const std::optional<solver::Results>& results() const {
+        return shown_ >= 0 ? combined_->analyses[static_cast<std::size_t>(shown_)].results : results_;
+    }
     // Estrutura 3D: os resultados vêm aqui.
-    const std::optional<solver::Results3d>& spatialResults() const { return spatial_; }
+    const std::optional<solver::Results3d>& spatialResults() const {
+        return shown_ >= 0 ? combined_->analyses[static_cast<std::size_t>(shown_)].spatial : spatial_;
+    }
     bool solved() const { return results_ || spatial_; }
+    // Combinações de ações do último cálculo; vazio se estiverem desligadas. O campo
+    // "characteristic" fica vazio: esses resultados são os de results().
+    const std::optional<solver::Combined>& combined() const { return combined_; }
+    // O que a tela mostra: uma combinação (índice da lista), os valores
+    // característicos ou a envoltória das combinações últimas.
+    static constexpr int kCharacteristic = -1, kEnvelope = -2;
+    int shownCombination() const { return shown_; }
+    bool showCombination(int index);
+    const solver::Envelope* shownEnvelope() const {
+        return shown_ == kEnvelope && !combined_->envelope.high.empty() ? &combined_->envelope : nullptr;
+    }
+    // Os esforços de cálculo divididos por isto são comparáveis ao diagrama mostrado.
+    double designDivisor(double gammaF) const;
     // Frequências naturais: à parte do cálculo estático; mudar o modelo descarta.
     bool vibrate(solver::VibrationSettings settings);
     const std::optional<solver::Vibration>& vibration() const { return vibration_; }
@@ -145,6 +166,16 @@ public:
     bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
     bool editSlabs(const QSet<int>& ids, const model::Slab& model);
     bool removeSlabs(const QSet<int>& ids);
+    // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
+    // troca só as que o programa criou.
+    const actions::WindSettings& windSettings() const { return project_.wind; }
+    bool applyWind(const actions::WindSettings& settings);
+    bool removeWind();
+    bool applyWalls(const QSet<int>& beams, const actions::WallSettings& settings);
+    bool removeWalls(const QSet<int>& beams);
+    // A carga entra no que a tela mostra agora. Do vento criado pelo programa, os
+    // sentidos − só aparecem na sua combinação: são o espelho dos +.
+    bool loadShown(const model::Load& load) const;
     // Cálculo das lajes do modelo atual, guardado até o modelo mudar.
     const std::vector<slabs::SlabDesign>& slabDesigns() const;
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
@@ -170,6 +201,13 @@ signals:
 private:
     bool commit(const model::StructuralModel& next, const QString& text);
     bool refuse(const std::string& reason);
+    template <class R> std::vector<concrete::LoadCase<R>> designCases() const;
+    // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não
+    // mudam, então os outros detalhamentos são reaproveitados.
+    void analyzeAgain(const model::StructuralModel& before, std::map<int, concrete::Design> beams,
+                      std::map<int, concrete::ColumnDesign> columns);
+    bool analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns);
+    std::string designBlocked() const;  // combinação última sem resultado
     void discardResults();
 
     persistence::Project project_;
@@ -178,6 +216,8 @@ private:
     std::optional<solver::Results> results_;
     std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;
+    std::optional<solver::Combined> combined_;
+    int shown_ = kCharacteristic;
     std::optional<solver::Vibration> vibration_;
     std::map<int, concrete::Design> designs_;
     std::map<int, concrete::ColumnDesign> columns_;

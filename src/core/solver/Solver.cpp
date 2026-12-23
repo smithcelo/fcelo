@@ -5,6 +5,7 @@
 #include "core/results/Checks.h"
 
 #include "core/sections/Shapes.h"
+#include "core/solver/Expanded.h"
 #include "core/solver/Internal.h"
 #include "core/solver/Spatial.h"
 
@@ -786,80 +787,101 @@ SpatialSettings spatialSettings(const Options& options) {
     return out;
 }
 
-Analysis analyzeInSpace(const StructuralModel& original, const Options& options) {
-    Analysis out;
-    std::optional<Weighted> weighted;
-    if (options.selfWeight) weighted = withSelfWeight(original);
-    SpatialAnalysis spatial =
-        analyzeSpatial(weighted ? weighted->model : original, spatialSettings(options));
-    out.errors = std::move(spatial.errors);
-    out.spatial = std::move(spatial.results);
-    out.overload = std::move(spatial.overload);
-    if (out.spatial && weighted) {
-        out.spatial->selfWeight = weighted->total;
-        if (!weighted->unknown.empty())
-            out.spatial->notes.push_back("Peso próprio não incluído em " + original.elementNames(weighted->unknown) +
-                                         ": o material não tem peso específico.");
-    }
-    if (out.spatial) {
-        if (options.torsionStiffness < 1)
-            out.spatial->notes.push_back(
-                "Rigidez à torção reduzida a " + std::to_string(static_cast<int>(std::lround(100 * options.torsionStiffness))) +
-                "% em todas as barras. Só vale para torção de compatibilidade: se o equilíbrio depende da torção "
-                "(balanço preso só por torção), use 100%.");
-        checkLimits(weighted ? weighted->model : original, options, *out.spatial);
-    }
+std::string kilonewtons(double force) {
+    char value[32];
+    std::snprintf(value, sizeof value, "%.1f", force / 1000);
+    std::string out = value;
+    std::replace(out.begin(), out.end(), '.', ',');
     return out;
+}
+
+// O que se soma aos resultados por causa das cargas acrescentadas pelo programa.
+template <class R>
+void describe(const Expanded& e, R& r) {
+    r.selfWeight = e.barWeight + e.slabWeight;
+    if (!e.withoutWeight.empty())
+        r.notes.push_back("Peso próprio não incluído em " + e.withoutWeight +
+                          ": o material não tem peso específico.");
+    if (e.slabs)
+        r.notes.push_back("Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1): " +
+                          kilonewtons(e.slabLoad) + " kN.");
 }
 }
 
-Analysis analyze(const StructuralModel& original, const Options& options) {
+Expanded expand(const StructuralModel& original, const Options& options) {
+    Expanded out;
+    out.model = original;
     // As lajes entram como cargas nas vigas, numa cópia: o modelo não muda.
     if (!original.slabs().empty()) {
-        const slabs::Loaded floor = slabs::loaded(original, options.selfWeight);
+        slabs::Loaded floor = slabs::loaded(original, options.selfWeight);
         if (!floor.errors.empty()) {
-            Analysis refused;
-            refused.errors = floor.errors;
-            return refused;
+            out.errors = floor.errors;
+            return out;
         }
-        Analysis out = analyze(floor.model, options);
-        char value[32];
-        std::snprintf(value, sizeof value, "%.1f", floor.total / 1000);
-        std::string total = value;
-        std::replace(total.begin(), total.end(), '.', ',');
-        const std::string text = "Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, "
-                                 "14.7.6.1): " + total + " kN.";
-        if (out.results) out.results->notes.push_back(text), out.results->selfWeight += floor.selfWeight;
-        if (out.spatial) out.spatial->notes.push_back(text), out.spatial->selfWeight += floor.selfWeight;
+        out.model = std::move(floor.model);
+        out.slabLoad = floor.total, out.slabWeight = floor.selfWeight, out.slabs = true;
+    }
+    if (options.selfWeight) {
+        Weighted weighted = withSelfWeight(out.model);
+        out.model = std::move(weighted.model);
+        out.barWeight = weighted.total, out.weighted = true;
+        if (!weighted.unknown.empty()) out.withoutWeight = original.elementNames(weighted.unknown);
+    }
+    return out;
+}
+
+Analysis solveExpanded(const Expanded& expanded, const Options& options, const SolveScope& scope) {
+    const StructuralModel& m = expanded.model;
+    // Fora do plano (geometria ou cargas), vale o pórtico espacial.
+    if (m.spatial()) {
+        Analysis out;
+        SpatialSettings settings = spatialSettings(options);
+        settings.checkStability = scope.stability;
+        settings.gammaZ = scope.gammaZ;
+        SpatialAnalysis spatial = analyzeSpatial(m, settings);
+        out.errors = std::move(spatial.errors);
+        out.spatial = std::move(spatial.results);
+        out.overload = std::move(spatial.overload);
+        if (out.spatial) {
+            describe(expanded, *out.spatial);
+            if (options.torsionStiffness < 1)
+                out.spatial->notes.push_back(
+                    "Rigidez à torção reduzida a " +
+                    std::to_string(static_cast<int>(std::lround(100 * options.torsionStiffness))) +
+                    "% em todas as barras. Só vale para torção de compatibilidade: se o equilíbrio depende da torção "
+                    "(balanço preso só por torção), use 100%.");
+            if (scope.limits) checkLimits(m, options, *out.spatial);
+        }
         return out;
     }
-    // Fora do plano (geometria ou cargas), vale o pórtico espacial.
-    if (original.spatial()) return analyzeInSpace(original, options);
-    std::optional<Weighted> weighted;
-    if (options.selfWeight) weighted = withSelfWeight(original);
-    const StructuralModel& m = weighted ? weighted->model : original;
-    Analysis out = run(m, options, true);
-    if (out.results && weighted) {
-        out.results->selfWeight = weighted->total;
-        if (!weighted->unknown.empty())
-            out.results->notes.push_back("Peso próprio não incluído em " + original.elementNames(weighted->unknown) +
-                                         ": o material não tem peso específico.");
-    }
+    Analysis out = run(m, options, scope.stability);
     if (out.results) {
-        checkLimits(m, options, *out.results);
+        describe(expanded, *out.results);
+        if (scope.limits) checkLimits(m, options, *out.results);
         // γz: o mesmo cálculo do 3D, restrito ao plano.
         SpatialSettings planar = spatialSettings(options);
         planar.type = AnalysisType::Linear;
         planar.planar = true;
         planar.checkStability = false;
-        if (const auto spatial = analyzeSpatial(m, planar); spatial.results)
-            out.results->gammaZ = spatial.results->gammaZ;
+        if (scope.gammaZ)
+            if (const auto spatial = analyzeSpatial(m, planar); spatial.results)
+                out.results->gammaZ = spatial.results->gammaZ;
         if (options.physicalNonlinearity)
             out.results->notes.push_back("Não linearidade física aproximada (NBR 6118, 15.7.3): EI das barras de "
                                          "concreto reduzido a 0,8 nos pilares e 0,4 nas demais, sobre o módulo "
                                          "informado.");
     }
     return out;
+}
+
+Analysis analyze(const StructuralModel& original, const Options& options) {
+    const Expanded expanded = expand(original, options);
+    if (!expanded.errors.empty()) {
+        Analysis refused;
+        refused.errors = expanded.errors;
+        return refused;
+    }
+    return solveExpanded(expanded, options);
 }
 
 }

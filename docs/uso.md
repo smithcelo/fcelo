@@ -1,4 +1,4 @@
-SIGMA 0.21.0
+SIGMA 0.22.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -10,6 +10,9 @@ PASSO A PASSO
   2. Elemento (E): clique em dois nós.
   3. Selecione os elementos e escolha material e seção no painel da direita.
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
+     Cada carga tem uma natureza (permanente, acidental ou vento), escolhida na
+     barra ao desenhar ou no painel da direita, em "Natureza".
+     Botões "Paredes" e "Vento": o programa calcula essas cargas.
   5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
   6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
@@ -189,7 +192,8 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
   - γz (NBR 6118, 15.5.3) nas direções X e Y aparece na aba Resultados quando há
     carga horizontal; γz até 1,1 indica nós fixos. A norma só o admite com 4
     andares ou mais (abaixo disso, é indicação). O coeficiente das cargas usado
-    nele fica em Analisar > Imperfeições e opções (1,4).
+    nele fica em Analisar > Imperfeições e opções (1,4); com as combinações
+    ligadas, vale o maior γz das últimas, no alto da aba Resultados.
   - "Não linearidade física" (mesma janela): reduz o EI do concreto (0,8 nos
     pilares, 0,4 nas demais), aproximação da NBR 6118, 15.7.3, para os efeitos
     globais de 2ª ordem. Não é cálculo com rótulas plásticas.
@@ -335,7 +339,66 @@ TIPOS DE ANÁLISE
   A aba Resultados compara com a análise linear e, em estruturas com mais de um
   nível, mostra o deslocamento de cada pavimento, o relativo e h/Δ.
   Nas análises não lineares os resultados não se somam: calcule com todas as
-  cargas de uma combinação ao mesmo tempo, já multiplicadas pelos coeficientes.
+  cargas de uma combinação ao mesmo tempo. Com as combinações ligadas, o programa
+  já faz isso, com os coeficientes.
+
+AÇÕES E COMBINAÇÕES (F7)
+  Projetos novos já vêm com as combinações ligadas. Projetos feitos antes da
+  0.22.0 abrem com elas desligadas, para não mudar o que você já conferiu:
+  confira a natureza das cargas e ligue em Analisar > Ações e combinações.
+  - Natureza das cargas: G permanente, Q acidental, W vento, com um caso para
+    cada sentido (+X, −X, +Y, −Y). Dois sentidos do vento nunca atuam juntos.
+    Peso próprio, paredes e revestimento das lajes são G; a sobrecarga das lajes
+    é Q. Na tela: G na cor de sempre, Q em roxo, W em verde-azulado.
+  - Na janela: o uso do prédio preenche ψ0, ψ1 e ψ2 (NBR 6118, tabela 11.2), e
+    todos os coeficientes podem ser mudados. A lista mostra as combinações.
+  - Últimas (ELU, NBR 8681): 1,4 G ou 1,0 G (quando a permanente alivia) com
+    1,4 da variável principal e 1,4·ψ0 das outras.
+  - De serviço (ELS): quase permanente, frequentes e raras.
+  - Cada combinação é calculada inteira, também em segunda ordem.
+  Dimensionamento: vigas, pilares e lajes atendem à pior das últimas em cada
+  ponto; a janela do detalhamento diz qual combinação manda. O γf de cada
+  detalhamento deixa de valer (fica cinza).
+  "Mostrar", ao lado do tipo de análise: escolhe o que aparece na tela.
+  - "Característico: G + Q": sem coeficientes e sem vento (é o que abre).
+  - "Envoltória ELU": o maior e o menor valor entre as últimas, em duas curvas.
+  - Uma combinação: diagramas, reações, deslocamentos e só as cargas dela.
+  Trocar o que se mostra não muda avisos nem dimensionamento.
+  Aba Resultados: envoltória por barra e das reações (com o número da combinação
+  que manda), maior γz, e o deslocamento do vento na combinação frequente contra
+  H/1700 no topo e Hi/850 entre pavimentos (NBR 6118, tabela 13.3).
+  Avisos: a tensão usa a pior das combinações raras. A flecha usa a quase
+  permanente nas barras de concreto e a pior das raras nas demais.
+  Não entram: ações excepcionais, de construção, temperatura, recalque e a
+  alternância da sobrecarga (Q atua em todos os vãos ao mesmo tempo).
+
+VENTO (Analisar > Vento, NBR 6123:2023)
+  Informe a velocidade básica V0 (mapa da norma), o terreno, o uso e o relevo. A
+  janela mostra S2, a pressão e a força em cada nível antes de aplicar.
+  - Vk = V0·S1·S2·S3 e q = 0,613·Vk². S2 é o da cota de cada nível, e a força é
+    q x coeficiente x fachada que descarrega no nível.
+  - Coeficiente automático: soma dos coeficientes de forma das duas fachadas
+    (barlavento e sotavento), da tabela da norma. Vale para planta retangular com
+    altura até 6 vezes o menor lado e lados até 4 para 1. Se preferir o gráfico
+    de Ca (Figura 4 da norma), digite o valor lido em "Coeficiente Ca".
+  - A força se divide entre as filas de pilares pela fachada de cada uma e entra
+    nos nós da frente (pressão) e de trás (sucção).
+  - As dimensões do prédio são tiradas dos eixos da estrutura. No pórtico plano,
+    informe a faixa de fachada que descarrega nele e a largura total.
+  - As forças são cargas comuns: dá para ver, editar e apagar. Aplicar de novo
+    troca só as criadas pelo programa. Se a estrutura mudar, aplique de novo.
+  - Os sentidos − são o espelho dos +: só aparecem no desenho ao mostrar uma
+    combinação deles.
+  Não entram: excentricidade da força (torção do prédio), vizinhança, efeitos
+  dinâmicos, platibanda e cobertura. O programa não tem diafragma rígido: cada
+  fila recebe a sua parte e as vigas repartem o resto.
+
+PAREDES (Analisar > Paredes sobre vigas, NBR 6120:2019)
+  Selecione as vigas e escolha a alvenaria e o revestimento (tabela 2 da norma),
+  ou digite o peso. Altura vazia: do topo da viga ao fundo da viga do nível de
+  cima, com a altura da seção desta viga. Na cobertura, informe a altura.
+  "Desconto" reduz a carga por portas e janelas. Aplicar de novo na mesma viga
+  troca a parede anterior.
 
 PESO PRÓPRIO
   Caixa "Peso próprio" na terceira barra, ao lado das vistas. Ligada, soma a cada barra o peso
@@ -371,8 +434,9 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   O programa não calcula armadura dupla: nesse caso, aumente a seção ou o fck.
   "Salvar detalhamento" grava no projeto (Ctrl+Z desfaz). Fechar sem salvar
   não muda nada. Se a viga mudar, o detalhamento é refeito no próximo cálculo.
-  As cargas informadas são as características: o programa multiplica por γf.
-  Informe todas as cargas que atuam juntas (não há combinações).
+  As cargas informadas são as características: o programa aplica os coeficientes
+  das combinações (F7). Com as combinações desligadas, todas as cargas atuam
+  juntas e são multiplicadas pelo γf do detalhamento.
 
   Detalhamento (8): mostra todas as vigas. Verde atende, vermelho não atende,
   amarelo ainda sem cálculo, cinza sem detalhamento. Cada viga mostra momento,
@@ -406,8 +470,9 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
 
   DEC e DMF de vigas detalhadas: a área é colorida pelo aproveitamento (verde
   até 60%, verde-amarelado de 60 a 80%, amarelo de 80 a 100%, vermelho acima
-  de 100%), a linha tracejada é o permitido (dividido por γf, para comparar
-  com o diagrama) e as caixas mostram "atuante / permitido" já com γf.
+  de 100%), a linha tracejada é o permitido, na escala do diagrama
+  mostrado (de cálculo na envoltória e nas ELU; dividido por γ nos demais), e as
+  caixas mostram "atuante / permitido" sempre de cálculo, da pior combinação.
 
 DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   Selecione um pilar (uma barra basta: vem inteiro, da base ao topo) com seção
@@ -491,9 +556,8 @@ LIMITES DESTA VERSÃO
   Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
   retangulares, análise estática linear e de 2ª ordem, flambagem elástica e
   frequências naturais. Não entram: deformação por cortante, rótulas plásticas,
-  empenamento na torção, flambagem lateral com torção, vento e sismo
-  automáticos, combinações de ações e fundações. Molas são só de rotação,
-  lineares.
+  empenamento na torção, flambagem lateral com torção, sismo e fundações. Molas
+  são só de rotação, lineares.
   Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,
   com os limites descritos acima. Confira os resultados antes de usá-los em um
   projeto real.

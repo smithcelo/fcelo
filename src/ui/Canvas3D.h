@@ -165,6 +165,7 @@ private:
     void drawReadout(QPainter& p) const;
     // Deslocamento na tela de um valor de esforço, a partir do eixo da barra.
     QPointF diagramOffset(int element, int effort, double value) const;
+    std::vector<solver::Member3d> shownMembers() const;
     double diagramLength(int effort) const;  // metros por unidade de esforço
     // Escreve perto do ponto, onde não cubra outro texto; sem lugar, devolve falso
     // (salvo "always"). "used" recebe a caixa escolhida ou a preferida.

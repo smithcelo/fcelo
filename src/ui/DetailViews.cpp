@@ -184,7 +184,7 @@ void BeamElevation::paintEvent(QPaintEvent*) {
     title(tr("Momento de cálculo (colorido) e resistente (tracejado), kN·m"));
     double largest = 1;
     for (const auto& s : design_.stations)
-        largest = std::max({largest, std::abs(s.md), s.mrdPositive, s.mrdNegative});
+        largest = std::max({largest, s.mdMax, -s.mdMin, s.mrdPositive, s.mrdNegative});
     const double room = std::max(90.0, height() - y - 8);
     const double zero = y + room / 2, scale = (room / 2 - 2) / largest;
     for (std::size_t i = 1; i < design_.stations.size(); ++i) {
@@ -196,8 +196,11 @@ void BeamElevation::paintEvent(QPaintEvent*) {
         color.setAlpha(150);
         p.setPen(Qt::NoPen);
         p.setBrush(color);  // positivo para baixo, do lado tracionado
-        p.drawPolygon(QPolygonF{QPointF(screenX(a.x), zero), QPointF(screenX(a.x), zero + a.md * scale),
-                                QPointF(screenX(b.x), zero + b.md * scale), QPointF(screenX(b.x), zero)});
+        // Entre o menor e o maior momento, sempre ligado ao eixo.
+        const auto low = [&](const concrete::Station& s) { return zero + std::min(s.mdMin, 0.0) * scale; };
+        const auto high = [&](const concrete::Station& s) { return zero + std::max(s.mdMax, 0.0) * scale; };
+        p.drawPolygon(QPolygonF{QPointF(screenX(a.x), low(a)), QPointF(screenX(a.x), high(a)),
+                                QPointF(screenX(b.x), high(b)), QPointF(screenX(b.x), low(b))});
     }
     p.setBrush(Qt::NoBrush);
     for (const double sign : {1.0, -1.0}) {
@@ -267,11 +270,19 @@ QStringList SectionDrawing::lines() const {
     else
         out << tr("M permitido %1 kN·m (%2% usado)")
                    .arg(decimal(units::toKilo(resisting), 1), decimal(100 * s.momentRatio(), 0));
+    const auto from = [&](int index) {
+        // Só o nome: "ELU 5 (1,4 G + ...)" -> "ELU 5".
+        const auto i = static_cast<std::size_t>(index);
+        return i < design_.cases.size() ? QString::fromStdString(design_.cases[i]).section(" (", 0, 0) : QString();
+    };
+    if (const QString name = from(s.momentCase); !name.isEmpty())
+        out.last() += tr(", manda %1").arg(QString::fromStdString(design_.cases[static_cast<std::size_t>(s.momentCase)]));
     out << tr("V atuante %1 kN").arg(decimal(units::toKilo(std::abs(s.vd)), 1));
     if (s.shearUnresisted()) out << tr("V: SEM ESTRIBO DEFINIDO (não atende)");
     else
         out << tr("V permitido %1 kN (%2% usado)")
                    .arg(decimal(units::toKilo(s.vrd), 1), decimal(100 * s.shearRatio(), 0));
+    if (const QString name = from(s.shearCase); !name.isEmpty()) out.last() += tr(", manda %1").arg(name);
     if (s.trd > 0 || s.torsionUnresisted()) {
         out << tr("T atuante %1 kN·m").arg(decimal(units::toKilo(std::abs(s.td)), 1));
         if (s.torsionUnresisted()) out << tr("T: SEM ARMADURA DEFINIDA (não atende)");

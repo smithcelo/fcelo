@@ -10,6 +10,19 @@ enum class AnalysisType {
     Buckling            // flambagem elástica linear (autovalores)
 };
 
+// Coeficientes das combinações de ações (NBR 6118:2023, tabelas 11.1 e 11.2, e
+// NBR 8681). Os valores iniciais são os de edifício residencial.
+struct CombinationOptions {
+    bool enabled = false;     // dimensiona pela envoltória das combinações
+    double gammaG = 1.4;      // permanentes desfavoráveis
+    double gammaGFavourable = 1.0;
+    double gammaQ = 1.4;      // acidentais
+    double gammaW = 1.4;      // vento
+    double psi0 = 0.5, psi1 = 0.4, psi2 = 0.3;          // acidentais
+    double psi0Wind = 0.6, psi1Wind = 0.3, psi2Wind = 0;  // vento
+    bool operator==(const CombinationOptions&) const = default;
+};
+
 struct Options {
     AnalysisType type = AnalysisType::Linear;
     // Imperfeições iniciais, só nas análises P-Delta e não linear.
@@ -28,6 +41,7 @@ struct Options {
     // concreto reduzido a 0,8 nos pilares e 0,4 nas demais.
     bool physicalNonlinearity = false;
     double gammaF = 1.4;  // coeficiente das cargas no γz
+    CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };
 }

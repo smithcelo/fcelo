@@ -17,6 +17,16 @@ enum class LoadDirection { Y, X, Local, ProjectedY, Depth };
 // (o momento do desenho 2D). X e Z: em torno dos eixos da tela, regra da mão direita.
 enum class MomentAxis { Front, X, Z };
 
+// Natureza da carga, para as combinações (NBR 8681 e NBR 6118). O vento tem um
+// caso por sentido: dois sentidos nunca atuam juntos.
+enum class Action { Permanent, Live, WindXPlus, WindXMinus, WindYPlus, WindYMinus };
+inline constexpr int kActions = 6;
+inline constexpr bool isWind(Action a) { return a >= Action::WindXPlus; }
+
+// Quem criou a carga: o vento e as paredes calculados pelo programa podem ser
+// refeitos sem tocar nas cargas desenhadas pelo usuário.
+enum class LoadOrigin { User, Wall, Wind };
+
 // Trecho sobre um elemento: distâncias (m) desde o nó inicial. Carga pontual: a == b.
 struct Segment {
     ElementId element = 0;
@@ -36,6 +46,8 @@ struct Load {
     std::optional<double> valueEnd;  // intensidade no fim; vazio: uniforme
     double offset = 0;               // excentricidade da força (m), para +y local
     MomentAxis axis = MomentAxis::Front;  // só para momentos
+    Action action = Action::Permanent;
+    LoadOrigin origin = LoadOrigin::User;
     double endValue() const { return valueEnd.value_or(value); }
     // Só existe no cálculo 3D.
     bool outOfPlane() const { return direction == LoadDirection::Depth || axis != MomentAxis::Front; }

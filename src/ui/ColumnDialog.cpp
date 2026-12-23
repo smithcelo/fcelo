@@ -101,6 +101,10 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     field(fyk_, "columnFyk", tr("fyk das barras (MPa)"), units::toMega(p.fyk));
     field(cover_, "columnCover", tr("Cobrimento (cm)"), p.cover * 100);
     field(gammaF_, "columnGammaF", tr("γf (cargas)"), p.gammaF);
+    if (document_->analysisOptions().combinations.enabled) {
+        gammaF_->setEnabled(false);
+        gammaF_->setToolTip(tr("Não vale aqui: os coeficientes são os de Analisar > Ações e combinações."));
+    }
     field(gammaC_, "columnGammaC", tr("γc (concreto)"), p.gammaC);
     field(gammaS_, "columnGammaS", tr("γs (aço)"), p.gammaS);
     field(aggregate_, "columnAggregate", tr("Agregado máximo (mm)"), units::toMilli(p.aggregate));
@@ -288,6 +292,10 @@ void ColumnDialog::showLance(int index) {
 
 void ColumnDialog::showReport() {
     QString html;
+    const auto caseName = [this](int index) {
+        const auto i = static_cast<std::size_t>(index);
+        return i < design_.combinations.size() ? QString::fromStdString(design_.combinations[i]) : QString();
+    };
     if (lance_ >= 0 && lance_ < static_cast<int>(design_.lances.size())) {
         const auto& l = design_.lances[static_cast<std::size_t>(lance_)];
         html += "<p><b>" +
@@ -296,9 +304,10 @@ void ColumnDialog::showReport() {
                     .arg(decimal(l.b * 100, 0), decimal(l.h * 100, 0), decimal(l.le, 2),
                          l.cantilever ? tr(" (em balanço)") : QString()) +
                 "</b><br>" +
-                tr("Nd: base %1 kN, topo %2 kN. As: %3 cm² (mínimo %4 cm²).")
+                tr("Nd: base %1 kN, topo %2 kN%5. As: %3 cm² (mínimo %4 cm²).")
                     .arg(kilo(l.nBase), kilo(l.nTop), decimal(l.steelArea * 1e4, 2),
-                         decimal(l.minimumArea * 1e4, 2)) +
+                         decimal(l.minimumArea * 1e4, 2),
+                         caseName(l.combination).isEmpty() ? QString() : tr(" (manda %1)").arg(caseName(l.combination))) +
                 "</p>";
         html += "<table cellspacing='0' cellpadding='3'><tr>";
         for (const auto& head : {tr("Direção"), tr("λ"), tr("λ1"), tr("αb"), tr("M base"), tr("M topo"),
@@ -314,18 +323,28 @@ void ColumnDialog::showReport() {
                              kilo(d.top), kilo(d.minimum), kilo(d.second));
         }
         html += "</table><table cellspacing='0' cellpadding='3'><tr>";
-        for (const auto& head : {tr("Caso"), tr("Nd (kN)"), tr("Md h"), tr("Md b"), tr("Aproveitamento")})
+        for (const auto& head : {tr("Caso"), tr("Combinação"), tr("Nd (kN)"), tr("Md h"), tr("Md b"), tr("Aproveitamento")})
             html += "<th align='left'>" + head + "</th>";
         html += "</tr>";
         QString previous;
-        for (const auto& c : l.cases) {
-            const QString line = QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>")
-                                     .arg(QString::fromStdString(c.name), kilo(c.n), kilo(c.mh), kilo(c.mb),
+        auto cases = l.cases;
+        // Muitas combinações: os mais solicitados primeiro, e só os que importam.
+        const bool many = design_.combinations.size() > 1;
+        if (many)
+            std::stable_sort(cases.begin(), cases.end(), [](const auto& a, const auto& b) { return a.ratio > b.ratio; });
+        const std::size_t listed = many ? std::min<std::size_t>(cases.size(), 12) : cases.size();
+        for (std::size_t i = 0; i < listed; ++i) {
+            const auto& c = cases[i];
+            const QString line = QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
+                                     .arg(QString::fromStdString(c.name), caseName(c.combination).section(" (", 0, 0),
+                                          kilo(c.n), kilo(c.mh), kilo(c.mb),
                                           l.bars() ? share(c.ratio) : QString("—"));
             if (line != previous) html += line;
             previous = line;
         }
-        html += "</table><p><i>" + tr("Momentos de cálculo em kN·m.") + "</i></p>";
+        html += "</table><p><i>" + tr("Momentos de cálculo em kN·m.") +
+                (listed < cases.size() ? tr(" Os %1 casos mais solicitados de %2.").arg(listed).arg(cases.size()) : QString()) +
+                "</i></p>";
         html += "<p>" +
                 tr("Pilar todo: barras %1 kg, estribos %2 kg, total %3 kg (sem perdas).")
                     .arg(decimal(design_.steelMass, 1), decimal(design_.stirrupMass, 1),

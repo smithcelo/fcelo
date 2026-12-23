@@ -68,6 +68,7 @@ public:
     std::optional<double> loadValueEnd;  // distribuída: intensidade no fim
     model::LoadDirection loadDirection = model::LoadDirection::Y;
     model::MomentAxis loadAxis = model::MomentAxis::Front;
+    model::Action loadAction = model::Action::Permanent;
     // Área clicável da carga na tela (usada nos testes).
     QRectF loadArea(int id) const;
     void fitToModel();

@@ -170,7 +170,7 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) 
         for (int i = 0; i <= 200; ++i)
             widest = std::max(widest, tributary(r, out.continuous, edge, length * i / 200));
     }
-    out.vd = kGammaF * out.load * widest;
+    out.vd = out.design * widest;
     double area = 1e30;
     for (const auto& s : out.steel)
         if (s.face == SlabFace::BottomX || s.face == SlabFace::BottomY) area = std::min(area, s.provided);
@@ -281,7 +281,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
 }
 }
 
-std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight) {
+std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, double gammaG, double gammaQ) {
     std::vector<SlabDesign> out;
     double top = -1e30;
     for (const auto& [id, n] : m.nodes()) top = std::max(top, m.point3d(id).z);
@@ -301,6 +301,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight) {
         d.continuous = continuity(m, slab);
         d.self = selfWeight ? selfLoad(m, slab) : 0;
         d.load = totalLoad(m, slab, selfWeight);
+        d.design = gammaG * (d.load - slab.live) + gammaQ * slab.live;
         d.quasi = d.self + slab.finishes + slab.psi2 * slab.live;
         d.reaction = d.load * d.rect.lx() * d.rect.ly();
         floors[std::llround(d.rect.z * 1e4)].push_back(out.size());
@@ -316,7 +317,9 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight) {
             PlatePanel panel{d.rect.x0, d.rect.x1, d.rect.y0, d.rect.y1};
             panel.poisson = nu;
             panel.rigidity = material.e * std::pow(slab.thickness, 3) / (12 * (1 - nu * nu));
-            panel.load = {d.load, d.quasi};
+            // Com γg = γq é a carga característica; senão, a que dá os momentos de
+            // cálculo certos ao multiplicar por kGammaF.
+            panel.load = {d.design / kGammaF, d.quasi};
             panels.push_back(panel);
         }
         auto fields = solvePlates(panels);

@@ -1,6 +1,7 @@
 #include "ui/PropertiesPanel.h"
 
 #include "core/units/Number.h"
+#include "ui/ActionDialogs.h"
 #include "visualization/Symbols.h"
 
 #include <algorithm>
@@ -409,6 +410,25 @@ void PropertiesPanel::refresh() {
             document_->setSelectedLoads(std::nullopt, sense->itemData(index).toBool());
         });
         form->addRow(tr("Sentido"), sense);
+        {
+            // Natureza: decide em que combinações a carga entra.
+            bool same = true;
+            for (int id : loads) same = same && m.loads().at(id).action == first.action;
+            auto* nature = new QComboBox;
+            nature->setObjectName("loadAction");
+            nature->setToolTip(tr("Define como a carga entra nas combinações (Analisar > Ações e combinações)."));
+            fillActions(nature, spatial_ || first.action >= model::Action::WindYPlus);
+            if (same) nature->setCurrentIndex(nature->findData(static_cast<int>(first.action)));
+            else nature->setPlaceholderText(tr("Valores variados")), nature->setCurrentIndex(-1);
+            connect(nature, &QComboBox::activated, this, [this, nature](int index) {
+                const auto chosen = static_cast<model::Action>(nature->itemData(index).toInt());
+                if (!document_->editSelectedLoads([chosen](model::Load& l) { l.action = chosen; })) refresh();
+            });
+            form->addRow(tr("Natureza"), nature);
+            if (loads.size() == 1 && first.origin != model::LoadOrigin::User)
+                form->addRow(tr("Criada por"),
+                             value(first.origin == model::LoadOrigin::Wall ? tr("Paredes") : tr("Vento"), "loadOrigin"));
+        }
         if (type == model::LoadType::PointForce) {
             auto* offset = coordinate("loadOffset", sameOffset ? number(first.offset) : QString(), [this](double v) {
                 document_->editSelectedLoads([v](model::Load& l) { l.offset = v; });

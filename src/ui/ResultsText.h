@@ -1,4 +1,5 @@
 #pragma once
+#include "core/combinations/Combinations.h"
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/concrete/Takeoff.h"
@@ -13,6 +14,9 @@ namespace viga::ui {
 // Relatório em HTML, nas unidades de exibição (kN, kN·m, mm, mrad).
 QString resultsHtml(const model::StructuralModel& model, const solver::Results& results);
 QString spatialResultsHtml(const model::StructuralModel& model, const solver::Results3d& results);
+// Combinações usadas, envoltória por barra e nos apoios, γz e deslocamento do vento.
+// shown: índice da combinação na tela, ou os valores especiais de Document.
+QString combinationsHtml(const model::StructuralModel& model, const solver::Combined& all, int shown);
 // Resumo das vigas detalhadas (vazio se não houver nenhuma).
 QString detailsHtml(const model::StructuralModel& model, const std::map<int, concrete::Design>& designs);
 QString columnsHtml(const model::StructuralModel& model, const std::map<int, concrete::ColumnDesign>& designs);

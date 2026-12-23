@@ -57,6 +57,8 @@ private:
     void setSelfWeight(bool on);
     void openDetail();
     void openSlabs();
+    void openWalls();
+    void updateShown();  // lista do que mostrar: característico, envoltória, combinações
     void chooseAnalysis(solver::AnalysisType type);
     void askTorsionStiffness();
     void syncAnalysis();
@@ -92,6 +94,9 @@ private:
     QLineEdit* loadEdit_ = nullptr;
     QList<QAction*> loadOptions_, endOptions_, axisOptions_;
     QComboBox* axisBox_ = nullptr;
+    QComboBox* actionBox_ = nullptr;
+    QComboBox* shownBox_ = nullptr;
+    QList<QAction*> shownOptions_;
     QLineEdit* endEdit_ = nullptr;
     QAction* unitLabel_ = nullptr;
     QStringList problems_;

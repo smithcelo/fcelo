@@ -40,6 +40,12 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
 }
 
 namespace {
+// As cargas que entram no que está sendo mostrado.
+QList<LoadShape> shownLoads(const Document& document, const view::Camera& camera) {
+    auto out = loadShapes(document.model(), camera);
+    out.removeIf([&](const LoadShape& s) { return !document.loadShown(document.model().loads().at(s.id)); });
+    return out;
+}
 std::optional<solver::Stressor> stressorOf(Plot plot) {
     if (plot == Plot::Shear) return solver::Stressor::Shear;
     if (plot == Plot::Moment) return solver::Stressor::Moment;
@@ -83,7 +89,16 @@ void Canvas::setBucklingMode(int mode) {
 
 DiagramLayout Canvas::diagram() const {
     if (!document_->results()) return {};
-    return layoutDiagram(document_->model(), *document_->results(), plot_, camera_, diagramScale_, QFontMetricsF(font()), bucklingMode_);
+    if (const auto* envelope = document_->shownEnvelope(); envelope && stressorOf(plot_))
+        return layoutEnvelope(document_->model(), *document_->results(), *envelope, plot_, camera_, diagramScale_,
+                              QFontMetricsF(font()));
+    auto out = layoutDiagram(document_->model(), *document_->results(), plot_, camera_, diagramScale_,
+                             QFontMetricsF(font()), bucklingMode_);
+    if (const int shown = document_->shownCombination(); shown >= 0 && !out.title.isEmpty()) {
+        const auto& c = document_->combined()->list[static_cast<std::size_t>(shown)];
+        out.title << QString::fromStdString(c.name() + ": " + c.formula());
+    }
+    return out;
 }
 
 void Canvas::zoom(double factor) {
@@ -149,7 +164,7 @@ QPointF Canvas::nodeOnScreen(int node) const {
 }
 
 QRectF Canvas::loadArea(int id) const {
-    for (const auto& shape : loadShapes(document_->model(), camera_))
+    for (const auto& shape : shownLoads(*document_, camera_))
         if (shape.id == id) return shape.area;
     return {};
 }
@@ -207,7 +222,7 @@ void Canvas::paintEvent(QPaintEvent*) {
     if (!editing) {
         QColor fill = diagramColor(plot_);
         fill.setAlpha(45);
-        const bool coloured = stressorOf(plot_).has_value();
+        const bool coloured = stressorOf(plot_).has_value() && !document_->shownEnvelope();
         if (diagramLayout.filled && !coloured) p.fillPath(diagramLayout.area, fill);
         drawStress(p, diagramLayout.pixels);
         drawCapacity(p, diagramLayout.pixels);
@@ -257,10 +272,10 @@ void Canvas::paintEvent(QPaintEvent*) {
             p.drawRect(supportArea(at, s, m.supportFacing(id)));
         }
     }
-    for (const auto& shape : editing ? loadShapes(m, camera_) : QList<LoadShape>{}) {
+    for (const auto& shape : editing ? shownLoads(*document_, camera_) : QList<LoadShape>{}) {
         const bool selected = document_->selectedLoads().contains(shape.id);
         drawLoad(p, m.loads().at(shape.id), shape,
-                 !m.loadInside(shape.id) ? kWrong : selected ? kSelected : kLoad);
+                 !m.loadInside(shape.id) ? kWrong : selected ? kSelected : actionColor(m.loads().at(shape.id).action, kLoad));
     }
     for (const auto& [id, n] : m.nodes()) {
         const bool selected = document_->selectedNodes().contains(id);
@@ -276,7 +291,8 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
         }
     }
-    if (const auto& results = document_->results(); results && editing && showReactions_) {
+    if (const auto& results = document_->results(); results && editing && showReactions_ &&
+        document_->shownCombination() != Document::kEnvelope) {
         for (const auto& r : results->reactions) {
             // Com força vertical no mesmo nó, a reação fica embaixo para não encobri-la.
             // Havendo força no nó na mesma direção, fica do lado de sempre para não cobri-la.
@@ -451,7 +467,7 @@ void Canvas::drawCapacity(QPainter& p, double pixels) const {
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
         if (design.stations.empty()) continue;
-        const double gamma = m.details().at(id).params.gammaF;
+        const double gamma = document_->designDivisor(m.details().at(id).params.gammaF);
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         const auto at = [&](double x, double value) {  // momento positivo para baixo
             return camera_.toScreen({origin.x + x, origin.y}) + QPointF(0, (moment ? 1 : -1) * value * pixels);
@@ -468,8 +484,12 @@ void Canvas::drawCapacity(QPainter& p, double pixels) const {
                                                        : std::max(a.shearRatio(), b.shearRatio()));
             color.setAlpha(170);
             p.setBrush(color);
-            const double va = (moment ? a.md : a.vd) / gamma, vb = (moment ? b.md : b.vd) / gamma;
-            p.drawPolygon(QPolygonF{at(a.x, 0), at(a.x, va), at(b.x, vb), at(b.x, 0)});
+            // A faixa entre o maior e o menor esforço, sempre ligada à barra.
+            const double top[2] = {moment ? a.mdMax : a.vdMax, moment ? b.mdMax : b.vdMax};
+            const double low[2] = {moment ? a.mdMin : a.vdMin, moment ? b.mdMin : b.vdMin};
+            const auto upper = [&](int k) { return std::max(top[k], 0.0) / gamma; };
+            const auto lower = [&](int k) { return std::min(low[k], 0.0) / gamma; };
+            p.drawPolygon(QPolygonF{at(a.x, lower(0)), at(a.x, upper(0)), at(b.x, upper(1)), at(b.x, lower(1))});
         }
         p.setBrush(Qt::NoBrush);
         for (const double sign : {1.0, -1.0}) {
@@ -496,14 +516,18 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
     const bool moment = plot_ == Plot::Moment;
     for (const auto& [id, design] : document_->designs()) {
         if (design.stations.empty()) continue;
-        const double gamma = m.details().at(id).params.gammaF;
+        const double gamma = document_->designDivisor(m.details().at(id).params.gammaF);
         const auto origin = m.position(m.elements().at(design.elements.front()).start);
         // Um rótulo no ponto crítico de cada vão: momento positivo, negativo ou cortante.
         std::vector<double> limits{0};
         for (double x : design.supports) limits.push_back(x);
         limits.push_back(design.length);
         double peak = 0;
-        for (const auto& s : design.stations) peak = std::max(peak, std::abs(moment ? s.md : s.vd));
+        const auto acting = [moment](const concrete::Station& s, int sign) {
+            return !moment ? std::abs(s.vd) : sign > 0 ? s.mdMax : -s.mdMin;
+        };
+        for (const auto& s : design.stations)
+            peak = std::max(peak, moment ? std::max(s.mdMax, -s.mdMin) : std::abs(s.vd));
         std::vector<std::pair<double, int>> marked;
         for (std::size_t span = 1; span < limits.size(); ++span) {
             if (limits[span] - limits[span - 1] < 1e-6) continue;
@@ -518,11 +542,10 @@ QList<Canvas::Capacity> Canvas::capacityLabels() const {
                 const concrete::Station* worst = nullptr;
                 for (std::size_t i = begin; i <= end; ++i) {
                     const auto& s = design.stations[i];
-                    const double value = moment ? sign * s.md : std::abs(s.vd);
-                    if (!worst || value > (moment ? sign * worst->md : std::abs(worst->vd))) worst = &s;
+                    if (!worst || acting(s, sign) > acting(*worst, sign)) worst = &s;
                 }
                 if (!worst) continue;
-                const double value = moment ? sign * worst->md : std::abs(worst->vd);
+                const double value = acting(*worst, sign);
                 if (value <= 0.03 * peak) continue;
                 // O momento sobre o apoio é o mesmo dos dois lados: um rótulo só.
                 if (moment && std::any_of(marked.begin(), marked.end(), [&](const auto& o) {
@@ -574,7 +597,7 @@ void Canvas::drawCapacityText(QPainter& p) const {
     QStringList legend;
     if (!labels.isEmpty())
         legend << tr("Vigas detalhadas, pelo aproveitamento (cor cheia): verde < 60% · verde-amarelado 60–80% · "
-                     "amarelo 80–100% · vermelho > 100%. Tracejado: permitido (÷ γf).");
+                     "amarelo 80–100% · vermelho > 100%. Tracejado: permitido, na escala do diagrama.");
     if (const auto what = stressorOf(plot_); what && !stressShares().empty()) {
         const solver::Intensity intensity(document_->model(), *what);
         legend << tr("Hachurado. ") + stressLegend(intensity, *what, largestStress(intensity));
@@ -629,7 +652,7 @@ QList<Canvas::AlertBox> Canvas::alertBoxes() const {
     if (const auto& results = document_->results()) {
         // Na tensão, só o pior lado de cada barra (tração ou compressão).
         std::map<int, solver::StressWarning> worst;
-        for (const auto& w : results->stressWarnings) {
+        for (const auto& w : document_->stressWarnings()) {
             const auto it = worst.find(w.element);
             if (it == worst.end() || w.stress / w.limit > it->second.stress / it->second.limit)
                 worst[w.element] = w;
@@ -640,7 +663,7 @@ QList<Canvas::AlertBox> Canvas::alertBoxes() const {
                              tr("σ atuante: %1 MPa (%2)")
                                  .arg(decimal(units::toMega(w.stress), 1), w.tension ? tr("tração") : tr("compressão"))},
                             middle(id), m.direction(id), name(id)});
-        for (const auto& w : results->deflectionWarnings) {
+        for (const auto& w : document_->deflectionWarnings()) {
             // No meio do vão, que pode ter vários elementos.
             double s = w.length / 2;
             int element = w.elements.front();
@@ -788,7 +811,7 @@ bool Canvas::stressStyled(int element) const {
 std::map<int, double> Canvas::stressShares() const {
     std::map<int, double> out;
     const auto what = stressorOf(plot_);
-    if (!what || !document_->results()) return out;
+    if (!what || !document_->results() || document_->shownEnvelope()) return out;
     const solver::Intensity intensity(document_->model(), *what);
     const double largest = largestStress(intensity);
     if (!(largest > 1e-6)) return out;
@@ -807,7 +830,7 @@ std::map<int, double> Canvas::stressShares() const {
 // distingue do aproveitamento (cor cheia) das vigas detalhadas.
 void Canvas::drawStress(QPainter& p, double pixels) const {
     const auto what = stressorOf(plot_);
-    if (!what || !(pixels > 0) || !document_->results()) return;
+    if (!what || !(pixels > 0) || !document_->results() || document_->shownEnvelope()) return;
     const solver::Intensity intensity(document_->model(), *what);
     const double largest = largestStress(intensity);
     if (!(largest > 1e-6)) return;
@@ -888,7 +911,7 @@ void Canvas::selectWindow(QPointF from, QPointF to, bool additive) {
                 nodes.insert(id);
                 if (m.supports().count(id)) supports.insert(id);
             }
-        for (const auto& shape : loadShapes(m, camera_)) {
+        for (const auto& shape : shownLoads(*document_, camera_)) {
             const QRectF area = shape.outline.boundingRect();
             if (crossing ? box.intersects(area) : box.contains(area)) loads.insert(shape.id);
         }
@@ -958,6 +981,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
                                                            : model::LoadType::Distributed,
                              *loadValue};
             load.direction = loadDirection;
+            load.action = loadAction;
             if (tool_ == Tool::AddMoment) load.axis = loadAxis;
             if (tool_ == Tool::AddDistributed) {
                 load.valueEnd = loadValueEnd;
@@ -982,7 +1006,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
         };
         // Prioridade: nó, carga, apoio, elemento.
         std::optional<int> load, support;
-        for (const auto& shape : loadShapes(m, camera_))
+        for (const auto& shape : shownLoads(*document_, camera_))
             if (shape.outline.containsPoint(pos, Qt::OddEvenFill)) load = shape.id;
         for (const auto& [id, s] : m.supports())
             if (supportArea(nodeOnScreen(id), s, m.supportFacing(id)).contains(pos)) support = id;

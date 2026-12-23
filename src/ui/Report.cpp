@@ -86,7 +86,8 @@ QString loadText(const model::StructuralModel& m, const model::Load& l) {
                                  : QString("%1 de %2 a %3 m").arg(name(m, s.element), num(s.a, 2), num(s.b, 2)));
         where = parts.join("; ");
     }
-    return row({QString::number(l.id), kind, value + " " + unit, direction, where});
+    return row({QString::number(l.id), kind, QString::fromUtf8(solver::actionSymbol(l.action)), value + " " + unit,
+                direction, where});
 }
 
 // Pontos ao longo da barra em que os esforços são listados.
@@ -127,6 +128,7 @@ QString barEfforts(const Document& doc) {
 
 QString beamSections(const Document& doc) {
     const auto& m = doc.model();
+    const auto& options = doc.analysisOptions().combinations;
     QString out;
     for (const auto& [id, d] : doc.designs()) {
         const auto found = m.details().find(id);
@@ -137,8 +139,8 @@ QString beamSections(const Document& doc) {
         if (d.flangeWidth > d.width)
             out += " (mesa " + num(d.flangeWidth * 100, 0) + " × " + num(d.flangeThickness * 100, 0) + " cm)";
         out += ", comprimento " + num(d.length, 2) + " m, fck " + num(p.fck / 1e6, 0) + " MPa, fyk " +
-               num(p.fyk / 1e6, 0) + " MPa, cobrimento " + num(p.cover * 100, 1) + " cm, γf " + trimmed(p.gammaF) +
-               ", γc " + trimmed(p.gammaC) + ", γs " + trimmed(p.gammaS) + ".</p>";
+               num(p.fyk / 1e6, 0) + " MPa, cobrimento " + num(p.cover * 100, 1) + " cm, γf " +
+               (options.enabled ? QString("das combinações") : trimmed(p.gammaF)) + ", γc " + trimmed(p.gammaC) + ", γs " + trimmed(p.gammaS) + ".</p>";
         for (const auto& text : d.errors) out += "<p><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
         for (const auto& text : d.failures)
             out += "<p style='color:#c81e1e'><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
@@ -172,6 +174,7 @@ QString beamSections(const Document& doc) {
 
 QString columnSections(const Document& doc) {
     const auto& m = doc.model();
+    const auto& options = doc.analysisOptions().combinations;
     QString out;
     for (const auto& [id, d] : doc.columnDesigns()) {
         const auto found = m.details().find(id);
@@ -179,7 +182,8 @@ QString columnSections(const Document& doc) {
         const auto& p = found->second.params;
         out += "<h3>Pilar " + names(m, found->second.elements) + "</h3>";
         out += "<p>fck " + num(p.fck / 1e6, 0) + " MPa, fyk " + num(p.fyk / 1e6, 0) + " MPa, cobrimento " +
-               num(d.cover * 100, 1) + " cm, γf " + trimmed(p.gammaF) + ".</p>";
+               num(d.cover * 100, 1) + " cm, γf " +
+               (options.enabled ? QString("das combinações") : trimmed(p.gammaF)) + ".</p>";
         for (const auto& text : d.errors) out += "<p><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
         for (const auto& text : d.failures)
             out += "<p style='color:#c81e1e'><b>" + QString::fromStdString(text).toHtmlEscaped() + "</b></p>";
@@ -198,13 +202,24 @@ QString columnSections(const Document& doc) {
         }
         out += "</table>";
         out += "<p>Casos verificados (momentos de cálculo em kN·m):</p>" +
-               table({"Lance", "Caso", "Nd (kN)", "Md h", "Md b", "Aproveitamento"});
+               table({"Lance", "Caso", "Combinação", "Nd (kN)", "Md h", "Md b", "Aproveitamento"});
         index = 0;
         for (const auto& l : d.lances) {
             ++index;
             QString previous;
-            for (const auto& c : l.cases) {
-                const QString line = row({QString::number(index), QString::fromStdString(c.name), kilo(c.n, 1),
+            auto cases = l.cases;
+            // Com muitas combinações, os mais solicitados primeiro, até oito por lance.
+            if (d.combinations.size() > 1) {
+                std::stable_sort(cases.begin(), cases.end(),
+                                 [](const auto& a, const auto& b) { return a.ratio > b.ratio; });
+                if (cases.size() > 8) cases.resize(8);
+            }
+            for (const auto& c : cases) {
+                const auto k = static_cast<std::size_t>(c.combination);
+                const QString combination =
+                    k < d.combinations.size() ? QString::fromStdString(d.combinations[k]).section(" (", 0, 0) : QString();
+                const QString line = row({QString::number(index), QString::fromStdString(c.name),
+                                          combination.isEmpty() ? QString("—") : combination, kilo(c.n, 1),
                                           kilo(c.mh), kilo(c.mb),
                                           l.bars() ? num(100 * c.ratio, 0) + "%" : QString("—")});
                 if (line != previous) out += line;  // direções com momento acima do mínimo repetem o caso
@@ -234,6 +249,11 @@ std::vector<ReportFigure> reportFigures(Document& document) {
                loads = document.selectedLoads(), supports = document.selectedSupports();
     document.clearSelection();
     const QSize size(1100, 720);
+    // A figura da estrutura traz todas as cargas; as outras, o que está na tela e a
+    // envoltória das combinações.
+    const int shown = document.shownCombination();
+    const bool envelope = document.combined() && !document.combined()->envelope.high.empty();
+    if (envelope) document.showCombination(Document::kEnvelope);
     if (m.spatial()) {
         Canvas3D canvas(&document);
         canvas.resize(size);
@@ -242,6 +262,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
         canvas.setShowReactions(false);
         canvas.fit();
         out.push_back({"Estrutura e cargas (kN, kN/m, kN·m)", grabCanvas(canvas)});
+        if (envelope) document.showCombination(shown);
         if (document.spatialResults()) {
             canvas.setShowLoads(false);
             canvas.setShowReactions(true);
@@ -263,6 +284,17 @@ std::vector<ReportFigure> reportFigures(Document& document) {
                 canvas.fit();
                 out.push_back({title, grabCanvas(canvas)});
             }
+            if (envelope && shown != Document::kEnvelope) {
+                document.showCombination(Document::kEnvelope);
+                for (const auto& [mask, title] :
+                     {std::pair{+Canvas3D::BendingMoment, "Envoltória ELU de momento fletor (kN·m, de cálculo)"},
+                      std::pair{+Canvas3D::ShearForce, "Envoltória ELU de força cortante (kN, de cálculo)"}}) {
+                    canvas.setDiagrams(static_cast<unsigned>(mask));
+                    canvas.fit();
+                    out.push_back({title, grabCanvas(canvas)});
+                }
+                document.showCombination(shown);
+            }
         }
     } else {
         Canvas canvas(&document);
@@ -270,6 +302,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
         canvas.setShowAlerts(false);
         canvas.fitToModel();
         out.push_back({"Estrutura e cargas", grabCanvas(canvas)});
+        if (envelope) document.showCombination(shown);
         if (document.results()) {
             const std::pair<Plot, const char*> plots[] = {{Plot::Moment, "Diagrama de momento fletor (kN·m)"},
                                                           {Plot::Shear, "Diagrama de força cortante (kN)"},
@@ -279,6 +312,16 @@ std::vector<ReportFigure> reportFigures(Document& document) {
                 canvas.setPlot(plot);
                 canvas.fitToModel();
                 out.push_back({title, grabCanvas(canvas)});
+            }
+            if (envelope && shown != Document::kEnvelope) {
+                document.showCombination(Document::kEnvelope);
+                for (const auto& [plot, title] :
+                     {std::pair{Plot::Moment, "Envoltória ELU de momento fletor (kN·m, de cálculo)"},
+                      std::pair{Plot::Shear, "Envoltória ELU de força cortante (kN, de cálculo)"}}) {
+                    canvas.setPlot(plot);
+                    out.push_back({title, grabCanvas(canvas)});
+                }
+                document.showCombination(shown);
             }
         }
     }
@@ -309,6 +352,16 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (options.physicalNonlinearity)
         criteria << "Não linearidade física aproximada (NBR 6118, 15.7.3): EI reduzido (0,8 pilares, 0,4 demais).";
     if (options.plumb > 0) criteria << "Desaprumo de 1/" + trimmed(std::round(1 / options.plumb)) + ".";
+    if (options.combinations.enabled) {
+        const auto& c = options.combinations;
+        criteria << "Combinações pela NBR 8681 e NBR 6118: γg " + trimmed(c.gammaG) + " (favorável " +
+                        trimmed(c.gammaGFavourable) + "), γq " + trimmed(c.gammaQ) + ", vento " + trimmed(c.gammaW) +
+                        "; acidental ψ0 " + trimmed(c.psi0) + ", ψ1 " + trimmed(c.psi1) + ", ψ2 " + trimmed(c.psi2) +
+                        "; vento ψ0 " + trimmed(c.psi0Wind) + ", ψ1 " + trimmed(c.psi1Wind) + ", ψ2 " +
+                        trimmed(c.psi2Wind) + ".";
+    } else {
+        criteria << "Sem combinações de ações: todas as cargas atuam juntas.";
+    }
     if (options.deflectionRatio > 0)
         criteria << "Aviso de flecha: vão / " + trimmed(options.deflectionRatio) + ".";
     out += "<h2>1. Critérios</h2><p>" + criteria.join("<br>") + "</p>";
@@ -353,9 +406,28 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     out += "<h2>4. Cargas</h2>";
     if (m.loads().empty()) out += "<p>Nenhuma carga aplicada nas barras ou nós.</p>";
     else {
-        out += table({"Nº", "Tipo", "Valor", "Direção", "Onde"});
+        out += table({"Nº", "Tipo", "Natureza", "Valor", "Direção", "Onde"});
         for (const auto& [id, load] : m.loads()) out += loadText(m, load);
-        out += "</table>";
+        out += "</table><p><i>G: permanente; Q: acidental; W: vento e seu sentido.</i></p>";
+    }
+    if (std::any_of(m.loads().begin(), m.loads().end(),
+                    [](const auto& item) { return item.second.origin == model::LoadOrigin::Wind; })) {
+        const auto& w = doc.windSettings();
+        out += "<p>Vento (NBR 6123:2023): V0 = " + trimmed(w.v0) + " m/s, S1 = " + trimmed(w.s1) + ", categoria " +
+               QStringList{"I", "II", "III", "IV", "V"}.at(w.category - 1) + ", S3 = " + trimmed(w.s3) + ".</p>";
+        const auto wind = actions::computeWind(m, w);
+        for (const auto& c : wind.cases) {
+            out += QString("<p>Vento em %1: coeficiente %2, classe %3, força total %4 kN.</p>")
+                       .arg(c.alongX ? "X" : "Y", num(c.coefficient, 2))
+                       .arg(QChar(c.buildingClass))
+                       .arg(kilo(c.total, 1)) +
+                   table({"Cota (m)", "S2", "Vk (m/s)", "q (kN/m²)", "Fachada (m²)", "Força (kN)"});
+            for (const auto& level : c.levels)
+                out += row({num(level.z, 2), num(level.s2, 3), num(level.speed, 1), kilo(level.pressure, 3),
+                            num(level.width * level.height, 2), kilo(level.force)});
+            out += "</table>";
+        }
+        out += "<p><i>Tabela refeita com a geometria atual; as forças aplicadas são as listadas acima.</i></p>";
     }
     if (!m.slabs().empty()) {
         out += "<p>Cargas de área das lajes (levadas às vigas pelas charneiras plásticas, NBR 6118, "
@@ -375,6 +447,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     // 6. Resultados.
     out += "<h2 style='page-break-before:always'>6. Resultados da análise</h2>";
+    if (doc.combined() && doc.solved()) out += combinationsHtml(m, *doc.combined(), doc.shownCombination());
     if (const auto& r = doc.spatialResults()) out += spatialResultsHtml(m, *r);
     else if (const auto& flat = doc.results()) out += resultsHtml(m, *flat);
     else out += "<p>Estrutura não calculada.</p>";
@@ -399,9 +472,13 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     out += QString("<h2>%1. Limitações</h2>").arg(m.slabs().empty() ? 9 : 10);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
-           "verificação de fundações, ligações, escadas, vento automático, sismo, fogo nem fissuração das vigas e "
-           "pilares. As lajes consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. "
-           "Não há combinações automáticas de ações: vale o carregamento lançado, com os coeficientes informados.</p>";
+           "verificação de fundações, ligações, escadas, sismo, fogo nem fissuração das vigas e pilares. As lajes "
+           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. " +
+           QString(options.combinations.enabled
+                       ? "As combinações são as normais de edifícios: sem ações excepcionais, de construção, recalques, "
+                         "temperatura nem alternância de sobrecarga."
+                       : "As combinações de ações estão desligadas: vale o carregamento lançado, com os coeficientes "
+                         "informados.") + "</p>";
     return out;
 }
 
@@ -504,6 +581,32 @@ QString resultsCsv(const Document& doc) {
             }
     }
 
+    if (const auto& all = doc.combined()) {
+        title("COMBINAÇÕES");
+        line({"Nome", "Soma"});
+        for (const auto& c : all->list) line({QString::fromStdString(c.name()), QString::fromStdString(c.formula())});
+        const auto from = [&](int index) {
+            return QString::fromStdString(all->list[static_cast<std::size_t>(index)].name());
+        };
+        title("ENVOLTÓRIA ELU DAS BARRAS (DE CÁLCULO)");
+        line({"Barra", "Esforço", "Máximo", "Posição (m)", "Combinação", "Mínimo", "Posição (m)", "Combinação"});
+        const char* efforts[] = {"N (kN)", "Vy (kN)", "Vz (kN)", "T (kN.m)", "My (kN.m)", "Mz (kN.m)"};
+        for (const auto& b : all->envelope.bars)
+            for (std::size_t e = 0; e < solver::kEfforts; ++e) {
+                if (!m.spatial() && e != 0 && e != 1 && e != 5) continue;
+                line({name(m, b.element), efforts[e], kilo(b.max[e].value, 3), num(b.max[e].at, 2),
+                      from(b.max[e].combination), kilo(b.min[e].value, 3), num(b.min[e].at, 2),
+                      from(b.min[e].combination)});
+            }
+        title("ENVOLTÓRIA ELU DAS REAÇÕES (DE CÁLCULO)");
+        line({"Nó", "Componente", "Máximo (kN, kN.m)", "Combinação", "Mínimo (kN, kN.m)", "Combinação"});
+        for (const auto& support : all->envelope.supports)
+            for (std::size_t c = 0; c < 6; ++c)
+                if (support.restrained[c])
+                    line({QString("N%1").arg(support.node), solver::kForceNames[c], kilo(support.max[c].value, 3),
+                          from(support.max[c].combination), kilo(support.min[c].value, 3),
+                          from(support.min[c].combination)});
+    }
     if (!doc.designs().empty()) {
         title("ARMADURAS DAS VIGAS");
         line({"Viga", "Posição", "Quantidade", "Bitola (mm)", "De (m)", "Até (m)", "Comprimento (m)", "Massa (kg)"});

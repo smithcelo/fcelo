@@ -3,6 +3,7 @@
 #include "core/solver/Solver.h"
 #include "visualization/Camera.h"
 
+#include <QColor>
 #include <QLineF>
 #include <QPainter>
 #include <QPolygonF>
@@ -35,5 +36,8 @@ struct LoadShape {
 };
 // Posição de cada carga; cargas distribuídas sobrepostas são empilhadas.
 QList<LoadShape> loadShapes(const model::StructuralModel& m, const view::Camera& c);
+// Cor e marca de cada natureza de carga; a permanente usa a cor normal, sem marca.
+QColor actionColor(model::Action action, const QColor& permanent);
+QString actionTag(model::Action action);
 void drawLoad(QPainter& p, const model::Load& load, const LoadShape& shape, const QColor& color);
 }

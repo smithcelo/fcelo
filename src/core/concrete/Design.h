@@ -50,7 +50,11 @@ struct StirrupZone {
 // Esforços e resistências em um ponto. md e vd são os de cálculo (γf aplicado).
 struct Station {
     double x = 0;
-    double md = 0, vd = 0, nd = 0;  // com o sinal do diagrama
+    // Com o sinal do diagrama. Com várias combinações, md e vd são os que mais
+    // solicitam a armadura do ponto; Max e Min, a envoltória.
+    double md = 0, vd = 0, nd = 0;
+    double mdMax = 0, mdMin = 0, vdMax = 0, vdMin = 0;
+    int momentCase = 0, shearCase = 0;  // índices em Design::cases
     double requiredBottom = 0, requiredTop = 0;  // m², já com a decalagem
     double steelBottom = 0, steelTop = 0;        // m² ancorados
     double mrdPositive = 0, mrdNegative = 0;     // N·m
@@ -113,6 +117,7 @@ struct Design {
     std::vector<Position> positions;
     std::vector<StirrupZone> zones;
     std::vector<Station> stations;      // a cada 2 cm, no máximo
+    std::vector<std::string> cases;     // combinações usadas; um nome vazio sem elas
     std::vector<Option> bottomOptions, topOptions, stirrupOptions;
     double steelMass = 0, stirrupMass = 0;  // kg
     int stirrupCount = 0;
@@ -129,6 +134,12 @@ struct Design {
 // horizontal, contínua e de seção retangular ou T única.
 std::string checkBeam(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
+// Com várias combinações, cada ponto é dimensionado para a pior delas.
+Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
+              const BeamDetail& detail);
+Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
+              const BeamDetail& detail);
+// Um só conjunto de esforços característicos, multiplicado pelo γf do detalhamento.
 Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
 Design design(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);
 }

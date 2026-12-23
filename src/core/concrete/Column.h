@@ -21,6 +21,7 @@ struct ColumnCase {
     std::string name;           // "base", "topo" ou "meio"
     double n = 0, mh = 0, mb = 0;  // de cálculo
     double ratio = 0;           // atuante / resistente
+    int combination = 0;        // índice em ColumnDesign::combinations
 };
 
 struct ColumnDirection {
@@ -31,13 +32,22 @@ struct ColumnDirection {
     double second = 0;          // M2d local (0 se λ <= λ1)
 };
 
+// Esforços de um lance em uma combinação, de cálculo.
+struct LanceEfforts {
+    double nBase = 0, nTop = 0, nMax = 0;
+    std::array<ColumnDirection, 2> direction;  // H e B
+};
+
 struct Lance {
     std::vector<model::ElementId> elements;  // de baixo para cima
     double z0 = 0, z1 = 0;                   // cotas
     double b = 0, h = 0;
     double le = 0;
     bool cantilever = false;
-    double nBase = 0, nTop = 0, nMax = 0;    // de cálculo
+    // De cálculo, da combinação que manda; nMax é o maior de todas.
+    double nBase = 0, nTop = 0, nMax = 0;
+    int combination = 0;
+    std::vector<LanceEfforts> efforts;       // um por combinação
     double gammaN = 1;                       // seção com menor lado abaixo de 19 cm
     std::array<ColumnDirection, 2> direction;  // H e B
     std::vector<ColumnCase> cases;
@@ -63,6 +73,7 @@ struct ColumnOption {
 };
 
 struct ColumnDesign {
+    std::vector<std::string> combinations;  // um nome vazio sem elas
     std::vector<std::string> errors;    // impedem o detalhamento
     std::vector<std::string> failures;  // detalhado, mas não passa
     std::vector<std::string> notes;
@@ -91,6 +102,11 @@ std::vector<model::ElementId> columnThrough(const model::StructuralModel& m, mod
 // retangular ou quadrada.
 std::string checkColumn(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
+ColumnDesign designColumn(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
+                          const BeamDetail& detail);
+ColumnDesign designColumn(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
+                          const BeamDetail& detail);
+// Um só conjunto de esforços característicos, multiplicado pelo γf do detalhamento.
 ColumnDesign designColumn(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
 ColumnDesign designColumn(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);
 }

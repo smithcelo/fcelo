@@ -163,6 +163,90 @@ QString checksHtml(const model::StructuralModel& m, const Result& r) {
     return html + "<br>";
 }
 
+QString combinationsHtml(const model::StructuralModel& m, const solver::Combined& all, int shown) {
+    const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+    const auto brief = [&](int index) {
+        return text(all.list[static_cast<std::size_t>(index)].name());
+    };
+    QString html = "<h3>Combinações de ações (NBR 8681 e NBR 6118)</h3>";
+    for (const auto& f : all.failures)
+        html += "<p style='color:#c81e1e'><b>Sem resultado — " + text(f) + "</b></p>";
+    // Coeficiente γz: o maior das últimas em cada direção.
+    double gamma[2] = {0, 0};
+    int which[2] = {-1, -1};
+    for (int index : all.ultimate()) {
+        const auto& a = all.analyses[static_cast<std::size_t>(index)];
+        const auto* g = a.spatial ? &a.spatial->gammaZ : a.results ? &a.results->gammaZ : nullptr;
+        for (std::size_t k = 0; g && k < 2; ++k)
+            if ((*g)[k] && (*g)[k]->value > gamma[k]) gamma[k] = (*g)[k]->value, which[k] = index;
+    }
+    for (int k = 0; k < 2; ++k)
+        if (which[k] >= 0)
+            html += QString("<p>Maior γz em %1: <b>%2</b> (%3).%4</p>")
+                        .arg(k ? "Y" : "X", gamma[k] < 10 ? number(gamma[k]) : QString("10 ou mais"), brief(which[k]),
+                             gamma[k] > 1.3   ? " <b style='color:#b02020'>Acima de 1,3: use a análise P-Delta.</b>"
+                             : gamma[k] > 1.1 ? " Nós móveis: calcule em segunda ordem (P-Delta)."
+                                              : " Nós fixos.");
+    if (!all.drift.empty()) {
+        html += "<b>Deslocamento horizontal do vento, combinação frequente (NBR 6118, tabela 13.3)</b><table>" +
+                row({"Sentido", "Topo (mm)", "Limite H/1700 (mm)", "Entre pavimentos (mm)", "Limite Hi/850 (mm)", ""},
+                    "th");
+        for (const auto& d : all.drift)
+            html += row({QString::fromUtf8(solver::actionSymbol(d.action)).mid(1), number(units::toMilli(d.top)),
+                         number(units::toMilli(d.topLimit)),
+                         number(units::toMilli(d.storey)) + " (cota " + number(d.z) + " m)",
+                         number(units::toMilli(d.storeyLimit)),
+                         d.ratio() <= 1 + 1e-9 ? "<span style='color:#288c46'>dentro</span>"
+                                               : "<b style='color:#c81e1e'>ACIMA DO LIMITE</b>"});
+        html += "</table><br>";
+    }
+    if (shown == -2 || !all.envelope.bars.empty()) {
+        const auto pair = [&](const solver::Envelope::Limit& high, const solver::Envelope::Limit& low) {
+            const auto one = [&](const solver::Envelope::Limit& v) {
+                return number(std::round(units::toKilo(v.value) * 100) / 100) + " <small>(" +
+                       brief(v.combination).remove("ELU ") + ")</small>";
+            };
+            return one(high) + " / " + one(low);
+        };
+        const bool spatial = m.spatial();
+        html += "<b>Envoltória ELU por barra, valores de cálculo: máximo / mínimo (nº da combinação)</b><table>";
+        html += spatial ? row({"Barra", "N (kN)", "Vy (kN)", "Vz (kN)", "Mz (kN·m)", "My (kN·m)"}, "th")
+                        : row({"Barra", "N (kN)", "V (kN)", "M (kN·m)"}, "th");
+        using solver::Effort;
+        for (const auto& b : all.envelope.bars) {
+            QStringList cells{bar(m, b.element)};
+            const std::vector<Effort> shownEfforts =
+                spatial ? std::vector<Effort>{Effort::Axial, Effort::ShearY, Effort::ShearZ, Effort::MomentZ, Effort::MomentY}
+                        : std::vector<Effort>{Effort::Axial, Effort::ShearY, Effort::MomentZ};
+            for (Effort e : shownEfforts)
+                cells << pair(b.max[static_cast<std::size_t>(e)], b.min[static_cast<std::size_t>(e)]);
+            html += row(cells);
+        }
+        html += "</table><br><b>Envoltória ELU das reações: máximo / mínimo</b><table>";
+        html += spatial ? row({"Nó", "FX (kN)", "FY (kN)", "FZ (kN)", "MX (kN·m)", "MY (kN·m)"}, "th")
+                        : row({"Nó", "Horizontal (kN)", "Vertical (kN)", "Momento (kN·m)"}, "th");
+        const std::vector<std::size_t> parts = spatial ? std::vector<std::size_t>{0, 1, 2, 3, 4}
+                                                       : std::vector<std::size_t>{0, 2, 4};
+        for (const auto& s : all.envelope.supports) {
+            QStringList cells{QString("N%1").arg(s.node)};
+            for (std::size_t c : parts) cells << (s.restrained[c] ? pair(s.max[c], s.min[c]) : QString("—"));
+            html += row(cells);
+        }
+        html += "</table><br>";
+    }
+    html += "<b>Combinações calculadas</b><table>" + row({"Nome", "Soma"}, "th");
+    for (const auto& c : all.list) html += row({text(c.name()), text(c.formula())});
+    html += "</table><p><i>G: permanente; Q: acidental; W: vento. Vigas, pilares e lajes são dimensionados pela pior das "
+            "últimas (ELU). Tensão: pior das raras. Flecha: quase permanente nas barras de concreto e pior das raras "
+            "nas demais. A sobrecarga atua em todos os vãos ao mesmo tempo (sem alternância).</i></p>";
+    const QString what = shown == -2 ? "os valores característicos (a envoltória está nas tabelas acima)"
+                         : shown >= 0
+                             ? text(all.list[static_cast<std::size_t>(shown)].name() + ": " +
+                                    all.list[static_cast<std::size_t>(shown)].formula())
+                             : "valores característicos, " + text(all.base.formula());
+    return html + "<p><b>Abaixo: " + what + ".</b></p><hr>";
+}
+
 QString resultsHtml(const model::StructuralModel& m, const solver::Results& r) {
     QString html = "<p>Análise: <b>" + analysisName(r.type) + "</b></p>";
     if (r.type == solver::AnalysisType::Buckling && !r.modes.empty())

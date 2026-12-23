@@ -1,4 +1,5 @@
 #pragma once
+#include "core/actions/Wind.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Options.h"
 #include "visualization/SnapGrid.h"
@@ -16,11 +17,14 @@ inline constexpr int kFormatMajor3d = 4;
 inline constexpr int kFormatMajorSpatial = 5;
 // Lajes ou pilares detalhados: versões anteriores perderiam as cargas ou os dados.
 inline constexpr int kFormatMajorFloors = 6;
+// Cargas acidentais ou de vento: versões anteriores somariam os dois sentidos do vento.
+inline constexpr int kFormatMajorActions = 7;
 
 struct Project {
     model::StructuralModel model;
     view::SnapGrid snap;
     solver::Options analysis;
+    actions::WindSettings wind;  // os últimos dados usados no cálculo do vento
     // JSON lido do arquivo: preserva campos que esta versão não conhece.
     nlohmann::ordered_json source = nlohmann::ordered_json::object();
 };

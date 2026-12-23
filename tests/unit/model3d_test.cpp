@@ -109,9 +109,9 @@ TEST(Model3d, FileUsesFormat4OnlyWhenThereIsDepth) {
     EXPECT_TRUE(flat.model.planar());
     EXPECT_NE(persistence::toJson(flat).find("\"formatVersion\": \"3.2\""), std::string::npos);
 
-    // Profundidade num arquivo 3.x é arquivo estragado; versão 7 é de um programa mais novo.
+    // Profundidade num arquivo 3.x é arquivo estragado; versão 8 é de um programa mais novo.
     EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"3.2\"")), std::runtime_error);
-    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"7.0\"")), std::runtime_error);
+    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"8.0\"")), std::runtime_error);
 }
 
 TEST(Model3d, ExampleBuildingOpens) {

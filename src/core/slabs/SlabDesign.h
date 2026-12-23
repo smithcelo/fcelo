@@ -36,6 +36,7 @@ struct SlabDesign {
     double h = 0, fck = 0, d = 0;       // d da armadura x (a de fora)
     std::array<bool, 4> continuous{};
     double self = 0, load = 0, quasi = 0;  // N/m²: peso próprio, total e quase permanente
+    double design = 0;                     // N/m²: última, γg·permanente + γq·acidental
     PlateField field;                   // carga total (índice 0) e quase permanente (1)
     double mxBottom = 0, myBottom = 0;  // momentos característicos de Wood-Armer
     std::array<double, 4> top{};        // momento negativo de cada lado (positivo = traciona em cima)
@@ -54,5 +55,6 @@ struct SlabDesign {
 // Bitolas usadas nas lajes (m).
 const std::vector<double>& slabDiameters();
 // Todas as lajes do modelo, na ordem do número. selfWeight como no cálculo da estrutura.
-std::vector<SlabDesign> designSlabs(const model::StructuralModel& m, bool selfWeight);
+std::vector<SlabDesign> designSlabs(const model::StructuralModel& m, bool selfWeight, double gammaG = 1.4,
+                                    double gammaQ = 1.4);
 }

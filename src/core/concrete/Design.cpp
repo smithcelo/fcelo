@@ -36,9 +36,36 @@ std::string millimetres(double diameter) {
     return fixed(mm, std::abs(mm - std::round(mm)) < 1e-6 ? 0 : 1);
 }
 
+// Esforços de cálculo de uma combinação em um ponto.
+struct Acting {
+    double m = 0, v = 0, n = 0;
+    double t = 0, my = 0;  // torção e momento lateral (3D)
+};
+
+// Envoltória em um ponto da viga (valores de cálculo), com a combinação que manda.
 struct Sample {
-    double x = 0, m = 0, v = 0, n = 0;  // característicos
-    double t = 0, my = 0;               // torção e momento lateral (3D)
+    double x = 0;
+    double high = 0, low = 0;    // maior e menor momento (0 se não troca de sinal)
+    double v = 0;                // o maior em módulo, com sinal
+    double vHigh = 0, vLow = 0;
+    double n = 0, tension = 0;   // n: o maior em módulo; tension: a maior tração
+    double t = 0, my = 0;        // em módulo
+    int highCase = 0, lowCase = 0, shearCase = 0;
+    std::vector<Acting> cases;   // um por combinação
+    double largest() const { return std::max(std::abs(high), std::abs(low)); }
+    void add(const Acting& a) {
+        const int index = static_cast<int>(cases.size());
+        if (index == 0 || a.m > high) high = a.m, highCase = index;
+        if (index == 0 || a.m < low) low = a.m, lowCase = index;
+        if (index == 0 || std::abs(a.v) > std::abs(v)) v = a.v, shearCase = index;
+        vHigh = index == 0 ? a.v : std::max(vHigh, a.v);
+        vLow = index == 0 ? a.v : std::min(vLow, a.v);
+        if (index == 0 || std::abs(a.n) > std::abs(n)) n = a.n;
+        tension = std::max(tension, a.n);
+        t = std::max(t, std::abs(a.t));
+        my = std::max(my, std::abs(a.my));
+        cases.push_back(a);
+    }
 };
 
 struct Geometry {
@@ -63,7 +90,7 @@ struct Twist {
 // Onde a compressão é alta somam-se o momento mínimo e a 2ª ordem local, como
 // em pilar, com o vão como comprimento de flambagem. Devolve a maior esbeltez
 // desses trechos.
-double checkCombined(const Params& p, const Geometry& g, Design& out) {
+double checkCombined(const Params& p, const Geometry& g, const std::vector<Sample>& samples, Design& out) {
     double slenderest = 0;
     const auto spanAt = [&](double x) {
         double from = 0, to = g.length;
@@ -101,7 +128,8 @@ double checkCombined(const Params& p, const Geometry& g, Design& out) {
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const bool edge = i == 0 || i + 1 == stations.size();
         const bool wanted = edge || i % 5 == 0 || present[i] != present[i - 1] || present[i] != present[i + 1] ||
-                            peak(i, &Station::md) || peak(i, &Station::nd) || peak(i, &Station::myd);
+                            peak(i, &Station::mdMax) || peak(i, &Station::mdMin) || peak(i, &Station::nd) ||
+                            peak(i, &Station::myd);
         if (!wanted) continue;
         Station& st = stations[i];
         section.bars.clear();
@@ -114,29 +142,59 @@ double checkCombined(const Params& p, const Geometry& g, Design& out) {
                 area *= std::max(0.0, st.steelTop - st.torsionTop) / st.steelTop;
             section.bars.push_back({bar->across - g.box() / 2, bar->height - yc, area});
         }
-        const double n = -st.nd;  // compressão positiva
-        const auto limits = interaction(p, section, n, 2);
-        st.mrdPositive = limits.empty() ? 0 : std::max(limits[0][0], 0.0);
-        st.mrdNegative = limits.empty() ? 0 : std::max(-limits[1][0], 0.0);
-        if (n <= 0.1 * g.area * fcd(p)) {
-            ratio[i] = capacityRatio(p, section, n, st.md, st.myd, 72);
-            continue;
+        // Momentos resistentes mostrados: os menores entre a maior tração e a maior
+        // compressão do ponto.
+        double most = -1e30, least = 1e30;  // compressão positiva
+        for (const Acting& q : samples[i].cases) most = std::max(most, -q.n), least = std::min(least, -q.n);
+        bool started = false;
+        for (double n : {most, least}) {
+            if (started && n == most) break;
+            const auto limits = interaction(p, section, n, 2);
+            const double up = limits.empty() ? 0 : std::max(limits[0][0], 0.0);
+            const double down = limits.empty() ? 0 : std::max(-limits[1][0], 0.0);
+            st.mrdPositive = started ? std::min(st.mrdPositive, up) : up;
+            st.mrdNegative = started ? std::min(st.mrdNegative, down) : down;
+            started = true;
         }
-        const double length = spanAt(st.x), nu = n / (g.area * fcd(p));
-        const auto eccentricity = [&](double side) {
-            const double slenderness = length * std::sqrt(12.0) / side;
-            slenderest = std::max(slenderest, slenderness);
-            const double second =
-                slenderness > 35 ? length * length / 10 * 0.005 / (side * std::max(nu + 0.5, 1.0)) : 0;
-            return std::pair{n * (0.015 + 0.03 * side), n * second};
-        };
-        // Um mínimo de cada vez, como no pilar.
-        const auto [minimumH, secondH] = eccentricity(g.h);
-        const auto [minimumB, secondB] = eccentricity(g.bw);
-        const double sign = st.md < 0 ? -1 : 1;
-        ratio[i] = std::max(
-            capacityRatio(p, section, n, sign * (std::max(std::abs(st.md), minimumH) + secondH), st.myd, 72),
-            capacityRatio(p, section, n, st.md, std::max(std::abs(st.myd), minimumB) + secondB, 72));
+        const double length = spanAt(st.x);
+        // O contorno só depende da normal: vale para todas as combinações do ponto.
+        const InteractionTable table(p, section, least, most, 72);
+        std::vector<std::size_t> kept;  // combinações quase iguais contam uma vez
+        for (std::size_t c = 0; c < samples[i].cases.size(); ++c) {
+            const Acting& q = samples[i].cases[c];
+            const bool covered = std::any_of(kept.begin(), kept.end(), [&](std::size_t k) {
+                const Acting& o = samples[i].cases[k];
+                return std::abs(q.n - o.n) <= 0.005 * std::max(std::abs(o.n), 1000.0) && q.m * o.m >= 0 &&
+                       std::abs(q.m) <= std::abs(o.m) * 1.001 + 1 && std::abs(q.my) <= std::abs(o.my) * 1.001 + 1;
+            });
+            if (covered) continue;
+            kept.push_back(c);
+            const double n = -q.n;  // compressão positiva
+            double value = 0;
+            if (n <= 0.1 * g.area * fcd(p)) {
+                value = contourRatio(table.at(n), q.m, q.my);
+            } else {
+                const auto contour = table.at(n);
+                const double nu = n / (g.area * fcd(p));
+                const auto eccentricity = [&](double side) {
+                    const double slenderness = length * std::sqrt(12.0) / side;
+                    slenderest = std::max(slenderest, slenderness);
+                    const double second =
+                        slenderness > 35 ? length * length / 10 * 0.005 / (side * std::max(nu + 0.5, 1.0)) : 0;
+                    return std::pair{n * (0.015 + 0.03 * side), n * second};
+                };
+                // Um mínimo de cada vez, como no pilar.
+                const auto [minimumH, secondH] = eccentricity(g.h);
+                const auto [minimumB, secondB] = eccentricity(g.bw);
+                const double sign = q.m < 0 ? -1 : 1;
+                value = std::max(
+                    contourRatio(contour, sign * (std::max(std::abs(q.m), minimumH) + secondH), q.my),
+                    contourRatio(contour, q.m, std::max(std::abs(q.my), minimumB) + secondB));
+            }
+            if (value <= ratio[i]) continue;
+            ratio[i] = value;
+            st.md = q.m, st.nd = q.n, st.myd = q.my, st.momentCase = static_cast<int>(c);
+        }
     }
     double before = 0;
     std::vector<double> previous(stations.size(), 0);
@@ -178,13 +236,13 @@ std::vector<double> acrossPositions(int count, double inner, double bw) {
 }
 
 // Diagrama deslocado: em cada ponto vale o maior momento a até al de distância.
-std::vector<double> shifted(const std::vector<Sample>& s, double al, double sign, double gamma) {
+std::vector<double> shifted(const std::vector<Sample>& s, double al, bool positive) {
     std::vector<double> out(s.size(), 0);
     std::size_t first = 0;
     for (std::size_t i = 0; i < s.size(); ++i) {
         while (s[first].x < s[i].x - al - 1e-9) ++first;
         for (std::size_t j = first; j < s.size() && s[j].x <= s[i].x + al + 1e-9; ++j)
-            out[i] = std::max(out[i], sign * gamma * s[j].m);
+            out[i] = std::max(out[i], positive ? s[j].high : -s[j].low);
     }
     return out;
 }
@@ -226,7 +284,7 @@ Layout layout(const Context& c, Face face, double phi) {
         return out;
     }
 
-    const auto moments = shifted(c.samples, c.shift, bottom ? 1 : -1, p.gammaF);
+    const auto moments = shifted(c.samples, c.shift, bottom);
     double minimum = minimumRatio(p.fck) * bw * h;
     if (c.g.flanged()) {
         // NBR 6118, 17.3.5.2: Md,mín = 0,8 W0 fctk,sup, e não menos que 0,15% Ac.
@@ -249,8 +307,8 @@ Layout layout(const Context& c, Face face, double phi) {
             if (c.combined) {
                 // Tração: momento em relação à armadura tracionada, mais N/fyd. A
                 // compressão fica a favor da segurança aqui e é conferida depois.
-                tension = std::max(0.0, p.gammaF * c.samples[i].n);
-                lateral = p.gammaF * std::abs(c.samples[i].my) / (0.8 * bw * fyd(p));
+                tension = c.samples[i].tension;
+                lateral = c.samples[i].my / (0.8 * bw * fyd(p));
                 if (moment > c.noise) {
                     moment -= tension * (d - (bottom ? c.g.yTop : c.g.yBottom));
                     bothFaces = moment <= c.noise;
@@ -414,14 +472,14 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
     }
     const double vrd2 = shearCrushing(p, g.bw, d);
     double largest = 0;
-    for (const auto& s : samples) largest = std::max(largest, p.gammaF * std::abs(s.v));
+    for (const auto& s : samples) largest = std::max(largest, std::abs(s.v));
     const double legGap = g.bw - 2 * p.cover - phi;
     const double maximumLegGap = largest <= 0.2 * vrd2 ? std::min(d, 0.8) : std::min(0.6 * d, 0.35);
     out.legs = legGap > maximumLegGap ? 4 : 2;
 
     std::vector<double> spacing;
     for (std::size_t i = 0; i < samples.size(); ++i) {
-        const double vd = p.gammaF * std::abs(samples[i].v);
+        const double vd = std::abs(samples[i].v);
         const double limit = vd <= 0.67 * vrd2 ? std::min(0.6 * d, 0.3) : std::min(0.3 * d, 0.2);
         // Aço por ramo: cortante dividido entre os ramos, mais a torção no ramo externo.
         const double shear = std::max(vd - shearConcrete(p, g.bw, d), 0.0) / (0.9 * d * fywd(p)) / out.legs;
@@ -503,13 +561,13 @@ double Bar::length() const {
 
 bool Station::momentUnresisted() const {
     if (combined >= 0) return combined >= kBeyond;
-    return (md >= 0 ? mrdPositive : mrdNegative) <= 0 && std::abs(md) > 500;
+    return (mrdPositive <= 0 && std::max(md, mdMax) > 500) || (mrdNegative <= 0 && std::min(md, mdMin) < -500);
 }
 
 double Station::momentRatio() const {
     if (combined >= 0) return combined;
-    const double resisting = md >= 0 ? mrdPositive : mrdNegative;
-    return resisting > 0 ? std::abs(md) / resisting : 0;
+    const double up = std::max({md, mdMax, 0.0}), down = std::max({-md, -mdMin, 0.0});
+    return std::max(mrdPositive > 0 ? up / mrdPositive : 0, mrdNegative > 0 ? down / mrdNegative : 0);
 }
 
 const Station& Design::at(double x) const {
@@ -586,14 +644,14 @@ struct BeamInput {
 
 // Largura colaborante (NBR 6118, 14.6.2.2): 10% da distância entre pontos de
 // momento nulo para cada lado; vale o vão mais curto, a favor da segurança.
-double effectiveWidth(const Geometry& g, const BeamInput& in, double gamma, double largestMoment) {
+double effectiveWidth(const Geometry& g, const BeamInput& in, double largestMoment) {
     std::vector<double> at = in.supports;
     double a = g.length;
     const auto held = [&](double x) {
         return std::any_of(at.begin(), at.end(), [x](double s) { return std::abs(s - x) < 1e-6; });
     };
     // Engaste numa ponta também reduz a distância entre momentos nulos.
-    const auto fixedEnd = [&](const Sample& s) { return gamma * std::abs(s.m) > 0.05 * largestMoment; };
+    const auto fixedEnd = [&](const Sample& s) { return s.largest() > 0.05 * largestMoment; };
     if (!at.empty()) {
         if (at.front() > 0.01) a = std::min(a, 2 * at.front());
         if (g.length - at.back() > 0.01) a = std::min(a, 2 * (g.length - at.back()));
@@ -643,18 +701,17 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     double largestMoment = 0, largestShear = 0, largestAxial = 0, largestTorsion = 0, largestLateral = 0,
            endShear = 0;
     for (const auto& s : samples) {
-        largestMoment = std::max(largestMoment, p.gammaF * std::abs(s.m));
-        largestShear = std::max(largestShear, p.gammaF * std::abs(s.v));
-        largestAxial = std::max(largestAxial, p.gammaF * std::abs(s.n));
-        largestTorsion = std::max(largestTorsion, p.gammaF * std::abs(s.t));
-        largestLateral = std::max(largestLateral, p.gammaF * std::abs(s.my));
+        largestMoment = std::max(largestMoment, s.largest());
+        largestShear = std::max(largestShear, std::abs(s.v));
+        largestAxial = std::max(largestAxial, std::abs(s.n));
+        largestTorsion = std::max(largestTorsion, s.t);
+        largestLateral = std::max(largestLateral, s.my);
     }
     for (double x : out.supports) {
         const bool first = x < 1e-6, last = x > g.length - 1e-6;
         const auto& s = first ? samples.front() : samples.back();
         // Apoio extremo sem momento: a armadura de baixo recebe al/d · Vd.
-        if ((first || last) && std::abs(s.m) * p.gammaF <= 0.02 * largestMoment)
-            endShear = std::max(endShear, p.gammaF * std::abs(s.v));
+        if ((first || last) && s.largest() <= 0.02 * largestMoment) endShear = std::max(endShear, std::abs(s.v));
     }
 
     const double guess = g.h - p.cover - 0.0063 - 0.008;
@@ -669,7 +726,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                                  " cm) é fina demais para o cobrimento escolhido: não cabem as barras.");
             return out;
         }
-        g.beff = p.effectiveFlange ? effectiveWidth(g, in, p.gammaF, largestMoment) : g.bf;
+        g.beff = p.effectiveFlange ? effectiveWidth(g, in, largestMoment) : g.bf;
         out.flangeWidth = g.bf;
         out.flangeThickness = g.hf;
         out.flangeTop = g.flangeTop;
@@ -697,14 +754,14 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             const double minimum = torsionRatioMinimum(p);
             for (std::size_t i = 0; i < samples.size(); ++i) {
                 Twist& w = twist[i];
-                w.td = p.gammaF * std::abs(samples[i].t);
+                w.td = samples[i].t;
                 if (w.td <= 500) continue;
                 const double steel = w.td / (2 * tube.area * fywd(p));
                 w.leg = std::max(steel, minimum * g.bw);
                 w.asl = std::max(steel, minimum * tube.he) * tube.perimeter();
                 faceShare[i] = w.asl * tube.width / tube.perimeter();
                 out.torsionSteel = std::max(out.torsionSteel, w.asl);
-                if (w.td / trd2 + p.gammaF * std::abs(samples[i].v) / shearCrushing(p, g.bw, guess) > 1 + 1e-9)
+                if (w.td / trd2 + std::abs(samples[i].v) / shearCrushing(p, g.bw, guess) > 1 + 1e-9)
                     crushed = true;
             }
             if (crushed)
@@ -759,7 +816,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             // Passando do limite da seção, diz quanto falta e o que mudar.
             const double sign = face == Face::Bottom ? 1 : -1;
             double acting = 0;
-            for (const auto& s : samples) acting = std::max(acting, sign * p.gammaF * s.m);
+            for (const auto& s : samples) acting = std::max(acting, sign > 0 ? s.high : -s.low);
             const double limit = resistingMoment(p, g.bw, guess, 1.0, compressed);  // área sobrando: trava em x/d = 0,45
             std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
                                    : reason + ".";
@@ -899,10 +956,11 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         const auto& s = samples[i];
         Station st;
         st.x = s.x;
-        st.md = p.gammaF * s.m;
-        st.vd = p.gammaF * s.v;
-        st.nd = p.gammaF * s.n;
-        st.td = p.gammaF * s.t;
+        st.mdMax = s.high, st.mdMin = s.low;
+        st.vd = s.v, st.vdMax = s.vHigh, st.vdMin = s.vLow, st.shearCase = s.shearCase;
+        st.nd = s.n;
+        st.td = s.t;
+        st.myd = s.my;
         st.torsionBottom = st.torsionTop = faceShare[i];
         if (bottom.option.feasible) st.requiredBottom = bottom.required[i];
         if (top.option.feasible) st.requiredTop = top.required[i];
@@ -926,7 +984,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         if (st.steelBottom > 0) {
             const double depth = g.h - firstBottom / st.steelBottom, free = st.steelBottom - faceShare[i];
             st.mrdPositive = resistingMoment(p, g.bw, depth, free, above);
-            if (st.md > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, free, above) > 0.45 + 1e-6)
+            if (st.mdMax > st.mrdPositive * 0.98 && neutralAxisRatio(p, g.bw, depth, free, above) > 0.45 + 1e-6)
                 ductility = true;
         }
         if (st.steelTop > 0)
@@ -952,10 +1010,16 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                                   2 * tube.area * fywd(p) * std::max(0.0, leg - shear));
             }
         }
-        st.myd = p.gammaF * s.my;
+        // O momento mostrado é o que mais aproveita a sua armadura.
+        const auto use = [](double moment, double resisting) {
+            return moment <= 0 ? 0 : resisting > 0 ? moment / resisting : 1e9 * moment;
+        };
+        const bool below_ = use(st.mdMax, st.mrdPositive) >= use(-st.mdMin, st.mrdNegative);
+        st.md = below_ ? st.mdMax : st.mdMin;
+        st.momentCase = below_ ? s.highCase : s.lowCase;
         out.stations.push_back(st);
     }
-    const double slenderness = combined ? checkCombined(p, g, out) : 0;
+    const double slenderness = combined ? checkCombined(p, g, samples, out) : 0;
     for (const auto& st : out.stations) {
         out.momentUnresisted = out.momentUnresisted || st.momentUnresisted();
         out.shearUnresisted = out.shearUnresisted || st.shearUnresisted();
@@ -1017,8 +1081,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.notes.push_back("Apoio extremo: as barras de baixo precisam entrar pelo menos " + fixed(anchorage * 100, 0) +
                             " cm no apoio, com gancho. Confira a largura do apoio.");
     }
-    if (std::abs(samples.front().m) * p.gammaF > 0.05 * largestMoment ||
-        std::abs(samples.back().m) * p.gammaF > 0.05 * largestMoment)
+    if (samples.front().largest() > 0.05 * largestMoment || samples.back().largest() > 0.05 * largestMoment)
         out.notes.push_back("Há momento na extremidade (engaste ou pórtico): as barras precisam ancorar dentro do "
                             "apoio com " + fixed(anchorageLength(p, std::max(out.phiTop, out.phiBottom), false) * 100, 0) +
                             " cm, comprimento que não está desenhado.");
@@ -1028,9 +1091,9 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
 }
 
 // Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
-template <class Results, class Sampler, class Holds>
-Design designFrom(const StructuralModel& m, const Results& results, const BeamDetail& detail, Sampler sample,
-                  Holds holds) {
+template <class R, class Sampler, class Holds>
+Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
+                  Sampler sample, Holds holds) {
     Design out;
     out.elements.assign(detail.elements.begin(), detail.elements.end());
     if (auto error = checkBeam(m, out.elements); !error.empty()) {
@@ -1044,18 +1107,36 @@ Design designFrom(const StructuralModel& m, const Results& results, const BeamDe
     BeamInput in;
     for (ElementId id : out.elements) {
         in.starts.push_back(in.length);
-        for (const auto& piece : results.pieces) {
-            if (piece.element != id) continue;
+        // Os trechos são os mesmos em todas as combinações.
+        std::vector<std::vector<const typename decltype(R::pieces)::value_type*>> own(cases.size());
+        for (std::size_t c = 0; c < cases.size(); ++c)
+            for (const auto& piece : cases[c].results->pieces)
+                if (piece.element == id) own[c].push_back(&piece);
+        if (cases.empty() || std::any_of(own.begin(), own.end(), [&](const auto& list) {
+                return list.empty() || list.size() != own.front().size();
+            })) {
+            out.errors.push_back("Os resultados não cobrem esta viga: calcule de novo.");
+            return out;
+        }
+        for (std::size_t k = 0; k < own.front().size(); ++k) {
+            const auto& piece = *own.front()[k];
             const int steps = std::max(2, static_cast<int>(std::ceil((piece.s1 - piece.s0) / kStep - 1e-9)));
             for (int i = 0; i <= steps; ++i) {
                 const double s = piece.s0 + (piece.s1 - piece.s0) * i / steps;
-                Sample value = sample(piece, s);
-                value.x = in.length + s;
-                in.samples.push_back(value);
+                Sample point;
+                point.x = in.length + s;
+                point.cases.reserve(cases.size());
+                for (std::size_t c = 0; c < cases.size(); ++c) {
+                    Acting value = sample(*own[c][k], s);
+                    for (double* part : {&value.m, &value.v, &value.n, &value.t, &value.my}) *part *= cases[c].factor;
+                    point.add(value);
+                }
+                in.samples.push_back(std::move(point));
             }
         }
         in.length += m.length(id);
     }
+    for (const auto& c : cases) out.cases.push_back(c.name);
     // Apoios: nós da viga seguros por apoio, pilar ou (no 3D) viga principal.
     for (std::size_t i = 0; i <= out.elements.size(); ++i) {
         const ElementId id = out.elements[std::min(i, out.elements.size() - 1)];
@@ -1067,23 +1148,33 @@ Design designFrom(const StructuralModel& m, const Results& results, const BeamDe
 }
 }
 
-Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
+Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
+              const BeamDetail& detail) {
     return designFrom(
-        m, results, detail,
+        m, cases, detail,
         [](const solver::Piece& piece, double s) {
-            return Sample{0, piece.moment(s), piece.shear(s), piece.axial(s)};
+            return Acting{piece.moment(s), piece.shear(s), piece.axial(s)};
         },
         solver::holds);
 }
 
-Design design(const StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail) {
+Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
+              const BeamDetail& detail) {
     using solver::Effort;
     return designFrom(
-        m, results, detail,
+        m, cases, detail,
         [](const solver::Piece3d& piece, double s) {
-            return Sample{0, piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
+            return Acting{piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
                           piece.at(Effort::Torsion, s), piece.at(Effort::MomentY, s)};
         },
         solver::holdsInSpace);
+}
+
+Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {
+    return design(m, std::vector<LoadCase<solver::Results>>{{&results, detail.params.gammaF, {}}}, detail);
+}
+
+Design design(const StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail) {
+    return design(m, std::vector<LoadCase<solver::Results3d>>{{&results, detail.params.gammaF, {}}}, detail);
 }
 }

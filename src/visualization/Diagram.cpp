@@ -38,6 +38,90 @@ QColor diagramColor(Plot plot) {
     }
 }
 
+namespace {
+// Em pórticos, o diagrama encolhe com as barras na tela, para não encobrir as vizinhas.
+double diagramHeight(const solver::Results& r, const view::Camera& camera) {
+    if (r.horizontal) return kDiagramHeight;
+    std::map<int, double> lengths;
+    for (const auto& p : r.pieces) lengths[p.element] = std::max(lengths[p.element], p.s1 * camera.scale());
+    std::vector<double> sorted;
+    for (const auto& [element, length] : lengths) sorted.push_back(length);
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+    return std::clamp(0.6 * sorted[sorted.size() / 2], 28.0, kDiagramHeight);
+}
+}
+
+DiagramLayout layoutEnvelope(const model::StructuralModel& m, const solver::Results& r, const solver::Envelope& env,
+                             Plot plot, const view::Camera& camera, double scale, const QFontMetricsF& font) {
+    DiagramLayout out;
+    if (r.pieces.empty() || env.high.size() != r.pieces.size()) return out;
+    const auto effort = static_cast<std::size_t>(plot == Plot::Shear    ? solver::Effort::ShearY
+                                                 : plot == Plot::Moment ? solver::Effort::MomentZ
+                                                                        : solver::Effort::Axial);
+    double largest = 0;
+    model::ElementId highest = 0, lowest = 0;
+    double top = -1e300, bottom = 1e300;
+    for (const auto& bar : env.bars) {
+        if (bar.max[effort].value > top) top = bar.max[effort].value, highest = bar.element;
+        if (bar.min[effort].value < bottom) bottom = bar.min[effort].value, lowest = bar.element;
+    }
+    largest = std::max(std::abs(top), std::abs(bottom));
+    out.pixels = largest > 0 ? diagramHeight(r, camera) * scale / largest : 0;
+    const double direction = plot == Plot::Moment ? -1 : 1;
+    const auto baseAt = [&](const solver::Piece& p, double s) {
+        return camera.toScreen({p.ox + p.cx * s, p.oy + p.cy * s});
+    };
+    const auto normal = [](const solver::Piece& p) { return QPointF(-p.cy, -p.cx); };
+    for (std::size_t i = 0; i < r.pieces.size(); ++i) {
+        const auto& p = r.pieces[i];
+        const auto at = [&](std::size_t k, double value) {
+            const double s = p.s0 + (p.s1 - p.s0) * static_cast<double>(k) / (solver::kEnvelopeSamples - 1);
+            return baseAt(p, s) + normal(p) * (direction * value * out.pixels);
+        };
+        for (const auto* curve : {&env.high[i][effort], &env.low[i][effort]}) {
+            out.area.moveTo(baseAt(p, p.s0));
+            for (std::size_t k = 0; k < solver::kEnvelopeSamples; ++k) out.area.lineTo(at(k, (*curve)[k]));
+            out.area.lineTo(baseAt(p, p.s1));
+        }
+    }
+    const QString unit = plot == Plot::Moment ? "kN·m" : "kN";
+    out.title << QString("Envoltória ELU — %1 (%2), valores de cálculo")
+                     .arg(plot == Plot::Shear ? "cortante" : plot == Plot::Moment ? "momento fletor" : "normal", unit);
+    out.title << QString("Máximo: %1 %2 em %3     Mínimo: %4 %2 em %5")
+                     .arg(number(units::toKilo(top)), unit, QString::fromStdString(m.elementName(highest)),
+                          number(units::toKilo(bottom)), QString::fromStdString(m.elementName(lowest)));
+    for (const auto& bar : env.bars) {
+        const solver::Piece* place = nullptr;
+        for (const auto& p : r.pieces)
+            if (p.element == bar.element && !place) place = &p;
+        if (!place) continue;
+        for (const auto* limit : {&bar.max[effort], &bar.min[effort]}) {
+            DiagramLabel label;
+            label.text = number(units::toKilo(limit->value));
+            if (label.text == "0" || std::abs(limit->value) < 0.02 * largest) continue;
+            label.value = limit->value;
+            label.base = baseAt(*place, limit->at);
+            label.x = place->ox + place->cx * limit->at;
+            label.point = label.base + normal(*place) * (direction * limit->value * out.pixels);
+            label.extreme = limit->value == top || limit->value == bottom;
+            const double width = font.horizontalAdvance(label.text) * (label.extreme ? 1.12 : 1.0) + 4;
+            const double height = font.height();
+            const QPointF outward = normal(*place) * (direction * limit->value > 0 ? 1 : -1);
+            const QPointF center =
+                label.point + QPointF(outward.x() * (width / 2 + 2), outward.y() * (height / 2 + 2));
+            label.box = QRectF(center.x() - width / 2, center.y() - height / 2, width, height);
+            const auto overlaps = [&] {
+                return std::any_of(out.labels.begin(), out.labels.end(),
+                                   [&](const DiagramLabel& o) { return o.box.intersects(label.box); });
+            };
+            for (int tries = 0; tries < 6 && overlaps(); ++tries) label.box.translate(outward * (height + 1));
+            if (!label.extreme && overlaps()) continue;
+            out.labels << label;
+        }
+    }
+    return out;
+}
+
 DiagramLayout layoutDiagram(const model::StructuralModel& m, const solver::Results& r, Plot plot,
                             const view::Camera& camera, double scale, const QFontMetricsF& font, int mode) {
     DiagramLayout out;
@@ -77,16 +161,7 @@ DiagramLayout layoutDiagram(const model::StructuralModel& m, const solver::Resul
     // Grandes deslocamentos, quando visíveis, são desenhados em escala real.
     const bool real = plot == Plot::Deformed && r.type == solver::AnalysisType::LargeDisplacement &&
                       largest * camera.scale() >= 20;
-    // Em pórticos, o diagrama encolhe com as barras na tela, para não encobrir as vizinhas.
-    double height = kDiagramHeight;
-    if (!r.horizontal) {
-        std::map<int, double> lengths;
-        for (const auto& p : r.pieces) lengths[p.element] = std::max(lengths[p.element], p.s1 * camera.scale());
-        std::vector<double> sorted;
-        for (const auto& [element, length] : lengths) sorted.push_back(length);
-        std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
-        height = std::clamp(0.6 * sorted[sorted.size() / 2], 28.0, kDiagramHeight);
-    }
+    const double height = diagramHeight(r, camera);
     const double pixels = real ? camera.scale() * scale : largest > 0 ? height * scale / largest : 0;
     out.pixels = pixels;
     const double direction = plot == Plot::Moment ? -1 : 1;  // momento positivo do lado -y local
