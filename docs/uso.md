@@ -1,4 +1,4 @@
-SIGMA 0.28.0
+SIGMA 0.28.1
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -425,6 +425,12 @@ VENTO (Analisar > Vento, NBR 6123:2023)
     (barlavento e sotavento), da tabela da norma. Vale para planta retangular com
     altura até 6 vezes o menor lado e lados até 4 para 1. Se preferir o gráfico
     de Ca (Figura 4 da norma), digite o valor lido em "Coeficiente Ca".
+  - A fachada de cada nível vai até a meia altura dos andares vizinhos, com a largura
+    que o prédio tem em cada um. Viga de patamar e nó no meio de pilar não contam
+    como nível.
+  - Corrigido na 0.28.1: da 0.22.0 à 0.28.0, esses níveis intermediários recebiam uma
+    faixa de fachada estreita e o vento total saía menor que o devido. Em arquivo com
+    patamares ou nós no meio dos pilares, abra Analisar > Vento e aplique de novo.
   - A força se divide entre as filas de pilares pela fachada de cada uma e entra
     nos nós da frente (pressão) e de trás (sucção).
   - As dimensões do prédio são tiradas dos eixos da estrutura. No pórtico plano,

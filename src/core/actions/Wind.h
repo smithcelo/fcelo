@@ -28,7 +28,8 @@ struct WindLevel {
     double z = 0;                       // cota
     double above = 0;                   // altura acima da base
     double s2 = 0, speed = 0, pressure = 0;  // Vk (m/s) e q (N/m²)
-    double width = 0, height = 0;       // fachada que descarrega neste nível
+    double width = 0, height = 0;       // fachada que descarrega neste nível: largura × altura = área
+    std::vector<model::NodeId> nodes;   // os nós do nível
     double force = 0;                   // N
 };
 

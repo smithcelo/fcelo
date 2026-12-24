@@ -2223,13 +2223,15 @@
       "description": "S2, pressão, coeficientes das fachadas e forças nos nós de cada nível.",
       "category": "Ações e combinações",
       "introducedIn": "0.22.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-ACO-006-01",
         "T-ACO-006-02",
         "T-ACO-006-03",
         "T-ACO-006-04",
-        "T-ACO-006-05"
+        "T-ACO-006-05",
+        "T-ACO-006-06",
+        "T-ACO-006-07"
       ],
       "lastRun": "2026-12-24T01:24:57Z",
       "testedCommit": "2dbb7a9bd995f672edb941e6c487639d28727819",

@@ -49,6 +49,45 @@ std::vector<Floor> floorsOf(const StructuralModel& m) {
 
 double along(const StructuralModel& m, NodeId id, bool x) { return x ? m.point3d(id).x : m.point3d(id).y; }
 
+struct Range {
+    double low = 1e30, high = -1e30;
+    void add(double v) { low = std::min(low, v), high = std::max(high, v); }
+    double width() const { return std::max(0.0, high - low); }
+};
+
+// Largura do nível na direção perpendicular ao vento.
+double extent(const StructuralModel& m, const Floor& floor, bool alongX) {
+    Range out;
+    for (NodeId id : floor.nodes) out.add(along(m, id, !alongX));
+    return out.width();
+}
+
+// Largura do prédio entre duas cotas, pelas barras que sobem de uma à outra.
+double between(const StructuralModel& m, double z0, double z1, bool alongX) {
+    Range out;
+    const double z = (z0 + z1) / 2;
+    for (const auto& [id, e] : m.elements()) {
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        if (std::max(a.z, b.z) - std::min(a.z, b.z) < kSame || std::min(a.z, b.z) > z || std::max(a.z, b.z) < z) continue;
+        const double t = (z - a.z) / (b.z - a.z);
+        out.add(alongX ? a.y + t * (b.y - a.y) : a.x + t * (b.x - a.x));
+    }
+    return out.width();
+}
+
+// Níveis que recebem a fachada. A viga de um patamar ou um nó no meio de um pilar não é um
+// piso: contá-los daria a eles uma faixa de fachada com a largura só deles.
+std::vector<Floor> facadeFloors(const StructuralModel& m, bool alongX) {
+    const auto all = floorsOf(m);
+    std::vector<Floor> out;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const double below = i ? between(m, all[i - 1].z, all[i].z, alongX) : 0;
+        if (i && i + 1 < all.size() && extent(m, all[i], alongX) < 0.9 * below) continue;
+        out.push_back(all[i]);
+    }
+    return out;
+}
+
 std::vector<Line> linesOf(const StructuralModel& m, const Floor& floor, bool alongX) {
     std::vector<NodeId> nodes = floor.nodes;
     std::sort(nodes.begin(), nodes.end(), [&](NodeId a, NodeId b) { return along(m, a, !alongX) < along(m, b, !alongX); });
@@ -144,21 +183,31 @@ Wind computeWind(const StructuralModel& m, const WindSettings& s) {
         c.leeward = table.empty() ? 0.5 : table[1];
         c.given = given > 0;
         c.coefficient = c.given ? given : c.windward + c.leeward;
-        for (std::size_t i = 1; i < floors.size(); ++i) {
-            const auto lines = linesOf(m, floors[i], alongX);
+        const auto levels = strip ? floors : facadeFloors(m, alongX);
+        for (std::size_t i = 1; i < levels.size(); ++i) {
             WindLevel level;
-            level.z = floors[i].z;
-            level.above = floors[i].z - floors.front().z;
-            level.width = strip ? s.influence : lines.back().at - lines.front().at;
-            const double up = i + 1 < floors.size() ? floors[i + 1].z - floors[i].z : 0;
-            level.height = (floors[i].z - floors[i - 1].z + up) / 2;
+            level.z = levels[i].z;
+            level.above = levels[i].z - floors.front().z;
+            level.nodes = levels[i].nodes;
+            // Meia altura de cada lado, cada uma com a largura do prédio naquele trecho.
+            const double down = (levels[i].z - levels[i - 1].z) / 2, up = i + 1 < levels.size() ? (levels[i + 1].z - levels[i].z) / 2 : 0;
+            level.height = down + up;
+            if (strip) {
+                level.width = s.influence;
+            } else {
+                const double own = extent(m, levels[i], alongX);
+                double area = down * std::max(own, between(m, levels[i - 1].z, levels[i].z, alongX));
+                if (up > 0)
+                    area += up * std::min(own, std::max(extent(m, levels[i + 1], alongX), between(m, levels[i].z, levels[i + 1].z, alongX)));
+                level.width = area / level.height;
+            }
             level.s2 = s2Factor(s.category, c.buildingClass, level.above);
             level.speed = s.v0 * s.s1 * level.s2 * s.s3;
             level.pressure = 0.613 * level.speed * level.speed;
             level.force = c.coefficient * level.pressure * level.width * level.height;
             c.total += level.force;
             c.moment += level.force * level.above;
-            c.levels.push_back(level);
+            c.levels.push_back(std::move(level));
         }
         out.cases.push_back(std::move(c));
     }
@@ -176,14 +225,13 @@ int applyWind(StructuralModel& m, const Wind& wind, const WindSettings& s) {
     m.remove({}, {}, old);
     if (!wind.errors.empty()) return 0;
     int created = 0;
-    const auto floors = floorsOf(m);
     for (const WindCase& c : wind.cases)
         for (const bool positive : {true, false}) {
             const Action action = c.alongX ? positive ? Action::WindXPlus : Action::WindXMinus
                                            : positive ? Action::WindYPlus : Action::WindYMinus;
             if (!s.directions[static_cast<std::size_t>(action) - static_cast<std::size_t>(Action::WindXPlus)]) continue;
             for (std::size_t i = 0; i < c.levels.size(); ++i)
-                for (const Line& line : linesOf(m, floors[i + 1], c.alongX)) {
+                for (const Line& line : linesOf(m, Floor{c.levels[i].z, c.levels[i].nodes}, c.alongX)) {
                     const double force = c.levels[i].force * line.share * (positive ? 1 : -1);
                     const double share = c.windward / (c.windward + c.leeward);
                     const NodeId windward = positive ? line.low : line.high, leeward = positive ? line.high : line.low;

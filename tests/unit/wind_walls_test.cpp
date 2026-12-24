@@ -5,7 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <map>
 
 namespace {
 using namespace viga;
@@ -151,6 +153,88 @@ TEST(Wind, NodalForcesAddUpAndAreReplaced) {
     nothing.errors.push_back("remover");
     actions::applyWind(m, nothing, s);
     EXPECT_EQ(m.loads().size(), 1u);
+}
+
+// Viga de patamar entre dois pilares, na meia altura do andar: os pilares passam a ter um nó
+// no meio e surge um nível que não é piso.
+void addLanding(StructuralModel& m, double x, double y0, double y1, double z0, double z1) {
+    std::array<NodeId, 2> middle{};
+    int k = 0;
+    for (double y : {y0, y1}) {
+        const NodeId low = *m.nodeAtPoint({x, y, z0}), high = *m.nodeAtPoint({x, y, z1});
+        std::vector<int> old;
+        for (const auto& [id, e] : m.elements())
+            if ((e.start == low && e.end == high) || (e.start == high && e.end == low)) old.push_back(id);
+        ASSERT_EQ(old.size(), 1u);
+        m.remove({}, old, {});
+        ASSERT_FALSE(m.addNode3d({x, y, (z0 + z1) / 2}, false, &middle[k]));
+        for (auto [a, b] : {std::pair{low, middle[k]}, std::pair{middle[k], high}}) {
+            int id = 0;
+            ASSERT_FALSE(m.addElement(a, b, &id));
+            ASSERT_FALSE(m.assign({id}, 1, 1));
+        }
+        ++k;
+    }
+    int id = 0;
+    ASSERT_FALSE(m.addElement(middle[0], middle[1], &id));
+    ASSERT_FALSE(m.assign({id}, 1, 1));
+}
+
+TEST(Wind, LandingBeamDoesNotTakeTheFacade) {
+    // Erro da 0.22 à 0.28: o nível do patamar levava uma faixa de fachada com a largura só
+    // dele (4 m de 20 m), e o prédio inteiro perdia vento.
+    const auto plain = building({0, 6, 12}, {0, 4, 12, 20}, {0, 3, 6, 9});
+    auto stairs = plain;
+    for (double z : {0.0, 3.0, 6.0}) addLanding(stairs, 6, 0, 4, z, z + 3);
+    actions::WindSettings s;
+    const auto expected = actions::computeWind(plain, s), wind = actions::computeWind(stairs, s);
+    ASSERT_TRUE(expected.errors.empty());
+    ASSERT_TRUE(wind.errors.empty());
+    for (std::size_t c = 0; c < 2; ++c) {
+        ASSERT_EQ(wind.cases[c].levels.size(), 3u);
+        EXPECT_NEAR(wind.cases[c].total, expected.cases[c].total, 1e-6);
+        EXPECT_NEAR(wind.cases[c].moment, expected.cases[c].moment, 1e-6);
+    }
+    // As forças lançadas somam o mesmo e nenhuma cai no nó do patamar.
+    actions::applyWind(stairs, wind, s);
+    EXPECT_NEAR(sum(stairs, Action::WindXPlus).first, expected.cases[0].total, 1);
+    EXPECT_NEAR(sum(stairs, Action::WindYPlus).second, expected.cases[1].total, 1);
+    for (const auto& [id, l] : stairs.loads()) EXPECT_NEAR(std::fmod(stairs.point3d(l.node).z, 3.0), 0, 1e-9);
+}
+
+TEST(Wind, SetbackUsesTheWidthOfEachStorey) {
+    // Dois andares de 20 m de frente e uma torre de 5 m por cima, com 3 m por andar.
+    auto m = building({0, 6, 12}, {0, 5, 10, 15, 20}, {0, 3, 6});
+    std::map<std::pair<double, double>, NodeId> below;
+    for (double x : {0.0, 6.0})
+        for (double y : {0.0, 5.0}) below[{x, y}] = *m.nodeAtPoint({x, y, 6});
+    for (double z : {9.0, 12.0}) {
+        std::map<std::pair<double, double>, NodeId> here;
+        const auto bar = [&](NodeId a, NodeId b) {
+            int id = 0;
+            ASSERT_FALSE(m.addElement(a, b, &id));
+            ASSERT_FALSE(m.assign({id}, 1, 1));
+        };
+        for (const auto& [at, id] : below) {
+            ASSERT_FALSE(m.addNode3d({at.first, at.second, z}, false, &here[at]));
+            bar(id, here[at]);
+        }
+        bar(here[{0, 0}], here[{6, 0}]), bar(here[{0, 5}], here[{6, 5}]);
+        bar(here[{0, 0}], here[{0, 5}]), bar(here[{6, 0}], here[{6, 5}]);
+        below = here;
+    }
+    actions::WindSettings s;
+    s.drag = {1.0, 1.0};
+    const auto wind = actions::computeWind(m, s);
+    ASSERT_TRUE(wind.errors.empty());
+    // Fachada de cada nível no vento em X (m²): 3·20; 1,5·20 + 1,5·5; 3·5; 1,5·5.
+    const double area[] = {60, 37.5, 15, 7.5};
+    ASSERT_EQ(wind.cases[0].levels.size(), 4u);
+    for (int i = 0; i < 4; ++i) {
+        const auto& level = wind.cases[0].levels[i];
+        EXPECT_NEAR(level.width * level.height, area[i], 1e-9) << i;
+        EXPECT_NEAR(level.force, level.pressure * area[i], 1e-6) << i;
+    }
 }
 
 TEST(Wind, PlaneFrameUsesTheGivenStrip) {

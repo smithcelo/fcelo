@@ -4790,6 +4790,26 @@
       "gtest": null,
       "criterion": "Confirmação do usuário",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ACO-006-06",
+      "name": "Vento com vigas de patamar e nós no meio dos pilares",
+      "objective": "Vento com vigas de patamar e nós no meio dos pilares",
+      "type": "regressao",
+      "featureId": "ACO-006",
+      "gtest": "Wind.LandingBeamDoesNotTakeTheFacade",
+      "criterion": "Força total e momento iguais aos do mesmo prédio sem patamares; nenhuma força no nó do patamar",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.1)"
+    },
+    {
+      "id": "T-ACO-006-07",
+      "name": "Vento em prédio com recuo",
+      "objective": "Vento em prédio com recuo",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-006",
+      "gtest": "Wind.SetbackUsesTheWidthOfEachStorey",
+      "criterion": "Área de fachada de cada nível igual à calculada à mão (60; 37,5; 15; 7,5 m²)",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.1)"
     }
   ]
 }
