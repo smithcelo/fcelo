@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas) e 11.0 (mais de 12 barras por face de pilar)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar) e 12.0 (fundações de divisa, associadas e blocos)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -154,3 +154,14 @@ Um projeto com alguma delas é gravado como 10.0: versões anteriores as calcula
   `thickness` é a altura total.
 - `settings.analysis.slabEdgeSteel`: armadura em cima nas bordas das lajes fora da malha.
   Ausente = não. Não muda a versão do formato.
+
+## Fundações (12.0)
+
+Um projeto com sapata de divisa ou associada, ou bloco sobre estacas, é gravado como 12.0: versões
+anteriores as abririam como sapatas isoladas. Só com isoladas, o formato não muda.
+
+- `footings[]`: `kind` (1 = divisa, 2 = associada, 3 = bloco; ausente = isolada), `partner` (nó do
+  outro pilar), `gap` (m, face do pilar à divisa), `atLimit`, `shift` (m, do nó ao centro, no
+  sentido do outro pilar), `beamWidth` e `beamHeight` (m); `piles` (1 a 5), `pileDiameter`,
+  `pileSpacing`, `pileEmbed`, `pileMargin` (m), `pileLoad` (N) e `turned`. Nos blocos, `a` e `b`
+  não são usados.

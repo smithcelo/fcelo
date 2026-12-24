@@ -248,8 +248,8 @@ void PropertiesPanel::refresh() {
         std::vector<int> ids(chosen.begin(), chosen.end());
         std::sort(ids.begin(), ids.end());
         QStringList names;
-        for (int id : ids) names << QString("S%1").arg(id);
-        form->addRow(value(tr("Sapata %1").arg(names.size() > 6 ? tr("(%1 escolhidas)").arg(names.size())
+        for (int id : ids) names << QString::fromStdString(foundations::nameOf(m.footings().at(id)));
+        form->addRow(value(tr("Fundação %1").arg(names.size() > 6 ? tr("(%1 escolhidas)").arg(names.size())
                                                                 : names.join(", ")), "selectionTitle"));
         const auto row = [&](const char* name, const QString& label, double model::Footing::*field, double factor) {
             std::vector<double> out;
@@ -258,12 +258,29 @@ void PropertiesPanel::refresh() {
                 document_->changeFootings(chosen, [=](model::Footing& f) { f.*field = v * factor; });
             });
         };
-        row("footingPanelA", tr("Lado em X (cm)"), &model::Footing::a, 1e-2);
-        row("footingPanelB", tr("Lado em Y (cm)"), &model::Footing::b, 1e-2);
-        row("footingPanelH", tr("Altura h (cm)"), &model::Footing::h, 1e-2);
+        using model::FootingKind;
+        const auto every = [&](auto test) { return std::all_of(ids.begin(), ids.end(), [&](int id) { return test(m.footings().at(id)); }); };
+        const bool caps = every([](const auto& f) { return f.kind == FootingKind::PileCap; });
+        const bool shallow = every([](const auto& f) { return f.kind != FootingKind::PileCap; });
+        const bool girders = every([](const auto& f) { return f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined; });
+        if (shallow) {
+            row("footingPanelA", tr("Lado em X (cm)"), &model::Footing::a, 1e-2);
+            row("footingPanelB", tr("Lado em Y (cm)"), &model::Footing::b, 1e-2);
+        }
+        row("footingPanelH", girders ? tr("Altura da aba h (cm)") : tr("Altura h (cm)"), &model::Footing::h, 1e-2);
+        if (girders) {
+            row("footingPanelBeamWidth", tr("Largura da viga (cm)"), &model::Footing::beamWidth, 1e-2);
+            row("footingPanelBeamHeight", tr("Altura da viga (cm)"), &model::Footing::beamHeight, 1e-2);
+        }
+        if (caps) {
+            row("footingPanelPile", tr("Diâmetro das estacas (cm)"), &model::Footing::pileDiameter, 1e-2);
+            row("footingPanelSpacing", tr("Entre eixos (cm)"), &model::Footing::pileSpacing, 1e-2);
+            row("footingPanelLoad", tr("Carga por estaca (kN)"), &model::Footing::pileLoad, 1e3);
+        }
         row("footingPanelDepth", tr("Profundidade da base (cm)"), &model::Footing::depth, 1e-2);
-        row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
-        row("footingPanelSubgrade", tr("Reação do solo kv (kN/m³)"), &model::Footing::subgrade, 1e3);
+        if (shallow) row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
+        if (every([](const auto& f) { return f.kind == FootingKind::Isolated; }))
+            row("footingPanelSubgrade", tr("Reação do solo kv (kN/m³)"), &model::Footing::subgrade, 1e3);
         QSet<int> materials, groups;
         for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
         concreteRow("footingPanelMaterial", materials, [this, chosen](int material) {
@@ -272,7 +289,9 @@ void PropertiesPanel::refresh() {
         groupRow(groups);
         if (ids.size() == 1) {
             const auto& d = document_->footingDesigns().at(ids.front());
-            if (d.errors.empty())
+            if (d.errors.empty() && caps)
+                form->addRow(tr("Estaca mais carregada (kN)"), value(number(std::round(d.pilePeak / 1000)), "footingPanelPeak"));
+            else if (d.errors.empty())
                 form->addRow(tr("Tensão no solo (kPa)"), value(number(std::round(d.peak / 1000)), "footingPanelPeak"));
             if (!d.settlements.empty())
                 form->addRow(tr("Recalque (mm)"), value(number(std::round(d.settlement * 1e4) / 10), "footingPanelSettlement"));

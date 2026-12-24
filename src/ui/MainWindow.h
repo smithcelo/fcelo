@@ -104,6 +104,7 @@ private:
     GroupPanel* groups_ = nullptr;
     QDockWidget* groupDock_ = nullptr;
     QAction* skeletonAction_ = nullptr;
+    QAction* propertiesAction_ = nullptr;
     Plot beforeSkeleton_ = Plot::Structure;  // no desenho 2D, para onde voltar
     PasteBar* pasteBar_ = nullptr;
     QAction* spatialAction_ = nullptr;

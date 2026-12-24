@@ -799,13 +799,16 @@ void Canvas3D::place(QPointF screen) {
 }
 
 bool Canvas3D::event(QEvent* event) {
-    // Sobre o desenho 3D, números e X, Y, Z são coordenadas, não atalhos de vista.
+    // Com uma ferramenta de desenho, números são coordenadas. Em Selecionar, 1 a 8 trocam a
+    // vista, como no desenho 2D. X, Y e Z travam os eixos.
     if (event->type() == QEvent::ShortcutOverride) {
         const auto* key = static_cast<QKeyEvent*>(event);
         const bool plain = !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
         const int k = key->key();
         const bool pasteKey = document_->pasting() && (k == Qt::Key_Escape || k == Qt::Key_Return);
-        if (pasteKey || (plain && ((k >= Qt::Key_0 && k <= Qt::Key_9) || k == Qt::Key_Minus || k == Qt::Key_Comma ||
+        const bool digit = k >= Qt::Key_0 && k <= Qt::Key_9;
+        const bool view = tool_ == Canvas::Tool::Select && !document_->pasting() && k >= Qt::Key_1 && k <= Qt::Key_8;
+        if (pasteKey || (plain && ((digit && !view) || k == Qt::Key_Minus || k == Qt::Key_Comma ||
                       k == Qt::Key_Period || k == Qt::Key_X || k == Qt::Key_Y || k == Qt::Key_Z))) {
             event->accept();
             return true;
@@ -1180,37 +1183,39 @@ void Canvas3D::drawFootings(QPainter& p) const {
     for (const auto& [id, f] : m.footings()) {
         if (!document_->footingShown(f) || !inView(f.node)) continue;
         const Point3 top = m.point3d(f.node);
-        const auto corner = [&](int sx, int sy, int down) {
-            return camera_.toScreen({top.x + sx * f.a / 2, top.y + sy * f.b / 2, top.z - down * f.h});
-        };
         const bool bad = showAlerts_ && document_->solved() && !document_->footingDesigns().at(id).ok();
         const bool chosen = document_->selectedFootings().contains(id);
         Panel panel{id, {}, camera_.depth(top)};
         p.setPen(QPen(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(120, 112, 98), chosen ? 2.5 : 1));
         p.setBrush(bad ? QColor(225, 90, 75, 40) : QColor(170, 160, 140, 45));
-        const int around[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-        for (int face = 0; face < 6; ++face) {
-            QPolygonF shape;
-            for (int k = 0; k < 4; ++k) {
-                if (face < 2) {
-                    shape << corner(around[k][0], around[k][1], face);
-                } else {
-                    const int a = face - 2, b = (face - 1) % 4, side = k == 0 || k == 3 ? a : b;
-                    shape << corner(around[side][0], around[side][1], k < 2 ? 0 : 1);
-                }
+        double lowest = 0;
+        for (const auto& part : view::footingParts(m, f)) {
+            lowest = std::min(lowest, part.pile ? 0 : part.low);
+            const auto corner = [&](std::size_t i, double z) {
+                const auto& q = part.outline[i % part.outline.size()];
+                return camera_.toScreen({top.x + q[0], top.y + q[1], top.z + z});
+            };
+            const std::size_t count = part.outline.size();
+            std::vector<QPolygonF> faces(2);
+            for (std::size_t i = 0; i < count; ++i) {
+                faces[0] << corner(i, part.high), faces[1] << corner(i, part.low);
+                if (!part.pile) faces.push_back({corner(i, part.high), corner(i + 1, part.high), corner(i + 1, part.low), corner(i, part.low)});
             }
-            if (!(solids_ & SolidFootings)) p.drawPolygon(shape);
-            QPainterPath part;
-            part.addPolygon(shape);
-            part.closeSubpath();
-            panel.area.setFillRule(Qt::WindingFill);
-            panel.area = panel.area.united(part);
+            for (const auto& shape : faces) {
+                if (!(solids_ & SolidFootings)) p.drawPolygon(shape);
+                if (part.pile) continue;
+                QPainterPath piece;
+                piece.addPolygon(shape);
+                piece.closeSubpath();
+                panel.area.setFillRule(Qt::WindingFill);
+                panel.area = panel.area.united(piece);
+            }
         }
         footingAreas_.push_back(panel);
-        if (solidImage_.covers(top - Point3{0, 0, f.h}, camera_, 0.5 * std::hypot(f.a, f.b) + 0.6)) continue;
+        if (solidImage_.covers(top + Point3{0, 0, lowest}, camera_, 0.5 * std::hypot(f.a, f.b) + 0.6)) continue;
         const QRectF box = panel.area.boundingRect();
         p.setPen(bad ? QColor(170, 30, 30) : QColor(95, 85, 70));
-        p.drawText(QRectF(box.center().x() - 30, box.bottom(), 60, 16), Qt::AlignCenter, QString("S%1").arg(id));
+        p.drawText(QRectF(box.center().x() - 30, box.bottom(), 60, 16), Qt::AlignCenter, QString::fromStdString(foundations::nameOf(f)));
         written_ << QRectF(box.center().x() - 12, box.bottom(), 24, 16);
     }
     p.setBrush(Qt::NoBrush);

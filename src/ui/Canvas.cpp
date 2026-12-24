@@ -196,7 +196,10 @@ bool Canvas::detailShown(const std::vector<int>& elements) const {
 
 QRectF Canvas::footingArea(const model::Footing& f) const {
     const QPointF at = nodeOnScreen(f.node);
-    return {at.x() - f.a / 2 * camera_.scale(), at.y(), f.a * camera_.scale(), f.h * camera_.scale()};
+    const auto plan = foundations::layoutOf(document_->model(), f);
+    double left = 1e9, right = -1e9;
+    for (const auto& q : plan.outline) left = std::min(left, q[0]), right = std::max(right, q[0]);
+    return {at.x() + left * camera_.scale(), at.y(), (right - left) * camera_.scale(), plan.height * camera_.scale()};
 }
 
 QPointF Canvas::nodeOnScreen(int node) const {
@@ -321,7 +324,7 @@ void Canvas::paintScene(QPainter& p) {
                       document_->selectedFootings().contains(id) ? 3 : 1.5));
         p.setBrush(bad ? QColor(225, 90, 75, 60) : QColor(170, 160, 140, 90));
         p.drawRect(box);
-        p.drawText(QRectF(box.center().x() - 30, box.bottom() + 1, 60, 18), Qt::AlignCenter, QString("S%1").arg(id));
+        p.drawText(QRectF(box.center().x() - 30, box.bottom() + 1, 60, 18), Qt::AlignCenter, QString::fromStdString(foundations::nameOf(f)));
         p.setBrush(Qt::NoBrush);
     }
     for (const auto& [id, s] : m.supports()) {

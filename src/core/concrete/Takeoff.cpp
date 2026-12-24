@@ -64,7 +64,7 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
     for (const auto& [id, f] : m.footings()) {
         const auto material = m.materials().find(f.material);
         if (material == m.materials().end()) continue;
-        const double volume = f.a * f.b * f.h;
+        const double volume = foundations::layoutOf(m, f).volume;
         auto& item = volumes[f.material];
         item.material = f.material;
         item.name = material->second.name;

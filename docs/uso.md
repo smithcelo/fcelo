@@ -1,4 +1,4 @@
-SIGMA 0.33.0
+SIGMA 0.34.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -22,6 +22,16 @@ PASSO A PASSO
   9. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
   As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
   inclinadas E.
+
+PAINÉIS E TECLAS DAS VISTAS
+  - Fechou o painel da direita? Botão "Propriedades (F4)" na primeira barra, tecla F4 ou
+    menu Exibir. É nele que se mudam seção, material, apoio e cargas do que está
+    selecionado. O de mensagens e resultados volta pelo menu Exibir.
+  - As teclas 1 a 8 trocam a vista (Estrutura, DEC, DMF, DEN...) também no 3D, com a
+    ferramenta Selecionar (S). Com Nó, Elemento ou Laje livre, os números continuam
+    entrando como coordenadas.
+  - Nas janelas de detalhamento, o desenho tem barra de rolagem quando não cabe: role para
+    baixo para ver o diagrama de momentos, e para o lado em vigas compridas.
 
 DESENHAR E EDITAR
   S                 selecionar: clique em barra, nó, apoio ou carga
@@ -751,8 +761,13 @@ ESCADAS E ELEVADORES (tecla U)
   - Não faz: paredes de concreto do poço (parede composta em U), cargas no fundo do poço nem a
     fundação dele. Se o equipamento se apoia todo no fundo, deixe as cargas em zero.
 
-SAPATAS (tecla B)
-  Sapata isolada, retangular, de altura constante e centrada num pilar vertical de
+FUNDAÇÕES (tecla B)
+  No campo "Tipo": sapata isolada, sapata de divisa, sapata associada ou bloco sobre
+  estacas. As sapatas chamam-se S1, S2...; os blocos, B3, B4... Todas usam as reações das
+  mesmas combinações. Um pilar só pode ter uma fundação.
+
+SAPATA ISOLADA
+  Retangular, de altura constante e centrada num pilar vertical de
   seção Retangular, Quadrada ou Circular (entra o quadrado de mesma área), no nó do apoio.
   Sob pilar em L ainda não. O nó é o topo da sapata.
   - Informe a TENSÃO ADMISSÍVEL do solo (kPa): vem da sondagem e do projeto
@@ -785,9 +800,52 @@ SAPATAS (tecla B)
     Referência usual: até 1/500 para não fissurar paredes.
   - Mudar as medidas muda as molas: o programa recalcula e, ao criar ou redimensionar,
     aumenta as que deixarem de atender.
-  Não faz: sapata flexível, associada, corrida ou de divisa, blocos e estacas, vigas
-  baldrames, capacidade de carga do solo, lençol freático, adensamento ao longo do
-  tempo e influência de uma sapata na outra. Copiar um trecho não leva as sapatas.
+  Não faz: sapata flexível ou corrida, capacidade de carga do solo, lençol freático,
+  adensamento ao longo do tempo e influência de uma sapata na outra. Copiar um trecho não
+  leva as fundações.
+
+SAPATA DE DIVISA
+  Encosta no limite do terreno, e uma viga de equilíbrio (alavanca) leva a excentricidade
+  até o pilar interno.
+  - Escolha de que lado está a divisa. Sem apoio selecionado, vale para os pilares a menos
+    de 50 cm do mais próximo dela. O pilar interno é o alinhado em X ou Y mais próximo.
+  - R1 = N1·(L − e)/(L − excentricidade da sapata), com o momento e a força horizontal do
+    pilar. O pilar interno é aliviado de R1 − N1: a fundação dele é verificada com e sem o
+    alívio, e aparece erro se a viga o levantar.
+  - A aba é armada em balanço a partir da viga, que é dimensionada como as outras vigas do
+    programa (aba "Viga" da janela). O cortante vale no eixo do pilar, a favor da segurança.
+
+SAPATA ASSOCIADA
+  Uma sapata para dois pilares próximos, alinhados em X ou Y, com viga de rigidez.
+  - Selecione os dois apoios antes de abrir, ou escolha os pilares na janela. Se um deles
+    já tinha sapata, a associada toma o lugar dela.
+  - O centro fica na resultante das cargas, e o comprimento é o de menor volume.
+  - "O primeiro pilar está na divisa": a sapata não passa dele. Se ele for o mais carregado, a
+    retangular não alcança o outro pilar, e o caminho é a viga de equilíbrio.
+  Nas duas, o recalque não é calculado (apoio que não cede).
+
+BLOCO SOBRE ESTACAS
+  De 1 a 5 estacas iguais, pelo método das bielas de Blévot.
+  - Informe diâmetro, CARGA ADMISSÍVEL e distância entre eixos (3 diâmetros nas moldadas no
+    local, 2,5 nas pré-moldadas): vêm do projeto geotécnico. "Automático" usa o menor número
+    de estacas que atende; com duas ou três, escolhe também o sentido.
+  - Verifica a estaca mais carregada (com momentos e peso do bloco), estaca puxada, ângulo das
+    bielas (45° a 55°), tensão nelas junto ao pilar e às estacas, ancoragem dos tirantes e dos
+    arranques. As armaduras usam a carga da estaca mais carregada em todas.
+  - Uma estaca não segura momento, e duas só no sentido delas. Ponha uma viga baldrame no
+    outro sentido e solte o giro do apoio: o cálculo passa o momento para a viga.
+  Não faz: a estaca em si (comprimento, atrito, armadura), força horizontal nas estacas,
+  recalque, mais de 5 estacas, bloco para dois pilares.
+
+VIGAS BALDRAME (Analisar > Vigas baldrame)
+  Liga cada fundação à vizinha alinhada em X e em Y, no nível dos apoios; com apoios
+  selecionados, só entre eles. Informe a seção e, se houver, a parede em cima.
+  - Entram como vigas comuns (V), já detalhadas com 4 cm de cobrimento. A carga delas chega às
+    fundações: se alguma deixar de atender, a aba Mensagens avisa. Redimensione na janela (B).
+  - Fundações ligadas têm o deslizamento verificado em conjunto. Isso também vale para vigas
+    que você já tinha desenhado nesse nível: uma sapata que antes escorregava sozinha pode
+    passar a atender.
+  - Onde já há viga de equilíbrio ou de rigidez, nada é criado.
 
 SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)
   Analisar > Sugerir seções e padronizar. Nada muda até você aplicar.

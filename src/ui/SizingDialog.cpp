@@ -317,7 +317,7 @@ void SizingDialog::fillFootings() {
         const double before = old.a * old.b * old.h, after = f.a * f.b * f.h;
         kinds.insert({std::max(f.a, f.b), std::min(f.a, f.b), f.h});
         const QStringList cells{{},
-                                QString("S%1").arg(id),
+                                QString::fromStdString(foundations::nameOf(old)),
                                 footingText(old),
                                 design.ok() ? tr("atende") : tr("não atende"),
                                 decimal(before, 2) + " m³",

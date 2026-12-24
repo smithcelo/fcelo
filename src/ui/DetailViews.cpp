@@ -16,7 +16,7 @@ using concrete::Face;
 const QColor kBottomBar(20, 90, 170), kTopBar(170, 60, 30), kSkinBar(100, 100, 100), kStirrup(70, 70, 70), kHanging(120, 40, 150),
     kFlangeBar(40, 130, 90),
     kConcrete(228, 228, 222), kCursor(230, 120, 0);
-constexpr double kMargin = 36, kLine = 19;
+constexpr double kMargin = 36, kLine = 19, kDiagram = 170;
 
 QString decimal(double value, int places) { return QString::number(value, 'f', places).replace('.', ','); }
 QString phi(double diameter) {
@@ -56,6 +56,11 @@ BeamElevation::BeamElevation(QWidget* parent) : QWidget(parent) {
 void BeamElevation::setDesign(const concrete::Design& design) {
     design_ = design;
     x_ = std::clamp(x_, 0.0, design_.length);
+    // Com muitas posições ou viga comprida, o desenho cresce e a janela ganha rolagem: o
+    // diagrama de momentos, embaixo, sempre tem altura para ser lido.
+    const double rows = 3 + static_cast<double>(design_.positions.size());
+    setMinimumSize(static_cast<int>(std::clamp(40 * design_.length + 2 * kMargin, 560.0, 3000.0)),
+                   std::max(420, static_cast<int>(rows * kLine + 102 + kDiagram)));
     update();
 }
 
@@ -242,7 +247,18 @@ SectionDrawing::SectionDrawing(QWidget* parent) : QWidget(parent) {
 void SectionDrawing::setDesign(const concrete::Design& design, double x) {
     design_ = design;
     x_ = x;
+    fitText();
     update();
+}
+
+void SectionDrawing::resizeEvent(QResizeEvent*) { fitText(); }
+
+// Altura para o desenho e todas as linhas, na largura de agora.
+void SectionDrawing::fitText() {
+    double height = 8 + 30 + 150;
+    for (const auto& line : lines())
+        height += fontMetrics().boundingRect(QRect(0, 0, std::max(250, width()) - 8, 1000), Qt::TextWordWrap, line).height() + 2;
+    setMinimumHeight(std::max(420, static_cast<int>(height)));
 }
 
 int SectionDrawing::barsShown() const { return static_cast<int>(design_.barsAt(x_).size()); }

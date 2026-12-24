@@ -207,9 +207,14 @@ public:
     // Sapatas isoladas. Criar calcula a estrutura, se preciso, e escolhe as medidas; sem
     // nós, em todos os apoios possíveis e ainda sem sapata. As medidas nunca mudam
     // sozinhas depois: só ao editar ou pedir para redimensionar.
-    int createFootings(const model::Footing& data, const QSet<int>& nodes = {});
+    // Sapata de divisa: data.partner = 0 busca o pilar interno a partir do lado da divisa
+    // (0 = −X, 1 = +X, 2 = −Y, 3 = +Y); sem nodes, vale para os pilares mais próximos dela.
+    int createFootings(const model::Footing& data, const QSet<int>& nodes = {}, int limitSide = 0);
+    // Vigas baldrame entre fundações vizinhas, com a parede (N/m) em cima; devolve quantas.
+    int createGroundBeams(double width, double height, int material, double wall, double cover, const QSet<int>& nodes = {});
     bool changeFootings(const QSet<int>& ids, const std::function<void(model::Footing&)>& change);
-    bool resizeFootings(const QSet<int>& ids);
+    // anyPiles: nos blocos, escolhe também o número de estacas.
+    bool resizeFootings(const QSet<int>& ids, bool anyPiles = false);
     bool removeFootings(const QSet<int>& ids);
     const std::map<int, foundations::FootingDesign>& footingDesigns() const;
     // Escadas: encaixa uma em cada vão, partindo do lado dado, com degraus e espessura
@@ -323,6 +328,8 @@ private:
     mutable std::optional<std::vector<stairs::ElevatorCheck>> elevatorChecks_;
     void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;
+    // Com o outro pilar da associada ou da divisa e o alívio das vigas de equilíbrio.
+    foundations::Loads footingLoads(const model::StructuralModel& m, const model::Footing& footing) const;
     // Solo elástico: as medidas mudam as reações. Recalcula e aumenta as que deixarem de
     // atender, até estabilizar.
     void settleFootings(const QSet<int>& ids);

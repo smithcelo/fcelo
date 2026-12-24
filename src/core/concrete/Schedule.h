@@ -16,7 +16,7 @@ namespace viga::concrete {
 
 enum class Owner { Beam, Column, Slab, Footing, Stair };
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, SlabBottomX, SlabBottomY, SlabTop,
-                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, FootingX, FootingY, StairMain, StairCrossing,
+                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, FootingX, FootingY, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
                     StairTop, StairDistribution };
 
 struct Piece {

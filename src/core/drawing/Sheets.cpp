@@ -358,9 +358,7 @@ Drawing beamSection(const concrete::Design& d, const concrete::Params& p, double
     return out;
 }
 
-Drawing beamBlock(const SheetData& data, const Group& group) {
-    const auto& d = data.beams->at(group.ids.front());
-    const auto& params = data.model->details().at(group.ids.front()).params;
+Drawing beamBlock(const SheetData& data, const Group& group, const concrete::Design& d, const concrete::Params& params) {
     Drawing out;
     const double L = cm(d.length), h = cm(d.height);
     const Piece *stirrup = nullptr, *flange = nullptr;
@@ -789,10 +787,83 @@ void slabSheets(const SheetData& data, Kind& kind) {
 
 // ---------------------------------------------------------------- sapatas
 
+// Bloco sobre estacas: planta com as estacas e os tirantes, corte e a lista do que vai em cada lugar.
+Drawing capBlock(const SheetData& data, const Group& group, const foundations::FootingDesign& d, const model::Footing& f) {
+    Drawing out;
+    const auto plan = foundations::layoutOf(*data.model, f);
+    double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    for (const auto& q : plan.outline) x0 = std::min(x0, q[0]), x1 = std::max(x1, q[0]), y0 = std::min(y0, q[1]), y1 = std::max(y1, q[1]);
+    const double k = kZoom * 100, h = f.h * k, up = h + mm(26) - y0 * k + f.pileEmbed * k, cover = f.cover;
+    const auto at = [&](double x, double y) { return Point{(x - x0) * k, up + y * k}; };
+    Path outer{Layer::Concrete, {}, true, false};
+    for (const auto& q : plan.outline) outer.points.push_back(at(q[0], q[1]));
+    out.paths.push_back(std::move(outer));
+    for (const auto& q : plan.piles) out.circles.push_back({Layer::Axis, at(q[0], q[1]), f.pileDiameter / 2 * k, false});
+    const Point a = at(-d.ap / 2, -d.bp / 2), b = at(d.ap / 2, d.bp / 2);
+    out.rectangle(Layer::Concrete, a.x, a.y, b.x, b.y);
+    const std::size_t ring = plan.piles.size() == 5 ? 4 : plan.piles.size();
+    const foundations::CapBar* tie = nullptr;
+    for (const auto& bar : d.bars)
+        if (bar.use == foundations::CapUse::Tie) tie = &bar;
+    if (tie && ring > 1) {
+        const int sides = ring == 2 ? 1 : static_cast<int>(ring), each = tie->quantity / sides;
+        for (int i = 0; i < sides; ++i) {
+            const auto &p = plan.piles[static_cast<std::size_t>(i)], &q = plan.piles[(static_cast<std::size_t>(i) + 1) % ring];
+            const double length = std::hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / length, uy = (q[1] - p[1]) / length;
+            const double over = (tie->straight - length) / 2;
+            for (int j = 0; j < each; ++j) {
+                const double side = (j - (each - 1) / 2.0) * tie->spacing;
+                out.line(Layer::Steel, at(p[0] - ux * over - uy * side, p[1] - uy * over + ux * side), at(q[0] + ux * over - uy * side, q[1] + uy * over + ux * side));
+            }
+        }
+    }
+    const double top = up + y1 * k + mm(4), left = -mm(4);
+    dimension(out, {0, top}, {(x1 - x0) * k, top}, centimetres(x1 - x0));
+    dimension(out, {left, up + y0 * k}, {left, up + y1 * k}, centimetres(y1 - y0));
+    if (plan.piles.size() > 1)
+        dimension(out, {at(plan.piles[0][0], 0).x, top + mm(6)}, {at(plan.piles[f.turned && ring == 2 ? 0 : 1][0], 0).x, top + mm(6)},
+                  centimetres(std::abs(plan.piles[1][0] - plan.piles[0][0])));
+    // Corte paralelo a X.
+    const double wide = (x1 - x0) * k, base = f.pileEmbed * k;
+    out.rectangle(Layer::Concrete, 0, 0, wide, h);
+    for (const auto& q : plan.piles)
+        for (double side : {-0.5, 0.5}) {
+            const double x = (q[0] - x0 + side * f.pileDiameter) * k;
+            out.line(Layer::Axis, {x, -mm(5)}, {x, base});
+        }
+    for (double side : {-0.5, 0.5}) out.line(Layer::Concrete, {(-x0 + side * d.ap) * k, h}, {(-x0 + side * d.ap) * k, h + mm(8)});
+    if (tie) {
+        const double c = cover * k, z = std::max(base, c) + tie->diameter / 2 * k, hook = tie->hook * k;
+        out.paths.push_back({Layer::Steel, {{c, z + hook}, {c, z}, {wide - c, z}, {wide - c, z + hook}}, false, false});
+        out.paths.push_back({Layer::Stirrup, {{c, h - c - mm(4)}, {c, h - c}, {wide - c, h - c}, {wide - c, h - c - mm(4)}}, false, false});
+    }
+    dimension(out, {left, 0}, {left, h}, centimetres(f.h));
+    write(out, {wide / 2, -mm(9)}, "Corte (base " + centimetres(f.depth) + " cm abaixo do terreno, estaca " + centimetres(f.pileEmbed) + " cm dentro)", kSmall, Align::Center);
+    // O que vai em cada lugar.
+    double y = -mm(14);
+    for (std::size_t i = 0; i < group.pieces.size() && i < d.bars.size(); ++i, y -= mm(4)) {
+        const auto& p = group.pieces[i];
+        write(out, {0, y}, spaced(p) + ": " + d.bars[i].place, kSmall);
+        std::string shape;
+        if (p.side1 > 0) shape = centimetres(p.side0) + " × " + centimetres(p.side1) + ", pontas de " + centimetres(p.hook0);
+        else if (p.hook0 > 0) shape = "reta de " + centimetres(p.straight) + ", dobras de " + centimetres(p.hook0);
+        if (!shape.empty()) write(out, {mm(4), y -= mm(3.2)}, "(" + shape + ")", kSmall, Align::Left, 0, Layer::Dimension);
+    }
+    y = out.bounds().y1 + mm(4);
+    write(out, {0, y}, "Pilar " + centimetres(d.ap) + " × " + centimetres(d.bp) + ", " + fckText(d.fck) + ", cobrimento " + centimetres(f.cover) + " cm", kSmall);
+    write(out, {0, y + mm(4)}, std::to_string(f.piles) + " estaca(s) φ" + centimetres(f.pileDiameter) + " cm para " + plain(f.pileLoad / 1000) + " kN", kSmall);
+    y += mm(9);
+    const auto lines = wrap(group.names, 34);
+    for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(out, {0, y}, lines[i], kTitle);
+    return out;
+}
+
 Drawing footingBlock(const SheetData& data, const Group& group) {
     const auto& d = data.footings->at(group.ids.front());
     const auto& f = data.model->footings().at(group.ids.front());
+    if (f.kind == model::FootingKind::PileCap) return capBlock(data, group, d, f);
     Drawing out;
+    const auto place = foundations::layoutOf(*data.model, f);
     const double a = cm(f.a) * kZoom, b = cm(f.b) * kZoom, h = cm(f.h) * kZoom, ap = cm(d.ap) * kZoom, bp = cm(d.bp) * kZoom,
                  cover = cm(f.cover) * kZoom;
     const Piece *px = nullptr, *py = nullptr;
@@ -800,7 +871,30 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     // Planta.
     const double plan = h + mm(26);
     out.rectangle(Layer::Concrete, 0, plan, a, plan + b);
-    out.rectangle(Layer::Concrete, (a - ap) / 2, plan + (b - bp) / 2, (a + ap) / 2, plan + (b + bp) / 2);
+    // Os pilares e a viga, com a origem no nó.
+    const double ox = a / 2 - cm(place.cx) * kZoom, oy = plan + b / 2 - cm(place.cy) * kZoom;
+    out.rectangle(Layer::Concrete, ox - ap / 2, oy - bp / 2, ox + ap / 2, oy + bp / 2);
+    double lowest = plan, highest = plan + b, rightmost = a;
+    if (place.beam) {
+        const double half = cm(f.beamWidth) * kZoom / 2, t0 = cm(place.sign * place.from) * kZoom, t1 = cm(place.sign * place.to) * kZoom,
+                     far = cm(place.sign * place.distance) * kZoom, ap2 = cm(place.ap2) * kZoom, bp2 = cm(place.bp2) * kZoom;
+        const double u0 = std::min(t0, t1), u1 = std::max(t0, t1);
+        if (place.alongX) {
+            out.rectangle(Layer::Concrete, ox + u0, oy - half, ox + u1, oy + half);
+            out.rectangle(Layer::Concrete, ox + far - ap2 / 2, oy - bp2 / 2, ox + far + ap2 / 2, oy + bp2 / 2);
+            dimension(out, {ox, highest + mm(10)}, {ox + far, highest + mm(10)}, centimetres(place.distance));
+            rightmost = std::max({rightmost, ox + u1, ox + far + ap2 / 2});
+        } else {
+            out.rectangle(Layer::Concrete, ox - half, oy + u0, ox + half, oy + u1);
+            out.rectangle(Layer::Concrete, ox - ap2 / 2, oy + far - bp2 / 2, ox + ap2 / 2, oy + far + bp2 / 2);
+            dimension(out, {-mm(10), oy}, {-mm(10), oy + far}, centimetres(place.distance));
+            lowest = std::min(lowest, oy + u0), highest = std::max(highest, oy + u1);
+        }
+        if (f.kind == model::FootingKind::Boundary || f.atLimit) {
+            if (place.alongX) out.line(Layer::Axis, {ox + t0, plan - mm(3)}, {ox + t0, plan + b + mm(3)}, true);
+            else out.line(Layer::Axis, {-mm(3), oy + t0}, {a + mm(3), oy + t0}, true);
+        }
+    }
     if (px)
         for (int i = 0; i < px->quantity; ++i) {
             const double y = plan + cover + (b - 2 * cover) * (px->quantity > 1 ? static_cast<double>(i) / (px->quantity - 1) : 0.5);
@@ -814,10 +908,15 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     dimension(out, {0, plan + b + mm(4)}, {a, plan + b + mm(4)}, centimetres(f.a));
     dimension(out, {-mm(4), plan}, {-mm(4), plan + b}, centimetres(f.b));
     if (px) write(out, {a / 2, plan - mm(4)}, spaced(*px) + " (X)", kSmall, Align::Center);
-    if (py) write(out, {a + mm(4), plan + b / 2}, spaced(*py) + " (Y)", kSmall, Align::Center, 90);
+    if (py) write(out, {rightmost + mm(4), plan + b / 2}, spaced(*py) + " (Y)", kSmall, Align::Center, 90);
     // Corte paralelo a X.
     out.rectangle(Layer::Concrete, 0, 0, a, h);
-    for (double x : {(a - ap) / 2, (a + ap) / 2}) out.line(Layer::Concrete, {x, h}, {x, h + mm(8)});
+    if (place.beam && !place.alongX) {  // a viga em corte, em cima da aba
+        const double half = cm(f.beamWidth) * kZoom / 2, H = cm(f.beamHeight) * kZoom;
+        if (H > h + 1) out.rectangle(Layer::Concrete, a / 2 - half, h, a / 2 + half, H);
+    } else {
+        for (double x : {ox - ap / 2, ox + ap / 2}) out.line(Layer::Concrete, {x, h}, {x, h + mm(8)});
+    }
     if (px) {
         const double hook = cm(px->hook0) * kZoom;
         out.paths.push_back({Layer::Steel, {{cover, cover + hook}, {cover, cover}, {a - cover, cover}, {a - cover, cover + hook}}, false, false});
@@ -831,7 +930,8 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     write(out, {a / 2, -mm(4)}, "Corte (assentamento " + centimetres(f.depth) + " cm abaixo do terreno)", kSmall, Align::Center);
     double y = out.bounds().y1 + mm(4);
     write(out, {0, y}, "Pilar " + centimetres(d.ap) + " × " + centimetres(d.bp) + ", " + fckText(d.fck) + ", cobrimento " + centimetres(f.cover) + " cm", kSmall);
-    write(out, {0, y + mm(4)}, "Tensão no solo até " + plain(f.soil / 1000) + " kPa", kSmall);
+    write(out, {0, y + mm(4)}, "Tensão no solo até " + plain(f.soil / 1000) + " kPa" +
+                                   (place.beam ? ", viga de " + centimetres(f.beamWidth) + " × " + centimetres(f.beamHeight) + " ao lado" : std::string()), kSmall);
     y += mm(9);
     const auto lines = wrap(group.names, 34);
     for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(out, {0, y}, lines[i], kTitle);
@@ -1066,7 +1166,7 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  for (const auto& h : d.hangings) key << " h" << tenth(h.x) << ' ' << h.count;
                  for (double x : d.supports) key << " s" << tenth(x);
              })) {
-            kind.block(beamBlock(data, group));
+            kind.block(beamBlock(data, group, data.beams->at(group.ids.front()), m.details().at(group.ids.front()).params));
             kind.list(group);
         }
         kind.compose(out);
@@ -1097,15 +1197,31 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
         kind.compose(out);
     }
     {
-        Kind kind(data, "ARMAÇÃO DAS SAPATAS");
+        Kind kind(data, std::any_of(m.footings().begin(), m.footings().end(), [](const auto& f) { return f.second.kind != model::FootingKind::Isolated; })
+                            ? "ARMAÇÃO DAS FUNDAÇÕES" : "ARMAÇÃO DAS SAPATAS");
         for (const auto& group : gather(data, Owner::Footing, [&](int id, std::ostream& key) {
                  const auto& f = m.footings().at(id);
                  const auto& d = data.footings->at(id);
                  key << tenth(f.a) << ' ' << tenth(f.b) << ' ' << tenth(f.h) << ' ' << tenth(f.depth) << ' ' << tenth(f.cover) << ' '
                      << tenth(d.ap) << ' ' << tenth(d.bp) << ' ' << d.fck << ' ' << f.soil;
+                 if (f.kind == model::FootingKind::Isolated) return;
+                 const auto place = foundations::layoutOf(m, f);
+                 for (const auto& q : place.outline) key << ' ' << tenth(q[0]) << ' ' << tenth(q[1]);
+                 for (const auto& q : place.piles) key << " e" << tenth(q[0]) << ' ' << tenth(q[1]);
+                 key << " k" << static_cast<int>(f.kind) << ' ' << tenth(f.beamWidth) << ' ' << tenth(f.beamHeight) << ' ' << tenth(place.distance)
+                     << ' ' << place.alongX << place.sign << ' ' << tenth(f.pileDiameter) << ' ' << f.pileLoad;
              })) {
-            kind.block(footingBlock(data, group));
-            kind.list(group);
+            // A viga da sapata de divisa ou associada tem desenho e lista próprios.
+            Group slab = group, girder = group;
+            std::erase_if(slab.pieces, [](const Piece& p) { return p.part == 1; });
+            std::erase_if(girder.pieces, [](const Piece& p) { return p.part != 1; });
+            kind.block(footingBlock(data, slab));
+            kind.list(slab);
+            const auto& d = data.footings->at(group.ids.front());
+            if (girder.pieces.empty() || !d.beam) continue;
+            for (auto& name : girder.names) name = "Viga da " + name;
+            kind.block(beamBlock(data, girder, *d.beam, d.beamParams));
+            kind.list(girder);
         }
         kind.compose(out);
     }

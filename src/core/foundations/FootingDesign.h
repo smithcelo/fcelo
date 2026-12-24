@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Design.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
 #include "core/results/Results3d.h"
@@ -9,8 +10,9 @@
 #include <string>
 #include <vector>
 
-// Sapatas isoladas rígidas: tensões no solo e área comprimida (NBR 6122:2019) e
-// dimensionamento do concreto (NBR 6118:2023, 22.6). Unidades SI.
+// Fundações: sapatas isoladas, de divisa e associadas (tensões no solo e área comprimida pela
+// NBR 6122:2019, concreto pela NBR 6118:2023, 22.6) e blocos sobre estacas (bielas de Blévot).
+// Unidades SI.
 namespace viga::foundations {
 
 // Solo elástico que não traciona: a tensão varia num plano e é zero onde
@@ -35,6 +37,22 @@ struct Loads {
     std::vector<Case> soil;      // de serviço: comparadas com a tensão admissível
     std::vector<Case> ultimate;  // de cálculo: concreto e armadura
     double starter = 0;          // bitola do arranque do pilar; 0 = pilar ainda não detalhado
+    // O outro pilar da sapata associada ou o interno da viga de equilíbrio, nos mesmos casos.
+    std::vector<Case> partnerSoil, partnerUltimate;
+    double partnerStarter = 0;
+    // Casos a mais, com o alívio ou o acréscimo de uma viga de equilíbrio que chega aqui.
+    std::vector<Case> extraSoil, extraUltimate;
+};
+
+// Barra de um bloco sobre estacas. side0 e side1: lados de um estribo fechado.
+enum class CapUse { Tie, Top, Mesh, Skin, Stirrup };
+struct CapBar {
+    CapUse use = CapUse::Tie;
+    int quantity = 0;
+    double diameter = 0, spacing = 0, length = 0;  // length com os ganchos
+    double straight = 0, hook = 0, side0 = 0, side1 = 0;
+    std::string place;  // onde vai: "sobre as estacas, paralelas a X"
+    double mass() const;
 };
 
 struct Direction {
@@ -80,7 +98,45 @@ struct FootingDesign {
     std::string settlementCase;
     bool ok() const { return errors.empty() && failures.empty(); }
     double worst(double soilLimit) const;  // maior aproveitamento (solo e diagonal)
+
+    model::FootingKind kind = model::FootingKind::Isolated;
+    // Deslizamento em cada caso de Loads::soil: peso total e força horizontal, para somar as
+    // fundações ligadas por vigas baldrame.
+    std::vector<std::array<double, 3>> sliders;
+    std::string slidingFailure;         // o texto que está em failures, se escorrega sozinha
+    // Divisa e associada.
+    model::ElementId partner = 0;       // o outro pilar
+    double ap2 = 0, bp2 = 0;
+    std::vector<double> lifts;          // R1 − N1 em cada caso de serviço: alivia o pilar interno
+    std::vector<double> liftsUltimate;
+    double reaction = 0, lift = 0;      // R1 e R1 − N1 do caso que manda no solo
+    concrete::Params beamParams;
+    std::optional<concrete::Design> beam;
+    double beamStart = 0;               // do nó ao começo da viga, no sentido do outro pilar
+    // Bloco sobre estacas.
+    double pilePeak = 0, pileLowest = 0;           // serviço, com o peso do bloco
+    double pileUltimate = 0;                       // de cálculo, sem o peso
+    double depth = 0, leastDepth = 0, mostDepth = 0;  // d e os limites pelas bielas de 45° a 55°
+    double strutColumn = 0, strutPile = 0, limitColumn = 0, limitPile = 0;  // Pa
+    double tie = 0, tieSteel = 0;                  // força e As por lado (ou na faixa)
+    std::vector<CapBar> bars;
 };
+
+// Geometria em planta, com a origem no nó: vale com ou sem cálculo.
+struct Layout {
+    std::string error;
+    model::ElementId column = 0, partner = 0;
+    double ap = 0, bp = 0, ap2 = 0, bp2 = 0;       // pilares, em X e Y
+    double cx = 0, cy = 0;                         // centro
+    std::vector<std::array<double, 2>> outline;    // contorno, anti-horário
+    std::vector<std::array<double, 2>> piles;
+    double area = 0, volume = 0;
+    double height = 0;                             // do topo à base
+    // Viga de equilíbrio ou de rigidez: do começo ao fim, no sentido do outro pilar.
+    bool beam = false, alongX = true;
+    double sign = 1, distance = 0, from = 0, to = 0;
+};
+Layout layoutOf(const model::StructuralModel& m, const model::Footing& f);
 
 // Recalque diferencial entre duas sapatas, dividido pela distância entre elas.
 struct Distortion {
@@ -109,4 +165,16 @@ std::optional<model::Footing> sizeFooting(const model::StructuralModel& m, model
                                           const Loads& loads, std::string* error = nullptr);
 // Sapatas que se sobrepõem a esta, em planta.
 std::vector<int> overlapping(const model::StructuralModel& m, const model::Footing& footing);
+// "S3" nas sapatas, "B3" nos blocos sobre estacas.
+std::string nameOf(const model::Footing& f);
+// O apoio de pilar mais próximo, alinhado com o nó, andando em X (alongX) ou Y no sentido sign.
+model::NodeId alignedColumn(const model::StructuralModel& m, model::NodeId node, bool alongX, int sign);
+// O que cada sapata de divisa tira do pilar interno, nos casos de serviço e nos últimos.
+std::array<std::vector<double>, 2> strapLifts(const model::StructuralModel& m, const model::Footing& f, const Loads& loads);
+// Uma viga baldrame liga os nós: o deslizamento passa a ser verificado no conjunto.
+void shareSliding(const model::StructuralModel& m, std::map<int, FootingDesign>& designs);
+
+// Vigas baldrame: os vãos entre fundações vizinhas, alinhadas em X ou em Y, que ainda não têm
+// viga. nodes vazio: todas.
+std::vector<std::array<model::NodeId, 2>> groundSpans(const model::StructuralModel& m, const std::vector<model::NodeId>& nodes);
 }

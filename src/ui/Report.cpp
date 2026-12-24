@@ -516,7 +516,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         for (const auto& d : doc.stairDesigns()) out += stairReportHtml(m, d);
     }
     if (!m.footings().empty()) {
-        out += QString("<h2 style='page-break-before:always'>%1. Sapatas</h2>").arg(chapter++);
+        out += QString("<h2 style='page-break-before:always'>%1. Fundações</h2>").arg(chapter++);
         out += footingsHtml(m, doc.footingDesigns());
         for (const auto& [id, d] : doc.footingDesigns()) out += footingReportHtml(m, m.footings().at(id), d);
     }
@@ -757,15 +757,33 @@ QString resultsCsv(const Document& doc) {
               "Situação", "Recalque (mm)"});
         for (const auto& [id, d] : doc.footingDesigns()) {
             const auto& f = m.footings().at(id);
+            if (f.kind == model::FootingKind::PileCap) continue;
             for (int k = 0; k < 2; ++k) {
                 const auto& bars = d.steel[static_cast<std::size_t>(k)];
-                line({QString("S%1").arg(id), d.column ? name(m, d.column) : QString(), num(f.a * 100, 0),
+                line({QString::fromStdString(foundations::nameOf(f)), d.column ? name(m, d.column) : QString(), num(f.a * 100, 0),
                       num(f.b * 100, 0), num(f.h * 100, 0), num(d.peak / 1000, 1), num(f.soil / 1000, 1),
                       k ? "Y" : "X", num(bars.md / 1000, 2), num(bars.required * 1e4, 2), QString::number(bars.bars),
                       trimmed(bars.diameter * 1000), num(bars.spacing * 100, 1), num(bars.length, 2),
                       num(bars.mass, 2), d.ok() ? "atende" : "não atende",
                       d.settlements.empty() ? QString() : num(d.settlement * 1000, 2)});
             }
+        }
+    }
+
+    const bool caps = std::any_of(m.footings().begin(), m.footings().end(),
+                                  [](const auto& f) { return f.second.kind == model::FootingKind::PileCap; });
+    if (caps) {
+        title("BLOCOS SOBRE ESTACAS");
+        line({"Bloco", "Pilar", "Estacas", "Diâmetro (cm)", "Entre eixos (cm)", "h (cm)", "Estaca mais carregada (kN)", "Admissível (kN)",
+              "Armadura", "Barras", "Bitola (mm)", "Espaçamento (cm)", "Comprimento (m)", "Massa (kg)", "Situação"});
+        for (const auto& [id, d] : doc.footingDesigns()) {
+            const auto& f = m.footings().at(id);
+            if (f.kind != model::FootingKind::PileCap) continue;
+            for (const auto& bar : d.bars)
+                line({QString::fromStdString(foundations::nameOf(f)), d.column ? name(m, d.column) : QString(), QString::number(f.piles),
+                      num(f.pileDiameter * 100, 0), num(f.pileSpacing * 100, 0), num(f.h * 100, 0), num(d.pilePeak / 1000, 1),
+                      num(f.pileLoad / 1000, 1), QString::fromStdString(bar.place), QString::number(bar.quantity), trimmed(bar.diameter * 1000),
+                      num(bar.spacing * 100, 1), num(bar.length, 2), num(bar.mass(), 2), d.ok() ? "atende" : "não atende"});
         }
     }
 

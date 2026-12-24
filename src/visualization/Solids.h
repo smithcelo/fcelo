@@ -4,6 +4,7 @@
 #include "core/stairs/Stairs.h"
 #include "visualization/Camera3D.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -54,6 +55,14 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id);
 Solid columnCut(const model::StructuralModel& m, model::ElementId id, double z);
 // Laje com o topo na cota dos cantos.
 Solid slabSolid(const model::StructuralModel& m, int id);
+// Partes de uma fundação, em planta (X, Y a partir do nó) e em altura (0 no nó, para baixo
+// negativo): sapata, viga e, nos blocos, um metro de cada estaca.
+struct FootingPart {
+    std::vector<std::array<double, 2>> outline;
+    double low = 0, high = 0;
+    bool pile = false;
+};
+std::vector<FootingPart> footingParts(const model::StructuralModel& m, const model::Footing& f);
 Solid footingSolid(const model::StructuralModel& m, int id);
 Solid stairSolid(int id, const stairs::Layout& layout, double thickness);
 

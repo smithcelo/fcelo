@@ -111,7 +111,7 @@ TEST(Model3d, FileUsesFormat4OnlyWhenThereIsDepth) {
 
     // Profundidade num arquivo 3.x é arquivo estragado; versão 8 é de um programa mais novo.
     EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"3.2\"")), std::runtime_error);
-    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"12.0\"")), std::runtime_error);
+    EXPECT_THROW(persistence::fromJson(replaced(text, "\"4.0\"", "\"13.0\"")), std::runtime_error);
 }
 
 TEST(Model3d, ExampleBuildingOpens) {

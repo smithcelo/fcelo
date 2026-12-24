@@ -90,3 +90,18 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
   αb = 1, e entra a 2ª ordem da faixa.
 - De memória, sem fonte conferida: mínimo de 6 barras em seção circular e dispensa de ganchos com
   estribo circular (18.4.2.2 e 18.2.4).
+
+## Fundações (0.34.0)
+
+- Bastos, UNESP, Blocos de fundação: https://wwwp.feb.unesp.br/pbastos/concreto3/Blocos.pdf.
+  Exemplos 1 (duas estacas), 2 (três) e 3 (quatro) nos testes: armadura, ângulo, limites de altura
+  e tensões das bielas a menos de 1%. Junto ao pilar, o texto usa a carga sem o peso do bloco; o
+  SIGMA usa a da estaca mais carregada em todas. O caso de cinco estacas não tem exemplo lá: só as
+  fórmulas. Em uma estaca, 25% da carga (o texto desconta a largura do pilar).
+- Bastos, UNESP, Sapatas de fundação: https://wwwp.feb.unesp.br/pbastos/concreto3/Sapatas.pdf.
+  - Exemplo 8, divisa com viga de equilíbrio: R1 de 628,6 kN e alívio de 78,6 kN iguais. O momento
+    máximo da viga fica 6% abaixo, porque o texto não desconta a folga de 2,5 cm até a divisa.
+  - Exemplo 9, associada: posição da resultante igual; momentos da viga a 2% (−1.646 kN·m) e 3%
+    (+708 kN·m).
+- A viga de rigidez e a de equilíbrio são calculadas como barras, apoiadas nos pilares e
+  empurradas pelo solo, com a tensão em plano.

@@ -542,7 +542,7 @@ int StructuralModel::footingAt(NodeId node) const {
 std::map<NodeId, SoilSpring> StructuralModel::soilSprings() const {
     std::map<NodeId, SoilSpring> out;
     for (const auto& [id, f] : footings_)
-        if (f.subgrade > 0)
+        if (f.subgrade > 0 && f.kind == FootingKind::Isolated)
             out[f.node] = {f.subgrade * f.a * f.b, f.subgrade * f.a * f.b * f.b * f.b / 12,
                            f.subgrade * f.b * f.a * f.a * f.a / 12};
     return out;
@@ -564,6 +564,38 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     if (!(f.phi >= 0 && f.phi <= 0.04)) return "Bitola inválida.";
     if (!(f.subgrade == 0 || (f.subgrade >= 1e6 && f.subgrade <= 1e10)))
         return "O coeficiente de reação do solo deve ficar entre 1000 e 10 000 000 kN/m³ (0 = apoio sem recalque).";
+    if (f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined) {
+        if (!f.partner || f.partner == f.node) return "Escolha o outro pilar da sapata.";
+        if (!nodes_.count(f.partner) || !supports_.count(f.partner)) return "O outro pilar precisa de um apoio no pé.";
+        if (!(f.gap >= 0 && f.gap <= 1)) return "A folga até a divisa deve ficar entre 0 e 1 m.";
+        if (!(f.beamWidth >= 0.12 && f.beamWidth <= 3)) return "A largura da viga deve ficar entre 12 cm e 3 m.";
+        if (!(f.beamHeight >= 0.2 && f.beamHeight <= 5)) return "A altura da viga deve ficar entre 20 cm e 5 m.";
+        if (!(std::abs(f.shift) <= 30)) return "O centro da sapata está longe demais do pilar.";
+    } else {
+        f.partner = 0;
+    }
+    // Campos dos outros tipos ficam no valor inicial, como num arquivo reaberto.
+    const Footing usual;
+    if (f.kind != FootingKind::PileCap) {
+        f.piles = usual.piles, f.pileDiameter = usual.pileDiameter, f.pileLoad = usual.pileLoad, f.pileSpacing = usual.pileSpacing;
+        f.pileEmbed = usual.pileEmbed, f.pileMargin = usual.pileMargin, f.turned = usual.turned;
+    }
+    if (!f.partner) {
+        f.gap = usual.gap, f.atLimit = usual.atLimit, f.shift = usual.shift;
+        f.beamWidth = usual.beamWidth, f.beamHeight = usual.beamHeight;
+    }
+    if (f.kind == FootingKind::Combined && footingAt(f.partner)) return "O outro pilar já tem fundação própria: exclua-a antes.";
+    if (f.kind == FootingKind::PileCap) {
+        if (f.piles < 1 || f.piles > 5) return "O bloco pode ter de 1 a 5 estacas.";
+        if (!(f.pileDiameter >= 0.15 && f.pileDiameter <= 2)) return "O diâmetro das estacas deve ficar entre 15 cm e 2 m.";
+        if (!(f.pileLoad >= 10e3 && f.pileLoad <= 20e6)) return "A carga admissível da estaca deve ficar entre 10 e 20 000 kN.";
+        if (!(f.pileSpacing > f.pileDiameter && f.pileSpacing <= 10)) return "A distância entre estacas deve passar do diâmetro e ir até 10 m.";
+        if (!(f.pileEmbed >= 0.03 && f.pileEmbed <= 0.5)) return "A estaca deve entrar no bloco de 3 a 50 cm.";
+        if (!(f.pileMargin >= 0.05 && f.pileMargin <= 1)) return "A folga da estaca à face do bloco deve ficar entre 5 cm e 1 m.";
+    }
+    for (const auto& [id, other] : footings_)
+        if (other.kind == FootingKind::Combined && other.partner == f.node && id != f.id)
+            return "Este pilar já está na sapata associada S" + std::to_string(id) + ".";
     if (f.id && !footings_.count(f.id)) return "Sapata inexistente.";
     const int there = footingAt(f.node);
     if (!f.id) f.id = there ? there : footings_.empty() ? 1 : footings_.rbegin()->first + 1;

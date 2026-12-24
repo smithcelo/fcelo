@@ -28,6 +28,8 @@ inline constexpr int kFormatMajorMesh = 9;
 inline constexpr int kFormatMajorRibs = 10;
 // Com mais de 12 barras fixadas numa face de pilar (parede) ou no anel:
 inline constexpr int kFormatMajorWalls = 11;
+// Com sapata de divisa ou associada, ou bloco sobre estacas:
+inline constexpr int kFormatMajorFoundations = 12;
 
 struct Project {
     model::StructuralModel model;

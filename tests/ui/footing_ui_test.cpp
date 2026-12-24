@@ -321,7 +321,7 @@ TEST(FootingsUi, DialogSizesEveryFootingAndTheRestOfTheProgramFollows) {
     EXPECT_NEAR(t.footingVolume, volume, 1e-9);
     EXPECT_NEAR(t.footingSteelMass, steel, 1e-6);
     const QString html = reportHtml(s.doc(), {}, 600);
-    EXPECT_TRUE(html.contains("9. Sapatas"));
+    EXPECT_TRUE(html.contains("9. Fundações"));
     EXPECT_TRUE(html.contains("10. Quantitativo de materiais"));
     EXPECT_TRUE(resultsCsv(s.doc()).contains("SAPATAS"));
     if (const char* folder = std::getenv("VIGA_SHOTS"))

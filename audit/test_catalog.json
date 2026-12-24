@@ -5610,6 +5610,206 @@
       "gtest": null,
       "criterion": "O usuário abre o exemplo, vê as seções em 3D, a janela de cada pilar e a prancha",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-FUN-003-01",
+      "name": "Três exemplos da apostila da UNESP",
+      "objective": "Três exemplos da apostila da UNESP",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-003",
+      "gtest": "PileCap.StrutsMatchThreePublishedExamples",
+      "criterion": "Armadura, ângulo, altura e tensões das bielas a 1%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-003-02",
+      "name": "Equilíbrio sobre a estaca",
+      "objective": "Equilíbrio sobre a estaca",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-003",
+      "gtest": "PileCap.TiesBalanceTheStrutsAtEachPile",
+      "criterion": "Tirante igual à reação dividida pela tangente da biela, a 0,2%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-003-03",
+      "name": "Carga em cada estaca",
+      "objective": "Carga em cada estaca",
+      "type": "unitario",
+      "featureId": "FUN-003",
+      "gtest": "PileCap.LoadsWithMomentsReachThePiles",
+      "criterion": "N/n ± M/e, estaca puxada e momento que a disposição não segura",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-003-04",
+      "name": "Forma do bloco",
+      "objective": "Forma do bloco",
+      "type": "unitario",
+      "featureId": "FUN-003",
+      "gtest": "PileCap.ShapesHaveTheRightAreaAndCoverThePiles",
+      "criterion": "Área à mão e 15 cm de concreto em volta de cada estaca",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-003-05",
+      "name": "Número de estacas",
+      "objective": "Número de estacas",
+      "type": "unitario",
+      "featureId": "FUN-003",
+      "gtest": "PileCap.SizingUsesTheFewestPiles",
+      "criterion": "O menor que atende, de 1 a 5",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-004-01",
+      "name": "Exemplo da apostila da UNESP",
+      "objective": "Exemplo da apostila da UNESP",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-004",
+      "gtest": "BoundaryFooting.StrapBeamMatchesThePublishedExample",
+      "criterion": "Reação e alívio a 0,1%; momento da viga igual ao da conta com a folga até a divisa",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-004-02",
+      "name": "Quatro sentidos, com momento e força horizontal",
+      "objective": "Quatro sentidos, com momento e força horizontal",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-004",
+      "gtest": "BoundaryFooting.KeepsTheBalanceWithMomentsAndEitherSide",
+      "criterion": "Equilíbrio exato e o mesmo aço em X, Y e nos dois lados",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-004-03",
+      "name": "Pilar interno levantado e desalinhado",
+      "objective": "Pilar interno levantado e desalinhado",
+      "type": "unitario",
+      "featureId": "FUN-004",
+      "gtest": "BoundaryFooting.SaysWhenTheInnerColumnIsLifted",
+      "criterion": "Avisa e explica",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-004-04",
+      "name": "Fundação do pilar interno",
+      "objective": "Fundação do pilar interno",
+      "type": "integracao",
+      "featureId": "FUN-004",
+      "gtest": "FoundationUi.InnerFootingIsCheckedWithAndWithoutTheStrapRelief",
+      "criterion": "O alívio não conta a favor",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-005-01",
+      "name": "Exemplo da apostila da UNESP",
+      "objective": "Exemplo da apostila da UNESP",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-005",
+      "gtest": "CombinedFooting.DimensionsAndGirderMatchThePublishedExample",
+      "criterion": "Resultante a 0,1%, tensão a 0,5% e momentos da viga a 3%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-005-02",
+      "name": "Escolha das medidas",
+      "objective": "Escolha das medidas",
+      "type": "unitario",
+      "featureId": "FUN-005",
+      "gtest": "CombinedFooting.SizingCoversBothColumnsAndBalancesTheSoil",
+      "criterion": "Cobre os dois pilares com tensão uniforme; na divisa, manda usar a viga se não couber",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-006-01",
+      "name": "Vãos e deslizamento em conjunto",
+      "objective": "Vãos e deslizamento em conjunto",
+      "type": "unitario",
+      "featureId": "FUN-006",
+      "gtest": "GroundBeams.LinkNeighboursOnceAndShareTheSliding",
+      "criterion": "Só vizinhos sem viga; segurança igual à conta à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-006-02",
+      "name": "Comando no programa",
+      "objective": "Comando no programa",
+      "type": "interface",
+      "featureId": "FUN-006",
+      "gtest": "FoundationUi.GroundBeamsAreCreatedDetailedAndLoaded",
+      "criterion": "Cria, carrega, detalha com 4 cm e desfaz",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-007-01",
+      "name": "Janela, memorial, pranchas e arquivo",
+      "objective": "Janela, memorial, pranchas e arquivo",
+      "type": "interface",
+      "featureId": "FUN-007",
+      "gtest": "FoundationUi.EveryKindIsCreatedDrawnListedAndUndone",
+      "criterion": "Os três tipos criados, listados, desenhados, salvos e desfeitos",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-007-02",
+      "name": "Modelo, formato e volume",
+      "objective": "Modelo, formato e volume",
+      "type": "integracao",
+      "featureId": "FUN-007",
+      "gtest": "Foundations.TheModelTheFileAndTheTakeoffKnowTheNewKinds",
+      "criterion": "Arquivo reaberto igual, versões antigas recusam, volumes à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-FUN-007-03",
+      "name": "Relação de aço",
+      "objective": "Relação de aço",
+      "type": "integracao",
+      "featureId": "FUN-007",
+      "gtest": "Foundations.ScheduleHasEveryBarOfTheNewKinds",
+      "criterion": "A massa da lista é a do cálculo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-VIS-022-01",
+      "name": "Teclas de cima e do teclado numérico",
+      "objective": "Teclas de cima e do teclado numérico",
+      "type": "interface",
+      "featureId": "VIS-022",
+      "gtest": "ShortcutsUi.NumberKeysChangeThePlotIn3dToo",
+      "criterion": "Cada tecla marca a vista dela; com Nó, vai para o campo X",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-VIS-023-01",
+      "name": "Fechar e reabrir",
+      "objective": "Fechar e reabrir",
+      "type": "interface",
+      "featureId": "VIS-023",
+      "gtest": "PanelsUi.PropertiesComeBackByButtonAndKey",
+      "criterion": "Volta pelo botão e por F4, com a seção da barra escolhida, e vem para a frente da aba Grupos",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-VIS-024-01",
+      "name": "Janela pequena e grande",
+      "objective": "Janela pequena e grande",
+      "type": "interface",
+      "featureId": "VIS-024",
+      "gtest": "DetailUi.LongDrawingsScrollDownToTheMoments",
+      "criterion": "Rola até o fim do diagrama; sem rolagem quando cabe",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-VAL-025-01",
+      "name": "Abrir o exemplo de fundações, usar as teclas 1 a 8 no 3D, fechar e reabrir o painel e rolar um detalhamento",
+      "objective": "Abrir o exemplo de fundações, usar as teclas 1 a 8 no 3D, fechar e reabrir o painel e rolar um detalhamento",
+      "type": "manual",
+      "featureId": "VAL-025",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
     }
   ]
 }

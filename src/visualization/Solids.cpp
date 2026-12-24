@@ -1,5 +1,6 @@
 #include "visualization/Solids.h"
 
+#include "core/foundations/FootingDesign.h"
 #include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Spatial.h"
@@ -242,15 +243,47 @@ Solid slabSolid(const model::StructuralModel& m, int id) {
     return out;
 }
 
+std::vector<FootingPart> footingParts(const model::StructuralModel& m, const model::Footing& f) {
+    std::vector<FootingPart> out;
+    const auto plan = foundations::layoutOf(m, f);
+    const double base = -plan.height;
+    out.push_back({plan.outline, base, f.kind == model::FootingKind::PileCap ? 0 : base + f.h, false});
+    if (plan.beam && plan.error.empty()) {
+        const auto strip = [&](double from, double to, double low) {
+            const double half = f.beamWidth / 2, t0 = std::min(plan.sign * from, plan.sign * to), t1 = std::max(plan.sign * from, plan.sign * to);
+            if (t1 - t0 < 1e-6 || low > -1e-6) return;
+            if (plan.alongX) out.push_back({{{t0, -half}, {t1, -half}, {t1, half}, {t0, half}}, low, 0, false});
+            else out.push_back({{{-half, t0}, {half, t0}, {half, t1}, {-half, t1}}, low, 0, false});
+        };
+        const double end = plan.from + (plan.alongX ? f.a : f.b);
+        strip(plan.from, end, base + f.h);  // sobre a sapata
+        strip(end, plan.to, base);
+    }
+    constexpr int kSides = 16;
+    for (const auto& pile : plan.piles) {
+        FootingPart part{{}, base - 1.0, base, true};
+        for (int i = 0; i < kSides; ++i) {
+            const double turn = 2 * std::numbers::pi * i / kSides;
+            part.outline.push_back({pile[0] + f.pileDiameter / 2 * std::cos(turn), pile[1] + f.pileDiameter / 2 * std::sin(turn)});
+        }
+        out.push_back(std::move(part));
+    }
+    return out;
+}
+
 Solid footingSolid(const model::StructuralModel& m, int id) {
     Solid out;
     out.item = {SolidKind::Footing, id};
     const auto& f = m.footings().at(id);
     const Point3 top = m.point3d(f.node);
-    Outline plan;
-    plan.parts = {box(-f.a / 2, -f.b / 2, f.a / 2, f.b / 2)};
-    plan.loops = plan.parts;
-    extrude(out, plan, top - Point3{0, 0, f.h}, top, {0, 1, 0}, {1, 0, 0});
+    for (const auto& part : footingParts(m, f)) {
+        Outline plan;
+        plan.parts.emplace_back();
+        for (const auto& p : part.outline) plan.parts.front().push_back({p[0], p[1]});
+        plan.loops = plan.parts;
+        plan.smooth = part.pile;
+        extrude(out, plan, top + Point3{0, 0, part.low}, top + Point3{0, 0, part.high}, {0, 1, 0}, {1, 0, 0});
+    }
     return out;
 }
 

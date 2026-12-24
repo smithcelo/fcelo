@@ -43,8 +43,10 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
+    void fitText();
     concrete::Design design_;
     double x_ = 0;
 };

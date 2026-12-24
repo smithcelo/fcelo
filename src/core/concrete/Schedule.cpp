@@ -213,6 +213,25 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
     Params p;
     p.fck = d.fck;
     Numbering list(out);
+    if (f.kind == model::FootingKind::PileCap) {
+        for (const auto& bar : d.bars) {
+            Piece piece;
+            piece.owner = Owner::Footing, piece.id = d.id, piece.place = "B" + std::to_string(d.id);
+            switch (bar.use) {
+            case foundations::CapUse::Tie: piece.use = BarUse::CapTie; break;
+            case foundations::CapUse::Top: piece.use = BarUse::CapTop; break;
+            case foundations::CapUse::Mesh: piece.use = BarUse::CapMesh; break;
+            case foundations::CapUse::Skin: piece.use = BarUse::CapSkin; break;
+            case foundations::CapUse::Stirrup: piece.use = BarUse::CapStirrup; break;
+            }
+            piece.diameter = bar.diameter, piece.grade = steelGrade(bar.diameter, p.fyk);
+            piece.quantity = bar.quantity, piece.length = bar.length;
+            piece.straight = bar.straight, piece.hook0 = piece.hook1 = bar.hook;
+            piece.side0 = bar.side0, piece.side1 = bar.side1, piece.spacing = bar.spacing;
+            list.add(std::move(piece));
+        }
+        return;
+    }
     for (std::size_t k = 0; k < 2; ++k) {
         const auto& s = d.steel[k];
         Piece piece;
@@ -225,6 +244,12 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
         piece.spacing = s.spacing;
         piece.lap = lapLength(p, s.diameter, true);
         list.add(std::move(piece));
+    }
+    if (d.beam) {
+        Piece base;
+        base.owner = Owner::Footing, base.id = d.id, base.place = "S" + std::to_string(d.id) + " viga";
+        base.part = 1;  // a viga; as barras dela têm numeração própria
+        beam(d.beamParams, *d.beam, base, out);
     }
 }
 

@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorWalls)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFoundations)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -221,6 +221,16 @@ Project fromJson(const std::string& text) {
             f.cover = s.value("cover", f.cover), f.phi = s.value("phi", 0.0);
             f.subgrade = s.value("subgrade", 0.0);
             if (p.model.groups().count(s.value("group", 0))) f.group = s.value("group", 0);
+            const int kind = s.value("kind", 0);
+            if (kind < 0 || kind > 3) throw std::runtime_error("Tipo de fundação desconhecido.");
+            f.kind = static_cast<model::FootingKind>(kind);
+            f.partner = s.value("partner", 0);
+            f.gap = s.value("gap", f.gap), f.atLimit = s.value("atLimit", false), f.shift = s.value("shift", 0.0);
+            f.beamWidth = s.value("beamWidth", f.beamWidth), f.beamHeight = s.value("beamHeight", f.beamHeight);
+            f.piles = s.value("piles", f.piles), f.pileDiameter = s.value("pileDiameter", f.pileDiameter);
+            f.pileLoad = s.value("pileLoad", f.pileLoad), f.pileSpacing = s.value("pileSpacing", f.pileSpacing);
+            f.pileEmbed = s.value("pileEmbed", f.pileEmbed), f.pileMargin = s.value("pileMargin", f.pileMargin);
+            f.turned = s.value("turned", false);
             if (!p.model.insertFooting(f)) throw std::runtime_error("Sapata inválida ou repetida.");
         }
         for (const auto& s : j.value("slabs", Json::array())) {
@@ -333,7 +343,10 @@ std::string toJson(const Project& p) {
     const bool ribbed = std::any_of(p.model.slabs().begin(), p.model.slabs().end(), [](const auto& s) { return s.second.ribbed(); });
     const bool walls = std::any_of(p.model.details().begin(), p.model.details().end(),
                                    [](const auto& d) { return d.second.barsB > 12 || d.second.barsH > 12; });
-    const int major = walls        ? kFormatMajorWalls
+    const bool linked = std::any_of(p.model.footings().begin(), p.model.footings().end(),
+                                    [](const auto& f) { return f.second.kind != model::FootingKind::Isolated; });
+    const int major = linked       ? kFormatMajorFoundations
+                      : walls      ? kFormatMajorWalls
                       : ribbed     ? kFormatMajorRibs
                       : meshed     ? kFormatMajorMesh
                       : stairs     ? kFormatMajorStairs
@@ -342,7 +355,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -535,11 +548,18 @@ std::string toJson(const Project& p) {
                                   {"suspended", e.suspended}, {"capacity", e.capacity}, {"impact", e.impact},
                                   {"bearing", e.bearing}, {"group", e.group}});
     j.erase("footings");
-    for (const auto& [id, f] : p.model.footings())
-        j["footings"].push_back({{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
-                                 {"h", f.h}, {"depth", f.depth}, {"soil", f.soil}, {"soilWeight", f.soilWeight},
-                                 {"friction", f.friction}, {"cover", f.cover}, {"phi", f.phi}, {"group", f.group},
-                                 {"subgrade", f.subgrade}});
+    for (const auto& [id, f] : p.model.footings()) {
+        Json item = {{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
+                     {"h", f.h}, {"depth", f.depth}, {"soil", f.soil}, {"soilWeight", f.soilWeight},
+                     {"friction", f.friction}, {"cover", f.cover}, {"phi", f.phi}, {"group", f.group},
+                     {"subgrade", f.subgrade}};
+        if (f.kind != model::FootingKind::Isolated)
+            item.update({{"kind", static_cast<int>(f.kind)}, {"partner", f.partner}, {"gap", f.gap}, {"atLimit", f.atLimit},
+                         {"shift", f.shift}, {"beamWidth", f.beamWidth}, {"beamHeight", f.beamHeight}, {"piles", f.piles},
+                         {"pileDiameter", f.pileDiameter}, {"pileLoad", f.pileLoad}, {"pileSpacing", f.pileSpacing},
+                         {"pileEmbed", f.pileEmbed}, {"pileMargin", f.pileMargin}, {"turned", f.turned}});
+        j["footings"].push_back(std::move(item));
+    }
     return j.dump(2) + "\n";
 }
 

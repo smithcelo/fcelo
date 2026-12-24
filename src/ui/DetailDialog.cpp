@@ -5,6 +5,7 @@
 #include "ui/ActionDialogs.h"
 #include "ui/DetailViews.h"
 #include "ui/ResultsText.h"
+#include "ui/Scroll.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -176,7 +177,9 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     leftLayout->addLayout(form);
     leftLayout->addWidget(new QLabel(tr("Opções de bitola (clique para escolher):")));
     leftLayout->addWidget(tabs, 1);
-    left->setMaximumWidth(330);
+    tabs->setMinimumHeight(180);
+    auto* side = scrollable(left, false);
+    side->setFixedWidth(330);
 
     elevation_ = new BeamElevation;
     section_ = new SectionDrawing;
@@ -186,17 +189,22 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     connect(elevation_, &BeamElevation::picked, this, [this](double x) { section_->setDesign(design_, x); });
 
     auto* drawings = new QSplitter(Qt::Horizontal);
-    drawings->addWidget(elevation_);
-    drawings->addWidget(section_);
+    drawings->addWidget(scrollable(elevation_, true, {340, 260}));
+    drawings->addWidget(scrollable(section_, false, {270, 260}));
     drawings->setStretchFactor(0, 1);
     auto* right = new QSplitter(Qt::Vertical);
     right->addWidget(drawings);
     right->addWidget(report_);
     right->setStretchFactor(0, 4);
     right->setStretchFactor(1, 1);
+    // Os desenhos ficam com o espaço; o texto rola.
+    right->setChildrenCollapsible(false);
+    right->setSizes({560, 160});
+    drawings->setChildrenCollapsible(false);
+    drawings->setSizes({620, 270});
 
     auto* top = new QHBoxLayout;
-    top->addWidget(left);
+    top->addWidget(side);
     top->addWidget(right, 1);
 
     status_ = new QLabel;

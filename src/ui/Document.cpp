@@ -322,9 +322,7 @@ std::map<int, model::Footing> Document::standardFootings(const QSet<int>& ids, i
     std::string why;
     const auto& m = project_.model;
     auto out = sizing::standardFootings(m, {ids.begin(), ids.end()}, types, [&](int id) {
-        int column = 0;
-        foundations::checkNode(m, m.footings().at(id).node, &column);
-        return footingLoads(m.footings().at(id).node, column);
+        return footingLoads(m, m.footings().at(id));
     }, &why);
     if (!why.empty()) refuse(why);
     return out;
@@ -770,28 +768,90 @@ foundations::Loads Document::footingLoads(int node, int column) const {
     return out;
 }
 
+foundations::Loads Document::footingLoads(const model::StructuralModel& m, const model::Footing& f) const {
+    using model::FootingKind;
+    const auto of = [&](int node) {
+        int column = 0;
+        foundations::checkNode(m, node, &column);
+        return footingLoads(node, column);
+    };
+    auto out = of(f.node);
+    if (f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined) {
+        auto other = of(f.partner);
+        // Viga de equilíbrio que chega a um pilar da associada: o alívio é desprezado; o acréscimo, não.
+        if (f.kind == FootingKind::Combined)
+            for (const auto& [id, g] : m.footings()) {
+                if (g.kind != FootingKind::Boundary || (g.partner != f.node && g.partner != f.partner)) continue;
+                const auto lifts = foundations::strapLifts(m, g, of(g.node));
+                auto& hit = g.partner == f.node ? out : other;
+                for (const auto& [cases, extra] : {std::pair{&hit.soil, &lifts[0]}, std::pair{&hit.ultimate, &lifts[1]}})
+                    for (std::size_t i = 0; i < cases->size() && i < extra->size(); ++i) (*cases)[i].reaction[2] += std::max(0.0, -(*extra)[i]);
+            }
+        out.partnerSoil = other.soil, out.partnerUltimate = other.ultimate, out.partnerStarter = other.starter;
+        return out;
+    }
+    std::vector<double> soil(out.soil.size(), 0), ultimate(out.ultimate.size(), 0);
+    bool pulled = false;
+    for (const auto& [id, g] : m.footings()) {
+        if (g.kind != FootingKind::Boundary || g.partner != f.node || g.node == f.node) continue;
+        const auto lifts = foundations::strapLifts(m, g, of(g.node));
+        if (lifts[0].size() != soil.size() || lifts[1].size() != ultimate.size()) continue;
+        pulled = true;
+        for (std::size_t i = 0; i < soil.size(); ++i) soil[i] += lifts[0][i];
+        for (std::size_t i = 0; i < ultimate.size(); ++i) ultimate[i] += lifts[1][i];
+    }
+    if (pulled)
+        for (const auto& [cases, lifts, extra] : {std::tuple{&out.soil, &soil, &out.extraSoil}, std::tuple{&out.ultimate, &ultimate, &out.extraUltimate}})
+            for (std::size_t i = 0; i < cases->size(); ++i) {
+                auto c = (*cases)[i];
+                c.reaction[2] -= (*lifts)[i];
+                c.name += (*lifts)[i] > 0 ? ", com o alívio da viga de equilíbrio" : ", com a viga de equilíbrio";
+                if (c.reaction[2] > 0) extra->push_back(c);
+            }
+    return out;
+}
+
 const std::map<int, foundations::FootingDesign>& Document::footingDesigns() const {
     if (!footingDesigns_) {
         footingDesigns_.emplace();
         const auto blocked = designBlocked();
         for (const auto& [id, f] : project_.model.footings()) {
-            int column = 0;
-            foundations::checkNode(project_.model, f.node, &column);
-            auto design = foundations::designFooting(project_.model, f, footingLoads(f.node, column));
+            auto design = foundations::designFooting(project_.model, f, footingLoads(project_.model, f));
             if (!blocked.empty() && design.errors.empty()) design.errors.push_back(blocked);
             footingDesigns_->emplace(id, std::move(design));
         }
+        foundations::shareSliding(project_.model, *footingDesigns_);
     }
     return *footingDesigns_;
 }
 
-int Document::createFootings(const model::Footing& data, const QSet<int>& nodes) {
+int Document::createFootings(const model::Footing& data, const QSet<int>& nodes, int limitSide) {
+    using model::FootingKind;
     std::vector<int> places;
-    if (nodes.isEmpty()) {
+    const bool limitX = limitSide < 2;
+    const int inward = limitSide % 2 ? -1 : 1;  // para dentro do terreno
+    if (data.kind == FootingKind::Combined) {
+        places = {data.node};
+    } else if (data.kind == FootingKind::Boundary && nodes.isEmpty()) {
+        // Os pilares a menos de 50 cm do mais próximo da divisa.
+        double nearest = 1e300;
+        const auto off = [&](int node) {
+            const auto p = project_.model.point3d(node);
+            return inward * (limitX ? p.x : p.y);
+        };
+        for (const auto& [node, support] : project_.model.supports())
+            if (foundations::checkNode(project_.model, node).empty()) nearest = std::min(nearest, off(node));
+        for (const auto& [node, support] : project_.model.supports())
+            if (foundations::checkNode(project_.model, node).empty() && off(node) < nearest + 0.5) places.push_back(node);
+        if (places.empty()) {
+            refuse("Não há apoio de pilar para uma sapata de divisa.");
+            return 0;
+        }
+    } else if (nodes.isEmpty()) {
         places = foundations::freeNodes(project_.model);
         if (places.empty()) {
             refuse("Não há apoio livre para uma sapata: ela precisa de um apoio com um pilar vertical de seção "
-                   "Retangular ou Quadrada.");
+                   "Retangular, Quadrada ou Circular.");
             return 0;
         }
     } else {
@@ -811,15 +871,23 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes)
     auto next = project_.model;
     const int material = adoptMaterial(next, data.material);
     int created = 0;
-    QStringList refused;
+    QStringList refused, replaced;
     for (int node : places) {
         auto footing = data;
         footing.id = 0, footing.node = node, footing.material = material;
         if (const int old = next.footingAt(node)) footing.group = next.footings().at(old).group;
-        int column = 0;
-        std::string why = foundations::checkNode(next, node, &column);
+        std::string why = foundations::checkNode(next, node);
+        if (why.empty() && footing.kind == FootingKind::Boundary && !footing.partner) {
+            footing.partner = foundations::alignedColumn(next, node, limitX, inward);
+            if (!footing.partner) why = "não há pilar alinhado para dentro do terreno, para a viga de equilíbrio.";
+        }
+        if (why.empty() && footing.kind == FootingKind::Combined)
+            if (const int old = next.footingAt(footing.partner)) {
+                replaced << QString::fromStdString(foundations::nameOf(next.footings().at(old)));
+                next.removeFooting(old);
+            }
         std::optional<model::Footing> sized;
-        if (why.empty()) sized = foundations::sizeFooting(next, footing, footingLoads(node, column), &why);
+        if (why.empty()) sized = foundations::sizeFooting(next, footing, footingLoads(next, footing), &why);
         if (sized)
             if (const auto error = next.putFooting(*sized)) why = *error, sized.reset();
         if (sized) ++created;
@@ -834,9 +902,68 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes)
         settleFootings(made);
         undo_.endMacro();
     }
-    if (created) emit message(tr("%1 sapata(s) dimensionada(s).").arg(created));
-    for (const auto& text : refused) emit message(tr("Sapata não criada. %1").arg(text));
+    if (created) emit message(tr("%1 fundação(ões) dimensionada(s).").arg(created));
+    if (created && !replaced.isEmpty()) emit message(tr("A sapata associada tomou o lugar de %1.").arg(replaced.join(", ")));
+    for (const auto& text : refused) emit message(tr("Fundação não criada. %1").arg(text));
     return created;
+}
+
+int Document::createGroundBeams(double width, double height, int material, double wall, double cover, const QSet<int>& nodes) {
+    auto next = project_.model;
+    const auto spans = foundations::groundSpans(next, {nodes.begin(), nodes.end()});
+    if (spans.empty()) {
+        refuse("Não há vão livre entre fundações vizinhas, alinhadas em X ou em Y.");
+        return 0;
+    }
+    const int own = adoptMaterial(next, material), section = sizing::sectionFor(next, {width, height});
+    if (!own || !section) {
+        refuse("Escolha o concreto e uma seção válida para as vigas baldrame.");
+        return 0;
+    }
+    std::vector<int> bars;
+    for (const auto& [a, b] : spans) {
+        int id = 0;
+        if (const auto error = next.addElement(a, b, &id)) return refuse(*error), 0;
+        bars.push_back(id);
+    }
+    if (const auto error = next.assign(bars, own, section)) return refuse(*error), 0;
+    if (wall > 0)
+        for (int id : bars) {
+            model::Load load{0, model::LoadType::Distributed, -wall};
+            if (const auto error = next.addLoadOnElement(load, id, 0, next.length(id))) return refuse(*error), 0;
+        }
+    // Uma viga por alinhamento, já com o cobrimento contra o solo.
+    std::set<int> left(bars.begin(), bars.end());
+    while (!left.empty()) {
+        std::vector<int> line{*left.begin()};
+        left.erase(left.begin());
+        for (bool grown = true; grown;) {
+            grown = false;
+            for (int id : left) {
+                auto trial = line;
+                trial.push_back(id);
+                if (!concrete::checkBeam(next, trial).empty()) continue;
+                line = trial, left.erase(id), grown = true;
+                break;
+            }
+        }
+        concrete::BeamDetail detail;
+        detail.elements = line;
+        detail.params.fck = std::clamp(next.materials().at(own).strengthCompression, 20e6, 50e6);
+        detail.params.cover = cover;
+        if (const auto error = next.setDetail(detail)) return refuse(*error), 0;
+    }
+    if (!commit(next, tr("Vigas baldrame"))) return 0;
+    analyze();
+    emit message(tr("%1 viga(s) baldrame criada(s) e detalhada(s).").arg(bars.size()));
+    // O peso das paredes e das vigas chega às fundações: avisa se alguma deixou de atender.
+    if (solved()) {
+        int failing = 0;
+        for (const auto& [id, d] : footingDesigns()) failing += !d.ok();
+        if (failing) emit message(tr("%1 fundação(ões) não atendem com a carga das baldrames: abra Fundações (B), marque-as e "
+                                     "use Redimensionar.").arg(failing));
+    }
+    return static_cast<int>(bars.size());
 }
 
 bool Document::changeFootings(const QSet<int>& ids, const std::function<void(model::Footing&)>& change) {
@@ -864,9 +991,7 @@ void Document::settleFootings(const QSet<int>& ids) {
         for (int id : ids) {
             const auto found = next.footings().find(id);
             if (found == next.footings().end() || footingDesigns().at(id).ok()) continue;
-            int column = 0;
-            foundations::checkNode(next, found->second.node, &column);
-            const auto sized = foundations::sizeFooting(next, found->second, footingLoads(found->second.node, column));
+            const auto sized = foundations::sizeFooting(next, found->second, footingLoads(next, found->second));
             if (sized && *sized != found->second && !next.putFooting(*sized)) changed = true;
         }
         if (!changed) return;
@@ -874,18 +999,18 @@ void Document::settleFootings(const QSet<int>& ids) {
     }
 }
 
-bool Document::resizeFootings(const QSet<int>& ids) {
+bool Document::resizeFootings(const QSet<int>& ids, bool anyPiles) {
     if (!solved() && !analyze()) return false;
     if (const auto blocked = designBlocked(); !blocked.empty()) return refuse(blocked);
     auto next = project_.model;
     for (int id : ids) {
         const auto found = next.footings().find(id);
         if (found == next.footings().end()) continue;
-        int column = 0;
-        std::string why = foundations::checkNode(next, found->second.node, &column);
-        const auto sized =
-            foundations::sizeFooting(next, found->second, footingLoads(found->second.node, column), &why);
-        if (!sized) return refuse("S" + std::to_string(id) + ": " + why);
+        std::string why;
+        auto wanted = found->second;
+        if (anyPiles && wanted.kind == model::FootingKind::PileCap) wanted.piles = 0;
+        const auto sized = foundations::sizeFooting(next, wanted, footingLoads(next, wanted), &why);
+        if (!sized) return refuse(foundations::nameOf(found->second) + ": " + why);
         if (const auto error = next.putFooting(*sized)) return refuse(*error);
     }
     undo_.beginMacro(tr("Dimensionar sapatas"));
@@ -1307,7 +1432,7 @@ bool Document::deleteSelection() {
         if (!next.supports().count(node) && !supports_.contains(node)) supports << QString("N%1").arg(node);
     QStringList footings;
     for (const auto& [id, f] : project_.model.footings())
-        if (!next.footings().count(id)) footings << QString("S%1").arg(id);
+        if (!next.footings().count(id)) footings << QString::fromStdString(foundations::nameOf(f));
     QStringList also;
     if (!elements.isEmpty()) also << tr("elemento(s) %1").arg(elements.join(", "));
     if (!loads.isEmpty()) also << tr("carga(s) %1").arg(loads.join(", "));

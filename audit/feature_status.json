@@ -3135,6 +3135,143 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "FUN-003",
+      "name": "Blocos sobre estacas",
+      "description": "De 1 a 5 estacas pelo método das bielas, com momentos, ancoragem e escolha do número.",
+      "category": "Fundações",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-003-01",
+        "T-FUN-003-02",
+        "T-FUN-003-03",
+        "T-FUN-003-04",
+        "T-FUN-003-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-004",
+      "name": "Sapata de divisa com viga de equilíbrio",
+      "description": "Sapata encostada na divisa, viga até o pilar interno e alívio.",
+      "category": "Fundações",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-004-01",
+        "T-FUN-004-02",
+        "T-FUN-004-03",
+        "T-FUN-004-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-005",
+      "name": "Sapata associada com viga de rigidez",
+      "description": "Uma sapata para dois pilares, com o centro na resultante.",
+      "category": "Fundações",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-005-01",
+        "T-FUN-005-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-006",
+      "name": "Vigas baldrame",
+      "description": "Ligam fundações vizinhas, levam a parede e travam o deslizamento.",
+      "category": "Fundações",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-006-01",
+        "T-FUN-006-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-007",
+      "name": "Fundações novas na tela, no arquivo, no memorial e nas pranchas",
+      "description": "Janela por tipo, 3D, formato 12, quantitativo e pranchas.",
+      "category": "Fundações",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-007-01",
+        "T-FUN-007-02",
+        "T-FUN-007-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-022",
+      "name": "Teclas 1 a 8 também na vista 3D",
+      "description": "Com a ferramenta Selecionar, trocam a vista; desenhando, são coordenadas.",
+      "category": "Visualização",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-022-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-023",
+      "name": "Botão e tecla para reabrir o painel de propriedades",
+      "description": "Botão Propriedades (F4) e menu Exibir.",
+      "category": "Interface",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-023-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-024",
+      "name": "Rolagem nas janelas de detalhamento",
+      "description": "O desenho cresce com as posições e rola até o diagrama de momentos.",
+      "category": "Interface",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-024-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-025",
+      "name": "Conferência do usuário da 0.34.0",
+      "description": "Fundações novas e os três ajustes de uso, conferidos no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.34.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-025-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -5,7 +5,9 @@
 #include "ui/DetailViews.h"
 #include "ui/PresetItems.h"
 #include "ui/ResultsText.h"
+#include "ui/Scroll.h"
 
+#include <QCheckBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -16,6 +18,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
@@ -51,7 +54,9 @@ FootingDrawing::FootingDrawing(QWidget* parent) : QWidget(parent) {
     setMinimumSize(300, 260);
 }
 
-void FootingDrawing::show(const model::Footing& footing, const foundations::FootingDesign& design) {
+void FootingDrawing::show(const model::StructuralModel& m, const model::Footing& footing,
+                          const foundations::FootingDesign& design) {
+    layout_ = foundations::layoutOf(m, footing);
     footing_ = footing;
     design_ = design;
     update();
@@ -69,11 +74,16 @@ void FootingDrawing::paintEvent(QPaintEvent*) {
     if (!footing_ || !design_.errors.empty()) {
         p.setPen(Qt::gray);
         p.drawText(rect().adjusted(20, 20, -20, -20), Qt::AlignCenter | Qt::TextWordWrap,
-                   footing_ ? QString::fromStdString(design_.errors.front()) : tr("Nenhuma sapata escolhida."));
+                   footing_ ? QString::fromStdString(design_.errors.front()) : tr("Nenhuma fundação escolhida."));
         return;
     }
     // Lado a lado se houver largura; senão, um em cima do outro.
     const QRectF all = QRectF(rect()).adjusted(8, 8, -8, -8);
+    if (footing_->kind != model::FootingKind::Isolated) {
+        drawLayout(p, {all.left(), all.top(), all.width(), all.height() * 0.58});
+        drawAlong(p, {all.left(), all.top() + all.height() * 0.60, all.width(), all.height() * 0.40});
+        return;
+    }
     if (all.width() > 1.15 * all.height()) {
         drawPlan(p, {all.left(), all.top(), all.width() / 2 - 6, all.height()});
         drawSection(p, {all.center().x() + 6, all.top(), all.width() / 2 - 6, all.height()});
@@ -183,10 +193,148 @@ void FootingDrawing::drawSection(QPainter& p, const QRectF& area) const {
                tr("Medidas em cm · concreto %1 m³ · aço %2 kg").arg(decimal(design_.volume, 2), decimal(design_.steelMass, 1)));
 }
 
+void FootingDrawing::drawLayout(QPainter& p, const QRectF& area) const {
+    const auto& f = *footing_;
+    const bool cap = f.kind == model::FootingKind::PileCap;
+    p.setPen(kLine);
+    p.drawText(area, Qt::AlignTop | Qt::AlignLeft, cap ? tr("Planta: estacas e armadura principal") : tr("Planta: divisa, sapata, viga e pilares"));
+    double x0 = -layout_.ap / 2, x1 = layout_.ap / 2, y0 = -layout_.bp / 2, y1 = layout_.bp / 2;
+    for (const auto& q : layout_.outline) x0 = std::min(x0, q[0]), x1 = std::max(x1, q[0]), y0 = std::min(y0, q[1]), y1 = std::max(y1, q[1]);
+    const double far = layout_.sign * layout_.distance;
+    const QPointF second = layout_.alongX ? QPointF(far, 0) : QPointF(0, far);
+    if (layout_.beam) {
+        x0 = std::min(x0, second.x() - layout_.ap2 / 2 - 0.2), x1 = std::max(x1, second.x() + layout_.ap2 / 2 + 0.2);
+        y0 = std::min(y0, second.y() - layout_.bp2 / 2 - 0.2), y1 = std::max(y1, second.y() + layout_.bp2 / 2 + 0.2);
+    }
+    const QRectF room = area.adjusted(52, 24, -14, -44);
+    const double scale = std::min(room.width() / (x1 - x0), room.height() / (y1 - y0));
+    if (!(scale > 0)) return;
+    const auto at = [&](double x, double y) {
+        return QPointF(room.center().x() + (x - (x0 + x1) / 2) * scale, room.center().y() - (y - (y0 + y1) / 2) * scale);
+    };
+    QPolygonF base;
+    for (const auto& q : layout_.outline) base << at(q[0], q[1]);
+    if (const auto soil = cap ? std::nullopt : foundations::contact(f.a, f.b, design_.n, design_.ex, design_.ey)) {
+        QColor colour = utilizationColor(soil->peak / f.soil);
+        colour.setAlpha(90);
+        p.setBrush(colour);
+    } else {
+        p.setBrush(kConcrete);
+    }
+    p.setPen(QPen(kLine, 1.6));
+    p.drawPolygon(base);
+    p.setBrush(Qt::NoBrush);
+    if (layout_.beam) {
+        // Barras da aba, a viga e a linha da divisa.
+        const auto& bent = design_.steel[layout_.alongX ? 1 : 0];
+        const double length = layout_.alongX ? f.a : f.b, reach = (layout_.alongX ? f.b : f.a) / 2 - f.cover;
+        p.setPen(QPen(QColor(30, 90, 190, 130), 1));
+        for (int i = 0; i < bent.bars; ++i) {
+            const double t = layout_.sign * (layout_.from + f.cover + (length - 2 * f.cover) * (bent.bars > 1 ? double(i) / (bent.bars - 1) : 0.5));
+            p.drawLine(layout_.alongX ? at(t, -reach) : at(-reach, t), layout_.alongX ? at(t, reach) : at(reach, t));
+        }
+        const double t0 = layout_.sign * layout_.from, t1 = layout_.sign * layout_.to, half = f.beamWidth / 2;
+        p.setPen(QPen(kLine, 1.4));
+        p.setBrush(QColor(190, 60, 40, 60));
+        p.drawRect(QRectF(layout_.alongX ? at(t0, half) : at(-half, t0), layout_.alongX ? at(t1, -half) : at(half, t1)).normalized());
+        p.setBrush(QColor(90, 95, 105));
+        p.drawRect(QRectF(at(second.x() - layout_.ap2 / 2, second.y() + layout_.bp2 / 2), at(second.x() + layout_.ap2 / 2, second.y() - layout_.bp2 / 2)));
+        if (f.kind == model::FootingKind::Boundary || f.atLimit) {
+            p.setPen(QPen(QColor(200, 30, 30), 2, Qt::DashDotLine));
+            p.drawLine(layout_.alongX ? at(t0, y0 - 0.1) : at(x0 - 0.1, t0), layout_.alongX ? at(t0, y1 + 0.1) : at(x1 + 0.1, t0));
+            p.drawText(layout_.alongX ? at(t0, y1) + QPointF(4, 12) : at(x0, t0) + QPointF(4, -4), tr("divisa"));
+        }
+    }
+    p.setPen(QPen(QColor(90, 80, 60), 1.4, Qt::DashLine));
+    p.setBrush(QColor(214, 196, 168, 150));
+    for (const auto& pile : layout_.piles) p.drawEllipse(at(pile[0], pile[1]), f.pileDiameter / 2 * scale, f.pileDiameter / 2 * scale);
+    p.setBrush(Qt::NoBrush);
+    if (layout_.piles.size() > 1) {
+        // Tirantes de estaca a estaca.
+        p.setPen(QPen(QColor(190, 60, 40), 2.4));
+        const std::size_t ring = layout_.piles.size() == 5 ? 4 : layout_.piles.size();
+        for (std::size_t i = 0; i < (ring == 2 ? 1 : ring); ++i) {
+            const auto &a = layout_.piles[i], &b = layout_.piles[(i + 1) % ring];
+            const double length = std::hypot(b[0] - a[0], b[1] - a[1]), over = design_.bars.empty() ? 0.0 : (design_.bars.front().straight - length) / 2;
+            const double ux = (b[0] - a[0]) / length * over, uy = (b[1] - a[1]) / length * over;
+            p.drawLine(at(a[0] - ux, a[1] - uy), at(b[0] + ux, b[1] + uy));
+        }
+    }
+    p.setPen(QPen(kLine, 1));
+    p.setBrush(QColor(90, 95, 105));
+    p.drawRect(QRectF(at(-layout_.ap / 2, layout_.bp / 2), at(layout_.ap / 2, -layout_.bp / 2)));
+    p.setBrush(Qt::NoBrush);
+    double left = 1e9, right = -1e9, low = 1e9, high = -1e9;
+    for (const auto& q : layout_.outline) left = std::min(left, q[0]), right = std::max(right, q[0]), low = std::min(low, q[1]), high = std::max(high, q[1]);
+    const double under = at(0, y0).y() + 16, aside = at(x0, 0).x() - 18;
+    dimension(p, {at(left, 0).x(), under}, {at(right, 0).x(), under}, centimetres(right - left) + " cm (X)");
+    dimension(p, {aside, at(0, high).y()}, {aside, at(0, low).y()}, centimetres(high - low));
+    if (layout_.beam) {
+        const QPointF a = layout_.alongX ? QPointF(at(0, 0).x(), under + 18) : QPointF(at(x1, 0).x() + 8, at(0, 0).y());
+        const QPointF b = layout_.alongX ? QPointF(at(far, 0).x(), under + 18) : QPointF(at(x1, 0).x() + 8, at(0, far).y());
+        dimension(p, a, b, centimetres(layout_.distance));
+    }
+}
+
+void FootingDrawing::drawAlong(QPainter& p, const QRectF& area) const {
+    const auto& f = *footing_;
+    const bool cap = f.kind == model::FootingKind::PileCap;
+    p.setPen(kLine);
+    p.drawText(area, Qt::AlignTop | Qt::AlignLeft, cap ? tr("Corte paralelo a X") : tr("Corte ao longo da viga"));
+    double t0 = 1e9, t1 = -1e9;
+    for (const auto& q : layout_.outline) {
+        const double t = cap || layout_.alongX ? q[0] : q[1];
+        t0 = std::min(t0, (cap ? 1 : layout_.sign) * t), t1 = std::max(t1, (cap ? 1 : layout_.sign) * t);
+    }
+    const double slab0 = t0, slab1 = t1, H = layout_.height, stub = 0.5, pile = cap ? 0.6 : 0;
+    if (layout_.beam) t1 = std::max(t1, layout_.distance + 0.3);
+    const QRectF room = area.adjusted(56, 24, -56, -26);
+    const double scale = std::min(room.width() / (t1 - t0), room.height() / (f.depth + stub + pile));
+    if (!(scale > 0)) return;
+    const double bottom = room.center().y() + (f.depth + stub + pile) * scale / 2 - pile * scale;
+    const auto at = [&](double t, double z) { return QPointF(room.center().x() + (t - (t0 + t1) / 2) * scale, bottom - z * scale); };
+    p.fillRect(QRectF(at(t0 - 0.2, f.depth), at(t1 + 0.2, -pile)), kSoil);
+    p.setPen(QPen(QColor(120, 95, 60), 1.5));
+    p.drawLine(at(t0 - 0.2, f.depth), at(t1 + 0.2, f.depth));
+    p.setPen(QPen(kLine, 1.4));
+    p.setBrush(kConcrete);
+    for (const auto& q : layout_.piles) p.drawRect(QRectF(at(q[0] - f.pileDiameter / 2, f.pileEmbed), at(q[0] + f.pileDiameter / 2, -pile)));
+    const double w = cap || layout_.alongX ? layout_.ap : layout_.bp, w2 = layout_.alongX ? layout_.ap2 : layout_.bp2;
+    p.drawRect(QRectF(at(-w / 2, f.depth + stub), at(w / 2, H)));
+    if (layout_.beam) p.drawRect(QRectF(at(layout_.distance - w2 / 2, f.depth + stub), at(layout_.distance + w2 / 2, H)));
+    if (cap) {
+        p.drawRect(QRectF(at(slab0, H), at(slab1, 0)));
+        if (f.piles > 1) {
+            const double z = std::max(f.pileEmbed, f.cover) + 0.01, hook = std::min(0.25, H - z - f.cover);
+            p.setPen(QPen(QColor(190, 60, 40), 2));
+            p.drawPolyline(QPolygonF{at(slab0 + f.cover, z + hook), at(slab0 + f.cover, z), at(slab1 - f.cover, z), at(slab1 - f.cover, z + hook)});
+            // As bielas do modelo.
+            p.setPen(QPen(QColor(70, 120, 180), 1.4, Qt::DashLine));
+            for (const auto& q : layout_.piles)
+                if (std::abs(q[0]) > 1e-6) p.drawLine(at(q[0], z), at((q[0] > 0 ? 1 : -1) * w / 4, H));
+        }
+    } else {
+        p.drawRect(QRectF(at(layout_.from, H), at(layout_.to, 0)));
+        p.setPen(QPen(kLine, 1, Qt::DashLine));
+        p.drawLine(at(slab0, f.h), at(slab1, f.h));
+        p.drawLine(at(slab1, 0), at(slab1, f.h));
+        p.setPen(QPen(QColor(190, 60, 40), 2));
+        p.drawLine(at(layout_.from + f.cover, H - f.cover), at(layout_.to - f.cover, H - f.cover));
+        p.drawLine(at(layout_.from + f.cover, f.cover), at(layout_.to - f.cover, f.cover));
+    }
+    p.setBrush(Qt::NoBrush);
+    const double right = at(t1, 0).x() + 22, left = at(t0, 0).x() - 22;
+    dimension(p, {right, at(0, H).y()}, {right, at(0, 0).y()}, centimetres(H));
+    dimension(p, {left, at(0, f.depth).y()}, {left, at(0, 0).y()}, centimetres(f.depth));
+    p.setPen(QColor(40, 45, 55));
+    p.drawText(QRectF(area.left(), area.bottom() - 18, area.width(), 18), Qt::AlignCenter,
+               tr("Medidas em cm · concreto %1 m³ · aço %2 kg").arg(decimal(design_.volume, 2), decimal(design_.steelMass, 1)));
+}
+
 FootingDialog::FootingDialog(Document* document, QWidget* parent)
     : QDialog(parent), document_(document), nodes_(document->selectedNodes() + document->selectedSupports()) {
     setObjectName("footingDialog");
-    setWindowTitle(tr("Sapatas isoladas"));
+    setWindowTitle(tr("Fundações: sapatas e blocos sobre estacas"));
     QSize size(1260, 780);
     if (const auto* display = screen()) size = size.boundedTo(display->availableGeometry().size() - QSize(40, 60));
     resize(size);
@@ -195,7 +343,37 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     // Só os apoios valem; com um nó qualquer selecionado, "Criar" serve a todos.
     nodes_.removeIf([&](int id) { return !m.supports().count(id); });
 
-    auto* form = new QFormLayout;
+    auto* form = form_ = new QFormLayout;
+    kind_ = new QComboBox;
+    kind_->setObjectName("footingKind");
+    kind_->addItem(tr("Sapata isolada"), 0);
+    kind_->addItem(tr("Sapata de divisa"), 1);
+    kind_->addItem(tr("Sapata associada"), 2);
+    kind_->addItem(tr("Bloco sobre estacas"), 3);
+    kind_->setToolTip(tr("Divisa: sapata encostada no limite do terreno, com viga de equilíbrio até um pilar interno. Associada: uma "
+                         "sapata para dois pilares próximos, com viga de rigidez."));
+    form->addRow(tr("Tipo"), kind_);
+    limitSide_ = new QComboBox;
+    limitSide_->setObjectName("footingLimitSide");
+    for (const auto& text : {tr("−X (esquerda)"), tr("+X (direita)"), tr("−Y (frente)"), tr("+Y (fundos)")}) limitSide_->addItem(text);
+    limitSide_->setToolTip(tr("De que lado dos pilares está a divisa. A viga de equilíbrio vai para o lado oposto, até o pilar "
+                              "alinhado mais próximo."));
+    form->addRow(tr("Divisa do lado"), limitSide_);
+    const auto pillars = [&](QComboBox*& box, const char* name, const QString& label) {
+        box = new QComboBox;
+        box->setObjectName(name);
+        for (const auto& [node, support] : m.supports()) {
+            int column = 0;
+            if (foundations::checkNode(m, node, &column).empty())
+                box->addItem(QString("%1 (N%2)").arg(QString::fromStdString(m.elementName(column))).arg(node), node);
+        }
+        form->addRow(label, box);
+    };
+    pillars(column_, "footingColumn", tr("Pilar"));
+    pillars(other_, "footingOther", tr("Outro pilar"));
+    atLimit_ = new QCheckBox(tr("O primeiro pilar está na divisa"));
+    atLimit_->setObjectName("footingAtLimit");
+    form->addRow(atLimit_);
     material_ = new QComboBox;
     material_->setObjectName("footingMaterial");
     material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -209,6 +387,19 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         edit->setToolTip(tip);
         form->addRow(label, edit);
     };
+    field(gap_, "footingGap", tr("Folga até a divisa (cm)"), standard.gap * 100, tr("Entre a face do pilar e a divisa."));
+    piles_ = new QComboBox;
+    piles_->setObjectName("footingPiles");
+    piles_->addItem(tr("Automático"), 0);
+    for (int n = 1; n <= 5; ++n) piles_->addItem(QString::number(n), n);
+    piles_->setToolTip(tr("Automático: o menor número, até 5, que atende."));
+    form->addRow(tr("Estacas por bloco"), piles_);
+    field(pile_, "footingPile", tr("Diâmetro da estaca (cm)"), standard.pileDiameter * 100, {});
+    field(pileLoad_, "footingPileLoad", tr("Carga por estaca (kN)"), standard.pileLoad / 1000,
+          tr("Do projeto geotécnico e do fornecedor. O valor inicial é só um exemplo."));
+    field(spacing_, "footingSpacing", tr("Entre estacas (cm)"), standard.pileSpacing * 100,
+          tr("Entre eixos. Usual: 3 diâmetros nas moldadas no local e 2,5 nas pré-moldadas."));
+    field(margin_, "footingMargin", tr("Da estaca à face (cm)"), standard.pileMargin * 100, tr("Folga de concreto em volta das estacas."));
     field(soil_, "footingSoil", tr("Tensão admissível (kPa)"), standard.soil / 1000,
           tr("Vem da sondagem e do projeto geotécnico. O valor inicial é só um exemplo. 1 kgf/cm² ≈ 98 kPa."));
     field(depth_, "footingDepth", tr("Profundidade da base (cm)"), standard.depth * 100,
@@ -221,6 +412,10 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     field(subgrade_, "footingSubgrade", tr("Reação do solo kv (kN/m³)"), 0,
           tr("Do relatório geotécnico. Com ele, a sapata cede (recalque) e a estrutura redistribui os esforços. "
              "0 = apoio que não cede. 1 kgf/cm³ ≈ 9807 kN/m³."));
+    // Atalho da distância usual ao trocar o diâmetro.
+    connect(pile_, &QLineEdit::textEdited, this, [this](const QString& text) {
+        if (const auto v = units::parseDecimal(text.toStdString()); v && *v > 0) spacing_->setText(plain(std::round(*v * 3)));
+    });
     auto* estimate = new QPushButton(tr("Estimar kv"));
     estimate->setObjectName("footingEstimate");
     estimate->setAutoDefault(false);
@@ -246,14 +441,20 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         connect(b, &QPushButton::clicked, this, run);
         return b;
     };
-    auto* create = button(nodes_.isEmpty() ? tr("Criar em todos os apoios livres") : tr("Criar nos apoios selecionados"),
-                          "footingCreate", tr("Calcula a estrutura, se preciso, e escolhe lados, altura e armadura."),
+    auto* create = create_ = button(QString(), "footingCreate", tr("Calcula a estrutura, se preciso, e escolhe lados, altura e armadura."),
                           [this] {
                               model::Footing data;
                               if (!readForm(data, false)) return;
-                              const int made = document_->createFootings(data, nodes_);
+                              const auto before = document_->model().footings();
+                              const int made = document_->createFootings(data, nodes_, limitSide_->currentIndex());
                               refresh();
-                              if (!made) status_->setText(tr("Nenhuma sapata criada: veja o motivo na aba Mensagens."));
+                              if (!made) status_->setText(tr("Nenhuma fundação criada: veja o motivo na aba Mensagens."));
+                              // Mostra a primeira que nasceu.
+                              for (const auto& [id, f] : document_->model().footings())
+                                  if (const auto old = before.find(id); old == before.end() || old->second != f) {
+                                      if (made) select(id);
+                                      break;
+                                  }
                           });
     const auto none = [this] { status_->setText(tr("Marque na tabela as sapatas que devem mudar.")); };
     auto* resize = button(tr("Redimensionar marcadas"), "footingResize",
@@ -268,13 +469,16 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
             const auto old = f;
             f = data;
             f.id = old.id, f.node = old.node, f.group = old.group, f.a = old.a, f.b = old.b, f.h = old.h;
-        }) && document_->resizeFootings(ids);
+            f.kind = old.kind, f.partner = old.partner, f.shift = old.shift, f.turned = old.turned;
+            f.beamWidth = old.beamWidth, f.beamHeight = old.beamHeight;
+            if (!f.piles) f.piles = old.piles;
+        }) && document_->resizeFootings(ids, piles_->currentData().toInt() == 0);
         undo->endMacro();
         refresh();
         if (!ok) status_->setText(tr("Não foi possível dimensionar: veja o motivo na aba Mensagens."));
     });
 
-    auto* sizes = new QFormLayout;
+    auto* sizes = sizes_ = new QFormLayout;
     const auto side = [&](QLineEdit*& edit, const char* name, const QString& label) {
         edit = new QLineEdit;
         edit->setObjectName(name);
@@ -284,6 +488,11 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     side(a_, "footingA", tr("Lado em X (cm)"));
     side(b_, "footingB", tr("Lado em Y (cm)"));
     side(h_, "footingH", tr("Altura h (cm)"));
+    side(beamWidth_, "footingBeamWidth", tr("Largura da viga (cm)"));
+    side(beamHeight_, "footingBeamHeight", tr("Altura da viga (cm)"));
+    turned_ = new QCheckBox(tr("Girar as estacas 90°"));
+    turned_->setObjectName("footingTurned");
+    sizes->addRow(turned_);
     auto* apply = button(tr("Aplicar às marcadas"), "footingApply",
                          tr("Usa os dados e as medidas digitadas, sem escolher outras; o programa só verifica."),
                          [this, none] {
@@ -295,6 +504,8 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
             const auto old = f;
             f = data;
             f.id = old.id, f.node = old.node, f.group = old.group;
+            f.kind = old.kind, f.partner = old.partner, f.shift = old.shift;
+            if (!f.piles) f.piles = old.piles;
         });
         refresh();
     });
@@ -305,6 +516,11 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         }
     });
 
+    for (auto* box : {kind_, limitSide_, column_, other_, piles_}) {
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        box->setMinimumContentsLength(8);
+        box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    }
     auto* left = new QWidget;
     auto* leftLayout = new QVBoxLayout(left);
     leftLayout->addLayout(form);
@@ -314,8 +530,8 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     leftLayout->addLayout(sizes);
     leftLayout->addWidget(apply);
     leftLayout->addWidget(erase);
-    auto* hint = new QLabel(tr("Sapata isolada, rígida, retangular e centrada no pilar. As cargas são as reações de "
-                               "todas as combinações. Sapata associada e de divisa não são calculadas."));
+    auto* hint = new QLabel(tr("As cargas são as reações de todas as combinações. Sapatas rígidas e retangulares; blocos "
+                               "rígidos de 1 a 5 estacas. Para ligar as fundações: Analisar > Vigas baldrame."));
     hint->setWordWrap(true);
     leftLayout->addWidget(hint);
     leftLayout->addStretch(1);
@@ -324,12 +540,12 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(312);
+    scroll->setFixedWidth(352);
 
     table_ = new QTableWidget(0, 9);
     table_->setObjectName("footingTable");
-    table_->setHorizontalHeaderLabels({tr("Sapata"), tr("Pilar"), tr("N serviço (kN)"), tr("X × Y × h (cm)"),
-                                       tr("Solo / admissível (kPa)"), tr("Diagonal (%)"), tr("Aço (kg)"), tr("Recalque (mm)"),
+    table_->setHorizontalHeaderLabels({tr("Fundação"), tr("Pilar"), tr("N serviço (kN)"), tr("Medidas (cm)"),
+                                       tr("Solo (kPa) ou estaca (kN)"), tr("Diagonal ou biela (%)"), tr("Aço (kg)"), tr("Recalque (mm)"),
                                        tr("Situação")});
     table_->verticalHeader()->hide();
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -343,7 +559,12 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     report_->setReadOnly(true);
     report_->setMinimumWidth(300);
     auto* bottom = new QSplitter(Qt::Horizontal);
-    bottom->addWidget(drawing_);
+    girder_ = new BeamElevation;
+    drawings_ = new QTabWidget;
+    drawings_->setObjectName("footingDrawings");
+    drawings_->addTab(drawing_, tr("Planta e corte"));
+    drawings_->addTab(scrollable(girder_, true, {300, 240}), tr("Viga"));
+    bottom->addWidget(drawings_);
     bottom->addWidget(report_);
     bottom->setSizes({500, 430});
     auto* right = new QSplitter(Qt::Vertical);
@@ -374,6 +595,15 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
             loadForm(found->second);
         showCurrent();
     });
+    connect(kind_, &QComboBox::currentIndexChanged, this, [this] { showKind(); });
+    if (nodes_.size() == 2) {  // dois apoios escolhidos: são os da associada
+        const auto list = nodes_.values();
+        column_->setCurrentIndex(column_->findData(std::min(list[0], list[1])));
+        other_->setCurrentIndex(other_->findData(std::max(list[0], list[1])));
+    } else if (other_->count() > 1) {
+        other_->setCurrentIndex(1);
+    }
+    showKind();
     connect(document_, &Document::changed, this, [this] { refresh(); });
     connect(document_, &Document::resultsChanged, this, [this] { refresh(); });
     refresh();
@@ -385,6 +615,31 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     if (first) select(first);
 }
 
+model::FootingKind FootingDialog::kind() const { return static_cast<model::FootingKind>(kind_->currentData().toInt()); }
+
+void FootingDialog::showKind() {
+    using model::FootingKind;
+    const auto now = kind();
+    const bool cap = now == FootingKind::PileCap, strap = now == FootingKind::Boundary, joint = now == FootingKind::Combined;
+    form_->setRowVisible(limitSide_, strap);
+    form_->setRowVisible(column_, joint);
+    form_->setRowVisible(other_, joint);
+    form_->setRowVisible(atLimit_, joint);
+    form_->setRowVisible(gap_, strap || joint);
+    for (QWidget* w : std::initializer_list<QWidget*>{piles_, pile_, pileLoad_, spacing_, margin_}) form_->setRowVisible(w, cap);
+    form_->setRowVisible(soil_, !cap);
+    form_->setRowVisible(friction_, !cap);
+    form_->setRowVisible(subgrade_, now == FootingKind::Isolated);
+    form_->setRowVisible(findChild<QPushButton*>("footingEstimate"), now == FootingKind::Isolated);
+    for (QWidget* w : {a_, b_}) sizes_->setRowVisible(w, !cap);
+    for (QWidget* w : {beamWidth_, beamHeight_}) sizes_->setRowVisible(w, strap || joint);
+    sizes_->setRowVisible(turned_, cap);
+    create_->setText(joint                ? tr("Criar para os dois pilares")
+                     : !nodes_.isEmpty()  ? tr("Criar nos apoios selecionados")
+                     : strap              ? tr("Criar nos pilares da divisa")
+                                          : tr("Criar em todos os apoios livres"));
+}
+
 bool FootingDialog::readForm(model::Footing& f, bool sizes) {
     if (material_->currentIndex() < 0) {
         status_->setText(tr("Escolha o concreto."));
@@ -393,8 +648,20 @@ bool FootingDialog::readForm(model::Footing& f, bool sizes) {
     f.material = material_->currentData().toInt();
     std::vector<std::tuple<QLineEdit*, double*, double>> fields{
         {soil_, &f.soil, 1e3}, {depth_, &f.depth, 1e-2}, {friction_, &f.friction, 1},
-        {backfill_, &f.soilWeight, 1e3}, {cover_, &f.cover, 1e-2}, {subgrade_, &f.subgrade, 1e3}};
-    if (sizes) fields.insert(fields.end(), {{a_, &f.a, 1e-2}, {b_, &f.b, 1e-2}, {h_, &f.h, 1e-2}});
+        {backfill_, &f.soilWeight, 1e3}, {cover_, &f.cover, 1e-2}, {gap_, &f.gap, 1e-2},
+        {pile_, &f.pileDiameter, 1e-2}, {pileLoad_, &f.pileLoad, 1e3}, {spacing_, &f.pileSpacing, 1e-2}, {margin_, &f.pileMargin, 1e-2}};
+    f.kind = kind();
+    if (f.kind == model::FootingKind::Isolated) fields.push_back({subgrade_, &f.subgrade, 1e3});
+    if (sizes) {
+        fields.push_back({h_, &f.h, 1e-2});
+        if (f.kind != model::FootingKind::PileCap) fields.insert(fields.end(), {{a_, &f.a, 1e-2}, {b_, &f.b, 1e-2}});
+        if (f.kind == model::FootingKind::Boundary || f.kind == model::FootingKind::Combined)
+            fields.insert(fields.end(), {{beamWidth_, &f.beamWidth, 1e-2}, {beamHeight_, &f.beamHeight, 1e-2}});
+        f.turned = turned_->isChecked();
+    }
+    f.piles = piles_->currentData().toInt();
+    f.atLimit = atLimit_->isChecked();
+    if (f.kind == model::FootingKind::Combined) f.node = column_->currentData().toInt(), f.partner = other_->currentData().toInt();
     for (const auto& [edit, target, factor] : fields) {
         const auto value = units::parseDecimal(edit->text().toStdString());
         if (!value) {
@@ -409,6 +676,19 @@ bool FootingDialog::readForm(model::Footing& f, bool sizes) {
 }
 
 void FootingDialog::loadForm(const model::Footing& f) {
+    kind_->setCurrentIndex(kind_->findData(static_cast<int>(f.kind)));
+    gap_->setText(centimetres(f.gap));
+    piles_->setCurrentIndex(std::max(0, piles_->findData(f.kind == model::FootingKind::PileCap ? f.piles : 0)));
+    pile_->setText(centimetres(f.pileDiameter));
+    pileLoad_->setText(plain(f.pileLoad / 1000));
+    spacing_->setText(centimetres(f.pileSpacing));
+    margin_->setText(centimetres(f.pileMargin));
+    beamWidth_->setText(centimetres(f.beamWidth));
+    beamHeight_->setText(centimetres(f.beamHeight));
+    turned_->setChecked(f.turned);
+    atLimit_->setChecked(f.atLimit);
+    if (f.kind == model::FootingKind::Combined)
+        column_->setCurrentIndex(column_->findData(f.node)), other_->setCurrentIndex(other_->findData(f.partner));
     if (const int i = material_->findData(f.material); i >= 0) material_->setCurrentIndex(i);
     soil_->setText(plain(f.soil / 1000));
     depth_->setText(centimetres(f.depth));
@@ -453,18 +733,24 @@ void FootingDialog::refresh() {
         const auto& d = document_->footingDesigns().at(id);
         const int r = table_->rowCount();
         table_->insertRow(r);
-        const bool solved = d.errors.empty();
+        const bool solved = d.errors.empty(), cap = f.kind == model::FootingKind::PileCap;
         QString situation = tr("atende");
         if (!solved) situation = QString::fromStdString(d.errors.front());
         else if (!d.failures.empty()) situation = tr("não atende: ") + QString::fromStdString(d.failures.front());
         failing += !d.ok();
         const QStringList cells{
-            QString("S%1").arg(id),
-            d.column ? QString::fromStdString(m.elementName(d.column)) : QString("N%1").arg(f.node),
+            QString::fromStdString(foundations::nameOf(f)),
+            (d.column ? QString::fromStdString(m.elementName(d.column)) : QString("N%1").arg(f.node)) +
+                (d.partner ? (f.kind == model::FootingKind::Combined ? " e " : " → ") + QString::fromStdString(m.elementName(d.partner)) : QString()),
             solved ? decimal(d.n / 1000, 1) : QString("—"),
-            QString("%1 × %2 × %3").arg(centimetres(f.a), centimetres(f.b), centimetres(f.h)),
-            solved ? decimal(d.peak / 1000, 0) + " / " + decimal(f.soil / 1000, 0) : QString("—"),
-            solved && d.tauLimit > 0 ? decimal(100 * d.tau / d.tauLimit, 0) : QString("—"),
+            cap ? tr("%1 φ%2, h %3").arg(f.piles).arg(centimetres(f.pileDiameter), centimetres(f.h))
+                : QString("%1 × %2 × %3").arg(centimetres(f.a), centimetres(f.b), centimetres(f.h)),
+            !solved ? QString("—")
+            : cap   ? decimal(d.pilePeak / 1000, 0) + " / " + decimal(f.pileLoad / 1000, 0)
+                    : decimal(d.peak / 1000, 0) + " / " + decimal(f.soil / 1000, 0),
+            solved && cap && d.limitPile > 0
+                ? decimal(100 * std::max(d.strutColumn / d.limitColumn, d.strutPile / d.limitPile), 0)
+            : solved && d.tauLimit > 0 ? decimal(100 * d.tau / d.tauLimit, 0) : QString("—"),
             solved ? decimal(d.steelMass, 1) : QString("—"),
             d.settlements.empty() ? QString("—") : decimal(d.settlement * 1000, 1),
             situation};
@@ -489,10 +775,10 @@ void FootingDialog::refresh() {
     }
     if (const auto found = m.footings().find(current_); found != m.footings().end() && keep.contains(current_))
         loadForm(found->second);
-    if (m.footings().empty()) status_->setText(tr("Ainda não há sapatas."));
-    else if (failing) status_->setText(tr("<b style='color:#c81e1e'>%1 de %2 sapata(s) não atendem.</b>")
+    if (m.footings().empty()) status_->setText(tr("Ainda não há fundações."));
+    else if (failing) status_->setText(tr("<b style='color:#c81e1e'>%1 de %2 fundação(ões) não atendem.</b>")
                                            .arg(failing).arg(m.footings().size()));
-    else status_->setText(tr("<b style='color:#288c46'>%1 sapata(s), todas atendem.</b>").arg(m.footings().size()));
+    else status_->setText(tr("<b style='color:#288c46'>%1 fundação(ões), todas atendem.</b>").arg(m.footings().size()));
     showCurrent();
 }
 
@@ -505,7 +791,9 @@ void FootingDialog::showCurrent() {
         return;
     }
     const auto& design = document_->footingDesigns().at(current_);
-    drawing_->show(found->second, design);
+    drawing_->show(m, found->second, design);
+    drawings_->setTabVisible(1, design.beam.has_value());
+    if (design.beam) girder_->setDesign(*design.beam);
     report_->setHtml(footingReportHtml(m, found->second, design));
 }
 }

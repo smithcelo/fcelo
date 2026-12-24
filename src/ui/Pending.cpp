@@ -24,7 +24,10 @@ QString number(double v, int digits) { return QString::number(v, 'f', digits).re
 QString usualAdvice(const QString& problem, Target target) {
     const auto has = [&](const char* piece) { return problem.contains(QString::fromUtf8(piece), Qt::CaseInsensitive); };
     if (target == Target::Footings) {
-        if (has("associada")) return "Afaste os pilares ou junte as sapatas fora do programa.";
+        if (has("Sobrepõe")) return "Troque as duas por uma sapata associada (Sapatas, campo Tipo).";
+        if (has("desliza")) return "Crie vigas baldrame ligando as fundações (Analisar > Vigas baldrame).";
+        if (has("Viga de ")) return "Aumente a altura ou a largura da viga (Sapatas > Redimensionar).";
+        if (has("estaca") || has("biela") || has("tirante")) return "Redimensione o bloco, com mais estacas ou outra distância entre elas.";
         if (has("flexível") || has("ancorar")) return "Aumente a altura da sapata.";
         if (has("tomba") || has("arranc")) return "Aumente a sapata ou o peso sobre ela, e confira as cargas horizontais.";
         return "Aumente os lados da sapata (Sapatas > Redimensionar).";
@@ -152,8 +155,11 @@ std::vector<Pending> pendingItems(const Document& document) {
     for (const auto& d : document.stairDesigns()) failed(QString("ESC%1").arg(d.id), d.errors, d.failures, Target::Stairs, {d.id});
     for (const auto& c : document.elevatorChecks()) failed(QString("EL%1").arg(c.id), c.errors, {}, Target::Stairs, {-c.id});
     QSet<int> founded, bare;
-    for (const auto& [id, d] : document.footingDesigns()) failed(QString("S%1").arg(id), d.errors, d.failures, Target::Footings, {id});
-    for (const auto& [id, f] : m.footings()) founded.insert(f.node);
+    for (const auto& [id, d] : document.footingDesigns()) failed(QString::fromStdString(foundations::nameOf(m.footings().at(id))), d.errors, d.failures, Target::Footings, {id});
+    for (const auto& [id, f] : m.footings()) {
+        founded.insert(f.node);
+        if (f.kind == model::FootingKind::Combined) founded.insert(f.partner);
+    }
 
     // O que ainda não foi feito.
     QSet<int> beams, columns;

@@ -236,7 +236,7 @@ std::map<int, model::Footing> standardFootings(const StructuralModel& m, const s
     };
     std::vector<Item> items;
     for (const auto& [id, f] : m.footings()) {
-        if (!ids.empty() && !ids.count(id)) continue;
+        if ((!ids.empty() && !ids.count(id)) || f.kind != model::FootingKind::Isolated) continue;
         Item item;
         item.loads = loads(id);
         std::string why;

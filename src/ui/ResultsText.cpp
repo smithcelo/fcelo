@@ -795,13 +795,27 @@ QString footingsHtml(const model::StructuralModel& m, const std::map<int, founda
     if (designs.empty()) return {};
     const bool settling = std::any_of(designs.begin(), designs.end(),
                                       [](const auto& d) { return !d.second.settlements.empty(); });
-    QString out = "<h3>Sapatas</h3><table cellspacing='0'>" +
-                  row({"Sapata", "Pilar", "Situação", "X × Y × h (cm)", "Solo / admissível (kPa)", "Paralelas a X",
+    QString out = "<h3>Fundações</h3><table cellspacing='0'>" +
+                  row({"Fundação", "Pilar", "Situação", "X × Y × h (cm)", "Solo / admissível (kPa)", "Paralelas a X",
                        "Paralelas a Y", "Aço (kg)", "Recalque (mm)"}, "th");
     for (const auto& [id, d] : designs) {
         const auto& f = m.footings().at(id);
         const bool solved = d.errors.empty();
-        out += row({QString("S%1").arg(id), d.column ? QString::fromStdString(m.elementName(d.column)) : QString("—"),
+        const QString name = QString::fromStdString(foundations::nameOf(f));
+        QString pillar = d.column ? QString::fromStdString(m.elementName(d.column)) : QString("—");
+        if (d.partner) pillar += (f.kind == model::FootingKind::Combined ? " e " : " → ") + QString::fromStdString(m.elementName(d.partner));
+        if (f.kind == model::FootingKind::PileCap) {
+            const auto tie = std::find_if(d.bars.begin(), d.bars.end(), [](const auto& bar) { return bar.use == foundations::CapUse::Tie; });
+            out += row({name, pillar,
+                        !solved ? "<b style='color:#c81e1e'>fora do cálculo</b>"
+                        : d.ok() ? "<span style='color:#288c46'>atende</span>" : "<b style='color:#c81e1e'>não atende</b>",
+                        QString("%1 estaca(s) φ%2, h = %3").arg(f.piles).arg(places(f.pileDiameter * 100, 0), places(f.h * 100, 0)),
+                        solved ? places(d.pilePeak / 1000, 0) + " / " + places(f.pileLoad / 1000, 0) + " kN" : QString("—"),
+                        tie != d.bars.end() ? QString("tirantes %1 φ%2").arg(tie->quantity).arg(number(std::round(tie->diameter * 1e4) / 10)) : QString("—"),
+                        "—", solved ? places(d.steelMass, 1) : QString("—"), "—"});
+            continue;
+        }
+        out += row({name, pillar,
                     !solved ? "<b style='color:#c81e1e'>fora do cálculo</b>"
                     : d.ok() ? "<span style='color:#288c46'>atende</span>"
                              : "<b style='color:#c81e1e'>não atende</b>",
@@ -822,17 +836,55 @@ QString footingsHtml(const model::StructuralModel& m, const std::map<int, founda
             out += "<p>Maior recalque diferencial: " + distortionText(*worst) +
                    ". Referência usual: até 1/500 para não fissurar paredes e 1/150 para não danificar a estrutura.</p>";
     }
-    return out + "<p><i>Sapatas isoladas rígidas (NBR 6118:2023, 22.6, e NBR 6122:2019). A tensão admissível é "
-                 "a informada. Abra com B para ver cada uma.</i></p>";
+    return out + "<p><i>Sapatas rígidas (NBR 6118:2023, 22.6, e NBR 6122:2019) e blocos pelo método das bielas. A tensão "
+                 "admissível do solo e a carga das estacas são as informadas. Abra com B para ver cada uma.</i></p>";
+}
+
+namespace {
+QString capReportHtml(const model::StructuralModel& m, const model::Footing& f, const foundations::FootingDesign& d) {
+    const auto kn = [](double v, int n = 0) { return places(v / 1000, n); };
+    const auto mega = [](double v) { return places(v / 1e6, 1); };
+    const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+    QString out = QString(" — bloco sobre %1 estaca(s) de %2 cm, a %3 cm entre eixos, h = %4 cm, sob %5 (%6 × %7 cm), fck %8 MPa</p>")
+                      .arg(f.piles)
+                      .arg(places(f.pileDiameter * 100, 0), places(f.pileSpacing * 100, 0), places(f.h * 100, 0),
+                           QString::fromStdString(m.elementName(d.column)), places(d.ap * 100, 0), places(d.bp * 100, 0),
+                           places(d.fck / 1e6, 0));
+    for (const auto& s : d.failures) out += "<p><b style='color:#c81e1e'>" + text(s) + "</b></p>";
+    out += "<p><b>Estacas</b> — peso do bloco " + kn(d.self, 1) + " kN e do aterro " + kn(d.backfill, 1) + " kN. A mais carregada leva <b>" +
+           kn(d.pilePeak) + " kN</b> (admissível " + kn(f.pileLoad) + "), em " + text(d.soilCase) + "; a menos carregada, " +
+           kn(d.pileLowest) + " kN. De cálculo, sem o peso: " + kn(d.pileUltimate) + " kN, em " + text(d.tauCase) + ".</p>";
+    out += "<p><b>Altura</b> — útil de " + places(d.depth * 100, 1) + " cm; " +
+           (f.piles > 1 ? "bielas entre 45° e 55° pedem de " + places(d.leastDepth * 100, 1) + " a " + places(d.mostDepth * 100, 1) + " cm"
+                        : "mínimo de " + places(d.leastDepth * 100, 1) + " cm (1,2 diâmetro)") +
+           "; ancoragem dos arranques φ" + number(d.starter * 1000) + ": " + places(d.anchorage * 100, 1) + " cm.</p>";
+    if (f.piles > 1)
+        out += "<p><b>Bielas</b> — junto ao pilar " + mega(d.strutColumn) + " MPa (limite " + mega(d.limitColumn) + "); junto à estaca " +
+               mega(d.strutPile) + " MPa (limite " + mega(d.limitPile) + ").<br><b>Tirante</b> — " + kn(d.tie) + " kN" +
+               (f.piles == 2 ? "" : " em cada lado") + ", As = " + places(d.tieSteel * 1e4, 2) + " cm²" + (f.piles == 2 ? " (com os 15% de Blévot)" : "") + ".</p>";
+    else
+        out += "<p><b>Fendilhamento</b> — 25% da carga: " + kn(d.tie) + " kN, As = " + places(d.tieSteel * 1e4, 2) + " cm² em estribos horizontais.</p>";
+    out += "<table cellspacing='0'>" + row({"Armadura", "Barras", "Comprimento (m)", "Massa (kg)"}, "th");
+    for (const auto& bar : d.bars)
+        out += row({text(bar.place),
+                    "<b>" + QString::fromUtf8("%1 φ%2").arg(bar.quantity).arg(number(std::round(bar.diameter * 1e4) / 10)) +
+                        (bar.use != foundations::CapUse::Tie && bar.spacing > 0 ? " c/ " + number(std::round(bar.spacing * 1000) / 10) : QString()) + "</b>",
+                    places(bar.length, 2), places(bar.mass(), 1)});
+    out += "</table>";
+    for (const auto& s : d.notes) out += "<p><i>" + text(s) + "</i></p>";
+    return out;
+}
 }
 
 QString footingReportHtml(const model::StructuralModel& m, const model::Footing& f,
                           const foundations::FootingDesign& d) {
-    QString out = QString("<p><b>S%1</b>").arg(f.id);
+    const bool linked = f.kind == model::FootingKind::Boundary || f.kind == model::FootingKind::Combined;
+    QString out = QString("<p><b>%1</b>").arg(QString::fromStdString(foundations::nameOf(f)));
     if (!d.errors.empty()) {
         for (const auto& e : d.errors) out += ": <span style='color:#c81e1e'>" + QString::fromStdString(e) + "</span>";
         return out + "</p>";
     }
+    if (f.kind == model::FootingKind::PileCap) return out + capReportHtml(m, f, d);
     const auto kn = [](double v, int n = 1) { return places(v / 1000, n); };
     const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
     out += QString(" — %1 × %2 cm, h = %3 cm, sob %4 (%5 × %6 cm), fck %7 MPa, cobrimento %8 cm</p>")
@@ -849,7 +901,35 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
            (f.friction <= 0      ? QString("não verificado.")
             : d.sliding <= 0     ? QString("sem força horizontal.")
                                  : "segurança " + places(std::min(d.sliding, 99.0), 2) + " (mínima 1,5).") + "</p>";
-    if (f.subgrade > 0)
+    if (linked) {
+        const bool strap = f.kind == model::FootingKind::Boundary;
+        const QString other = QString::fromStdString(m.elementName(d.partner));
+        out += "<p><b>" + QString(strap ? "Sapata de divisa com viga de equilíbrio" : "Sapata associada com viga de rigidez") + "</b> — viga de " +
+               places(f.beamWidth * 100, 0) + " × " + places(f.beamHeight * 100, 0) + " cm até " + other + ".";
+        if (strap)
+            out += " A sapata recebe " + kn(d.reaction) + " kN, " + kn(d.lift) + " kN a mais que o pilar, e " + other + " é aliviado do mesmo tanto.";
+        else
+            out += " O centro fica a " + places(f.shift * 100, 0) + " cm do pilar do nó, na resultante das cargas.";
+        out += "</p>";
+        if (d.beam && d.beam->errors.empty()) {
+            const auto& b = *d.beam;
+            double top = 0, bottom = 0, shear = 0, asTop = 0, asBottom = 0;
+            for (const auto& s : b.stations) {
+                top = std::max(top, -s.mdMin), bottom = std::max(bottom, s.mdMax), shear = std::max(shear, std::abs(s.vd));
+                asTop = std::max(asTop, s.steelTop), asBottom = std::max(asBottom, s.steelBottom);
+            }
+            out += "<p><b>Viga</b> — Md em cima " + kn(top) + " kN·m, embaixo " + kn(bottom) + " kN·m; Vd " + kn(shear) + " kN.<br>As em cima " +
+                   places(asTop * 1e4, 2) + " cm², embaixo " + places(asBottom * 1e4, 2) + " cm². Momento até " + places(100 * b.momentRatio, 0) +
+                   "% e cortante até " + places(100 * b.shearRatio, 0) + "% do permitido.<br>";
+            for (const auto& position : b.positions)
+                out += QString::fromUtf8("N%1: %2 φ%3, c = %4 cm (%5)<br>").arg(position.number).arg(position.quantity)
+                           .arg(number(std::round(position.diameter * 1e4) / 10), places(position.length * 100, 0),
+                                position.face == concrete::Face::Top ? "em cima" : position.face == concrete::Face::Bottom ? "embaixo" : "pele");
+            QStringList zones;
+            for (const auto& z : b.zones) zones << places(z.x0, 2) + " a " + places(z.x1, 2) + " m c/ " + number(std::round(z.spacing * 1000) / 10);
+            out += QString::fromUtf8("Estribos φ%1, %2 ramos: ").arg(number(std::round(b.phiStirrup * 1e4) / 10)).arg(b.legs) + zones.join("; ") + ".</p>";
+        }
+    } else if (f.subgrade > 0)
         out += "<p><b>Recalque</b> — " + places(d.settlement * 1000, 1) + " mm em " + text(d.settlementCase) +
                ", com kv = " + number(std::round(f.subgrade / 1000)) + " kN/m³: carga do pilar / (kv · área). O apoio é "
                "uma mola de " + places(f.subgrade * f.a * f.b / 1e6, 0) + " MN/m na vertical, e o giro da base também "
@@ -859,7 +939,7 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
                "solo).</p>";
     out += "<p><b>Altura</b> — rígida se h ≥ " + places(d.rigidity * 100, 1) + " cm; ancoragem dos arranques φ" +
            number(d.starter * 1000) + ": " + places(d.anchorage * 100, 1) + " cm, na altura útil de " +
-           places(std::min(d.steel[0].d, d.steel[1].d) * 100, 1) + " cm.</p>";
+           places((linked ? f.beamHeight - f.cover - 0.02 : std::min(d.steel[0].d, d.steel[1].d)) * 100, 1) + " cm.</p>";
     out += "<p><b>Diagonal comprimida</b> no contorno do pilar: τSd = " + places(d.tau / 1e6, 2) + " MPa (" +
            places(d.tauAxial / 1e6, 2) + " da força normal) " + (d.tau <= d.tauLimit ? "≤" : ">") + " τRd2 = " +
            places(d.tauLimit / 1e6, 2) + " MPa. " + text(d.tauCase) + ".</p>";
@@ -880,7 +960,11 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
     out += both("As adotada (cm²)", [](const Bars& s) { return places(s.provided * 1e4, 2); });
     out += both("Cada barra, com ganchos (m)", [](const Bars& s) { return places(s.length, 2); });
     out += both("Massa (kg)", [](const Bars& s) { return places(s.mass, 1); });
-    out += "</table><p><i>S1 fica a 0,15 do lado do pilar para dentro da face; As = Md / (0,85·d·fyd), CA-50. O mínimo "
+    if (linked)
+        out += "</table><p><i>A aba trabalha em balanço a partir da viga: S1 fica a 0,15 da largura dela para dentro da face, "
+               "e As = Md / (0,85·d·fyd). Na direção da viga vai a armadura de distribuição, um quinto da principal.</i></p>";
+    else
+        out += "</table><p><i>S1 fica a 0,15 do lado do pilar para dentro da face; As = Md / (0,85·d·fyd), CA-50. O mínimo "
            "é o das lajes armadas em duas direções (0,67·ρmín), pois a norma não fixa um para sapatas.</i></p>";
     for (const auto& s : d.notes) out += "<p><i>" + text(s) + "</i></p>";
     return out;
@@ -1066,11 +1150,11 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
         notes << "<b style='color:#c81e1e'>Não atende, aço NÃO somado: " + list.join(", ") + ".</b>";
     }
     if (t.footingVolume > 0)
-        notes << "Sapatas: " + fixed(t.footingVolume, 3) + " m³ e " + fixed(t.footingSteelMass, 1) +
+        notes << "Fundações: " + fixed(t.footingVolume, 3) + " m³ e " + fixed(t.footingSteelMass, 1) +
                      " kg de aço, já somados nos totais. Sem lastro nem arranques.";
     if (!t.footingsFailing.empty()) {
         QStringList list;
-        for (int id : t.footingsFailing) list << QString("S%1").arg(id);
+        for (int id : t.footingsFailing) list << QString("fundação %1").arg(id);
         notes << "<b style='color:#c81e1e'>Não atende ou falta calcular, aço NÃO somado: " + list.join(", ") + ".</b>";
     }
     if (t.stairVolume > 0)

@@ -4,6 +4,7 @@
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "ui/ColumnViews.h"
+#include "ui/Scroll.h"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -161,7 +162,9 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     leftLayout->addWidget(new QLabel(tr("Opções de bitola (clique para escolher):")));
     options_ = plainTable("columnOptions", {tr("Bitola"), tr("Aço (kg)"), tr("Aprov.")});
     leftLayout->addWidget(options_, 1);
-    left->setMaximumWidth(330);
+    options_->setMinimumHeight(180);
+    auto* side = scrollable(left, false);
+    side->setFixedWidth(330);
     connect(options_, &QTableWidget::cellClicked, this, [this](int row, int) {
         const double value = row == 0 ? 0 : design_.options.at(static_cast<std::size_t>(row - 1)).diameter;
         for (int i = 0; i < phi_->count(); ++i)
@@ -181,8 +184,8 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     report_->setReadOnly(true);
 
     auto* drawings = new QSplitter(Qt::Horizontal);
-    drawings->addWidget(section_);
-    drawings->addWidget(interaction_);
+    drawings->addWidget(scrollable(section_, true, {250, 220}));
+    drawings->addWidget(scrollable(interaction_, true, {250, 220}));
     drawings->setStretchFactor(0, 1);
     drawings->setStretchFactor(1, 1);
     auto* right = new QSplitter(Qt::Vertical);
@@ -195,7 +198,7 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     right->setSizes({130, 390, 180});
 
     auto* top = new QHBoxLayout;
-    top->addWidget(left);
+    top->addWidget(side);
     top->addWidget(right, 1);
 
     status_ = new QLabel;

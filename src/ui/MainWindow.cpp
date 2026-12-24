@@ -7,6 +7,7 @@
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
 #include "ui/FootingDialog.h"
+#include "ui/GroundBeamDialog.h"
 #include "ui/Pending.h"
 #include "ui/PurchaseDialog.h"
 #include "ui/SheetExport.h"
@@ -181,6 +182,11 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     }, Qt::QueuedConnection);
     connect(document_, &Document::visibilityChanged, this, &MainWindow::updateGroupBanner);
     connect(document_, &Document::changed, this, &MainWindow::updateGroupBanner);
+    connect(document_, &Document::selectionChanged, this, [this, properties] {
+        const bool chosen = !document_->selectedElements().isEmpty() || !document_->selectedNodes().isEmpty();
+        if (chosen && properties->isHidden())
+            statusBar()->showMessage(tr("O painel de propriedades está fechado: tecle F4 para mudar seção, material ou apoio."), 8000);
+    });
 
     auto* messages = new QDockWidget(tr("Mensagens e resultados"), this);
     messages->setObjectName("messagesDock");
@@ -436,6 +442,24 @@ void MainWindow::buildActions() {
     connect(skeletonAction_, &QAction::toggled, this, [this](bool on) { setSkeleton(on); });
     view->addActions({values, warnings, skeletonAction_});
     view->addSeparator();
+    // Os painéis fechados no X voltam por aqui, pelo botão da primeira barra ou por F4.
+    auto* properties = findChild<QDockWidget*>("propertiesDock");
+    propertiesAction_ = action(tr("Painel de propriedades"), "actionProperties", {QKeySequence(Qt::Key_F4)}, [] {});
+    propertiesAction_->setIconText(tr("Propriedades (F4)"));
+    propertiesAction_->setToolTip(tr("Abre ou fecha o painel da direita: seção, material, apoio e cargas do que está selecionado."));
+    propertiesAction_->setCheckable(true);
+    propertiesAction_->setChecked(true);
+    connect(propertiesAction_, &QAction::triggered, this, [this, properties](bool on) {
+        properties->setVisible(on);
+        if (on) properties->raise();
+        propertiesAction_->setChecked(on);
+    });
+    // Atrás da aba Grupos também conta como fechado: o botão traz para a frente.
+    connect(properties, &QDockWidget::visibilityChanged, propertiesAction_, &QAction::setChecked);
+    auto* bottom = findChild<QDockWidget*>("messagesDock")->toggleViewAction();
+    bottom->setObjectName("actionMessages");
+    bottom->setText(tr("Painel de mensagens e resultados"));
+    view->addActions({propertiesAction_, bottom});
     view->addAction(action(tr("Grupos de barras..."), "actionGroups", {QKeySequence(Qt::CTRL | Qt::Key_G)}, [this] {
         groupDock_->show();
         groupDock_->raise();
@@ -493,9 +517,14 @@ void MainWindow::buildActions() {
     auto* floors = action(tr("Lajes..."), "actionSlabs", {QKeySequence(Qt::Key_L)}, [this] { openSlabs(); });
     floors->setIconText(tr("Lajes (L)"));
     analyzeMenu->addAction(floors);
-    auto* footings = action(tr("Sapatas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
-    footings->setIconText(tr("Sapatas (B)"));
+    auto* footings = action(tr("Sapatas e blocos sobre estacas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
+    footings->setIconText(tr("Fundações (B)"));
     analyzeMenu->addAction(footings);
+    analyzeMenu->addAction(action(tr("Vigas baldrame..."), "actionGroundBeams", {}, [this] {
+        auto* dialog = new GroundBeamDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    }));
     auto* stairs = action(tr("Escadas e elevadores..."), "actionStairs", {QKeySequence(Qt::Key_U)}, [this] { openStairs(); });
     stairs->setIconText(tr("Escadas (U)"));
     analyzeMenu->addAction(stairs);
@@ -645,6 +674,8 @@ void MainWindow::buildActions() {
     toolbar->addSeparator();
     toolbar->addAction(calculate);
     toolbar->addWidget(analysisBox_);
+    toolbar->addSeparator();
+    toolbar->addAction(propertiesAction_);
 
     addToolBarBreak();
     toolbar = addToolBar(tr("Edição"));
@@ -1646,7 +1677,7 @@ bool MainWindow::exportSheets(QString path) {
     };
     names(takeoff.failing), names(takeoff.pending);
     for (int id : takeoff.slabsFailing) missing << QString("L%1").arg(id);
-    for (int id : takeoff.footingsFailing) missing << QString("S%1").arg(id);
+    for (int id : takeoff.footingsFailing) missing << QString::fromStdString(foundations::nameOf(document_->model().footings().at(id)));
     for (int id : takeoff.stairsFailing) missing << QString("ESC%1").arg(id);
     if (!missing.isEmpty()) text += " " + tr("FORA das pranchas, por não atender: %1.").arg(missing.join("; "));
     if (takeoff.undetailedBeams + takeoff.columns)
