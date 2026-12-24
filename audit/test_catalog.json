@@ -4940,6 +4940,116 @@
       "gtest": "Shear.ZoneBoundaryAtSupportUsesTheRightStirrups",
       "criterion": "De cada lado do apoio, a porcentagem do cortante usa o estribo do seu trecho; nenhuma viga aprovada passa de 100%",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-VIS-020-01",
+      "name": "Contorno das seções",
+      "objective": "Contorno das seções",
+      "type": "unitario",
+      "featureId": "VIS-020",
+      "gtest": "Solids.OutlineAreaMatchesTheSectionProperties",
+      "criterion": "Área e altura do desenho iguais às do cálculo em todas as seções (círculo a 1%)",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-02",
+      "name": "Tamanho e posição das peças",
+      "objective": "Tamanho e posição das peças",
+      "type": "unitario",
+      "featureId": "VIS-020",
+      "gtest": "Solids.BarsKeepTheRealSizeAndPosition",
+      "criterion": "Medidas da seção, topo da viga e da laje na cota do piso, pilar girado",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-03",
+      "name": "Quem está na frente cobre",
+      "objective": "Quem está na frente cobre",
+      "type": "unitario",
+      "featureId": "VIS-020",
+      "gtest": "Solids.NearestPieceCoversTheOthers",
+      "criterion": "A peça da frente aparece, em qualquer ordem de desenho",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-04",
+      "name": "Degraus da escada",
+      "objective": "Degraus da escada",
+      "type": "unitario",
+      "featureId": "VIS-020",
+      "gtest": "Solids.StairStepsRiseToTheLanding",
+      "criterion": "Altura do primeiro degrau e do patamar conferem à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-05",
+      "name": "Liga e desliga por tipo",
+      "objective": "Liga e desliga por tipo",
+      "type": "interface",
+      "featureId": "VIS-020",
+      "gtest": "SolidsUi.EachKindOfPieceTurnsOnAndOff",
+      "criterion": "Cada caixa afeta só o seu tipo; o esqueleto fica sem volume",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-06",
+      "name": "Seleção pela face",
+      "objective": "Seleção pela face",
+      "type": "interface",
+      "featureId": "VIS-020",
+      "gtest": "SolidsUi.ClickingAFaceSelectsThatPiece",
+      "criterion": "Clicar longe do eixo seleciona a peça que aparece ali",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VIS-020-07",
+      "name": "Só o desenho muda",
+      "objective": "Só o desenho muda",
+      "type": "interface",
+      "featureId": "VIS-020",
+      "gtest": "SolidsUi.DrawingDoesNotTouchTheModelAndGoesToTheReport",
+      "criterion": "Resultados e modelo iguais; o memorial traz a figura",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-PEN-001-01",
+      "name": "Problema e sugestão separados",
+      "objective": "Problema e sugestão separados",
+      "type": "interface",
+      "featureId": "PEN-001",
+      "gtest": "PendingUi.AdviceIsSplitFromTheProblem",
+      "criterion": "A mensagem vira duas colunas, sem perder texto",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-PEN-001-02",
+      "name": "A lista acompanha o projeto",
+      "objective": "A lista acompanha o projeto",
+      "type": "interface",
+      "featureId": "PEN-001",
+      "gtest": "PendingUi.ListFollowsTheProjectFromEmptyToApproved",
+      "criterion": "De não calculada até vazia, com o aviso de que vazia não é aprovação",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-PEN-001-03",
+      "name": "Reprovações e atalhos",
+      "objective": "Reprovações e atalhos",
+      "type": "interface",
+      "featureId": "PEN-001",
+      "gtest": "PendingUi.FailuresShowAdviceAndLeadToThePiece",
+      "criterion": "Toda reprovação aparece com sugestão; os botões selecionam, mostram e abrem a peça",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-VAL-021-01",
+      "name": "Usar a seção real e a lista num projeto",
+      "objective": "Usar a seção real e a lista num projeto",
+      "type": "manual",
+      "featureId": "VAL-021",
+      "gtest": null,
+      "criterion": "O usuário confirma que a vista com volume e a lista funcionam no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
     }
   ]
 }

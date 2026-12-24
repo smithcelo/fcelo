@@ -23,7 +23,12 @@ quantitativo e plano de corte do aço (0.27.0). Escadas retas, em L e em U, e po
 elevador (0.28.0). Correção do vento em prédios com patamares ou nós no meio dos
 pilares, achada na comparação com a creche (0.28.1). Ligações viga-pilar flexibilizadas,
 torção de compatibilidade, emendas no peso do aço e armadura dupla em flexão composta,
-também vindas dessa comparação (0.29.0).
+também vindas dessa comparação (0.29.0). Vista 3D com a seção real por tipo de peça e lista
+do que falta para aprovar (0.30.0).
+
+Combinado para as próximas: lajes por malha (balanço, L, abertura, borda sem viga),
+treliçadas e nervuradas; pilar-parede, em L e circular; blocos sobre estacas, sapata de
+divisa e associada e vigas baldrame.
 
 Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
 funções novas antes disso.

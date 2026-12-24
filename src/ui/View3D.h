@@ -19,6 +19,13 @@ public:
     explicit View3D(Document* document, QWidget* parent = nullptr);
     Canvas3D* canvas() { return canvas_; }
     void reset();
+    // Desenha com a seção real os tipos marcados; toggleSolids liga ou desliga todos.
+    void setSolids(unsigned solids);
+    void showAll();  // sai da planta, da elevação ou de "só a seleção"
+    void toggleSolids(bool on) { setSolids(on ? Canvas3D::AllSolids : 0); }
+
+signals:
+    void solidsChanged(unsigned solids);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -42,5 +49,7 @@ private:
     std::vector<std::pair<unsigned, QCheckBox*>> diagramBoxes_;
     QCheckBox* deformed_ = nullptr;
     QSlider* scale_ = nullptr;
+    QCheckBox* solid_ = nullptr;
+    std::vector<std::pair<unsigned, QCheckBox*>> solidBoxes_;
 };
 }

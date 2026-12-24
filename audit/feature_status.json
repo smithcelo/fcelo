@@ -2847,6 +2847,56 @@
       "lastRun": "2026-12-24T07:35:04Z",
       "testedCommit": "9d4b389a627491c90861cf18645df2eba27afeae",
       "notes": ""
+    },
+    {
+      "id": "VIS-020",
+      "name": "Vista 3D com a seção real",
+      "description": "Vigas, pilares, lajes, sapatas e escadas com volume, ligados e desligados por tipo.",
+      "category": "Visualização",
+      "introducedIn": "0.30.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-020-01",
+        "T-VIS-020-02",
+        "T-VIS-020-03",
+        "T-VIS-020-04",
+        "T-VIS-020-05",
+        "T-VIS-020-06",
+        "T-VIS-020-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PEN-001",
+      "name": "O que falta para aprovar",
+      "description": "Lista única do que não passa e do que falta fazer, com sugestão e atalho até a peça.",
+      "category": "Verificações",
+      "introducedIn": "0.30.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PEN-001-01",
+        "T-PEN-001-02",
+        "T-PEN-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-021",
+      "name": "Conferência do usuário da 0.30.0",
+      "description": "Seção real e lista do que falta, conferidas no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.30.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-021-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -148,6 +148,34 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     }
     results->addStretch();
     layout->addLayout(results);
+
+    // Terceira linha: que tipos aparecem com a seção real.
+    auto* volumes = new QHBoxLayout;
+    volumes->setContentsMargins(4, 0, 4, 0);
+    solid_ = new QCheckBox(tr("Ver com a seção real (W)"));
+    solid_->setObjectName("solidAll");
+    solid_->setFocusPolicy(Qt::NoFocus);
+    solid_->setToolTip(tr("Desenha as peças com volume, nas medidas da seção. Só o desenho muda, não o cálculo."));
+    connect(solid_, &QCheckBox::clicked, this, [this](bool on) { toggleSolids(on); });
+    volumes->addWidget(solid_);
+    volumes->addSpacing(12);
+    const std::tuple<const char*, QString, unsigned> parts[] = {{"solidBeams", tr("Vigas"), Canvas3D::SolidBeams},
+                                                                {"solidColumns", tr("Pilares"), Canvas3D::SolidColumns},
+                                                                {"solidSlabs", tr("Lajes"), Canvas3D::SolidSlabs},
+                                                                {"solidFootings", tr("Sapatas"), Canvas3D::SolidFootings},
+                                                                {"solidStairs", tr("Escadas"), Canvas3D::SolidStairs}};
+    for (const auto& [name, text, bit] : parts) {
+        auto* box = new QCheckBox(text);
+        box->setObjectName(name);
+        box->setFocusPolicy(Qt::NoFocus);
+        box->setToolTip(tr("Marcado: com a seção real. Desmarcado: só o eixo ou o contorno."));
+        volumes->addWidget(box);
+        solidBoxes_.push_back({bit, box});
+        connect(box, &QCheckBox::clicked, this,
+                [this, bit = bit](bool on) { setSolids(on ? canvas_->solids() | bit : canvas_->solids() & ~bit); });
+    }
+    volumes->addStretch();
+    layout->addLayout(volumes);
     layout->addWidget(canvas_, 1);
 
     coordinates_ = new QWidget;
@@ -215,6 +243,20 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     connect(document_, &Document::changed, this, &View3D::fillLevels);
     fillLevels();
     refresh();
+}
+
+void View3D::setSolids(unsigned solids) {
+    canvas_->setSolids(solids);
+    solid_->setTristate(solids && solids != Canvas3D::AllSolids);
+    solid_->setCheckState(!solids ? Qt::Unchecked : solids == Canvas3D::AllSolids ? Qt::Checked : Qt::PartiallyChecked);
+    for (const auto& [bit, box] : solidBoxes_) box->setChecked(solids & bit);
+    emit solidsChanged(solids);
+}
+
+void View3D::showAll() {
+    if (show_->currentIndex() == 0) return;
+    show_->setCurrentIndex(0);
+    chooseShow();
 }
 
 void View3D::reset() {

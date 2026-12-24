@@ -7,6 +7,7 @@
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
 #include "ui/FootingDialog.h"
+#include "ui/Pending.h"
 #include "ui/PurchaseDialog.h"
 #include "ui/SheetExport.h"
 #include "ui/SizingDialog.h"
@@ -195,6 +196,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     results_->setReadOnly(true);
     bottom_->addTab(log, tr("Mensagens"));
     bottom_->addTab(results_, tr("Resultados"));
+    pending_ = new PendingPanel(document_);
+    bottom_->addTab(pending_, tr("O que falta"));
+    connect(pending_, &PendingPanel::countChanged, this, [this](int fails, int others) {
+        bottom_->setTabText(bottom_->indexOf(pending_), fails + others ? tr("O que falta (%1)").arg(fails + others) : tr("O que falta"));
+    });
+    connect(pending_, &PendingPanel::goTo, this, &MainWindow::goToPending);
+    connect(pending_, &PendingPanel::open, this, &MainWindow::openPending);
     takeoff_ = new QTextBrowser;
     takeoff_->setObjectName("takeoff");
     bottom_->addTab(takeoff_, tr("Quantitativo de materiais"));
@@ -223,6 +231,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
         bottom_->setCurrentIndex(0);  // uma mensagem nova não pode ficar escondida
     });
     connect(document_, &Document::resultsChanged, this, &MainWindow::showResults);
+    connect(document_, &Document::resultsChanged, pending_, &PendingPanel::refresh);
+    connect(document_, &Document::changed, pending_, &PendingPanel::refresh);
     connect(document_, &Document::analysisChanged, this, &MainWindow::syncAnalysis);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
     connect(document_, &Document::changed, this, &MainWindow::reportProblems);
@@ -445,6 +455,18 @@ void MainWindow::buildActions() {
                 [this, show, kind = kind] { show->setChecked(document_->kindShown(kind)); });
         view->addAction(show);
     }
+    auto* solid = action(tr("Ver com a seção real (3D)"), "actionSolids", {QKeySequence(Qt::Key_W)}, [] {});
+    solid->setIconText(tr("Seção real (W)"));
+    solid->setCheckable(true);
+    solid->setToolTip(tr("Vigas, pilares, lajes, sapatas e escadas com volume, na vista 3D. Cada tipo liga e desliga na barra "
+                         "da vista 3D."));
+    connect(solid, &QAction::triggered, this, [this](bool on) {
+        if (on) leaveSkeleton();
+        if (on && !spatialView()) setSpatialView(true);
+        view3d_->toggleSolids(on);
+    });
+    connect(view3d_, &View3D::solidsChanged, solid, [solid](unsigned solids) { solid->setChecked(solids != 0); });
+    view->addAction(solid);
     view->addAction(action(tr("Mostrar todos os grupos"), "actionShowAllGroups", {},
                            [this] { document_->showEverything(); }));
 
@@ -528,6 +550,10 @@ void MainWindow::buildActions() {
     }));
     analyzeMenu->addAction(action(tr("Rigidez à torção (3D)..."), "actionTorsionStiffness", {},
                                   [this] { askTorsionStiffness(); }));
+    analyzeMenu->addAction(action(tr("O que falta para aprovar"), "actionPending", {QKeySequence(Qt::Key_F8)}, [this] {
+        findChild<QDockWidget*>("messagesDock")->show();
+        bottom_->setCurrentWidget(pending_);
+    }));
     auto* reduceTorsion = action(tr("Reduzir a torção de compatibilidade (3D)..."), "actionReduceTorsion", {},
                                  [this] { offerTorsionReduction(document_, this); });
     reduceTorsion->setToolTip(tr("Confere se alguma viga depende da torção para o equilíbrio e, se nenhuma depender, "
@@ -612,7 +638,7 @@ void MainWindow::buildActions() {
     toolbar->setObjectName("editToolBar");
     toolbar->addActions({undo, redo, remove, copy, paste});
     toolbar->addSeparator();
-    toolbar->addActions({turn, fit, skeletonAction_, reactions, values, warnings});
+    toolbar->addActions({turn, fit, skeletonAction_, findChild<QAction*>("actionSolids"), reactions, values, warnings});
     toolbar->addSeparator();
 
     snapBox_ = new QCheckBox(tr("Snap"));
@@ -1215,6 +1241,80 @@ void MainWindow::showTakeoff() {
     if (wanted) QGuiApplication::restoreOverrideCursor();
     set(takeoff_, takeoffHtml(document_->model(), takeoff, document_->purchase(), cuts, true));
     if (wanted) set(cutting_, cuttingHtml(cuts, document_->purchase(), true));
+}
+
+void MainWindow::goToPending(const Pending& item) {
+    const auto& m = document_->model();
+    if (item.target == Pending::Target::None || item.ids.isEmpty()) return;
+    // A peça pode ter saído do projeto entre a lista e o clique.
+    std::vector<model::Point3> points;
+    const auto node = [&](int id) {
+        if (m.nodes().count(id)) points.push_back(m.point3d(id));
+    };
+    bool hidden = false;
+    for (const int id : item.ids) {
+        switch (item.target) {
+        case Pending::Target::Bars:
+            if (!m.elements().count(id)) break;
+            node(m.elements().at(id).start), node(m.elements().at(id).end);
+            hidden = hidden || !document_->elementShown(id);
+            break;
+        case Pending::Target::Nodes: node(id), hidden = hidden || !document_->nodeShown(id); break;
+        case Pending::Target::Slabs:
+            if (!m.slabs().count(id)) break;
+            for (const int corner : m.slabs().at(id).corners) node(corner);
+            hidden = hidden || !document_->slabShown(m.slabs().at(id));
+            break;
+        case Pending::Target::Footings:
+            if (!m.footings().count(id)) break;
+            node(m.footings().at(id).node), hidden = hidden || !document_->footingShown(m.footings().at(id));
+            break;
+        case Pending::Target::Stairs:
+            if (id > 0 && m.stairs().count(id)) node(m.stairs().at(id).node), hidden = hidden || !document_->stairShown(m.stairs().at(id).group);
+            if (id < 0 && m.elevators().count(-id))
+                for (const int corner : m.elevators().at(-id).corners) node(corner);
+            break;
+        default: break;
+        }
+    }
+    if (points.empty()) return;
+    if (hidden) document_->showEverything();
+    leaveSkeleton();
+    if (spatialView() || m.spatial()) {
+        setSpatialView(true);
+        view3d_->showAll();
+        view3d_->canvas()->focusOn(points);
+    } else if (currentPlot() == Plot::Structure) {
+        canvas_->fitToModel();
+    }
+    switch (item.target) {
+    case Pending::Target::Bars: document_->select({}, item.ids); break;
+    case Pending::Target::Nodes: document_->select(item.ids, {}); break;
+    case Pending::Target::Slabs: document_->selectSlabs(item.ids); break;
+    case Pending::Target::Footings: document_->selectFootings(item.ids); break;
+    case Pending::Target::Stairs: document_->selectStairs(item.ids); break;
+    default: break;
+    }
+}
+
+void MainWindow::openPending(const Pending& item) {
+    goToPending(item);
+    const auto& m = document_->model();
+    switch (item.target) {
+    case Pending::Target::Bars: {
+        // Várias peças de uma vez não cabem num detalhamento: a lista delas está em Sugerir seções.
+        bool one = !item.ids.isEmpty();
+        const int detail = one ? m.detailOf(*item.ids.begin()) : 0;
+        for (const int id : item.ids) one = one && m.detailOf(id) == detail;
+        if (one && (detail || item.ids.size() == 1)) openDetail();
+        else openSizing();
+        break;
+    }
+    case Pending::Target::Slabs: openSlabs(); break;
+    case Pending::Target::Footings: openFootings(); break;
+    case Pending::Target::Stairs: openStairs(); break;
+    default: break;
+    }
 }
 
 void MainWindow::openPurchase() {

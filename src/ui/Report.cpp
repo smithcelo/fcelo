@@ -276,6 +276,13 @@ std::vector<ReportFigure> reportFigures(Document& document) {
         canvas.setShowReactions(false);
         canvas.fit();
         out.push_back({"Estrutura e cargas (kN, kN/m, kN·m)", grabCanvas(canvas)});
+        canvas.setShowLoads(false);
+        canvas.setStressColors(false);
+        canvas.setSolids(Canvas3D::AllSolids);
+        out.push_back({"Estrutura com as seções reais", grabCanvas(canvas)});
+        canvas.setSolids(0);
+        canvas.setStressColors(true);
+        canvas.setShowLoads(true);
         if (envelope) document.showCombination(shown);
         if (document.spatialResults()) {
             canvas.setShowLoads(false);

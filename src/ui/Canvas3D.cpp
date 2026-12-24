@@ -484,6 +484,18 @@ void Canvas3D::setShowLoads(bool on) {
     redraw();
 }
 
+void Canvas3D::focusOn(const std::vector<model::Point3>& points) {
+    if (points.empty()) return;
+    camera_.setViewport(size());
+    std::vector<Point3> around;
+    // No mínimo 3 m para cada lado.
+    for (const Point3& p : points)
+        for (const double s : {-3.0, 3.0}) around.push_back(p + Point3{s, 0, 0}), around.push_back(p + Point3{0, s, 0}), around.push_back(p + Point3{0, 0, s});
+    camera_.fit(around);
+    fitted_ = false;
+    changed();
+}
+
 void Canvas3D::fit() {
     camera_.setViewport(size());
     camera_.fit(visiblePoints());
@@ -501,7 +513,7 @@ std::optional<int> Canvas3D::nodeUnder(QPointF screen, double radius) const {
     std::optional<int> best;
     double bestScore = 0;
     for (const auto& [id, n] : document_->model().nodes()) {
-        if (!visibleNode(id)) continue;
+        if (!visibleNode(id) || !nodeDrawn(id)) continue;
         const Point3 p = document_->model().point3d(id);
         const QPointF d = camera_.toScreen(p) - screen;
         const double distance = std::hypot(d.x(), d.y()), score = distance + camera_.depth(p) * 1e-6;
@@ -513,8 +525,13 @@ std::optional<int> Canvas3D::nodeUnder(QPointF screen, double radius) const {
 std::optional<int> Canvas3D::elementUnder(QPointF screen, double radius) const {
     const auto& m = document_->model();
     std::optional<int> best;
+    // Com volume, vale a peça que aparece no ponto; as desenhadas só pelo eixo, pela distância.
+    if (const auto* solid = solidUnder(screen)) {
+        if (m.elements().count(solid->id) && (solid->kind == view::SolidKind::Beam || solid->kind == view::SolidKind::Column))
+            return solid->id;
+    }
     for (const auto& [id, e] : m.elements()) {
-        if (!visibleElement(id)) continue;
+        if (!visibleElement(id) || solidBars_.count(id)) continue;
         const double distance = distanceToSegment(screen, camera_.toScreen(m.point3d(e.start)),
                                                   camera_.toScreen(m.point3d(e.end)));
         if (distance <= radius) best = id, radius = distance;
@@ -633,6 +650,13 @@ bool Canvas3D::pickPanel(QPointF screen, bool additive) {
     // Somar a uma seleção de barras não faz sentido: a laje não se mistura com elas.
     const bool bars = !document_->selectedElements().isEmpty() || !document_->selectedNodes().isEmpty();
     if (additive && bars) return false;
+    if (const auto* solid = solidUnder(screen); solid && solid->kind != view::SolidKind::Beam && solid->kind != view::SolidKind::Column) {
+        // A peça que aparece no ponto, e não a que está atrás dela.
+        if (solid->kind == view::SolidKind::Footing) document_->selectFootings(toggled(document_->selectedFootings(), solid->id));
+        else if (solid->kind == view::SolidKind::Stair) document_->selectStairs(toggled(document_->selectedStairs(), solid->id));
+        else document_->selectSlabs(toggled(document_->selectedSlabs(), solid->id));
+        return true;
+    }
     if (const int id = under(footingAreas_)) document_->selectFootings(toggled(document_->selectedFootings(), id));
     else if (const int stair = under(stairAreas_)) document_->selectStairs(toggled(document_->selectedStairs(), stair));
     else if (const int slab = under(slabAreas_)) document_->selectSlabs(toggled(document_->selectedSlabs(), slab));
@@ -803,8 +827,10 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
     // Botão direito sem arrastar encerra a sequência de barras.
     const QPointF moved = event->position() - pressed_;
     if (event->button() == Qt::RightButton && orbit_ && std::hypot(moved.x(), moved.y()) < 4 && start_) cancel();
+    const bool moving = pan_ || orbit_;
     pan_.reset();
     orbit_.reset();
+    if (moving && solids_) redraw();  // agora na resolução cheia
     if (event->button() == Qt::LeftButton) {
         if (windowing_ && windowFrom_)
             selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
@@ -861,6 +887,8 @@ void Canvas3D::drawScene(QPainter& p) {
     footingAreas_.clear();
     stairAreas_.clear();
     hidden_ = 0;
+    solidImage_.clear();
+    solidBars_.clear();
     if (skeleton_) {
         colors_.clear();
         barShares_.clear();
@@ -883,6 +911,7 @@ void Canvas3D::drawScene(QPainter& p) {
     prepareColors();
     prepareDiagrams();
     drawGrid(p);
+    drawSolids(p);
     drawFootings(p);
     drawSlabs(p);
     drawStairs(p);
@@ -1026,13 +1055,15 @@ void Canvas3D::drawSlabs(QPainter& p) const {
         panel.area.addPolygon(outline);
         for (model::NodeId node : slab.corners) panel.depth += camera_.depth(m.point3d(node)) / 4;
         slabAreas_.push_back(panel);
+        const bool solid = solids_ & SolidSlabs;
         p.setPen(QPen(bad ? QColor(200, 60, 50) : QColor(130, 145, 165), 1, Qt::DashLine));
         p.setBrush(bad ? QColor(225, 90, 75, 55) : QColor(120, 145, 180, 45));
         if (chosen) p.setPen(QPen(kSelected, 3)), p.setBrush(QColor(230, 126, 34, 60));
-        p.drawPolygon(outline);
+        if (!solid) p.drawPolygon(outline);
         QPointF centre;
         for (const QPointF& corner : outline) centre += corner / 4;
-        if (m.slabs().size() <= 120) {
+        const auto* front = solid ? solidUnder(centre) : nullptr;
+        if (m.slabs().size() <= 120 && (!solid || (front && *front == view::SolidItem{view::SolidKind::Slab, id}))) {
             p.setPen(bad ? QColor(170, 30, 30) : QColor(80, 95, 115));
             p.drawText(QRectF(centre - QPointF(30, 9), QSizeF(60, 18)), Qt::AlignCenter, QString("L%1").arg(id));
         }
@@ -1066,18 +1097,19 @@ void Canvas3D::drawFootings(QPainter& p) const {
                     shape << corner(around[side][0], around[side][1], k < 2 ? 0 : 1);
                 }
             }
-            p.drawPolygon(shape);
+            if (!(solids_ & SolidFootings)) p.drawPolygon(shape);
             QPainterPath part;
             part.addPolygon(shape);
             part.closeSubpath();
             panel.area.setFillRule(Qt::WindingFill);
             panel.area = panel.area.united(part);
         }
+        footingAreas_.push_back(panel);
+        if (solidImage_.covers(top - Point3{0, 0, f.h}, camera_, 0.5 * std::hypot(f.a, f.b) + 0.6)) continue;
         const QRectF box = panel.area.boundingRect();
         p.setPen(bad ? QColor(170, 30, 30) : QColor(95, 85, 70));
         p.drawText(QRectF(box.center().x() - 30, box.bottom(), 60, 16), Qt::AlignCenter, QString("S%1").arg(id));
         written_ << QRectF(box.center().x() - 12, box.bottom(), 24, 16);
-        footingAreas_.push_back(std::move(panel));
     }
     p.setBrush(Qt::NoBrush);
 }
@@ -1110,9 +1142,10 @@ void Canvas3D::drawStairs(QPainter& p) const {
             const QPolygonF shape{corner(q.x0, q.y0), corner(q.x1, q.y0), corner(q.x1, q.y1), corner(q.x0, q.y1)};
             p.setPen(edge);
             p.setBrush(chosen ? QColor(230, 126, 34, 70) : bad ? QColor(225, 90, 75, 60) : QColor(205, 180, 135, 90));
-            p.drawPolygon(shape);
+            const bool solid = solids_ & SolidStairs;
+            if (!solid) p.drawPolygon(shape);
             p.setPen(QPen(edge.color(), 0.8));
-            for (int i = 1; i < q.treads; ++i) {
+            for (int i = 1; i < q.treads && !solid; ++i) {
                 const double t = static_cast<double>(i) / q.treads;
                 const double x = q.x0 + t * (q.x1 - q.x0), y = q.y0 + t * (q.y1 - q.y0);
                 if (q.direction % 2 == 0) p.drawLine(corner(x, q.y0), corner(x, q.y1));
@@ -1124,7 +1157,10 @@ void Canvas3D::drawStairs(QPainter& p) const {
             panel.area = panel.area.united(part);
             panel.depth += camera_.depth({(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2}) / static_cast<double>(plan.panels.size());
         }
-        label(panel.area.boundingRect(), QString("ESC%1").arg(d.id), bad);
+        if (plan.panels.empty()) continue;
+        const auto& first = plan.panels.front();
+        if (!solidImage_.covers({(first.x0 + first.x1) / 2, (first.y0 + first.y1) / 2, std::max(first.z0, first.z1)}, camera_))
+            label(panel.area.boundingRect(), QString("ESC%1").arg(d.id), bad);
         stairAreas_.push_back(std::move(panel));
     }
     for (const auto& c : document_->elevatorChecks()) {
@@ -1152,6 +1188,120 @@ void Canvas3D::drawStairs(QPainter& p) const {
     p.setBrush(Qt::NoBrush);
 }
 
+// Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
+std::optional<QColor> Canvas3D::warningColour(int id) const {
+    if (!showAlerts_ || skeleton_) return std::nullopt;
+    for (const auto& w : document_->stressWarnings())
+        if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
+    for (const auto& w : document_->deflectionWarnings())
+        if (std::find(w.elements.begin(), w.elements.end(), id) != w.elements.end())
+            return Canvas::alertColor(Canvas::Alert::Deflection);
+    return std::nullopt;
+}
+
+Canvas3D::BarLook Canvas3D::lookOf(int id) const {
+    const auto& m = document_->model();
+    BarLook look{kInk, 3, true};
+    const auto use = [&look](const QColor& colour, double width) { look = {colour, width, false}; };
+    if (const auto share = barShares_.find(id); share != barShares_.end() && share->second > 0)
+        use(Canvas::stressColor(share->second), 4);
+    double offset = 0;
+    if (const auto* design = designOf(id, &offset); design && stressColors_ && !skeleton_) {
+        double worst = design->ok() ? 0 : 2;
+        for (const auto& st : design->stations)
+            if (st.x >= offset - 1e-9 && st.x <= offset + m.length(id) + 1e-9)
+                worst = std::max({worst, st.momentRatio(), st.shearRatio(), st.torsionRatio()});
+        use(utilizationColor(worst), 6);
+    } else if (const double share = columnUse(id); share >= 0 && stressColors_ && !skeleton_) {
+        use(utilizationColor(share), 6);
+    }
+    // Sem a escala de cores, a própria barra leva a cor do aviso.
+    if (const auto warning = warningColour(id); warning && barShares_.empty()) use(*warning, 7);
+    if (document_->selectedElements().contains(id)) use(kSelected, std::max(look.width, 5.0));
+    return look;
+}
+
+void Canvas3D::setSolids(unsigned solids) {
+    if (solids_ == solids) return;
+    solids_ = solids;
+    redraw();
+}
+
+bool Canvas3D::nodeDrawn(int id) const {
+    if (solidBars_.empty() || tool_ != Canvas::Tool::Select || document_->pasting()) return true;
+    const auto& m = document_->model();
+    if (document_->selectedNodes().contains(id) || m.hinges().count(id)) return true;
+    const auto bars = m.elementsOf(id);
+    return !std::all_of(bars.begin(), bars.end(), [&](int bar) { return solidBars_.count(bar) || !visibleElement(bar); });
+}
+
+void Canvas3D::drawSolids(QPainter& p) const {
+    if (!solids_) return;
+    const auto& m = document_->model();
+    const auto shade = [](const QColor& c) { return static_cast<std::uint32_t>(c.rgb()); };
+    std::vector<view::Solid> all;
+    const auto addBar = [&](int id, view::Solid solid) {
+        if (solid.faces.empty()) return;  // sem medidas: fica o eixo
+        const auto look = lookOf(id);
+        const auto material = m.materials().find(m.elements().at(id).material);
+        const bool concrete = material == m.materials().end() || model::looksConcrete(material->second);
+        solid.colour = shade(!look.plain ? look.colour
+                             : !concrete ? QColor(140, 165, 195)
+                             : solid.item.kind == view::SolidKind::Column ? QColor(165, 174, 184) : QColor(192, 200, 209));
+        solidBars_.insert(id);
+        all.push_back(std::move(solid));
+    };
+    for (const auto& [id, e] : m.elements())
+        if (visibleElement(id) && (solids_ & (m.level(id) ? SolidBeams : SolidColumns))) addBar(id, view::barSolid(m, id));
+    if (solids_ & SolidColumns)
+        for (const auto& [id, at] : columnMarks()) addBar(id, view::columnCut(m, id, at.z));
+    const bool judged = showAlerts_ && document_->solved();
+    if (solids_ & SolidSlabs) {
+        std::set<int> failing;
+        if (judged)
+            for (const auto& d : document_->slabDesigns())
+                if (!d.ok()) failing.insert(d.id);
+        for (const auto& [id, slab] : m.slabs()) {
+            if (!document_->slabShown(slab) ||
+                !std::all_of(slab.corners.begin(), slab.corners.end(), [this](int node) { return inView(node); }))
+                continue;
+            all.push_back(view::slabSolid(m, id));
+            all.back().colour = shade(document_->selectedSlabs().contains(id) ? kSelected
+                                      : failing.count(id) ? QColor(222, 120, 108) : QColor(222, 227, 233));
+        }
+    }
+    if (solids_ & SolidFootings)
+        for (const auto& [id, f] : m.footings()) {
+            if (!document_->footingShown(f) || !inView(f.node)) continue;
+            all.push_back(view::footingSolid(m, id));
+            all.back().colour = shade(document_->selectedFootings().contains(id) ? kSelected
+                                      : judged && !document_->footingDesigns().at(id).ok() ? QColor(222, 120, 108)
+                                                                                           : QColor(203, 193, 172));
+        }
+    if (solids_ & SolidStairs)
+        for (const auto& d : document_->stairDesigns()) {
+            const auto& stair = m.stairs().at(d.id);
+            if (!document_->stairShown(stair.group) || !inView(stair.node)) continue;
+            all.push_back(view::stairSolid(d.id, d.plan.panels.empty() ? stairs::layout(m, stair, false, false) : d.plan,
+                                           stair.thickness));
+            all.back().colour = shade(document_->selectedStairs().contains(d.id) ? kSelected
+                                      : showAlerts_ && !d.ok() ? QColor(222, 120, 108) : QColor(219, 200, 160));
+        }
+    if (all.empty()) return;
+    // O dobro da resolução suaviza as linhas; girando ou arrastando, vale a rapidez.
+    const double device = p.device()->devicePixelRatioF();
+    const double pixels = width() * device * height() * device;
+    const double finer = orbit_ || pan_ || pixels > 5e6 ? 1 : 2;
+    const int across = static_cast<int>(std::ceil(width() * device * finer)), down = static_cast<int>(std::ceil(height() * device * finer));
+    solidImage_.begin(across, down, device * finer);
+    for (const auto& solid : all) solidImage_.draw(solid, camera_);
+    solidImage_.outline();
+    const QImage image(reinterpret_cast<const uchar*>(solidImage_.pixels().data()), across, down, across * 4, QImage::Format_ARGB32);
+    const QRectF target(0, 0, across / (device * finer), down / (device * finer));
+    if (finer > 1) p.drawImage(target, image.scaled(across / 2, down / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    else p.drawImage(target, image);
+}
+
 void Canvas3D::drawStructure(QPainter& p) const {
     const auto& m = document_->model();
     const bool labels = m.elements().size() <= 150;
@@ -1159,34 +1309,25 @@ void Canvas3D::drawStructure(QPainter& p) const {
     struct Mark {
         QPointF at;
         QStringList names;
-        bool selected = false;
+        bool selected = false, solid = false;
     };
     std::vector<Mark> marks;
     for (const auto& [id, at] : columnMarks()) {
         const QPointF c = camera_.toScreen(at);
         auto mark = std::find_if(marks.begin(), marks.end(),
                                  [&](const Mark& other) { return (other.at - c).manhattanLength() < 2; });
-        if (mark == marks.end()) mark = marks.insert(marks.end(), Mark{c, {}, false});
+        if (mark == marks.end()) mark = marks.insert(marks.end(), Mark{c, {}, false, false});
         mark->names << QString::fromStdString(m.elementName(id));
+        mark->solid = mark->solid || solidBars_.count(id) > 0;
         mark->selected = mark->selected || document_->selectedElements().contains(id);
     }
     for (const auto& mark : marks) {
         p.setPen(QPen(mark.selected ? kSelected : kInk, 2));
         p.setBrush(QColor(170, 176, 186));
-        p.drawRect(QRectF(mark.at - QPointF(7, 7), QSizeF(14, 14)));
+        if (!mark.solid) p.drawRect(QRectF(mark.at - QPointF(7, 7), QSizeF(14, 14)));
         p.setPen(kInk);
         p.drawText(mark.at + QPointF(9, 16), mark.names.join('/'));
     }
-    // Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
-    const auto warningColour = [this](int id) -> std::optional<QColor> {
-        if (!showAlerts_ || skeleton_) return std::nullopt;
-        for (const auto& w : document_->stressWarnings())
-            if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
-        for (const auto& w : document_->deflectionWarnings())
-            if (std::find(w.elements.begin(), w.elements.end(), id) != w.elements.end())
-                return Canvas::alertColor(Canvas::Alert::Deflection);
-        return std::nullopt;
-    };
     // Sem diagramas e com a escala ligada, o aviso vira um contorno: a cor de
     // tensão da barra continua visível por dentro. Desenhado antes de todas as
     // barras para não cobrir as vizinhas nos nós.
@@ -1194,34 +1335,21 @@ void Canvas3D::drawStructure(QPainter& p) const {
     if (outlined)
         for (const auto& [id, e] : m.elements()) {
             const auto warning = warningColour(id);
-            if (!warning || !visibleElement(id)) continue;
+            if (!warning || !visibleElement(id) || solidBars_.count(id)) continue;
             p.setPen(QPen(*warning, 11, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(camera_.toScreen(m.point3d(e.start)), camera_.toScreen(m.point3d(e.end)));
         }
     for (const auto& [id, e] : m.elements()) {
         if (!visibleElement(id)) continue;
         const QPointF a = camera_.toScreen(m.point3d(e.start)), b = camera_.toScreen(m.point3d(e.end));
-        const bool selected = document_->selectedElements().contains(id);
-        QColor colour = kInk;
-        double width = 3;
-        if (const auto share = barShares_.find(id); share != barShares_.end() && share->second > 0)
-            colour = Canvas::stressColor(share->second), width = 4;
-        double offset = 0;
-        if (const auto* design = designOf(id, &offset); design && stressColors_ && !skeleton_) {
-            double worst = design->ok() ? 0 : 2;
-            for (const auto& st : design->stations)
-                if (st.x >= offset - 1e-9 && st.x <= offset + m.length(id) + 1e-9)
-                    worst = std::max({worst, st.momentRatio(), st.shearRatio(), st.torsionRatio()});
-            colour = utilizationColor(worst), width = 6;
-        } else if (const double use = columnUse(id); use >= 0 && stressColors_ && !skeleton_) {
-            colour = utilizationColor(use), width = 6;
-        }
-        // Sem a escala de cores, a própria barra leva a cor do aviso.
-        if (const auto warning = warningColour(id); warning && barShares_.empty()) colour = *warning, width = 7;
-        if (selected) colour = kSelected, width = std::max(width, 5.0);
+        const bool selected = document_->selectedElements().contains(id), solid = solidBars_.count(id) > 0;
+        const auto [colour, width, plain] = lookOf(id);
         p.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(a, b);
-        if (labels && std::hypot(b.x() - a.x(), b.y() - a.y()) > 24) {
+        if (!solid) p.drawLine(a, b);
+        // Nome de uma peça coberta por outra não aparece.
+        const auto* front = solid ? solidUnder((a + b) / 2 + QPointF(0, 2)) : nullptr;
+        const bool covered = solid && !(front && front->id == id && (front->kind == view::SolidKind::Beam || front->kind == view::SolidKind::Column));
+        if (labels && !covered && std::hypot(b.x() - a.x(), b.y() - a.y()) > 24) {
             p.setPen(selected ? kSelected.darker(130) : QColor(90, 100, 115));
             const QString name = QString::fromStdString(m.elementName(id));
             const QPointF at = (a + b) / 2 + QPointF(4, -4);
@@ -1231,7 +1359,7 @@ void Canvas3D::drawStructure(QPainter& p) const {
     }
     drawSupports(p);
     for (const auto& [id, n] : m.nodes()) {
-        if (!visibleNode(id)) continue;
+        if (!visibleNode(id) || !nodeDrawn(id)) continue;
         const QPointF at = camera_.toScreen(m.point3d(id));
         const bool selected = document_->selectedNodes().contains(id);
         p.setPen(QPen(selected ? kSelected : kInk, 2));
@@ -1251,7 +1379,7 @@ void Canvas3D::drawSupports(QPainter& p) const {
     const auto& m = document_->model();
     supportAreas_.clear();
     for (const auto& [id, s] : m.supports()) {
-        if (!visibleNode(id)) continue;
+        if (!visibleNode(id) || solidImage_.covers(m.point3d(id), camera_)) continue;
         const QPointF at = camera_.toScreen(m.point3d(id));
         supportAreas_.append({id, QRectF(at + QPointF(-11, 3), QSizeF(22, 17))});
         const bool chosen = document_->selectedSupports().contains(id);

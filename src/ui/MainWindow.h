@@ -20,6 +20,8 @@ namespace viga::ui {
 class PropertiesPanel;
 class GroupPanel;
 class PasteBar;
+class PendingPanel;
+struct Pending;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -56,6 +58,9 @@ private:
     void showResults();
     void showBanners();
     void showTakeoff();
+    // Seleciona e enquadra a peça de uma pendência; ligando de volta o que estiver oculto.
+    void goToPending(const Pending& item);
+    void openPending(const Pending& item);
     void openPurchase();
     void calculate();
     // Troca o tipo de análise; se havia resultados, recalcula e mantém a vista.
@@ -124,6 +129,7 @@ private:
     QTextEdit* results_ = nullptr;
     QTextBrowser* takeoff_ = nullptr;
     QTextBrowser* cutting_ = nullptr;
+    PendingPanel* pending_ = nullptr;
     QAction* plotActions_[8] = {};
     QComboBox* analysisBox_ = nullptr;
     QList<QAction*> analysisActions_;

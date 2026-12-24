@@ -1,0 +1,256 @@
+#include "ui/Pending.h"
+
+#include "core/materials/Material.h"
+
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+
+namespace viga::ui {
+namespace {
+using Level = Pending::Level;
+using Target = Pending::Target;
+
+QString text(const std::string& s) { return QString::fromStdString(s); }
+QString number(double v, int digits) { return QString::number(v, 'f', digits).replace('.', ','); }
+
+// Quando a mensagem só diz o que houve.
+QString usualAdvice(const QString& problem, Target target) {
+    const auto has = [&](const char* piece) { return problem.contains(QString::fromUtf8(piece), Qt::CaseInsensitive); };
+    if (target == Target::Footings) {
+        if (has("associada")) return "Afaste os pilares ou junte as sapatas fora do programa.";
+        if (has("flexível") || has("ancorar")) return "Aumente a altura da sapata.";
+        if (has("tomba") || has("arranc")) return "Aumente a sapata ou o peso sobre ela, e confira as cargas horizontais.";
+        return "Aumente os lados da sapata (Sapatas > Redimensionar).";
+    }
+    if (target == Target::Slabs || target == Target::Stairs) return "Aumente a espessura.";
+    if (has("pilar-parede")) return "Deixe o lado maior em até 5 vezes o menor: pilar-parede ainda não é calculado.";
+    if (has("360 cm")) return "Aumente a seção do pilar.";
+    if (has("torção")) return "Se a torção for só de compatibilidade, reduza-a (botão no detalhamento); senão, aumente a largura.";
+    if (has("cortante") || has("estribo")) return "Use estribos de bitola maior ou aumente a largura.";
+    if (has("esbelta")) return "Aumente a seção ou diminua o vão livre.";
+    if (has("mesa")) return "Aumente a altura da mesa.";
+    return "Aumente a altura da seção, o fck ou a bitola.";
+}
+}
+
+std::pair<QString, QString> splitAdvice(const QString& failure) {
+    static const QRegularExpression verb(
+        QString::fromUtf8("(?:[:;,.] |\\)[.:] )(?=(?:aumente|use|mude|troque|exclua|ligue|escolha|informe|defina|apoie|crie)\\b)"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+    const auto found = verb.match(failure);
+    if (!found.hasMatch()) return {failure, {}};
+    QString problem = failure.left(found.capturedStart()), advice = failure.mid(found.capturedEnd());
+    if (found.captured().startsWith(')')) problem += ")";
+    if (!problem.endsWith('.')) problem += ".";
+    if (!advice.isEmpty()) advice[0] = advice[0].toUpper();
+    return {problem, advice};
+}
+
+std::vector<Pending> pendingItems(const Document& document) {
+    const auto& m = document.model();
+    std::vector<Pending> out;
+    if (m.elements().empty()) return out;
+    const auto add = [&](Level level, const QString& piece, const QString& problem, const QString& advice,
+                         Target target = Target::None, QSet<int> ids = {}) {
+        out.push_back({level, piece, problem, advice, target, std::move(ids)});
+    };
+    const auto failed = [&](const QString& piece, const std::vector<std::string>& errors,
+                            const std::vector<std::string>& failures, Target target, const QSet<int>& ids) {
+        for (const auto* list : {&errors, &failures})
+            for (const auto& message : *list) {
+                auto [problem, advice] = splitAdvice(text(message));
+                add(Level::Fails, piece, problem, advice.isEmpty() ? usualAdvice(problem, target) : advice, target, ids);
+            }
+    };
+    const auto barNames = [&](const QSet<int>& ids) {
+        std::vector<int> sorted(ids.begin(), ids.end());
+        std::sort(sorted.begin(), sorted.end());
+        const std::size_t many = sorted.size();
+        if (many > 6) sorted.resize(6);
+        return text(m.elementNames(sorted)) + (many > 6 ? QString(" e mais %1").arg(many - 6) : QString());
+    };
+
+    // Antes de calcular.
+    QSet<int> undefined;
+    for (const auto& [id, e] : m.elements())
+        if (!m.materials().count(e.material) || !m.sections().count(e.section)) undefined.insert(id);
+    if (!undefined.isEmpty())
+        add(Level::Todo, barNames(undefined), "Sem material ou sem seção.", "Selecione e defina no painel Propriedades.",
+            Target::Bars, undefined);
+    if (m.supports().empty()) add(Level::Todo, "Estrutura", "Sem nenhum apoio.", "Lance os apoios (A).");
+    if (!document.solved()) {
+        add(Level::Todo, "Estrutura", "Ainda não calculada: nada foi verificado.", "Calcule (F5).");
+        return out;
+    }
+
+    // Prédio inteiro.
+    if (const auto& overload = document.overload()) {
+        QSet<int> bars;
+        for (const auto& bar : overload->bars) bars.insert(bar.element);
+        add(Level::Fails, bars.isEmpty() ? "Estrutura" : barNames(bars),
+            "As cargas passam da carga crítica de flambagem (fator " + number(overload->factor, 2) + ").",
+            "Aumente a seção ou trave as barras comprimidas.", bars.isEmpty() ? Target::None : Target::Bars, bars);
+    }
+    const auto& gamma = document.spatialResults() ? document.spatialResults()->gammaZ
+                        : document.results()      ? document.results()->gammaZ
+                                                  : std::array<std::optional<solver::GammaZ>, 2>{};
+    for (std::size_t axis = 0; axis < 2; ++axis) {
+        if (!gamma[axis]) continue;
+        const double value = gamma[axis]->value;
+        const QString what = QString::fromUtf8("γz = %1 na direção %2").arg(number(value, 2), axis ? "Y" : "X");
+        if (value > 1.3 || value < 1)
+            add(Level::Fails, "Estrutura", what + ": acima de 1,3 o método aproximado não vale.",
+                "Enrijeça os pórticos dessa direção: pilares maiores ou mais vigas ligadas a eles.");
+        else if (value > 1.1 && document.analysisOptions().type == solver::AnalysisType::Linear)
+            add(Level::Attention, "Estrutura", what + ": acima de 1,1 os efeitos de 2ª ordem contam.",
+                "Calcule com a análise P-Delta.");
+    }
+    if (const auto& all = document.combined()) {
+        for (const auto& failure : all->failures)
+            add(Level::Fails, "Combinação", text(failure), "Veja a combinação em Mensagens e corrija a estrutura.");
+    } else {
+        add(Level::Attention, "Cargas", "Combinações de ações desligadas: todas as cargas atuam juntas.",
+            "Ligue em Combinações (F7).");
+    }
+
+    // Peças.
+    QSet<int> detailed;
+    for (const auto& [id, detail] : m.details())
+        for (int element : detail.elements) detailed.insert(element);
+    const auto barsOf = [&](int id) {
+        const auto found = m.details().find(id);
+        return found == m.details().end() ? QSet<int>{} : QSet<int>(found->second.elements.begin(), found->second.elements.end());
+    };
+    for (const auto& [id, d] : document.columnDesigns()) failed(barNames(barsOf(id)), d.errors, d.failures, Target::Bars, barsOf(id));
+    for (const auto& [id, d] : document.designs()) failed(barNames(barsOf(id)), d.errors, d.failures, Target::Bars, barsOf(id));
+    const auto isConcrete = [&](int element) {
+        const auto material = m.materials().find(m.elements().at(element).material);
+        return material != m.materials().end() && model::looksConcrete(material->second);
+    };
+    for (const auto& w : document.stressWarnings())
+        if (!isConcrete(w.element) && !detailed.contains(w.element))
+            add(Level::Fails, barNames({w.element}),
+                QString("Tensão de %1 de %2 MPa, acima da permitida (%3 MPa).")
+                    .arg(w.tension ? "tração" : "compressão", number(w.stress / 1e6, 1), number(w.limit / 1e6, 1)),
+                "Aumente a seção ou use um material mais resistente.", Target::Bars, {w.element});
+    for (const auto& w : document.deflectionWarnings()) {
+        const QSet<int> bars(w.elements.begin(), w.elements.end());
+        if (detailed.intersects(bars)) continue;  // a do detalhamento já está na lista
+        add(Level::Fails, barNames(bars),
+            QString("Flecha de %1 mm no vão de %2 m (limite %3 mm).")
+                .arg(number(w.deflection * 1000, 1), number(w.length, 2), number(w.limit * 1000, 1)),
+            "Aumente a altura da viga.", Target::Bars, bars);
+    }
+    for (const auto& d : document.slabDesigns()) failed(QString("L%1").arg(d.id), d.errors, d.failures, Target::Slabs, {d.id});
+    for (const auto& d : document.stairDesigns()) failed(QString("ESC%1").arg(d.id), d.errors, d.failures, Target::Stairs, {d.id});
+    for (const auto& c : document.elevatorChecks()) failed(QString("EL%1").arg(c.id), c.errors, {}, Target::Stairs, {-c.id});
+    QSet<int> founded, bare;
+    for (const auto& [id, d] : document.footingDesigns()) failed(QString("S%1").arg(id), d.errors, d.failures, Target::Footings, {id});
+    for (const auto& [id, f] : m.footings()) founded.insert(f.node);
+
+    // O que ainda não foi feito.
+    QSet<int> beams, columns;
+    for (const auto& [id, e] : m.elements())
+        if (isConcrete(id) && !detailed.contains(id) && !undefined.contains(id)) (m.level(id) ? beams : columns).insert(id);
+    if (!beams.isEmpty())
+        add(Level::Todo, barNames(beams), QString("%1 barra(s) de viga sem detalhamento: a resistência não foi verificada.").arg(beams.size()),
+            "Detalhe uma a uma (D) ou todas em Analisar > Sugerir seções.", Target::Bars, beams);
+    if (!columns.isEmpty())
+        add(Level::Todo, barNames(columns), QString("%1 barra(s) de pilar sem detalhamento: a resistência não foi verificada.").arg(columns.size()),
+            "Detalhe um a um (D) ou todos em Analisar > Sugerir seções.", Target::Bars, columns);
+    if (!founded.isEmpty()) {
+        for (const auto& [node, support] : m.supports())
+            if (!founded.contains(node)) bare.insert(node);
+        if (!bare.isEmpty())
+            add(Level::Todo, QString("%1 apoio(s)").arg(bare.size()), "Sem sapata, embora outros apoios tenham.",
+                "Crie em Sapatas (B), se for o caso.", Target::Nodes, bare);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Pending& a, const Pending& b) { return a.level < b.level; });
+    return out;
+}
+
+PendingPanel::PendingPanel(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
+    list_ = new QTreeWidget;
+    list_->setObjectName("pendingList");
+    list_->setHeaderLabels({tr("Situação"), tr("Peça"), tr("O que houve"), tr("O que fazer")});
+    list_->setRootIsDecorated(false);
+    list_->setWordWrap(true);
+    list_->setAlternatingRowColors(true);
+    list_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    list_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+    list_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+    list_->header()->setSectionResizeMode(3, QHeaderView::Stretch);
+    list_->setColumnWidth(1, 150);
+    summary_ = new QLabel;
+    summary_->setObjectName("pendingSummary");
+    summary_->setWordWrap(true);
+    go_ = new QPushButton(tr("Ir até a peça"));
+    go_->setObjectName("pendingGo");
+    open_ = new QPushButton(tr("Abrir a janela dela"));
+    open_->setObjectName("pendingOpen");
+    auto* bar = new QHBoxLayout;
+    bar->addWidget(summary_, 1);
+    bar->addWidget(go_);
+    bar->addWidget(open_);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(4, 4, 4, 4);
+    layout->addLayout(bar);
+    layout->addWidget(list_, 1);
+    const auto enable = [this] {
+        const auto* item = current();
+        go_->setEnabled(item && item->target != Target::None);
+        open_->setEnabled(item && item->target != Target::None && item->target != Target::Nodes);
+    };
+    connect(list_, &QTreeWidget::currentItemChanged, this, enable);
+    connect(list_, &QTreeWidget::itemDoubleClicked, this, [this] { go_->click(); });
+    connect(go_, &QPushButton::clicked, this, [this] {
+        if (const auto* item = current()) emit goTo(Pending(*item));
+    });
+    connect(open_, &QPushButton::clicked, this, [this] {
+        if (const auto* item = current()) emit open(Pending(*item));
+    });
+    enable();
+}
+
+const Pending* PendingPanel::current() const {
+    auto* row = list_->currentItem();
+    const int index = row ? list_->indexOfTopLevelItem(row) : -1;
+    return index >= 0 && index < count() ? &items_[static_cast<std::size_t>(index)] : nullptr;
+}
+
+void PendingPanel::refresh() {
+    // Quem está corrigindo a lista de cima a baixo não perde o lugar.
+    const int kept = list_->currentItem() ? list_->indexOfTopLevelItem(list_->currentItem()) : -1;
+    items_ = pendingItems(*document_);
+    list_->clear();
+    int fails = 0;
+    for (const auto& item : items_) {
+        fails += item.level == Level::Fails;
+        const QString level = item.level == Level::Fails  ? tr("Não passa")
+                              : item.level == Level::Todo ? tr("Falta fazer")
+                                                          : tr("Atenção");
+        auto* row = new QTreeWidgetItem(list_, {level, item.piece, item.problem, item.advice});
+        row->setForeground(0, item.level == Level::Fails  ? QColor(200, 30, 30)
+                              : item.level == Level::Todo ? QColor(170, 105, 0)
+                                                          : QColor(30, 95, 200));
+        for (int c = 0; c < 4; ++c) row->setTextAlignment(c, Qt::AlignLeft | Qt::AlignTop), row->setToolTip(c, row->text(c));
+    }
+    const int others = count() - fails;
+    if (document_->model().elements().empty()) summary_->setText(tr("Ainda não há estrutura."));
+    else if (items_.empty())
+        summary_->setText(tr("<b>Nada pendente no que o programa verifica.</b> Isso não aprova o projeto: veja no manual o que ele "
+                             "não verifica. A conferência é do engenheiro responsável."));
+    else
+        summary_->setText(tr("<b>%1 item(ns) não passam</b> e %2 falta(m) fazer ou conferir. Dois cliques levam até a peça.")
+                              .arg(fails).arg(others));
+    if (kept >= 0 && count()) list_->setCurrentItem(list_->topLevelItem(std::min(kept, count() - 1)));
+    emit countChanged(fails, others);
+}
+}

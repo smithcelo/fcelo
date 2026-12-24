@@ -1,0 +1,380 @@
+#include "visualization/Solids.h"
+
+#include "core/solver/Spatial.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numbers>
+
+namespace viga::view {
+namespace {
+using model::Point3;
+using Point = Outline::Point;
+
+Point3 cross(Point3 a, Point3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+std::vector<Point> box(double z0, double y0, double z1, double y1) {
+    return {{z0, y0}, {z1, y0}, {z1, y1}, {z0, y1}};
+}
+
+double signedArea(const std::vector<Point>& loop) {
+    double sum = 0;
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+        const auto &a = loop[i], &b = loop[(i + 1) % loop.size()];
+        sum += (a.first * b.second - b.first * a.second) / 2;
+    }
+    return sum;
+}
+
+// Prisma do contorno ao longo de um eixo, com os lados e as duas tampas.
+void extrude(Solid& out, const Outline& shape, Point3 from, Point3 to, Point3 y, Point3 z) {
+    const auto place = [&](Point3 base, Point p) { return base + z * p.first + y * p.second; };
+    for (const auto& part : shape.parts)
+        for (const Point3 base : {from, to}) {
+            SolidFace face;
+            for (const Point& p : part) face.corners.push_back(place(base, p));
+            out.faces.push_back(std::move(face));
+        }
+    for (const auto& loop : shape.loops)
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            const Point a = loop[i], b = loop[(i + 1) % loop.size()];
+            out.faces.push_back({{place(from, a), place(from, b), place(to, b), place(to, a)}, shape.smooth});
+        }
+}
+
+Outline sectionOf(const model::StructuralModel& m, model::ElementId id) {
+    const auto section = m.sections().find(m.elements().at(id).section);
+    if (section == m.sections().end()) return {};
+    return outlineOf(section->second.shape, section->second.dimensions);
+}
+
+// Num canto em que só chegam vigas, cada uma avança até a face da outra.
+double cornerReach(const model::StructuralModel& m, model::ElementId id, model::NodeId node, Point3 way) {
+    double reach = 0;
+    int others = 0;
+    for (const model::ElementId other : m.elementsOf(node)) {
+        if (other == id) continue;
+        const auto& e = m.elements().at(other);
+        const Point3 d = m.point3d(e.start == node ? e.end : e.start) - m.point3d(node);
+        const double length = norm(d);
+        if (length < 1e-9 || std::abs(d.z) > 1e-6) return 0;  // o pilar já cobre o canto
+        const double along = dot(d, way) / length;
+        if (std::abs(along) > 0.5) return 0;  // a viga continua, ou chega de lado
+        ++others;
+        reach = std::max(reach, sectionOf(m, other).halfWidth());
+    }
+    return others == 1 ? reach : 0;
+}
+}
+
+double Outline::top() const {
+    double out = 0;
+    for (const auto& loop : loops)
+        for (const Point& p : loop) out = std::max(out, p.second);
+    return out;
+}
+
+double Outline::halfWidth() const {
+    double out = 0;
+    for (const auto& loop : loops)
+        for (const Point& p : loop) out = std::max(out, std::abs(p.first));
+    return out;
+}
+
+double Outline::area() const {
+    double sum = 0;
+    for (const auto& part : parts) sum += std::abs(signedArea(part));
+    return sum;
+}
+
+Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
+    Outline out;
+    if (!sections::compute(shape, d)) return out;
+    const auto ring = [](double radius) {
+        constexpr int kSides = 32;
+        std::vector<Point> loop;
+        for (int i = 0; i < kSides; ++i) {
+            const double a = 2 * std::numbers::pi * i / kSides;
+            loop.push_back({radius * std::cos(a), radius * std::sin(a)});
+        }
+        return loop;
+    };
+    const auto between = [&](const std::vector<Point>& outer, const std::vector<Point>& inner) {
+        for (std::size_t i = 0; i < outer.size(); ++i) {
+            const std::size_t j = (i + 1) % outer.size();
+            out.parts.push_back({outer[i], outer[j], inner[j], inner[i]});
+        }
+        out.loops = {outer, inner};
+    };
+    if (shape == "rectangle" || shape == "square") {
+        const double b = d[0], h = shape == "square" ? b : d[1];
+        out.parts = {box(-b / 2, -h / 2, b / 2, h / 2)};
+        out.loops = out.parts;
+    } else if (shape == "circle") {
+        out.parts = {ring(d[0] / 2)};
+        out.loops = out.parts, out.smooth = true;
+    } else if (shape == "circular_tube") {
+        between(ring(d[0] / 2), ring(d[0] / 2 - d[1])), out.smooth = true;
+    } else if (shape == "rectangular_tube") {
+        const double b = d[0] / 2, h = d[1] / 2, t = d[2];
+        between(box(-b, -h, b, h), box(-b + t, -h + t, b - t, h - t));
+    } else if (shape == "i" || shape == "h" || shape == "u") {
+        const double h = d[0] / 2, b = d[1] / 2, tw = d[2], tf = d[3];
+        const double left = shape == "u" ? -b : -tw / 2, right = left + tw;
+        out.parts = {box(-b, h - tf, b, h), box(left, -h + tf, right, h - tf), box(-b, -h, b, -h + tf)};
+        std::vector<Point> loop{{-b, h}, {b, h}, {b, h - tf}, {right, h - tf}, {right, -h + tf}, {b, -h + tf}, {b, -h}, {-b, -h}};
+        if (shape != "u")
+            for (const Point p : {Point{-b, -h + tf}, Point{left, -h + tf}, Point{left, h - tf}, Point{-b, h - tf}}) loop.push_back(p);
+        out.loops = {loop};
+    } else if (shape == "t" || shape == "t_inverted") {
+        const double h = d[0], b = d[1] / 2, w = d[2] / 2, hf = d[3];
+        const double sign = shape == "t" ? 1 : -1;  // y medido da face da mesa para dentro
+        const auto y = [&](double down) { return -sign * down; };
+        out.parts = {{{-b, y(0)}, {b, y(0)}, {b, y(hf)}, {-b, y(hf)}}, {{-w, y(hf)}, {w, y(hf)}, {w, y(h)}, {-w, y(h)}}};
+        out.loops = {{{-b, y(0)}, {b, y(0)}, {b, y(hf)}, {w, y(hf)}, {w, y(h)}, {-w, y(h)}, {-w, y(hf)}, {-b, y(hf)}}};
+    } else if (shape == "l") {
+        const double h = d[0], b = d[1], t = d[2];
+        out.parts = {box(0, 0, b, t), box(0, t, t, h)};
+        out.loops = {{{0, 0}, {b, 0}, {b, t}, {t, t}, {t, h}, {0, h}}};
+    }
+    // Origem no centro de gravidade.
+    double area = 0, atZ = 0, atY = 0;
+    for (const auto& part : out.parts) {
+        const double a = signedArea(part);
+        double cz = 0, cy = 0;
+        for (std::size_t i = 0; i < part.size(); ++i) {
+            const auto &p = part[i], &q = part[(i + 1) % part.size()];
+            const double c = p.first * q.second - q.first * p.second;
+            cz += (p.first + q.first) * c / 6, cy += (p.second + q.second) * c / 6;
+        }
+        const double sign = a < 0 ? -1 : 1;
+        area += std::abs(a), atZ += sign * cz, atY += sign * cy;
+    }
+    if (!(area > 0)) return {};
+    for (auto* group : {&out.parts, &out.loops})
+        for (auto& loop : *group)
+            for (Point& p : loop) p.first -= atZ / area, p.second -= atY / area;
+    return out;
+}
+
+Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
+    Solid out;
+    out.item = {m.level(id) ? SolidKind::Beam : SolidKind::Column, id};
+    const Outline shape = sectionOf(m, id);
+    const auto& e = m.elements().at(id);
+    if (shape.empty() || m.length(id) < 1e-9) return out;
+    const auto axes = solver::localAxes(m, id);
+    Point3 a = m.point3d(e.start), b = m.point3d(e.end);
+    if (m.level(id)) {
+        a = a - axes.x * cornerReach(m, id, e.start, axes.x);
+        b = b + axes.x * cornerReach(m, id, e.end, axes.x);
+        double top = 0;
+        for (const auto& loop : shape.loops)
+            for (const Point& p : loop) top = std::max(top, axes.z.z * p.first + axes.y.z * p.second);
+        a.z -= top, b.z -= top;
+    }
+    extrude(out, shape, a, b, axes.y, axes.z);
+    return out;
+}
+
+Solid columnCut(const model::StructuralModel& m, model::ElementId id, double z) {
+    Solid out;
+    out.item = {SolidKind::Column, id};
+    const Outline shape = sectionOf(m, id);
+    const auto& e = m.elements().at(id);
+    const Point3 a = m.point3d(e.start), b = m.point3d(e.end);
+    if (shape.empty() || std::abs(b.z - a.z) < 1e-9) return out;
+    const auto axes = solver::localAxes(m, id);
+    const Point3 at = a + (b - a) * ((z - a.z) / (b.z - a.z));
+    extrude(out, shape, at, at + Point3{0, 0, 0.02}, axes.y, axes.z);
+    return out;
+}
+
+Solid slabSolid(const model::StructuralModel& m, int id) {
+    Solid out;
+    out.item = {SolidKind::Slab, id};
+    const auto& slab = m.slabs().at(id);
+    SolidFace top, bottom;
+    for (const model::NodeId node : slab.corners) {
+        const Point3 p = m.point3d(node);
+        top.corners.push_back(p);
+        bottom.corners.push_back(p - Point3{0, 0, slab.thickness});
+    }
+    for (std::size_t i = 0; i < 4; ++i) {
+        const std::size_t j = (i + 1) % 4;
+        out.faces.push_back({{top.corners[i], top.corners[j], bottom.corners[j], bottom.corners[i]}});
+    }
+    out.faces.push_back(std::move(top)), out.faces.push_back(std::move(bottom));
+    return out;
+}
+
+Solid footingSolid(const model::StructuralModel& m, int id) {
+    Solid out;
+    out.item = {SolidKind::Footing, id};
+    const auto& f = m.footings().at(id);
+    const Point3 top = m.point3d(f.node);
+    Outline plan;
+    plan.parts = {box(-f.a / 2, -f.b / 2, f.a / 2, f.b / 2)};
+    plan.loops = plan.parts;
+    extrude(out, plan, top - Point3{0, 0, f.h}, top, {0, 1, 0}, {1, 0, 0});
+    return out;
+}
+
+Solid stairSolid(int id, const stairs::Layout& layout, double thickness) {
+    Solid out;
+    out.item = {SolidKind::Stair, id};
+    for (const auto& q : layout.panels) {
+        const bool alongX = q.direction < 0 || q.direction % 2 == 0;
+        const bool backwards = q.direction == 2 || q.direction == 3;
+        const double length = alongX ? q.x1 - q.x0 : q.y1 - q.y0;
+        const int steps = q.direction < 0 ? 1 : std::max(1, q.treads);
+        const double rise = q.direction < 0 ? 0 : (q.z1 - q.z0) / (steps + 1);
+        const double slope = rise > 0 ? (q.z1 - q.z0) / length : 0;
+        const double drop = thickness * std::sqrt(1 + slope * slope);  // espessura medida na vertical
+        const auto at = [&](double s, double side, double z) {
+            const double along = backwards ? length - s : s;
+            return alongX ? Point3{q.x0 + along, side < 0 ? q.y0 : q.y1, z} : Point3{side < 0 ? q.x0 : q.x1, q.y0 + along, z};
+        };
+        for (int i = 0; i < steps; ++i) {
+            const double s0 = length * i / steps, s1 = length * (i + 1) / steps;
+            const double top = q.z0 + (i + 1) * rise;
+            const double under0 = q.z0 + slope * s0 - drop, under1 = q.z0 + slope * s1 - drop;
+            const auto side = [&](double k) {
+                return std::vector<Point3>{at(s0, k, under0), at(s1, k, under1), at(s1, k, top), at(s0, k, top)};
+            };
+            const auto left = side(-1), right = side(1);
+            for (std::size_t k = 0; k < 4; ++k) {
+                const std::size_t next = (k + 1) % 4;
+                out.faces.push_back({{left[k], left[next], right[next], right[k]}});
+            }
+            out.faces.push_back({left}), out.faces.push_back({right});
+        }
+    }
+    return out;
+}
+
+void SolidImage::begin(int width, int height, double detail) {
+    width_ = std::max(width, 0), height_ = std::max(height, 0), detail_ = detail;
+    const auto count = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
+    colour_.assign(count, 0);
+    depth_.assign(count, std::numeric_limits<float>::max());
+    plane_.assign(count, 0);
+    item_.assign(count, 0);
+    items_.clear();
+}
+
+void SolidImage::draw(const Solid& solid, const Camera3D& camera) {
+    if (solid.faces.empty() || !width_ || !height_) return;
+    items_.push_back(solid.item);
+    const auto item = static_cast<std::int32_t>(items_.size());
+    // Faces no mesmo plano (topo da viga e da laje): vale sempre a mesma ordem.
+    const double bias = 0.001 * (solid.item.kind == SolidKind::Slab ? 4 : solid.item.kind == SolidKind::Stair ? 3
+                                 : solid.item.kind == SolidKind::Beam ? 2 : solid.item.kind == SolidKind::Footing ? 1 : 0);
+    const Point3 look = camera.forward();
+    constexpr Point3 kLight{-0.35, -0.50, 0.79};
+    struct Corner {
+        double x, y, z;
+    };
+    std::vector<Corner> c;
+    for (const auto& face : solid.faces) {
+        if (face.corners.size() < 3) continue;
+        // Normal pela soma dos produtos: serve mesmo se dois cantos coincidirem.
+        Point3 n{};
+        for (std::size_t i = 1; i + 1 < face.corners.size(); ++i)
+            n = n + cross(face.corners[i] - face.corners[0], face.corners[i + 1] - face.corners[0]);
+        const double size = norm(n);
+        if (size < 1e-14) continue;
+        n = n * (1 / size);
+        if (dot(n, look) > 0) n = n * -1;
+        if (std::abs(dot(n, look)) < 1e-9) continue;  // vista de perfil
+        const double light = std::clamp(0.70 + 0.34 * dot(n, kLight), 0.45, 1.0);
+        const auto tone = [&](int shift) {
+            return static_cast<std::uint32_t>(std::lround(((solid.colour >> shift) & 0xff) * light)) << shift;
+        };
+        const std::uint32_t colour = 0xff000000u | tone(16) | tone(8) | tone(0);
+        // Mesma face plana, mesmo número: barras em sequência não ganham linha entre elas.
+        std::uint32_t plane = 2166136261u;
+        const auto mix = [&plane](long long v) { plane = (plane ^ static_cast<std::uint32_t>(v)) * 16777619u; plane ^= plane >> 13; };
+        mix(static_cast<int>(solid.item.kind) + 1);
+        if (face.smooth) mix(solid.item.id), mix(-7);
+        else mix(std::llround(n.x * 500)), mix(std::llround(n.y * 500)), mix(std::llround(n.z * 500)),
+             mix(std::llround(dot(n, face.corners[0]) * 200));
+
+        c.clear();
+        double top = 1e30, bottom = -1e30;
+        for (const Point3& p : face.corners) {
+            const QPointF s = camera.toScreen(p);
+            c.push_back({s.x() * detail_, s.y() * detail_, camera.depth(p) + bias});
+            top = std::min(top, c.back().y), bottom = std::max(bottom, c.back().y);
+        }
+        // Profundidade linear na tela: z = z0 + gx·(x − x0) + gy·(y − y0).
+        double best = 0, gx = 0, gy = 0;
+        for (std::size_t i = 1; i + 1 < c.size(); ++i) {
+            const double ax = c[i].x - c[0].x, ay = c[i].y - c[0].y, bx = c[i + 1].x - c[0].x, by = c[i + 1].y - c[0].y;
+            const double det = ax * by - bx * ay;
+            if (std::abs(det) <= std::abs(best)) continue;
+            best = det;
+            const double az = c[i].z - c[0].z, bz = c[i + 1].z - c[0].z;
+            gx = (az * by - bz * ay) / det, gy = (ax * bz - bx * az) / det;
+        }
+        if (std::abs(best) < 1e-9) continue;
+        const int first = static_cast<int>(std::clamp(std::ceil(top - 0.5), 0.0, static_cast<double>(height_)));
+        const int last = static_cast<int>(std::clamp(std::ceil(bottom - 0.5), 0.0, static_cast<double>(height_)));
+        for (int row = first; row < last; ++row) {
+            const double y = row + 0.5;
+            double left = 1e30, right = -1e30;
+            for (std::size_t i = 0; i < c.size(); ++i) {
+                const Corner &p = c[i], &q = c[(i + 1) % c.size()];
+                if ((p.y <= y) == (q.y <= y)) continue;
+                const double x = p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y);
+                left = std::min(left, x), right = std::max(right, x);
+            }
+            const int from = static_cast<int>(std::clamp(std::ceil(left - 0.5), 0.0, static_cast<double>(width_)));
+            const int to = static_cast<int>(std::clamp(std::ceil(right - 0.5), 0.0, static_cast<double>(width_)));
+            const auto line = static_cast<std::size_t>(row) * static_cast<std::size_t>(width_);
+            for (int x = from; x < to; ++x) {
+                const auto z = static_cast<float>(c[0].z + gx * (x + 0.5 - c[0].x) + gy * (y - c[0].y));
+                const std::size_t k = line + static_cast<std::size_t>(x);
+                if (z >= depth_[k] - 1e-4f) continue;
+                depth_[k] = z, colour_[k] = colour, plane_[k] = plane, item_[k] = item;
+            }
+        }
+    }
+}
+
+void SolidImage::outline() {
+    const auto dark = [](std::uint32_t c) {
+        const auto part = [c](int shift) { return static_cast<std::uint32_t>(((c >> shift) & 0xff) * 0.38) << shift; };
+        return 0xff000000u | part(16) | part(8) | part(0);
+    };
+    const auto w = static_cast<std::size_t>(width_);
+    std::vector<bool> edge(colour_.size(), false);
+    for (std::size_t y = 0; y < static_cast<std::size_t>(height_); ++y)
+        for (std::size_t x = 0; x < w; ++x) {
+            const std::size_t k = y * w + x;
+            // A linha fica do lado da peça da frente.
+            if (x + 1 < w && plane_[k] != plane_[k + 1]) edge[depth_[k] <= depth_[k + 1] ? k : k + 1] = true;
+            if (y + 1 < static_cast<std::size_t>(height_) && plane_[k] != plane_[k + w]) edge[depth_[k] <= depth_[k + w] ? k : k + w] = true;
+        }
+    for (std::size_t k = 0; k < edge.size(); ++k)
+        if (edge[k]) colour_[k] = dark(colour_[k]);
+}
+
+bool SolidImage::covers(Point3 p, const Camera3D& camera, double slack) const {
+    const QPointF s = camera.toScreen(p);
+    const int x = static_cast<int>(std::floor(s.x() * detail_)), y = static_cast<int>(std::floor(s.y() * detail_));
+    if (x < 0 || y < 0 || x >= width_ || y >= height_) return false;
+    const std::size_t k = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
+    return item_[k] && depth_[k] < camera.depth(p) - slack;
+}
+
+const SolidItem* SolidImage::at(QPointF screen) const {
+    const int x = static_cast<int>(std::floor(screen.x() * detail_)), y = static_cast<int>(std::floor(screen.y() * detail_));
+    if (x < 0 || y < 0 || x >= width_ || y >= height_) return nullptr;
+    const auto item = item_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)];
+    return item ? &items_[static_cast<std::size_t>(item - 1)] : nullptr;
+}
+}

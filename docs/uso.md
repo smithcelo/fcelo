@@ -1,4 +1,4 @@
-SIGMA 0.29.0
+SIGMA 0.30.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -257,6 +257,32 @@ ESQUELETO E GRUPOS
     mantêm o grupo. Excluir um grupo não exclui nada da estrutura.
   - Os grupos ficam no projeto; o que está oculto, não: ao abrir, tudo aparece.
   - O memorial traz sempre a estrutura inteira.
+
+VER COM A SEÇÃO REAL (3D)
+  Tecla W, botão "Seção real" ou a terceira linha da vista 3D. Desenha as peças com
+  volume, nas medidas da seção, em vez de só o eixo.
+  - Cada tipo liga e desliga sozinho: Vigas, Pilares (e barras inclinadas), Lajes,
+    Sapatas e Escadas. As lajes tampam o que está embaixo: desligue-as para ver as vigas.
+  - Isso é diferente das caixas da segunda linha, que tiram o tipo do desenho.
+  - Clicar em qualquer face seleciona a peça. O que está atrás de outra não é
+    selecionado. Os nós somem na ferramenta Selecionar e voltam nas de desenho.
+  - As cores continuam: solicitação, aproveitamento das peças detalhadas e avisos.
+  - Na planta (Mostrar > Planta na cota Z), os pilares aparecem cortados, com a seção.
+  - Vigas e lajes têm o topo na cota dos nós, como o piso. É só o desenho: o cálculo usa
+    os eixos. Barra sem medidas (seção personalizada ou por definir) fica só com o eixo.
+  - O memorial em PDF ganhou uma figura assim.
+
+O QUE FALTA PARA APROVAR (F8, ou a aba "O que falta")
+  Uma lista só, da estrutura toda, com três situações:
+  - Não passa: o que o programa verificou e reprovou.
+  - Falta fazer: barras sem material ou sem detalhamento, apoios sem sapata, falta calcular.
+  - Atenção: não reprova, mas pode mudar o resultado (γz acima de 1,1 na análise
+    linear, combinações desligadas).
+  Cada linha diz o que houve e o que fazer. "Ir até a peça" (ou dois cliques) seleciona,
+  enquadra e mostra de novo o que estiver oculto. "Abrir a janela dela" leva ao
+  detalhamento, às lajes, sapatas ou escadas. A lista se refaz a cada mudança.
+  LISTA VAZIA NÃO É PROJETO APROVADO: ela só cobre o que o programa verifica. Veja em
+  "O que o detalhamento faz e não faz" o que fica de fora.
 
 ARQUIVOS
   Menu Arquivo: salvar e abrir projetos (.viga).

@@ -2,12 +2,14 @@
 #include "core/results/Intensity.h"
 #include "ui/Canvas.h"
 #include "visualization/Coordinates.h"
+#include "visualization/Solids.h"
 
 #include <QPixmap>
 #include <QPainterPath>
 #include <QWidget>
 #include <array>
 #include <optional>
+#include <set>
 #include <utility>
 
 class QTimer;
@@ -74,6 +76,12 @@ public:
         skeleton_ = on;
         redraw();
     }
+    // Tipos de peça desenhados com a seção real, e não só o eixo (combináveis). No esqueleto e
+    // nas formas de flambagem e vibração valem os eixos.
+    enum Solids { SolidBeams = 1, SolidColumns = 2, SolidSlabs = 4, SolidFootings = 8, SolidStairs = 16, AllSolids = 31 };
+    unsigned solids() const { return solids_; }
+    void setSolids(unsigned solids);
+    const view::SolidImage& solidImage() const { return solidImage_; }  // do último desenho
     // Desenha a cena em outro lugar, na resolução dele (figuras do memorial).
     void paintScene(QPainter& p);
     int sceneRenders() const { return renders_; }  // quantas vezes a imagem guardada foi refeita
@@ -108,6 +116,8 @@ public:
     bool showLoads() const { return showLoads_; }
     void setShowLoads(bool on);
     void fit();
+    // Enquadra estes pontos, sem chegar perto demais: o entorno continua à vista.
+    void focusOn(const std::vector<model::Point3>& points);
     void zoom(double factor);
     void reset();  // projeto novo ou aberto
     QPointF screenOf(model::Point3 p) const { return camera_.toScreen(p); }
@@ -158,6 +168,18 @@ private:
     void drawGrid(QPainter& p) const;
     void drawSlabs(QPainter& p) const;
     void drawFootings(QPainter& p) const;
+    void drawSolids(QPainter& p) const;
+    // O que está sob o ponto, entre as peças desenhadas com volume.
+    const view::SolidItem* solidUnder(QPointF screen) const { return solidImage_.empty() ? nullptr : solidImage_.at(screen); }
+    // Com volume, a bolinha do nó só aparece quando serve para algo.
+    bool nodeDrawn(int id) const;
+    struct BarLook {
+        QColor colour;
+        double width = 3;
+        bool plain = true;  // sem cor de resultado, aviso ou seleção
+    };
+    BarLook lookOf(int element) const;
+    std::optional<QColor> warningColour(int element) const;
     void drawStairs(QPainter& p) const;  // escadas e poços de elevador
     bool inView(int node) const;  // no plano ou trecho mostrado, sem contar os grupos
     // Laje ou sapata sob o clique: só quando não há mais nada ali.
@@ -244,6 +266,9 @@ private:
     double diagramFactor_ = 1;
     bool stressColors_ = true;
     bool showValues_ = true, showAlerts_ = true;
+    unsigned solids_ = 0;
+    mutable view::SolidImage solidImage_;
+    mutable std::set<int> solidBars_;  // desenhadas com volume no último desenho
     std::vector<solver::Piece3d> shape_;
     QString title_;
     QTimer* animation_ = nullptr;
