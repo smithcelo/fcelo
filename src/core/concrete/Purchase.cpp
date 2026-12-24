@@ -28,6 +28,12 @@ std::optional<double> materialCost(const model::StructuralModel& m, const Materi
     return price->second * (pricedByVolume(m, item.material) ? item.volume : item.mass);
 }
 
+std::optional<double> supplyCost(const Supply& item, const Purchase& p) {
+    const auto price = p.materials.find(item.name);
+    if (price == p.materials.end()) return {};
+    return price->second * item.quantity;
+}
+
 std::optional<double> steelCost(double diameter, int grade, double mass, const Purchase& p) {
     const auto price = p.steel.find(steelKey(diameter, grade));
     if (price == p.steel.end()) return {};

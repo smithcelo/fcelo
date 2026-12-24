@@ -24,6 +24,8 @@ inline constexpr int kFormatMajorActions = 7;
 inline constexpr int kFormatMajorStairs = 8;
 // Laje de contorno livre, com abertura, ou calculada por malha: versões anteriores não a leriam.
 inline constexpr int kFormatMajorMesh = 9;
+// Lajes treliçadas e nervuradas: versões anteriores as calculariam como maciças.
+inline constexpr int kFormatMajorRibs = 10;
 
 struct Project {
     model::StructuralModel model;

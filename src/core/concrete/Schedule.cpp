@@ -149,7 +149,7 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
         p.fck = d.fck;
         Piece base;
         base.owner = Owner::Slab, base.id = d.id, base.place = "L" + std::to_string(d.id);
-        const double hook = std::max(0.0, d.h - 2 * slab.cover);
+        const double hook = slabs::topHook(slab);
         Numbering list(out);
         const auto put = [&](const slabs::SlabSteel& s, BarUse use, int quantity, double straight, double h0, double h1) {
             Piece piece = base;
@@ -158,7 +158,7 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
             piece.quantity = quantity;
             piece.straight = straight, piece.hook0 = h0, piece.hook1 = h1;
             piece.length = straight + h0 + h1;
-            piece.edge = s.edge, piece.spacing = s.spacing;
+            piece.edge = s.edge, piece.spacing = s.spacing, piece.perRib = s.perRib;
             piece.lap = lapLength(p, s.diameter, true);
             if (s.placed) piece.placed = true, piece.alongX = s.alongX, piece.x0 = s.band.x0, piece.x1 = s.band.x1, piece.y0 = s.band.y0, piece.y1 = s.band.y1;
             return piece;
@@ -169,6 +169,8 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
             case slabs::SlabFace::BottomX: list.add(put(s, BarUse::SlabBottomX, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::BottomY: list.add(put(s, BarUse::SlabBottomY, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Distribution: list.add(put(s, BarUse::SlabDistribution, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Topping: list.add(put(s, BarUse::SlabTopping, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Bracing: list.add(put(s, BarUse::SlabBracing, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Opening: list.add(put(s, BarUse::SlabOpening, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Corner: list.add(put(s, BarUse::SlabCorner, s.bars, s.length - hook, hook, 0)); break;
             case slabs::SlabFace::Top: {
@@ -188,7 +190,7 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
                                                                        : static_cast<int>(std::ceil(s.bars * common / across - 1e-6))});
                     if (count <= 0) continue;
                     own->left -= count, half.left -= count;
-                    const double other = std::max(0.0, o.h - 2 * m.slabs().at(o.id).cover);
+                    const double other = slabs::topHook(m.slabs().at(o.id));
                     Piece piece = put(s, BarUse::SlabTop, count, s.length - hook + half.steel->length - other, hook, other);
                     piece.other = o.id;
                     list.add(std::move(piece));

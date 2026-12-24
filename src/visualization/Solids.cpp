@@ -1,5 +1,6 @@
 #include "visualization/Solids.h"
 
+#include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Spatial.h"
 
@@ -200,7 +201,34 @@ Solid slabSolid(const model::StructuralModel& m, int id) {
     const auto& slab = m.slabs().at(id);
     const auto shape = slabs::region(m, slab);
     if (!shape) return out;
-    const double top = shape->z, bottom = top - slab.thickness;
+    const double top = shape->z, bottom = top - (slab.ribbed() ? slab.ribs.topping : slab.thickness);
+    if (slab.ribbed()) {
+        // Nervuras e faixas maciças penduradas na capa.
+        const double under = top - slab.thickness;
+        const auto block = [&](double x0, double x1, double y0, double y1) {
+            const Point3 a{x0, y0, under}, b{x1, y0, under}, c{x1, y1, under}, d{x0, y1, under};
+            const auto up = [&](Point3 p) { return Point3{p.x, p.y, bottom}; };
+            out.faces.push_back({{a, b, c, d}});
+            for (const auto& [p, q] : {std::pair{a, b}, {b, c}, {c, d}, {d, a}}) out.faces.push_back({{p, q, up(q), up(p)}});
+        };
+        const auto ways = slabs::ribWays(slab, shape->box());
+        const double s = slab.ribs.spacing, half = slab.ribs.width / 2, full = slab.ribs.solid;
+        for (const bool alongX : {true, false}) {
+            if (!(alongX ? ways.x : ways.y)) continue;
+            for (const auto& r : shape->parts(alongX)) {
+                const double from = alongX ? r.y0 : r.x0, to = alongX ? r.y1 : r.x1;
+                const int n = std::max(1, static_cast<int>(std::ceil((to - from) / s - 1e-6)));
+                for (int k = 0; k < n; ++k) {
+                    const double at = (from + to) / 2 + (k - (n - 1) / 2.0) * s, low = std::max(from, at - half), high = std::min(to, at + half);
+                    if (high > low) alongX ? block(r.x0, r.x1, low, high) : block(low, high, r.y0, r.y1);
+                }
+                if (full > 0) {
+                    alongX ? block(r.x0, std::min(r.x1, r.x0 + full), r.y0, r.y1) : block(r.x0, r.x1, r.y0, std::min(r.y1, r.y0 + full));
+                    alongX ? block(std::max(r.x0, r.x1 - full), r.x1, r.y0, r.y1) : block(r.x0, r.x1, std::max(r.y0, r.y1 - full), r.y1);
+                }
+            }
+        }
+    }
     for (const auto& r : shape->parts())
         for (const double z : {top, bottom}) out.faces.push_back({{{r.x0, r.y0, z}, {r.x1, r.y0, z}, {r.x1, r.y1, z}, {r.x0, r.y1, z}}});
     const auto around = [&](const std::vector<model::PlanPoint>& loop) {

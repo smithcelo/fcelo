@@ -40,7 +40,7 @@ struct Element {
 };
 constexpr int kCorners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
 
-Element element(double a, double b, double rigidity, double poisson) {
+Element element(double a, double b, const PlateStiffness& own) {
     Square c;
     for (int k = 0; k < 4; ++k) {
         const double x = kCorners[k][0] * a, y = kCorners[k][1] * b;
@@ -51,8 +51,7 @@ Element element(double a, double b, double rigidity, double poisson) {
     Element out;
     out.inverse = c.inverse();
     Eigen::Matrix3d d;
-    d << 1, poisson, 0, poisson, 1, 0, 0, 0, (1 - poisson) / 2;
-    d *= rigidity;
+    d << own.dx, own.dc, 0, own.dc, own.dy, 0, 0, 0, own.g;
     const double gauss[4] = {-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526};
     const double share[4] = {0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538};
     Square k = Square::Zero();
@@ -92,9 +91,9 @@ int indexOf(const std::vector<double>& values, double v) {
 }
 }
 
-PlateElement plateElement(double lx, double ly, double rigidity, double poisson) {
+PlateElement plateElement(double lx, double ly, const PlateStiffness& d) {
     const double a = lx / 2, b = ly / 2;
-    const Element e = element(a, b, rigidity, poisson);
+    const Element e = element(a, b, d);
     PlateElement out;
     for (int r = 0; r < kTerms; ++r) {
         out.load[static_cast<std::size_t>(r)] = e.load(r);
@@ -106,9 +105,9 @@ PlateElement plateElement(double lx, double ly, double rigidity, double poisson)
         for (int c = 0; c < kTerms; ++c) {
             auto& at = out.moments[static_cast<std::size_t>(k)];
             const auto n = static_cast<std::size_t>(c);
-            at[0][n] = -rigidity * (xx(c) + poisson * yy(c));
-            at[1][n] = -rigidity * (yy(c) + poisson * xx(c));
-            at[2][n] = -rigidity * (1 - poisson) * xy(c);
+            at[0][n] = -(d.dx * xx(c) + d.dc * yy(c));
+            at[1][n] = -(d.dy * yy(c) + d.dc * xx(c));
+            at[2][n] = -2 * d.g * xy(c);
         }
     }
     return out;
@@ -135,23 +134,57 @@ std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, doubl
     for (const auto& p : panels) {
         const int i0 = indexOf(xs, p.x0), i1 = indexOf(xs, p.x1), j0 = indexOf(ys, p.y0), j1 = indexOf(ys, p.y1);
         for (int i = i0; i <= i1; ++i)
-            for (int j : {j0, j1})
+            for (int j : {j0, j1}) {
+                if (!p.held[j == j0 ? 0 : 2]) continue;
                 dof[static_cast<std::size_t>(3 * node(i, j))] = dof[static_cast<std::size_t>(3 * node(i, j) + 1)] = -1;
+            }
         for (int j = j0; j <= j1; ++j)
-            for (int i : {i0, i1})
+            for (int i : {i0, i1}) {
+                if (!p.held[i == i0 ? 3 : 1]) continue;
                 dof[static_cast<std::size_t>(3 * node(i, j))] = dof[static_cast<std::size_t>(3 * node(i, j) + 2)] = -1;
+            }
     }
     int count = 0;
     for (int& d : dof)
         if (d == 0) d = count++;
+    // Num lado que não gira junto com a vizinha, o giro é só deste painel.
+    std::map<std::array<int, 2>, int> own;  // (painel, grau) -> grau próprio
+    std::map<std::array<int, 3>, int> ends;  // pontas dos lados soltos: (grau, lado, painel ou -1)
+    for (std::size_t n = 0; n < panels.size(); ++n) {
+        const auto& p = panels[n];
+        const int i0 = indexOf(xs, p.x0), i1 = indexOf(xs, p.x1), j0 = indexOf(ys, p.y0), j1 = indexOf(ys, p.y1);
+        for (std::size_t edge = 0; edge < 4; ++edge) {
+            const bool alongX = edge % 2 == 0;
+            if (!p.held[edge]) {
+                // Solto: tudo livre e só dele; nas pontas, sobre os apoios, gira no sentido do vão.
+                const int fixed = edge == 0 ? j0 : edge == 2 ? j1 : edge == 1 ? i1 : i0, first = alongX ? i0 : j0, last = alongX ? i1 : j1;
+                for (int k = first + 1; k < last; ++k)
+                    for (int d = 0; d < 3; ++d) own[{static_cast<int>(n), 3 * (alongX ? node(k, fixed) : node(fixed, k)) + d}] = count++;
+                for (const int k : {first, last}) {
+                    const std::size_t support = alongX ? (k == first ? 3 : 1) : (k == first ? 0 : 2);
+                    const int at = 3 * (alongX ? node(k, fixed) : node(fixed, k)) + (alongX ? 1 : 2);
+                    // A vizinha do outro lado do apoio, se contínua, divide este giro.
+                    const std::array<int, 3> key{at, static_cast<int>(edge), p.joined[support] ? -1 : static_cast<int>(n)};
+                    const auto found = ends.find(key);
+                    own[{static_cast<int>(n), at}] = found != ends.end() ? found->second : ends.emplace(key, count++).first->second;
+                }
+                continue;
+            }
+            if (p.joined[edge]) continue;
+            for (int k = (alongX ? i0 : j0) + 1; k < (alongX ? i1 : j1); ++k) {
+                const int at = alongX ? node(k, edge == 0 ? j0 : j1) : node(edge == 1 ? i1 : i0, k);
+                own[{static_cast<int>(n), 3 * at + (alongX ? 2 : 1)}] = count++;
+            }
+        }
+    }
 
-    std::map<std::array<long long, 4>, Element> cache;
+    std::map<std::array<long long, 6>, Element> cache;
     const auto elementOf = [&](const PlatePanel& p, double a, double b) -> const Element& {
-        const std::array<long long, 4> key{std::llround(a * 1e6), std::llround(b * 1e6),
-                                           std::llround(p.rigidity), std::llround(p.poisson * 1e4)};
+        const PlateStiffness d = p.stiffness();
+        const std::array<long long, 6> key{std::llround(a * 1e6), std::llround(b * 1e6), std::llround(d.dx * 1e3), std::llround(d.dy * 1e3),
+                                           std::llround(d.dc * 1e3), std::llround(d.g * 1e3)};
         const auto found = cache.find(key);
-        return found != cache.end() ? found->second
-                                    : cache.emplace(key, element(a, b, p.rigidity, p.poisson)).first->second;
+        return found != cache.end() ? found->second : cache.emplace(key, element(a, b, d)).first->second;
     };
     struct Cell {
         std::size_t panel;
@@ -167,7 +200,10 @@ std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, doubl
         std::array<int, kTerms> g{};
         for (int k = 0; k < 4; ++k) {
             const int n = node(c.i + (kCorners[k][0] > 0), c.j + (kCorners[k][1] > 0));
-            for (int d = 0; d < 3; ++d) g[static_cast<std::size_t>(3 * k + d)] = dof[static_cast<std::size_t>(3 * n + d)];
+            for (int d = 0; d < 3; ++d) {
+                const auto found = own.find({static_cast<int>(c.panel), 3 * n + d});
+                g[static_cast<std::size_t>(3 * k + d)] = found != own.end() ? found->second : dof[static_cast<std::size_t>(3 * n + d)];
+            }
         }
         return g;
     };
@@ -188,6 +224,11 @@ std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, doubl
     }
     Eigen::MatrixXd u = Eigen::MatrixXd::Zero(count, 2);
     if (count > 0) {
+        // Um giro que ninguém mais usa fica sem rigidez: todos os painéis daquele lado têm o seu.
+        std::vector<bool> touched(static_cast<std::size_t>(count), false);
+        for (const auto& t : entries) touched[static_cast<std::size_t>(t.row())] = true;
+        for (int i = 0; i < count; ++i)
+            if (!touched[static_cast<std::size_t>(i)]) entries.emplace_back(i, i, 1.0);
         Eigen::SparseMatrix<double> k(count, count);
         k.setFromTriplets(entries.begin(), entries.end());
         Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver(k);
@@ -218,6 +259,7 @@ std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, doubl
             for (int r = 0; r < kTerms; ++r)
                 local(r) = g[static_cast<std::size_t>(r)] >= 0 ? u(g[static_cast<std::size_t>(r)], l) : 0;
             const Eigen::Matrix<double, kTerms, 1> coefficients = e.inverse * local;
+            const PlateStiffness d = p.stiffness();
             for (int k = 0; k < 4; ++k) {
                 const double x = kCorners[k][0] * a, y = kCorners[k][1] * b;
                 const std::size_t at = static_cast<std::size_t>((c.j - j0 + (kCorners[k][1] > 0)) * (field.nx + 1) +
@@ -226,9 +268,9 @@ std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, doubl
                 const double xx = terms(x, y, 2, 0).dot(coefficients), yy = terms(x, y, 0, 2).dot(coefficients),
                              xy = terms(x, y, 1, 1).dot(coefficients);
                 point.w[static_cast<std::size_t>(l)] = local(3 * k);
-                point.mx[static_cast<std::size_t>(l)] += -p.rigidity * (xx + p.poisson * yy);
-                point.my[static_cast<std::size_t>(l)] += -p.rigidity * (yy + p.poisson * xx);
-                point.mxy[static_cast<std::size_t>(l)] += -p.rigidity * (1 - p.poisson) * xy;
+                point.mx[static_cast<std::size_t>(l)] += -(d.dx * xx + d.dc * yy);
+                point.my[static_cast<std::size_t>(l)] += -(d.dy * yy + d.dc * xx);
+                point.mxy[static_cast<std::size_t>(l)] += -2 * d.g * xy;
                 if (l == 0) ++used[c.panel][at];
             }
         }

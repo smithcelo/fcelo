@@ -200,6 +200,7 @@ public:
     model::Slab slabTemplate() const;
     void setSlabTemplate(const model::Slab& slab) { slabTemplate_ = slab; }
     void setSlabMesh(bool on);
+    void setSlabEdgeSteel(bool on);  // armadura em cima nas bordas, fora da malha
     bool editSlabs(const QSet<int>& ids, const model::Slab& model);
     bool changeSlabs(const QSet<int>& ids, const std::function<void(model::Slab&)>& change);
     bool removeSlabs(const QSet<int>& ids);

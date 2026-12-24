@@ -1,4 +1,5 @@
 #include "core/slabs/Floor.h"
+#include "core/slabs/Ribs.h"
 
 #include "core/sections/Shapes.h"
 #include "core/solver/Spatial.h"
@@ -183,6 +184,7 @@ std::string keyOf(const StructuralModel& m, double z, bool selfWeight, const Mes
         const auto r = region(m, slab);
         if (!r || !same(r->z, z)) continue;
         k << id << slab.material << slab.thickness << slab.finishes << slab.live << slab.psi2 << slab.edgeLoad;
+        k << slab.kind << slab.ribs.width << slab.ribs.spacing << slab.ribs.topping << slab.ribs.way << slab.ribs.filler << slab.ribs.solid;
         for (const auto& p : r->outline) k << p;
         for (const auto& hole : r->holes) {
             k << hole.size();
@@ -360,7 +362,7 @@ std::shared_ptr<const FloorSolution> solve(const StructuralModel& m, double z, b
         const std::array<long long, 3> key{slab, std::llround(lx * 1e7), std::llround(ly * 1e7)};
         const auto found = cache.find(key);
         if (found != cache.end()) return found->second;
-        return cache.emplace(key, plateElement(lx, ly, out.rigidity.at(slab), out.poisson.at(slab))).first->second;
+        return cache.emplace(key, plateElement(lx, ly, out.stiffness.at(slab))).first->second;
     };
     // Carregamentos: permanente, acidental, quase permanente e, se pedido, a acidental de cada laje.
     std::vector<int> separate;
@@ -368,8 +370,8 @@ std::shared_ptr<const FloorSolution> solve(const StructuralModel& m, double z, b
     for (const auto& [id, panel] : panels) {
         const auto& slab = *panel.slab;
         const auto& material = m.materials().at(slab.material);
-        const double nu = material.poisson > 0 ? material.poisson : 0.2, h = slab.thickness;
-        out.poisson[id] = nu, out.rigidity[id] = material.e * h * h * h / (12 * (1 - nu * nu));
+        const PlateStiffness own = slabStiffness(material, slab, panel.region);
+        out.stiffness[id] = own, out.rigidity[id] = std::max(own.dx, own.dy);
         const double dead = (selfWeight ? selfLoad(m, slab) : 0) + slab.finishes;
         pressure[id] = {dead, slab.live, dead + slab.psi2 * slab.live};
         if (mesh.perSlab && slab.live > 0) separate.push_back(id);
@@ -731,7 +733,7 @@ PlateField fieldOf(const FloorSolution& floor, int slab, double dead, double liv
             const double ly = floor.ys[static_cast<std::size_t>(j + 1)] - floor.ys[static_cast<std::size_t>(j)];
             const std::pair key{std::llround(lx * 1e7), std::llround(ly * 1e7)};
             auto found = cache.find(key);
-            if (found == cache.end()) found = cache.emplace(key, plateElement(lx, ly, floor.rigidity.at(slab), floor.poisson.at(slab))).first;
+            if (found == cache.end()) found = cache.emplace(key, plateElement(lx, ly, floor.stiffness.at(slab))).first;
             std::array<std::array<double, 12>, 2> local{};
             for (std::size_t k = 0; k < 4; ++k) {
                 const auto& moved = floor.moved[static_cast<std::size_t>((j + kCorners[k][1]) * (nx + 1) + i + kCorners[k][0])];

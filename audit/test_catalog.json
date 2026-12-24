@@ -5280,6 +5280,216 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-013-01",
+      "name": "Seção T e peso próprio",
+      "objective": "Seção T e peso próprio",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.SectionAndWeightMatchHandCalculation",
+      "criterion": "Área, inércia, concreto e EPS iguais aos da conta à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-02",
+      "name": "Travamento e faixa maciça",
+      "objective": "Travamento e faixa maciça",
+      "type": "unitario",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.BracingAndSolidBandsEnterTheVolume",
+      "criterion": "Volume de concreto e de enchimento iguais aos da conta à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-03",
+      "name": "Escolha da treliça",
+      "objective": "Escolha da treliça",
+      "type": "unitario",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.TrussFollowsTheHeight",
+      "criterion": "A mais alta que fica sob a capa, ou a escolhida",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-04",
+      "name": "Treliçada biapoiada",
+      "objective": "Treliçada biapoiada",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.SimpleJoistsMatchHandCalculation",
+      "criterion": "ql²/8, armadura, VRd1 e 5ql⁴/384EI refeitos à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-05",
+      "name": "Carga nas vigas",
+      "objective": "Carga nas vigas",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.OnlyTheCrossedBeamsReceiveTheLoad",
+      "criterion": "Só as vigas que as nervuras cruzam recebem, e a soma fecha",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-06",
+      "name": "Dois vãos contínuos",
+      "objective": "Dois vãos contínuos",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.ContinuousOneWaySpansFollowTheBeamFormulas",
+      "criterion": "ql²/8 no apoio e 9ql²/128 no vão, a 1%; reação de 5/8",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-07",
+      "name": "Grelha sem torção",
+      "objective": "Grelha sem torção",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.TwoWayGridMatchesTheNavierSeries",
+      "criterion": "Flecha a 1% e momentos a 1,5% da série de Navier",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-08",
+      "name": "Cortante na nervura, duas direções",
+      "objective": "Cortante na nervura, duas direções",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.TwoWayRibShearMatchesTheNavierSeries",
+      "criterion": "A 4% da série de Navier; queda até um quarto do vão a favor da segurança",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-09",
+      "name": "Lados sem continuidade",
+      "objective": "Lados sem continuidade",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.SidesThatAreNotJoinedTurnFreely",
+      "criterion": "Cada painel gira sozinho: ql²/8 no vão e zero no apoio",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-10",
+      "name": "Fissuração da seção T",
+      "objective": "Fissuração da seção T",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.CrackedInertiaMatchesHandCalculation",
+      "criterion": "Inércia no estádio II igual à da conta à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-11",
+      "name": "Malha e charneiras",
+      "objective": "Malha e charneiras",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.MeshAndYieldLinesAgreeOnStiffBeams",
+      "criterion": "Com vigas rígidas, momento, cortante e flecha a 5%, e a mesma carga total",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-12",
+      "name": "Balanço",
+      "objective": "Balanço",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.CantileverNeedsContinuity",
+      "criterion": "Sem continuidade é recusado; com ela, o momento segue a estática",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-13",
+      "name": "Faixa maciça",
+      "objective": "Faixa maciça",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.SolidBandIsAskedForAndThenAccepted",
+      "criterion": "O tamanho pedido confere à mão e, aplicado, basta",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-14",
+      "name": "Limites de forma",
+      "objective": "Limites de forma",
+      "type": "unitario",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.ShapeLimitsAreChecked",
+      "criterion": "Capa, nervura, entre eixos, treliça e contraflecha fora do limite reprovam",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-15",
+      "name": "Quantitativo",
+      "objective": "Quantitativo",
+      "type": "integracao",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.TakeoffListsTrussesAndFiller",
+      "criterion": "Metros e peso da treliça, m³ de enchimento, preço próprio",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-16",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "LAJ-013",
+      "gtest": "Ribs.FilesKeepEverythingAndOldOnesDoNotChange",
+      "criterion": "Ida e volta sem perda no formato 10.0; os outros projetos não mudam",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-17",
+      "name": "Da janela às pranchas",
+      "objective": "Da janela às pranchas",
+      "type": "interface",
+      "featureId": "LAJ-013",
+      "gtest": "RibsUi.JoistsFromTheDialogToTheSheets",
+      "criterion": "Medidas prontas, painel, memorial, preços e DXF",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-013-18",
+      "name": "Trocar o tipo",
+      "objective": "Trocar o tipo",
+      "type": "interface",
+      "featureId": "LAJ-013",
+      "gtest": "RibsUi.RibbedInTwoDirectionsAndBackToSolid",
+      "criterion": "Nervurada nas duas direções; voltar a maciça limpa os dados",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-014-01",
+      "name": "Opção de armadura de borda",
+      "objective": "Opção de armadura de borda",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-014",
+      "gtest": "Slab.EdgeSteelIsAnOption",
+      "criterion": "Desligada, nada muda; ligada, 0,67 ρmín em 0,15 do menor vão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-LAJ-014-02",
+      "name": "Projetos novos e antigos",
+      "objective": "Projetos novos e antigos",
+      "type": "interface",
+      "featureId": "LAJ-014",
+      "gtest": "RibsUi.EdgeSteelStartsOnInNewProjectsAndOffInOldOnes",
+      "criterion": "Os novos começam com ela; os que já existiam, sem",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-VAL-023-01",
+      "name": "Criar lajes treliçadas e nervuradas, calcular e ver as nervuras por baixo na vista 3D",
+      "objective": "Criar lajes treliçadas e nervuradas, calcular e ver as nervuras por baixo na vista 3D",
+      "type": "manual",
+      "featureId": "VAL-023",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
     }
   ]
 }

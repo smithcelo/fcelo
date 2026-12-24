@@ -27,6 +27,8 @@ std::string checkPurchase(const Purchase& p);
 bool pricedByVolume(const model::StructuralModel& m, int material);
 
 std::optional<double> materialCost(const model::StructuralModel& m, const MaterialVolume& item, const Purchase& p);
+// Treliças e enchimento, pelo nome: R$/m ou R$/m³.
+std::optional<double> supplyCost(const Supply& item, const Purchase& p);
 // mass: a comprada, com as sobras.
 std::optional<double> steelCost(double diameter, int grade, double mass, const Purchase& p);
 }

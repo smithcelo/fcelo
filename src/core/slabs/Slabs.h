@@ -16,6 +16,8 @@ struct MeshOptions {
     bool all = false;        // em todos os pisos; senão, só nos que têm laje que precisa dela
     double torsion = 1;      // fração da rigidez à torção das vigas
     bool perSlab = false;    // sobrecarga de cada laje em separado, para a alternância
+    // Armadura em cima nas bordas sem laje vizinha, também nas lajes fora da malha.
+    bool edgeSteel = false;
     bool operator==(const MeshOptions&) const = default;
 };
 // Retângulo em planta: x e y são os eixos horizontais da tela; z, a cota.
@@ -69,7 +71,8 @@ std::vector<Line> linesAt(const model::StructuralModel& m, double z);
 Side side(const Rect& r, int edge);
 // Motivo que impede a laje de entrar no cálculo; vazio se estiver certa.
 std::string check(const model::StructuralModel& m, const model::Slab& slab, const MeshOptions& mesh = {});
-// Lado com outra laje do outro lado da viga: tratado como engastado.
+// Lado com outra laje do outro lado da viga: tratado como engastado. Nas treliçadas e
+// nervuradas, só nos lados que as nervuras cruzam, e se a laje conta com a continuidade.
 std::array<bool, 4> continuity(const model::StructuralModel& m, const model::Slab& slab);
 
 // Cantos de cada vão fechado por vigas e ainda sem laje. Com barras ou nós
@@ -81,12 +84,19 @@ std::vector<std::array<model::NodeId, 4>> bays(const model::StructuralModel& m,
                                                const std::set<model::NodeId>& nodes = {});
 
 // Carga por área (N/m²): peso próprio (se pedido), revestimento e sobrecarga.
+// Nas treliçadas e nervuradas, a média do concreto e do enchimento.
 double selfLoad(const model::StructuralModel& m, const model::Slab& slab);
 double totalLoad(const model::StructuralModel& m, const model::Slab& slab, bool selfWeight);
 
 // Largura da faixa de laje que descarrega no ponto t do lado (charneiras: 45°
 // entre apoios iguais, 60° a partir do lado engastado).
 double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge, double t);
+
+// Largura da faixa que vai a cada lado, com as nervuras numa direção só: tudo vai aos dois lados
+// que elas cruzam, metade a cada um (5/8 e 3/8 se só um deles é contínuo).
+double strip(const model::Slab& slab, const Rect& r, const std::array<bool, 4>& continuous, int edge);
+// Há outra laje encostada em mais da metade deste lado?
+bool neighbour(const model::StructuralModel& m, const model::Slab& slab, int edge);
 
 // Nós de cada piso ligados por lajes, para o diafragma rígido. Lajes vizinhas (com
 // pelo menos dois nós em comum) formam um só.

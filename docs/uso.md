@@ -1,4 +1,4 @@
-SIGMA 0.31.0
+SIGMA 0.32.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -605,6 +605,35 @@ DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   50 MPa. Os efeitos globais de 2ª ordem vêm do cálculo da estrutura: com
   γz > 1,1, use a análise P-Delta.
 
+LAJES TRELIÇADAS E NERVURADAS (tecla L, campo "Tipo")
+  Treliçada: vigotas com treliça, enchimento e capa, numa direção. Nervurada: moldada no
+  local, em uma ou duas direções. Trocar o tipo preenche as medidas usuais; "Medidas
+  prontas" traz as comuns (H12, H16, H20...). Tudo pode ser mudado.
+  - Altura total, capa, largura da nervura e distância entre eixos, em cm.
+  - Direção: no menor vão, paralela a X ou a Y, ou nas duas (só moldada).
+  - Enchimento: EPS (0,15 kN/m³), lajota (5 kN/m³) ou nenhum. Entra no peso próprio.
+  - Treliça: automática pela altura ou escolhida (TR 8644 a TR 30858, pesos e fios do
+    catálogo da ArcelorMittal). Os dois fios de baixo contam na armadura.
+  - Contar com a continuidade: ligada, há momento negativo sobre as vigas entre lajes e menos
+    aço embaixo. Desligada (usual nas treliçadas), cada vão se resolve sozinho e em cima vai
+    só uma armadura contra fissuras, para 15% do momento biapoiado (EN 15037-1).
+  - Faixa maciça: trecho sem enchimento junto das vigas. Se o cortante ou o momento negativo
+    não couberem na nervura, a mensagem diz de quantos centímetros ela precisa.
+  - Contraflecha: conta até l/350.
+  Cálculo: cada nervura é uma seção T com a capa. Numa direção, a carga vai só às vigas que
+  as nervuras cruzam; nas duas, a laje é uma grelha, sem a rigidez à torção das nervuras.
+  Funciona nos dois métodos (charneiras e malha), e a Laje livre (C) também desenha lajes
+  destes tipos: em L, com abertura ou em balanço (o balanço precisa da continuidade).
+  - Confere: capa de 4 cm e 1/15 do vão livre, nervura de 5 cm, distância entre eixos,
+    cortante sem estribos na nervura e flecha com fissuração da seção T e fluência.
+  - Põe a tela da capa (0,6 cm²/m e 3 barras por metro, pelo menos) e, a partir de 4 m de vão,
+    nervuras de travamento de 10 cm com 2 φ 8, no máximo a cada 2 m.
+  - O quantitativo lista a treliça em metros e o enchimento em m³, com preço próprio.
+  - Vista 3D com seção real (W): as nervuras aparecem por baixo.
+  Não faz: escoramento e fase de montagem, estribos na nervura, vigota protendida, furos na
+  capa e punção. As diagonais da treliça não contam no cortante. Confira os itens 13.2.4.2 e
+  14.7.7 da NBR 6118 e a NBR 14859 na norma.
+
 LAJES MACIÇAS (tecla L)
   Aqui se criam as lajes que são um retângulo nivelado com vigas nos quatro lados. As
   outras estão em LAJES DE CONTORNO LIVRE, logo abaixo.
@@ -629,8 +658,10 @@ LAJES MACIÇAS (tecla L)
     cálculo completo da laje escolhida.
   - Copiar um pavimento (Ctrl+C) leva as lajes junto.
   Limites deste método: as vigas são consideradas indeformáveis, e a flecha delas se soma
-  à da laje; a carga é aplicada em todos os vãos ao mesmo tempo; sem paredes sobre a laje;
-  não calcula a armadura negativa nas bordas sem laje vizinha (a malha calcula).
+  à da laje; a carga é aplicada em todos os vãos ao mesmo tempo; sem paredes sobre a laje.
+  - "Armadura em cima nas bordas": o mínimo da norma onde a laje se liga à viga e não há outra
+    do outro lado (0,15 do menor vão). Projetos novos já vêm com ela; os antigos continuam
+    como estavam, até você marcar. Na malha ela sempre vai.
 
 LAJES DE CONTORNO LIVRE E CÁLCULO POR MALHA
   Desenhar (tecla C, botão "Laje livre"; abre a vista 3D):
@@ -823,8 +854,8 @@ DIAGRAMAS
   "Escala do diagrama" muda só o desenho, não os valores.
 
 LIMITES DESTA VERSÃO
-  Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
-  com lados paralelos a X e Y, análise estática linear e de 2ª ordem, flambagem elástica e
+  Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças,
+  treliçadas e nervuradas com lados paralelos a X e Y, análise estática linear e de 2ª ordem, flambagem elástica e
   frequências naturais, escadas retas, em L e em U. Não entram: deformação por cortante, rótulas plásticas,
   empenamento na torção, flambagem lateral com torção e sismo. Molas
   são só de rotação, lineares.

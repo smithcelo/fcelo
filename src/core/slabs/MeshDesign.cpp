@@ -401,8 +401,58 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         d->mxBottom = bottom[0], d->myBottom = bottom[1];
         d->topField = std::max(top[0], top[1]);
 
+        const bool ribbed = d->ribbed();
+        if (ribbed) {
+            const RibWays ways = ribWays(slab, d->rect);
+            RibEfforts e;
+            e.elastic = deepest, e.limitSpan = d->span;
+            for (std::size_t k = 0; k < 2; ++k) {
+                const bool alongX = k == 0;
+                // O maior trecho entre apoios que as nervuras cruzam.
+                for (const Rect& band : d->region.parts(alongX)) {
+                    const double middle = alongX ? (band.y0 + band.y1) / 2 : (band.x0 + band.x1) / 2;
+                    std::vector<double> stops{alongX ? band.x0 : band.y0, alongX ? band.x1 : band.y1};
+                    for (const auto& l : d->lines)
+                        if (l.support.alongX != alongX && middle > l.support.from && middle < l.support.to) stops.push_back(l.support.at);
+                    std::sort(stops.begin(), stops.end());
+                    for (std::size_t n = 1; n < stops.size(); ++n) e.span[k] = std::max(e.span[k], stops[n] - stops[n - 1]);
+                }
+                for (int j = own.j0; j <= own.j0 + own.field.ny; ++j)
+                    for (int i = own.i0; i <= own.i0 + own.field.nx; ++i)
+                        if (const auto* q = own.at(i, j); q && !onSupport(i, j) && !nearStiff(q->x, q->y, h))
+                            e.service[k] = std::max(e.service[k], alongX ? q->mx[1] : q->my[1]);
+            }
+            const std::size_t main = ways.x ? 0 : 1;
+            e.relief = d->design * (ways.one() ? 1 : kTwoWayRelief);
+            const double simple = d->design * e.span[main] * e.span[main] / 8;
+            if (ways.one()) {
+                bottom[1 - main] = 0;
+                if (!d->cantilever) e.limitSpan = e.span[main];
+                if (!slab.ribs.continuous) {
+                    const RibSection t = ribSection(slab);
+                    bottom[main] = std::max(bottom[main], simple / kGammaF);
+                    e.service[main] = std::max(e.service[main], d->quasi * e.span[main] * e.span[main] / 8);
+                    e.elastic = std::max(e.elastic, 5 * d->quasi * std::pow(e.span[main], 4) / (384 * material.e * t.inertia / t.s));
+                    if (d->cantilever) d->failures.push_back("Em balanço, a laje depende da continuidade sobre a viga: marque \"Contar com a continuidade\".");
+                }
+            }
+            d->mxBottom = bottom[0], d->myBottom = bottom[1];
+            e.moment = {kGammaF * bottom[0], kGammaF * bottom[1]};
+            e.topField = kGammaF * d->gammaN * (ways.x && ways.y ? std::max(top[0], top[1]) : top[main]);
+            d->topField = e.topField / kGammaF / d->gammaN;
+            for (const auto& l : d->lines) {
+                if (!(l.support.alongX ? ways.y : ways.x)) continue;
+                e.shear = std::max(e.shear, l.shear);
+                if (!slab.ribs.continuous) continue;
+                const RibTop need = ribTop(p, slab, dx, kGammaF * d->gammaN * l.moment, l.shear * d->gammaN, d->design);
+                d->ribs.wanted = std::max(d->ribs.wanted, need.wanted);
+                if (need.crushed) d->failures.push_back("Momento sobre o apoio alto demais até para a faixa maciça: aumente a altura da laje.");
+            }
+            designRibs(slab, material, *d, e);
+        }
         // Embaixo, em faixas que seguem o contorno.
         for (const bool alongX : {true, false}) {
+            if (ribbed) break;
             const SlabSteel main = steel(alongX ? SlabFace::BottomX : SlabFace::BottomY, kGammaF * bottom[alongX ? 0 : 1], alongX ? dx : dy, 0.67 * rho);
             for (const Rect& band : d->region.parts(alongX)) {
                 double length = alongX ? band.lx() : band.ly();
@@ -440,11 +490,47 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 return std::min(wanted, std::max(room - m.slabs().at(id).cover, 0.0));
             };
             const double behind = extent(s.before, false), ahead = extent(s.after, true);
-            SlabSteel bars = steel(SlabFace::Top, kGammaF * gammaN * line.moment, s.alongX ? dy : dx, crosses ? rho : 0.67 * rho);
+            SlabSteel bars;
+            const bool ribs = (s.before && designOf.at(s.before)->ribbed()) || (s.after && designOf.at(s.after)->ribbed());
+            double bend = hook;
+            if (!ribs) {
+                bars = steel(SlabFace::Top, kGammaF * gammaN * line.moment, s.alongX ? dy : dx, crosses ? rho : 0.67 * rho);
+            } else {
+                // Vale a laje que pede mais aço; se as nervuras são paralelas ao apoio, basta a tela da capa.
+                bars.face = SlabFace::Top, bars.placed = true, bars.md = kGammaF * gammaN * line.moment;
+                for (const int id : {s.before, s.after}) {
+                    if (!id) continue;
+                    const SlabDesign& o = *designOf.at(id);
+                    const model::Slab& side = m.slabs().at(id);
+                    concrete::Params q = p;
+                    q.fck = o.fck, q.cover = side.cover;
+                    const double depth = side.thickness - side.cover - (s.alongX ? 1.5 : 0.5) * phiGuess;
+                    if (!o.ribbed()) {
+                        const double area = concrete::requiredSteel(q, 1, depth, bars.md);
+                        if (area < 0) d->failures.push_back("Momento alto demais para a espessura (x/d > 0,45): aumente h ou o fck.");
+                        bars.required = std::max({bars.required, area, (crosses ? 1 : 0.67) * concrete::minimumRatio(o.fck) * side.thickness});
+                        continue;
+                    }
+                    bend = 0;
+                    const RibWays ways = ribWays(side, o.rect);
+                    if (!(s.alongX ? ways.y : ways.x)) continue;
+                    double shear = 0;
+                    for (const auto& l : o.lines)
+                        if (l.support.alongX == s.alongX && std::abs(l.support.at - s.at) < 1e-6 && l.support.from == s.from) shear = l.shear * o.gammaN;
+                    const double area = side.ribs.continuous ? ribTop(q, side, depth, bars.md, shear, o.design).area
+                                                             : ribTop(q, side, depth, 0.15 * o.design * o.span * o.span / 8, 0, 0).area;
+                    bars.required = std::max({bars.required, area, ribTopMinimum(side, o.fck)});
+                }
+                if (!(bars.required > 0)) continue;
+                bars = chooseBars(bars, 0, h);
+                if (!bars.enough())
+                    d->failures.push_back("Armadura de cima não cabe (bitola até h/8 e 12,5 mm, espaçamento de 8 cm no mínimo): aumente a altura da laje.");
+            }
             bars.support = static_cast<int>(n), bars.at = s.at;
             const double first = s.from - beyond(s, false), last = s.to + beyond(s, true);
             const Rect band = s.alongX ? Rect{first, last, s.at - behind, s.at + ahead, d->rect.z} : Rect{s.at - behind, s.at + ahead, first, last, d->rect.z};
-            put(bars, !s.alongX, band, behind + ahead + 2 * hook);
+            put(bars, !s.alongX, band, behind + ahead + 2 * bend);
+            if (ribbed) continue;  // a tela da capa distribui
             // Distribuição (20.1).
             if (!bars.enough()) continue;
             SlabSteel spread;
@@ -458,12 +544,13 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         // Em cima fora dos apoios: malha geral, se o concreto não segura com folga.
         const double cracking = 0.7 * concrete::fctm(d->fck) * h * h / 6;
         for (const bool alongX : {true, false}) {
+            if (ribbed) break;  // vai para a tela da capa
             const double moment = kGammaF * d->gammaN * top[alongX ? 0 : 1];
             if (moment <= 0.5 * cracking) continue;
             const SlabSteel main = steel(SlabFace::Top, moment, alongX ? dx : dy, 0.67 * rho);
             for (const Rect& band : d->region.parts(alongX)) put(main, alongX, band, (alongX ? band.lx() : band.ly()) - 2 * slab.cover + 2 * hook);
         }
-        if (!corners.empty()) {
+        if (!corners.empty() && !ribbed) {
             const SlabSteel mesh = steel(SlabFace::Corner, kGammaF * d->corner, dy, 0.67 * rho);
             for (const auto& [x, y] : corners) {
                 // Para dentro da laje, a partir do canto.
@@ -494,11 +581,24 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 d->steel.push_back(s);
             }
         }
+        if (ribbed && d->cantilever) {
+            double worst = 0, area = 0;
+            for (const auto& l : d->lines) worst = std::max(worst, l.moment);
+            for (const auto& o : slabs)
+                for (const auto& s : o->steel)
+                    if (s.face == SlabFace::Top && s.support >= 0) area = std::max(area, s.provided);
+            const RibSection t = ribSection(slab);
+            d->cracking = std::max(d->cracking, ribCrackingTop(t, dx, d->fck, material.e, worst * d->quasi / std::max(d->design / kGammaF, 1.0) * t.s, area * t.s));
+            d->deflection = d->elastic * d->cracking * (1 + kCreep);
+            if (d->deflection - slab.ribs.camber > d->limit * (1 + 1e-6))
+                d->failures.push_back("Flecha " + fixed((d->deflection - slab.ribs.camber) * 1000, 1) + " mm acima do limite l/250 = " + fixed(d->limit * 1000, 1) + " mm: aumente a altura.");
+        }
         if (!d->region.holes.empty())
             d->notes.push_back("Abertura: a malha já conta a laje furada, e as barras cortadas são repostas em volta do vão. Confira os cantos.");
         for (const auto& s : d->steel) d->steelMass += s.mass;
 
-        // Cortante sem estribos.
+        // Cortante sem estribos. O das nervuras já foi visto.
+        if (!ribbed) {
         for (const auto& line : d->lines) d->vd = std::max(d->vd, line.shear * d->gammaN);
         double area = 1e30;
         for (const auto& s : d->steel)
@@ -507,6 +607,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         if (d->vd > d->vrd)
             d->failures.push_back("Cortante acima de VRd1 (" + fixed(d->vd / 1000, 1) + " > " + fixed(d->vrd / 1000, 1) +
                                   " kN/m): aumente a espessura (laje sem estribos).");
+        }
         for (int n : floor.pillars) {
             const double x = X(n % (nx + 1)), y = Y(n / (nx + 1));
             if (own.cell(n % (nx + 1), n / (nx + 1)) || own.cell(n % (nx + 1) - 1, n / (nx + 1)) || own.cell(n % (nx + 1), n / (nx + 1) - 1) ||
@@ -521,6 +622,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             if (s.face == (serviceX ? SlabFace::BottomX : SlabFace::BottomY)) provided = s.provided;
             if (s.face == SlabFace::Top && s.support >= 0 && s.provided > 0) topSteel = topSteel > 0 ? std::min(topSteel, s.provided) : s.provided;
         }
+        if (!ribbed) {
         d->elastic = deepest;
         d->cracking = crackingFactor(h, serviceX ? dx : dy, d->fck, material.e, service, provided);
         if (d->cantilever) {
@@ -542,6 +644,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         if (d->deflection > d->limit * (1 + 1e-6))
             d->failures.push_back("Flecha " + fixed(d->deflection * 1000, 1) + " mm acima do limite l/250 = " + fixed(d->limit * 1000, 1) +
                                   " mm: aumente a espessura.");
+        }
         std::sort(d->failures.begin(), d->failures.end());
         d->failures.erase(std::unique(d->failures.begin(), d->failures.end()), d->failures.end());
         if (d->cantilever) {
@@ -550,7 +653,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                                              : "Tem trecho em balanço: as barras de cima são as principais.");
             if (!(slab.edgeLoad > 0)) d->notes.push_back("Balanço sem carga na borda: informe a do guarda-corpo ou da mureta, se houver.");
         }
-        if (p.fck != material.strengthCompression)
+        if (!ribbed && p.fck != material.strengthCompression)
             d->notes.push_back("fck de 25 MPa adotado: o material não informa a resistência entre 20 e 50 MPa.");
     }
 }

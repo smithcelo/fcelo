@@ -383,6 +383,9 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (!doc.slabDesigns().empty() && std::any_of(doc.slabDesigns().begin(), doc.slabDesigns().end(), [](const auto& d) { return d.meshed; }))
         criteria << QString("Lajes por malha de placa sobre vigas deformáveis (elementos de no máximo 50 cm), em %1.")
                         .arg(options.slabMesh ? "todos os pisos" : "cada piso com laje de contorno livre, abertura ou borda sem viga");
+    if (std::any_of(m.slabs().begin(), m.slabs().end(), [](const auto& s) { return s.second.ribbed(); }))
+        criteria << "Lajes treliçadas e nervuradas: seção T, com a rigidez à torção das nervuras desprezada (NBR 6118, 13.2.4.2 e 14.7.7).";
+    if (options.slabEdgeSteel && !m.slabs().empty()) criteria << "Armadura negativa mínima nas bordas das lajes sem laje vizinha.";
     if (options.combinations.enabled && options.combinations.alternate)
         criteria << "Sobrecarga também em vãos alternados e em vãos vizinhos (NBR 6118, 14.6.6.3).";
     if (options.physicalNonlinearity)
@@ -468,9 +471,9 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (!m.slabs().empty()) {
         out += "<p>Cargas de área das lajes, levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1) ou, nos pisos "
                "calculados assim, pela malha:</p>" +
-               table({"Laje", "h (cm)", "Revestimento (kN/m²)", "Sobrecarga (kN/m²)", "ψ2", "Borda livre (kN/m)"});
+               table({"Laje", "Tipo", "h (cm)", "Peso próprio (kN/m²)", "Revestimento (kN/m²)", "Sobrecarga (kN/m²)", "ψ2", "Borda livre (kN/m)"});
         for (const auto& [id, slab] : m.slabs())
-            out += row({QString("L%1").arg(id), num(slab.thickness * 100, 0), kilo(slab.finishes),
+            out += row({QString("L%1").arg(id), slabKindName(slab.kind), num(slab.thickness * 100, 0), kilo(slabs::selfLoad(m, slab)), kilo(slab.finishes),
                         kilo(slab.live), trimmed(slab.psi2), slab.edgeLoad > 0 ? kilo(slab.edgeLoad) : QString("—")});
         out += "</table>";
     }
@@ -776,6 +779,12 @@ QString resultsCsv(const Document& doc) {
         line({QString::fromStdString(item.name), num(item.volume, 3), num(item.mass / 1000, 3),
               price == purchase.materials.end() ? QString() : num(price->second, 2),
               concrete::pricedByVolume(m, item.material) ? "m3" : "kg", cost ? num(*cost, 2) : QString()});
+    }
+    for (const auto& item : t.supplies) {
+        const auto price = purchase.materials.find(item.name);
+        const auto cost = concrete::supplyCost(item, purchase);
+        line({QString::fromStdString(item.name), num(item.quantity, 2) + (item.unit == "m" ? " m" : " m3"), num(item.mass / 1000, 3),
+              price == purchase.materials.end() ? QString() : num(price->second, 2), item.unit == "m" ? "m" : "m3", cost ? num(*cost, 2) : QString()});
     }
     title("AÇO POR BITOLA");
     const auto& cuts = doc.cutting(t);

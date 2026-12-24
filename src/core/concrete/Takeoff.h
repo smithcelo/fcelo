@@ -31,6 +31,13 @@ struct SteelByDiameter {
     double mass = 0;    // kg
 };
 
+// O que não é concreto nem barra: treliças das vigotas (m) e enchimento (m³).
+struct Supply {
+    std::string name, unit;
+    double quantity = 0;
+    double mass = 0;  // kg
+};
+
 struct Takeoff {
     std::vector<MaterialVolume> materials;
     double volume = 0;
@@ -46,6 +53,7 @@ struct Takeoff {
     int undetailedBeams = 0;           // elementos horizontais sem detalhamento
     int columns = 0;                   // verticais ou inclinados sem detalhamento
     double slabVolume = 0, slabSteelMass = 0;  // já somados nos totais
+    std::vector<Supply> supplies;      // das lajes treliçadas e nervuradas, fora do aço das barras
     std::vector<int> slabsFailing;     // lajes que não atendem: aço não somado
     double footingVolume = 0, footingSteelMass = 0;
     std::vector<int> footingsFailing;

@@ -2,6 +2,7 @@
 #include "core/concrete/Params.h"
 #include "core/slabs/Floor.h"
 #include "core/slabs/Plate.h"
+#include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
 
 #include <array>
@@ -14,8 +15,9 @@
 namespace viga::slabs {
 
 // Distribution: barras que acompanham as de cima, na direção do apoio.
-// Opening: reforço em volta de uma abertura.
-enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening };
+// Opening: reforço em volta de uma abertura. Topping e Bracing só nas treliçadas e nervuradas: a
+// tela da capa e as nervuras de travamento.
+enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening, Topping, Bracing };
 
 struct SlabSteel {
     SlabFace face = SlabFace::BottomX;
@@ -25,6 +27,10 @@ struct SlabSteel {
     Rect band;
     int support = -1;         // apoio que a barra de cima cruza, em SlabDesign::lines
     double at = 0;            // coordenada desse apoio
+    // Nas nervuras: perRib barras em cada uma, e spacing é a distância entre elas. Sem barras, bastam
+    // os fios da treliça.
+    bool ribs = false;
+    int perRib = 0;
     double md = 0;            // momento de cálculo (N·m/m)
     double required = 0;      // m²/m, já com o mínimo
     double diameter = 0, spacing = 0;  // spacing 0: não há solução
@@ -33,6 +39,18 @@ struct SlabSteel {
     double length = 0;        // cada barra
     double mass = 0;          // kg
     bool enough() const { return spacing > 0; }
+};
+
+// Treliçadas e nervuradas.
+struct RibDesign {
+    RibSection section;
+    RibWays ways;
+    Truss truss;               // só nas treliçadas
+    int count = 0, bracing = 0;  // nervuras; de travamento em cada vão
+    double trussLength = 0, trussMass = 0;  // m e kg na laje toda, fora de SlabDesign::steelMass
+    double concrete = 0, filler = 0;        // m³
+    double vd = 0, vrd = 0;    // cortante por nervura (N), onde acaba a faixa maciça
+    double wanted = 0;         // faixa maciça que falta (m); 0 se a atual basta
 };
 
 struct SlabDesign {
@@ -54,6 +72,8 @@ struct SlabDesign {
     double cracking = 1;                // Ic / Ieq
     double creep = 1.32;                // αf
     double deflection = 0, limit = 0;   // total e l/250
+    double camber = 0;                  // contraflecha que conta, até l/350
+    double net() const { return deflection - camber; }
     double reaction = 0;                // N levados às vigas
     // Calculada por malha: contorno real, apoios sobre vigas que cedem. continuous, top e
     // corner não valem; os momentos negativos estão em lines.
@@ -70,6 +90,9 @@ struct SlabDesign {
     bool cantilever = false;            // tem trecho em balanço
     double gammaN = 1;                  // coeficiente adicional dos balanços finos
     double span = 0;                    // vão de referência da flecha (o dobro da maior distância a um apoio)
+    model::SlabKind kind = model::SlabKind::Solid;
+    RibDesign ribs;
+    bool ribbed() const { return kind != model::SlabKind::Solid; }
     std::vector<SlabSteel> steel;
     double steelMass = 0;
     bool ok() const { return errors.empty() && failures.empty(); }
@@ -82,6 +105,8 @@ double plainShear(const concrete::Params& p, double d, double ratio);
 
 // Bitola e espaçamento que dão s.required; spacing 0 se não houver.
 SlabSteel chooseBars(SlabSteel s, double forced, double h);
+// Dobra das barras de cima; nas nervuradas elas ficam retas na capa.
+double topHook(const model::Slab& slab);
 double slabConcrete(const model::StructuralModel& m, const model::Slab& slab);  // fck usado no cálculo
 
 // Bitolas usadas nas lajes (m).

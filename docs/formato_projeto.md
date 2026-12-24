@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores) e 9.0 (lajes de contorno livre e malha)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha) e 10.0 (treliçadas e nervuradas)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -142,3 +142,14 @@ antes, e abrem com o mesmo resultado.
   quatro nós. Os lados são paralelos a X ou Y.
 - `settings.analysis.slabMesh`: verdadeiro = malha em todos os pisos. Falso ou ausente = só nos
   pisos com alguma laje de contorno livre, abertura, ou carga de borda.
+
+## Lajes treliçadas e nervuradas (10.0)
+
+Um projeto com alguma delas é gravado como 10.0: versões anteriores as calculariam como maciças.
+
+- `slabs[]`: `kind` ("joist" = treliçada, "ribbed" = nervurada; ausente = maciça) e `ribs`:
+  `{width, spacing, topping (m), way (0 = menor vão, 1 = X, 2 = Y, 3 = duas), filler (N/m³),
+  solid (m, faixa maciça), camber (m), continuous, truss (nome; vazio = automática)}`.
+  `thickness` é a altura total.
+- `settings.analysis.slabEdgeSteel`: armadura em cima nas bordas das lajes fora da malha.
+  Ausente = não. Não muda a versão do formato.

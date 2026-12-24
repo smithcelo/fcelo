@@ -434,6 +434,16 @@ std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
         return "As cargas da laje não podem ser negativas.";
     if (!(slab.cover >= 0.01 && slab.cover < slab.thickness / 2))
         return "O cobrimento da laje deve ficar entre 1 cm e metade da espessura.";
+    if (slab.ribbed()) {
+        const auto& r = slab.ribs;
+        if (!(r.topping >= 0.02 && r.topping < slab.thickness - 0.03)) return "A capa da laje deve ter pelo menos 2 cm e sobrar altura para a nervura.";
+        if (!(r.width >= 0.04 && r.width <= 0.60)) return "A largura da nervura deve ficar entre 4 e 60 cm.";
+        if (!(r.spacing > r.width + 0.05 && r.spacing <= 1.50)) return "A distância entre eixos das nervuras deve passar da largura delas e ir até 150 cm.";
+        if (!(r.filler >= 0 && r.filler <= 25e3)) return "O peso do enchimento deve ficar entre 0 e 25 kN/m³.";
+        if (!(r.solid >= 0 && r.solid <= 3)) return "A faixa maciça deve ficar entre 0 e 3 m.";
+        if (!(r.camber >= 0 && r.camber <= 0.2)) return "A contraflecha deve ficar entre 0 e 20 cm.";
+        if (r.way < 0 || r.way > 3 || (r.way == 3 && slab.kind == SlabKind::Joist)) return "Direção das nervuras inválida.";
+    }
     if (!(slab.psi2 >= 0 && slab.psi2 <= 1)) return "ψ2 deve ficar entre 0 e 1.";
     if (slab.id && !slabs_.count(slab.id)) return "Laje inexistente.";
     if (!slab.id) slab.id = slabs_.empty() ? 1 : slabs_.rbegin()->first + 1;

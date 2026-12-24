@@ -89,6 +89,7 @@ struct Building {
         doc().restore(next);
         model::Slab slab;
         slab.material = c25, slab.thickness = 0.10, slab.live = 2e3;
+        doc().setSlabEdgeSteel(false);  // só as barras que passam de uma laje à outra
         ASSERT_TRUE(doc().createSlabs(slab));
         ASSERT_TRUE(doc().analyze());
         for (const bool columns : {false, true}) {

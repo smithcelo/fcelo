@@ -44,7 +44,8 @@ struct FloorSolution {
     // Deslocamentos nos nós (w, w,x, w,y) por carregamento; o último é o quase permanente com as
     // vigas indeformáveis, para a flecha só da laje.
     std::vector<std::array<std::array<double, 3>, kFloorCases + 1>> moved;
-    std::map<int, double> poisson, rigidity;  // por laje
+    std::map<int, double> rigidity;           // por laje: a maior das duas direções
+    std::map<int, PlateStiffness> stiffness;  // por laje
     // As cargas do piso no pórtico, sem número: permanentes e acidentais. origin: laje de cada
     // acidental, se separadas por laje; senão, 0.
     std::vector<model::Load> loads;

@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorMesh)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorRibs)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -78,6 +78,7 @@ Project fromJson(const std::string& text) {
             p.analysis.gammaF = a.value("gammaF", 1.4);
             p.analysis.diaphragm = a.value("diaphragm", false);
             p.analysis.slabMesh = a.value("slabMesh", false);
+            p.analysis.slabEdgeSteel = a.value("slabEdgeSteel", false);
             if (a.contains("combinations")) {
                 const auto& c = a.at("combinations");
                 solver::CombinationOptions& o = p.analysis.combinations;
@@ -229,6 +230,15 @@ Project fromJson(const std::string& text) {
             slab.outline = s.value("outline", slab.outline);
             slab.openings = s.value("openings", slab.openings);
             slab.edgeLoad = s.value("edgeLoad", 0.0);
+            if (const std::string kind = s.value("kind", "solid"); kind != "solid") {
+                if (kind != "joist" && kind != "ribbed") throw std::runtime_error("Tipo de laje desconhecido: " + kind + ".");
+                slab.kind = kind == "joist" ? model::SlabKind::Joist : model::SlabKind::Ribbed;
+                const auto& r = s.at("ribs");
+                auto& ribs = slab.ribs;
+                ribs.width = r.at("width"), ribs.spacing = r.at("spacing"), ribs.topping = r.at("topping");
+                ribs.way = r.value("way", 0), ribs.filler = r.value("filler", 0.0), ribs.solid = r.value("solid", 0.0), ribs.camber = r.value("camber", 0.0);
+                ribs.continuous = r.value("continuous", false), ribs.truss = r.value("truss", std::string());
+            }
             slab.material = s.at("material");
             slab.thickness = s.at("thickness");
             slab.finishes = s.value("finishes", slab.finishes);
@@ -320,14 +330,16 @@ std::string toJson(const Project& p) {
     const bool stairs = !p.model.stairs().empty() || !p.model.elevators().empty();
     bool meshed = p.analysis.slabMesh;
     for (const auto& [id, s] : p.model.slabs()) meshed = meshed || s.needsMesh();
-    const int major = meshed       ? kFormatMajorMesh
+    const bool ribbed = std::any_of(p.model.slabs().begin(), p.model.slabs().end(), [](const auto& s) { return s.second.ribbed(); });
+    const int major = ribbed       ? kFormatMajorRibs
+                      : meshed     ? kFormatMajorMesh
                       : stairs     ? kFormatMajorStairs
                       : actions    ? kFormatMajorActions
                       : floors     ? kFormatMajorFloors
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -354,6 +366,7 @@ std::string toJson(const Project& p) {
     analysis["combinations"]["enabled"] = coefficients.enabled;
     analysis["combinations"]["alternate"] = coefficients.alternate;
     analysis["diaphragm"] = p.analysis.diaphragm;
+    if (p.analysis.slabEdgeSteel || analysis.contains("slabEdgeSteel")) analysis["slabEdgeSteel"] = p.analysis.slabEdgeSteel;
     if (p.analysis.slabMesh || analysis.contains("slabMesh")) analysis["slabMesh"] = p.analysis.slabMesh;
     for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
     // Só quando há o que lembrar: projetos sem vento não ganham o campo.
@@ -496,6 +509,11 @@ std::string toJson(const Project& p) {
             if (s.freeform()) floors.back()["outline"] = s.outline;
             if (!s.openings.empty()) floors.back()["openings"] = s.openings;
             if (s.edgeLoad > 0) floors.back()["edgeLoad"] = s.edgeLoad;
+            if (s.ribbed()) {
+                floors.back()["kind"] = s.kind == model::SlabKind::Joist ? "joist" : "ribbed";
+                floors.back()["ribs"] = {{"width", s.ribs.width}, {"spacing", s.ribs.spacing}, {"topping", s.ribs.topping}, {"way", s.ribs.way},
+                                         {"filler", s.ribs.filler}, {"solid", s.ribs.solid}, {"camber", s.ribs.camber}, {"continuous", s.ribs.continuous}, {"truss", s.ribs.truss}};
+            }
         }
         j["slabs"] = floors;
     }

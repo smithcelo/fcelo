@@ -54,6 +54,8 @@ double slabConcrete(const StructuralModel& m, const model::Slab& slab) {
     return fck >= 20e6 - 1 && fck <= concrete::kMaxFck + 1 ? fck : 25e6;
 }
 
+double topHook(const model::Slab& slab) { return slab.ribbed() ? 0 : std::max(0.0, slab.thickness - 2 * slab.cover); }
+
 // Bitola e espaçamento (múltiplo de 0,5 cm, de 8 cm até o máximo).
 SlabSteel chooseBars(SlabSteel out, double forced, double h) {
     const double widest = std::min(0.20, 2 * h);
@@ -73,7 +75,7 @@ SlabSteel chooseBars(SlabSteel out, double forced, double h) {
 }
 
 namespace {
-void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) {
+void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, bool edgeSteel) {
     const auto& material = m.materials().at(slab.material);
     concrete::Params p;
     p.fck = out.fck;
@@ -149,8 +151,14 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) 
     place(add(SlabFace::BottomY, -1, out.myBottom, dy, 0.67 * rho), r.lx(), r.ly() + inner);
     const double hook = std::max(0.0, h - 2 * slab.cover);
     for (int edge = 0; edge < 4; ++edge) {
-        if (!out.continuous[static_cast<std::size_t>(edge)]) continue;
         const bool alongX = edge % 2 == 0;
+        if (!out.continuous[static_cast<std::size_t>(edge)]) {
+            // Borda (19.3.3.2) ou vizinha nervurada que não conta com a continuidade: só o mínimo.
+            const bool beside = neighbour(m, slab, edge);
+            if (beside || edgeSteel)
+                place(add(SlabFace::Top, edge, 0, alongX ? dy : dx, 0.67 * rho), alongX ? r.lx() : r.ly(), (beside ? 0.25 : 0.15) * shortest + hook);
+            continue;
+        }
         // Um quarto do menor vão para cada lado do apoio; aqui entra a metade desta laje.
         place(add(SlabFace::Top, edge, out.top[static_cast<std::size_t>(edge)], alongX ? dy : dx, rho),
               alongX ? r.lx() : r.ly(), 0.25 * shortest + hook);
@@ -219,9 +227,95 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) 
 }
 
 namespace {
+// Treliçadas e nervuradas nos pisos fora da malha.
+void designRibbed(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, bool edgeSteel) {
+    const auto& material = m.materials().at(slab.material);
+    const Rect& r = out.rect;
+    const PlateField& f = out.field;
+    const RibWays ways = ribWays(slab, r);
+    RibEfforts e;
+    e.span = {r.lx(), r.ly()};
+    for (int j = 0; j <= f.ny; ++j)
+        for (int i = 0; i <= f.nx; ++i) {
+            const PlatePoint& q = f.at(i, j);
+            out.elastic = std::max(out.elastic, q.w[1]);
+            if (i == 0 || i == f.nx) out.top[i == 0 ? 3 : 1] = std::max(out.top[i == 0 ? 3 : 1], -q.mx[0]);
+            if (j == 0 || j == f.ny) out.top[j == 0 ? 0 : 2] = std::max(out.top[j == 0 ? 0 : 2], -q.my[0]);
+            if (i == 0 || j == 0 || i == f.nx || j == f.ny) continue;
+            const double twist = ways.one() ? 0 : std::abs(q.mxy[0]);
+            out.mxBottom = std::max(out.mxBottom, q.mx[0] + twist), out.myBottom = std::max(out.myBottom, q.my[0] + twist);
+            e.service[0] = std::max(e.service[0], q.mx[1]), e.service[1] = std::max(e.service[1], q.my[1]);
+        }
+    e.elastic = out.elastic;
+    e.relief = out.design * (ways.one() ? 1 : kTwoWayRelief);
+    e.limitSpan = ways.one() ? (ways.x ? r.lx() : r.ly()) : std::min(r.lx(), r.ly());
+    const double span = e.limitSpan, simple = out.design * span * span / 8;  // de cálculo, biapoiada
+    if (ways.one()) {
+        // Sem contar com a laje vizinha nem com os lados paralelos às nervuras.
+        const bool free = ways.x ? !out.continuous[1] && !out.continuous[3] : !out.continuous[0] && !out.continuous[2];
+        const RibSection t = ribSection(slab);
+        if (free) {
+            auto& moment = ways.x ? out.mxBottom : out.myBottom;
+            moment = std::max(moment, simple / kGammaF);
+            auto& service = e.service[ways.x ? 0 : 1];
+            service = std::max(service, out.quasi * span * span / 8);
+            e.elastic = std::max(e.elastic, 5 * out.quasi * std::pow(span, 4) / (384 * material.e * t.inertia / t.s));
+        }
+    }
+    e.moment = {kGammaF * out.mxBottom, kGammaF * out.myBottom};
+    for (int edge = 0; edge < 4; ++edge) {
+        if (!(edge % 2 == 0 ? ways.y : ways.x)) continue;
+        if (ways.one()) {
+            e.shear = std::max(e.shear, out.design * strip(slab, r, out.continuous, edge));
+            continue;
+        }
+        // Nas duas direções, o cortante de cada nervura é a derivada do momento dela junto do apoio.
+        const bool alongX = edge % 2 == 0;
+        for (int k = 1; k < (alongX ? f.nx : f.ny); ++k) {
+            const PlatePoint& on = alongX ? f.at(k, edge == 0 ? 0 : f.ny) : f.at(edge == 1 ? f.nx : 0, k);
+            const PlatePoint& in = alongX ? f.at(k, edge == 0 ? 1 : f.ny - 1) : f.at(edge == 1 ? f.nx - 1 : 1, k);
+            const double step = alongX ? std::abs(in.y - on.y) : std::abs(in.x - on.x);
+            const double rise = alongX ? in.my[0] - on.my[0] : in.mx[0] - on.mx[0];
+            e.shear = std::max(e.shear, kGammaF * rise / step + out.design * step / 2);
+        }
+    }
+    concrete::Params p;
+    p.fck = out.fck, p.cover = slab.cover;
+    const double d = slab.thickness - slab.cover - 0.010;
+    std::vector<SlabSteel> top;
+    for (int edge = 0; edge < 4; ++edge) {
+        if (!(edge % 2 == 0 ? ways.y : ways.x)) continue;  // paralelo às nervuras: basta a tela da capa
+        const bool continuous = out.continuous[static_cast<std::size_t>(edge)], beside = neighbour(m, slab, edge);
+        if (!continuous && !beside && !edgeSteel) continue;
+        SlabSteel s;
+        s.face = SlabFace::Top, s.edge = edge;
+        // Sem continuidade, um momento pequeno, contra fissuras: 15% do biapoiado (EN 15037-1).
+        s.md = continuous ? kGammaF * out.top[static_cast<std::size_t>(edge)] : beside ? 0.15 * simple : 0;
+        const RibTop need = ribTop(p, slab, d, s.md, e.shear, out.design);
+        out.ribs.wanted = std::max(out.ribs.wanted, need.wanted);
+        if (need.crushed) out.failures.push_back("Momento sobre o apoio alto demais até para a faixa maciça: aumente a altura da laje.");
+        s.required = std::max(need.area, ribTopMinimum(slab, out.fck));
+        s = chooseBars(s, 0, slab.thickness);
+        if (!s.enough()) out.failures.push_back("Armadura de cima não cabe (bitola até h/8 e 12,5 mm, espaçamento de 8 cm no mínimo): aumente a altura da laje.");
+        else {
+            const double across = edge % 2 == 0 ? r.lx() : r.ly();
+            s.bars = static_cast<int>(std::floor((across - 0.10) / s.spacing + 1e-6)) + 1;
+            s.length = (continuous ? 0.25 : beside ? 0.20 : 0.15) * span;
+            s.mass = s.bars * s.length * concrete::barMass(s.diameter);
+        }
+        top.push_back(s);
+    }
+    designRibs(slab, material, out, e);
+    out.steel.insert(out.steel.end(), top.begin(), top.end());
+    for (const auto& s : out.steel) out.steelMass += s.mass;
+    std::sort(out.failures.begin(), out.failures.end());
+    out.failures.erase(std::unique(out.failures.begin(), out.failures.end()), out.failures.end());
+}
+
 // Armadura de distribuição das barras de cima (20.1): 20% da principal, pelo menos
 // 0,9 cm²/m, a cada 33 cm no máximo.
 void addDistribution(SlabDesign& d) {
+    if (d.ribbed()) return;  // a tela da capa já faz isso
     std::vector<SlabSteel> extra;
     for (const SlabSteel& top : d.steel) {
         if (top.face != SlabFace::Top || !top.enough()) continue;
@@ -268,7 +362,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
                     if (t.face != SlabFace::Top || t.edge != (s.edge + 2) % 4) continue;
                     span = std::max(span, shortest(o.rect));
                     shared = true;
-                    if (t.md > s.md) {
+                    if (d.ribbed() || o.ribbed() ? t.required > s.required : t.md > s.md) {
                         s.md = t.md, s.required = t.required, s.diameter = t.diameter;
                         s.spacing = t.spacing, s.provided = t.provided;
                     }
@@ -277,7 +371,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
             if (!shared || !s.enough()) continue;
             const double across = s.edge % 2 == 0 ? d.rect.lx() : d.rect.ly();
             s.bars = static_cast<int>(std::floor((across - 0.10) / s.spacing + 1e-6)) + 1;
-            s.length = 0.25 * span + std::max(0.0, d.h - 2 * slab.cover);
+            s.length = 0.25 * span + topHook(slab);
             s.mass = s.bars * s.length * concrete::barMass(s.diameter);
         }
         addDistribution(d);
@@ -298,6 +392,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
         SlabDesign d;
         d.id = id;
         d.h = slab.thickness;
+        d.kind = slab.kind;
         if (const std::string problem = check(m, slab, mesh); !problem.empty()) {
             d.errors.push_back(problem + ".");
             out.push_back(std::move(d));
@@ -324,6 +419,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             continue;
         }
         std::vector<PlatePanel> panels;
+        const bool ribbed = std::any_of(members.begin(), members.end(), [&](std::size_t i) { return out[i].ribbed(); });
         for (std::size_t i : members) {
             const SlabDesign& d = out[i];
             const model::Slab& slab = m.slabs().at(d.id);
@@ -332,6 +428,16 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             PlatePanel panel{d.rect.x0, d.rect.x1, d.rect.y0, d.rect.y1};
             panel.poisson = nu;
             panel.rigidity = material.e * std::pow(slab.thickness, 3) / (12 * (1 - nu * nu));
+            if (slab.ribbed()) panel.ribs = slabStiffness(material, slab, d.region);
+            if (ribbed) panel.joined = d.continuous;
+            // Numa direção só, as nervuras trabalham como vigas lado a lado (14.7.7).
+            // Com as laterais soltas e sem Poisson a flexão é cilíndrica: a rigidez na outra direção
+            // não muda o resultado e, igual à das nervuras, deixa a malha precisa.
+            if (const RibWays ways = ribWays(slab, d.rect); ways.one()) {
+                panel.held = {ways.y, ways.x, ways.y, ways.x};
+                const double strong = std::max(panel.ribs->dx, panel.ribs->dy);
+                panel.ribs = PlateStiffness{strong, strong, 0, strong / 2};
+            }
             // Com γg = γq é a carga característica; senão, a que dá os momentos de
             // cálculo certos ao multiplicar por kGammaF.
             panel.load = {d.design / kGammaF, d.quasi};
@@ -343,7 +449,8 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
     for (auto& d : out) {
         if (!d.errors.empty()) continue;
         const model::Slab& slab = m.slabs().at(d.id);
-        if (!d.meshed) design(m, slab, d);
+        if (!d.meshed) slab.ribbed() ? designRibbed(m, slab, d, mesh.edgeSteel) : design(m, slab, d, mesh.edgeSteel);
+        if (slab.ribbed()) continue;  // os limites delas são os da capa e da nervura
         // Espessuras mínimas (13.2.4.1): 8 cm em piso, 7 cm em cobertura.
         // Nos balanços, 10 cm.
         const double least = d.cantilever ? 0.10 : d.rect.z >= top - 1e-6 ? 0.07 : 0.08;

@@ -3,6 +3,7 @@
 #include "core/units/Number.h"
 #include "ui/ActionDialogs.h"
 #include "ui/PresetItems.h"
+#include "ui/ResultsText.h"
 #include "visualization/Symbols.h"
 
 #include <algorithm>
@@ -200,7 +201,16 @@ void PropertiesPanel::refresh() {
         shared("slabPanelLive", tr("Sobrecarga de uso (kN/m²)"), values(&model::Slab::live, 1e3), change(&model::Slab::live, 1e3));
         shared("slabPanelFinishes", tr("Revestimento (kN/m²)"), values(&model::Slab::finishes, 1e3),
                change(&model::Slab::finishes, 1e3));
-        shared("slabPanelThickness", tr("Espessura h (cm)"), values(&model::Slab::thickness, 1e-2),
+        QSet<int> kinds;
+        for (int id : ids) kinds << static_cast<int>(m.slabs().at(id).kind);
+        if (kinds.size() == 1 && *kinds.begin()) {
+            const auto& r = m.slabs().at(ids.front()).ribs;
+            auto* type = value(slabKindName(m.slabs().at(ids.front()).kind), "slabPanelKind");
+            form->addRow(tr("Tipo"), type);
+            if (ids.size() == 1)
+                form->addRow(tr("Nervuras"), value(tr("%1 a cada %2 cm, capa de %3").arg(number(r.width * 100), number(r.spacing * 100), number(r.topping * 100)), "slabPanelRibs"));
+        }
+        shared("slabPanelThickness", kinds.contains(0) ? tr("Espessura h (cm)") : tr("Altura total h (cm)"), values(&model::Slab::thickness, 1e-2),
                change(&model::Slab::thickness, 1e-2));
         shared("slabPanelEdge", tr("Carga na borda livre (kN/m)"), values(&model::Slab::edgeLoad, 1e3), change(&model::Slab::edgeLoad, 1e3));
         QSet<int> materials, groups;
@@ -212,8 +222,8 @@ void PropertiesPanel::refresh() {
         if (ids.size() == 1)
             for (const auto& d : document_->slabDesigns())
                 if (d.id == ids.front() && d.errors.empty()) {
-                    form->addRow(tr("Peso próprio (kN/m²)"), value(number(d.self / 1000), "slabPanelSelf"));
-                    form->addRow(tr("Carga total (kN/m²)"), value(number(d.load / 1000), "slabPanelTotal"));
+                    form->addRow(tr("Peso próprio (kN/m²)"), value(number(std::round(d.self / 10) / 100), "slabPanelSelf"));
+                    form->addRow(tr("Carga total (kN/m²)"), value(number(std::round(d.load / 10) / 100), "slabPanelTotal"));
                     form->addRow(tr("Situação"), value(d.ok() ? tr("atende") : tr("não atende"), "slabPanelState"));
                 }
         auto* hint = new QLabel(tr("Permanente: revestimento e peso próprio. Acidental: sobrecarga. Depois de mudar, "

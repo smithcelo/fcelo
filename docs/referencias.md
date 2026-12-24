@@ -57,3 +57,12 @@ são copiados para este repositório.
   https://drive.prefeitura.sp.gov.br/cidade/secretarias/upload/obras/Memorial%20Descritivo%20Estrutura.pdf
 - Memorial da CEI 8 salas:
   https://drive.prefeitura.sp.gov.br/cidade/secretarias/upload/obras/STR_MC_CEI8S_R00.pdf
+
+## Lajes treliçadas
+
+- Treliças (altura, fios e peso): catálogo de telas e treliças da ArcelorMittal,
+  https://bolivia.arcelormittal.com/documents/Mallas_Electrosoldadas_Bolivia_WEB.pdf
+- Tela da capa (0,6 cm²/m e 3 barras por metro, CA-50 e CA-60), tabela da NBR 14859-1 citada em
+  https://repositorio.ifs.edu.br/biblioteca/bitstream/123456789/1683/1/TCC%20Maur%c3%adcio%20Raimundo.pdf
+- Momento de 15% do biapoiado sobre os apoios (EN 15037-1) e travamento a cada 2 m, citados em
+  Cunha (2012), https://producaocientifica.eesc.usp.br/producao/2012ME_MateusOrtigosaCunha.pdf

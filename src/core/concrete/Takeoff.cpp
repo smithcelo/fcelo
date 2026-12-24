@@ -2,6 +2,7 @@
 
 #include "core/concrete/Formulas.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace viga::concrete {
@@ -37,7 +38,20 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         const auto material = m.materials().find(slab.material);
         const auto shape = slabs::region(m, slab);
         if (material == m.materials().end() || !shape) continue;
-        const double volume = shape->area() * slab.thickness;
+        const slabs::SlabVolumes parts = slabs::slabVolumes(slab, *shape);
+        const double volume = parts.concrete;
+        const auto supply = [&](const std::string& name, const char* unit, double quantity, double mass) {
+            if (!(quantity > 0)) return;
+            auto found = std::find_if(out.supplies.begin(), out.supplies.end(), [&](const Supply& s) { return s.name == name; });
+            if (found == out.supplies.end()) found = out.supplies.insert(out.supplies.end(), {name, unit, 0, 0});
+            found->quantity += quantity, found->mass += mass;
+        };
+        if (slab.kind == model::SlabKind::Joist) {
+            const auto& truss = slabs::trussFor(slab);
+            supply("Treliça " + truss.name, "m", parts.trusses, parts.trusses * truss.mass);
+        }
+        if (slab.ribbed() && slab.ribs.filler > 0)
+            supply(slabs::fillerName(slab.ribs.filler), "m³", parts.filler, parts.filler * slab.ribs.filler / kGravity);
         auto& item = volumes[slab.material];
         item.material = slab.material;
         item.name = material->second.name;

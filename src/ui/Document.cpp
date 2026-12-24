@@ -38,6 +38,7 @@ Document::Document(QObject* parent) : QObject(parent) {
     project_.analysis.selfWeight = true;
     project_.analysis.combinations.enabled = true;
     project_.analysis.diaphragm = true;
+    project_.analysis.slabEdgeSteel = true;
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -458,7 +459,7 @@ bool Document::vibrate(solver::VibrationSettings settings) {
 const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
     if (!floors_) {
         const auto& c = project_.analysis.combinations;
-        const slabs::MeshOptions mesh{project_.analysis.slabMesh, project_.analysis.torsionStiffness, false};
+        const slabs::MeshOptions mesh{project_.analysis.slabMesh, project_.analysis.torsionStiffness, false, project_.analysis.slabEdgeSteel};
         floors_ = c.enabled ? slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ, mesh)
                             : slabs::designSlabs(project_.model, project_.analysis.selfWeight, 1.4, 1.4, mesh);
     }
@@ -534,6 +535,15 @@ bool Document::drawSlab(double z, const std::vector<model::PlanPoint>& outline) 
                      .arg(made).arg(QString::number(slab.thickness * 100, 'g', 4).replace('.', ',')) +
                  (before ? QString() : " " + tr("Este piso passa a ser calculado por malha.")));
     return true;
+}
+
+void Document::setSlabEdgeSteel(bool on) {
+    auto options = project_.analysis;
+    if (options.slabEdgeSteel == on) return;
+    const bool had = solved();
+    options.slabEdgeSteel = on;
+    setAnalysisOptions(options);
+    if (had) analyze();
 }
 
 void Document::setSlabMesh(bool on) {
@@ -1695,6 +1705,7 @@ void Document::reset() {
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
     project_.analysis.diaphragm = true;             // com as lajes travando os pisos
+    project_.analysis.slabEdgeSteel = true;         // e com armadura nas bordas das lajes
     path_.clear();
     hiddenGroups_.clear();
     hiddenKinds_.clear();

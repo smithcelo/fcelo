@@ -32,6 +32,7 @@ QString columnsHtml(const model::StructuralModel& model, const std::map<int, con
 QString slabsHtml(const std::vector<slabs::SlabDesign>& floors);
 QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDesign& floor);
 // Nome da posição de uma armadura de laje e a solução: "φ6,3 c/ 12,5".
+QString slabKindName(model::SlabKind kind);  // "maciça", "treliçada", "nervurada"
 QString slabSteelPlace(const slabs::SlabSteel& steel);
 QString slabSteelChoice(const slabs::SlabSteel& steel);
 // Resumo das sapatas (vazio se não houver) e o cálculo detalhado de uma.

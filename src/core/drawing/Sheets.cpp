@@ -47,7 +47,9 @@ std::string label(const Piece& p, double stock) {
 }
 std::string spaced(const Piece& p) {
     std::string out = "N" + std::to_string(p.number) + " " + std::to_string(p.quantity) + " " + phi(p.diameter);
-    if (p.spacing > 0) out += " c/" + centimetres(p.spacing);
+    if (p.perRib > 0) out += " (" + std::to_string(p.perRib) + " por nervura)";
+    else if (p.use == BarUse::SlabBracing) out += " (nervuras de travamento)";
+    else if (p.spacing > 0) out += " c/" + centimetres(p.spacing);
     return out + " C=" + cutLength(p.length);
 }
 
@@ -571,6 +573,31 @@ void spread(Drawing& d, bool alongX, double at, double from, double to, double h
     else write(d, {middle.x - mm(0.8), middle.y}, text, kSmall, Align::Center, 90);
 }
 
+// O texto cabe ali sem encostar nos que já estão no desenho?
+bool roomFor(const Drawing& d, Point at, const std::string& text, double angle) {
+    const auto box = [](Point p, const std::string& t, double height, Align align, double turned) {
+        const double length = 0.58 * height * static_cast<double>(t.size());
+        const double from = align == Align::Center ? -length / 2 : align == Align::Right ? -length : 0;
+        return turned > 1 ? Box{p.x - height, p.y + from, p.x, p.y + from + length} : Box{p.x + from, p.y, p.x + from + length, p.y + height};
+    };
+    const Box own = box(at, text, kSmall, Align::Center, angle);
+    return std::none_of(d.texts.begin(), d.texts.end(), [&](const auto& t) {
+        const Box o = box(t.at, t.text, t.height, t.align, t.angle);
+        return own.x0 < o.x1 + mm(0.5) && own.x1 > o.x0 - mm(0.5) && own.y0 < o.y1 + mm(0.5) && own.y1 > o.y0 - mm(0.5);
+    });
+}
+
+// Barra de uma faixa, com o texto no primeiro lugar livre.
+void spreadFree(Drawing& d, bool alongX, double u0, double u1, double hook0, double hook1, double v0, double v1, const std::string& text) {
+    for (const double across : {alongX ? 0.38 : 0.30, 0.52, 0.66, 0.24, 0.80, 0.12, 0.90})
+        for (const double where : {0.60, 0.40, 0.76, 0.26}) {
+            const double at = v0 + across * (v1 - v0), along = u0 + where * (u1 - u0);
+            const Point p = alongX ? Point{along, at + mm(0.8)} : Point{at - mm(0.8), along};
+            if (roomFor(d, p, text, alongX ? 0 : 90)) return spread(d, alongX, at, u0, u1, hook0, hook1, v0, v1, text, where);
+        }
+    spread(d, alongX, v0 + (alongX ? 0.38 : 0.30) * (v1 - v0), u0, u1, hook0, hook1, v0, v1, text, 0.60);
+}
+
 void slabSheets(const SheetData& data, Kind& kind) {
     std::map<long, std::vector<const slabs::SlabDesign*>> floors;
     for (const auto& s : *data.slabs)
@@ -601,7 +628,24 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 }
             for (Drawing* d : {&bottom, &top}) {
                 write(*d, {x0 + 0.60 * w, y0 + 0.72 * h}, "L" + std::to_string(s->id), kTitle, Align::Center);
-                write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(4)}, "h=" + centimetres(s->h), kSmall, Align::Center);
+                write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(4)}, "h=" + centimetres(s->h) + (s->ribbed() ? " (" + centimetres(s->h - s->ribs.section.hf) + "+" + centimetres(s->ribs.section.hf) + ")" : std::string()),
+                      kSmall, Align::Center);
+                if (s->ribbed()) {
+                    write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(8)}, "nervuras " + centimetres(s->ribs.section.bw) + " c/" + centimetres(s->ribs.section.s), kSmall, Align::Center);
+                    double line = mm(12);
+                    if (s->ribs.trussLength > 0) write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - line}, s->ribs.truss.name, kSmall, Align::Center), line += mm(4);
+                    if (const double solid = data.model->slabs().at(s->id).ribs.solid; solid > 0)
+                        write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - line}, "faixa maciça de " + centimetres(solid) + " nos apoios", kSmall, Align::Center);
+                    // Seta de duas pontas no sentido das nervuras.
+                    const Point c{x0 + 0.60 * w, y0 + 0.72 * h + mm(13)};
+                    for (const bool alongX : {true, false}) {
+                        if (!(alongX ? s->ribs.ways.x : s->ribs.ways.y)) continue;
+                        const auto at = [&](double a, double b) { return alongX ? Point{c.x + a, c.y + b} : Point{c.x + b, c.y + a}; };
+                        d->line(Layer::Dimension, at(-mm(7), 0), at(mm(7), 0));
+                        for (double end : {-1.0, 1.0})
+                            for (double b : {-1.0, 1.0}) d->line(Layer::Dimension, at(end * mm(7), 0), at(end * mm(5.5), b * mm(0.9)));
+                    }
+                }
             }
             for (const auto& p : *data.pieces) {
                 if (p.owner != Owner::Slab || p.id != s->id) continue;
@@ -609,7 +653,7 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 const double half = cm(p.straight) / 2;
                 const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
                 if (p.placed) {
-                    const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening;
+                    const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening || p.use == BarUse::SlabBracing;
                     Drawing& d = below ? bottom : top;
                     upper = upper || !below;
                     const double u0 = cm(p.alongX ? p.x0 : p.y0), u1 = cm(p.alongX ? p.x1 : p.y1), v0 = cm(p.alongX ? p.y0 : p.x0), v1 = cm(p.alongX ? p.y1 : p.x1);
@@ -618,12 +662,21 @@ void slabSheets(const SheetData& data, Kind& kind) {
                             top.paths.push_back({Layer::Steel, {{cm(p.x0), cm(p.y0)}, {cm(p.x1), cm(p.y0)}, {cm(p.x1), cm(p.y1)}, {cm(p.x0), cm(p.y1)}}, true, true});
                         write(d, {(cm(p.x0) + cm(p.x1)) / 2, cm(p.y1) + mm(p.alongX ? 1 : 4.5)}, own + (p.alongX ? " X" : " Y"), kSmall, Align::Center);
                     } else if (p.use == BarUse::SlabDistribution) {
-                        const double at = v0 + 0.8 * (v1 - v0);
+                        double at = v0 + 0.8 * (v1 - v0);
+                        for (const double share : {0.8, 0.9, 0.7, 0.2, 0.1, 0.55}) {
+                            const double here = v0 + share * (v1 - v0);
+                            if (roomFor(top, p.alongX ? Point{u0 + 0.76 * (u1 - u0), here + mm(0.8)} : Point{here - mm(0.8), u0 + 0.74 * (u1 - u0)}, own, p.alongX ? 0 : 90)) {
+                                at = here;
+                                break;
+                            }
+                        }
                         if (p.alongX) top.line(Layer::Steel, {u0, at}, {u1, at}, true), write(top, {u0 + 0.76 * (u1 - u0), at + mm(0.8)}, own, kSmall, Align::Center);
                         else top.line(Layer::Steel, {at, u0}, {at, u1}, true), write(top, {at - mm(0.8), u0 + 0.74 * (u1 - u0)}, own, kSmall, Align::Center, 90);
+                    } else if (p.use == BarUse::SlabTopping) {
+                        // A tela cobre a laje inteira: só o rótulo, no alto dela.
+                        write(top, {cm(p.x0) + mm(4), cm(p.y1) - mm(p.alongX ? 9 : 12.5)}, own + (p.alongX ? " X" : " Y") + " (tela da capa)", kSmall);
                     } else {
-                        spread(d, p.alongX, v0 + (p.alongX ? 0.38 : 0.30) * (v1 - v0), (u0 + u1) / 2 - half, (u0 + u1) / 2 + half, p.hook0, p.hook1, v0, v1,
-                               below ? spaced(p) : own, 0.60);
+                        spreadFree(d, p.alongX, (u0 + u1) / 2 - half, (u0 + u1) / 2 + half, p.hook0, p.hook1, v0, v1, below ? spaced(p) : own);
                     }
                     continue;
                 }

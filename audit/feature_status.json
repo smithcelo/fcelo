@@ -2972,6 +2972,66 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LAJ-013",
+      "name": "Lajes treliçadas e nervuradas",
+      "description": "Seção T, uma ou duas direções, capa, enchimento, treliça, faixa maciça, cortante e flecha.",
+      "category": "Lajes",
+      "introducedIn": "0.32.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-013-01",
+        "T-LAJ-013-02",
+        "T-LAJ-013-03",
+        "T-LAJ-013-04",
+        "T-LAJ-013-05",
+        "T-LAJ-013-06",
+        "T-LAJ-013-07",
+        "T-LAJ-013-08",
+        "T-LAJ-013-09",
+        "T-LAJ-013-10",
+        "T-LAJ-013-11",
+        "T-LAJ-013-12",
+        "T-LAJ-013-13",
+        "T-LAJ-013-14",
+        "T-LAJ-013-15",
+        "T-LAJ-013-16",
+        "T-LAJ-013-17",
+        "T-LAJ-013-18"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-014",
+      "name": "Armadura em cima nas bordas",
+      "description": "O mínimo da norma nas bordas sem laje vizinha, fora da malha, como opção.",
+      "category": "Lajes",
+      "introducedIn": "0.32.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-014-01",
+        "T-LAJ-014-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-023",
+      "name": "Conferência do usuário da 0.32.0",
+      "description": "Lajes treliçadas e nervuradas, conferidas no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.32.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-023-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -59,6 +59,10 @@ PurchaseDialog::PurchaseDialog(Document* document, QWidget* parent) : QDialog(pa
         ids[material.name] = id;
         if (!used.count(material.name)) materials_.push_back(material.name);
     }
+    // Treliças e enchimento das lajes, com a unidade em que se compram.
+    std::map<std::string, std::string> supplies;
+    for (const auto& item : takeoff.supplies)
+        if (!used.count(item.name)) used.insert(item.name), materials_.push_back(item.name), supplies[item.name] = item.unit;
     filling_ = true;
     materialTable_ = new QTableWidget(static_cast<int>(materials_.size()), 2);
     materialTable_->setObjectName("purchaseMaterials");
@@ -67,7 +71,8 @@ PurchaseDialog::PurchaseDialog(Document* document, QWidget* parent) : QDialog(pa
         const auto& name = materials_[static_cast<std::size_t>(r)];
         const auto price = p.materials.find(name);
         materialTable_->setItem(r, kName, fixedItem(QString::fromStdString(name) +
-                                                    (concrete::pricedByVolume(m, ids[name]) ? tr(" — por m³") : tr(" — por kg")) +
+                                                    (supplies.count(name) ? tr(" — por ") + QString::fromStdString(supplies[name])
+                                                     : concrete::pricedByVolume(m, ids[name]) ? tr(" — por m³") : tr(" — por kg")) +
                                                     (used.count(name) ? QString() : tr(" (sem uso)"))));
         materialTable_->setItem(r, 1, new QTableWidgetItem(price == p.materials.end() ? QString() : plain(price->second)));
     }

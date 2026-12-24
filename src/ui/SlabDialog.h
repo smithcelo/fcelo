@@ -11,6 +11,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QTableWidget;
@@ -58,6 +59,7 @@ public:
 private:
     std::optional<model::Slab> readForm();
     void loadForm(const model::Slab& slab);
+    void showKind();  // só as linhas do tipo escolhido
     void refresh();
     void showCurrent();
 
@@ -68,7 +70,11 @@ private:
     bool filling_ = false;
     QComboBox *material_, *psi_, *phi_, *quantity_;
     QLineEdit *thickness_, *finishes_, *live_, *cover_, *edge_;
-    QCheckBox *irregular_, *mesh_;
+    QCheckBox *irregular_, *mesh_, *edges_, *continuous_;
+    QFormLayout* form_;
+    // Só nas treliçadas e nervuradas.
+    QComboBox *kind_, *preset_, *way_, *filler_, *truss_;
+    QLineEdit *ribWidth_, *ribSpacing_, *topping_, *solid_, *camber_;
     QTableWidget* table_;
     SlabPlanDrawing* plan_;
     QTextEdit* report_;

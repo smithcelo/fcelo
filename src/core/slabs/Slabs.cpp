@@ -1,6 +1,7 @@
 #include "core/slabs/Slabs.h"
 
 #include "core/slabs/Floor.h"
+#include "core/slabs/Ribs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -125,23 +126,49 @@ std::string check(const StructuralModel& m, const model::Slab& slab, const MeshO
     return {};
 }
 
+namespace {
+// Leva momento através deste lado?
+bool carries(const model::Slab& slab, const Rect& r, int edge) {
+    if (!slab.ribbed()) return true;
+    const RibWays ways = ribWays(slab, r);
+    return slab.ribs.continuous && (edge % 2 == 0 ? ways.y : ways.x);
+}
+
+double meeting(const StructuralModel& m, const model::Slab& slab, const Rect& r, int edge, bool rigid) {
+    double shared = 0;
+    const Side s = side(r, edge);
+    if (rigid && !carries(slab, r, edge)) return 0;
+    for (const auto& [id, other] : m.slabs()) {
+        const auto o = rectangle(m, other.corners);
+        if (id == slab.id || !o || !same(o->z, r.z)) continue;
+        if (rigid && !carries(other, *o, (edge + 2) % 4)) continue;
+        const Side facing = side(*o, (edge + 2) % 4);
+        if (same(facing.at, s.at)) shared += std::max(0.0, std::min(s.to, facing.to) - std::max(s.from, facing.from));
+    }
+    return shared / (s.to - s.from);
+}
+}
+
+bool neighbour(const StructuralModel& m, const model::Slab& slab, int edge) {
+    const auto r = rectangle(m, slab.corners);
+    return r && meeting(m, slab, *r, edge, false) >= 0.5 - kTol;
+}
+
 std::array<bool, 4> continuity(const StructuralModel& m, const model::Slab& slab) {
     std::array<bool, 4> out{};
     const auto r = rectangle(m, slab.corners);
     if (!r) return out;
-    for (int edge = 0; edge < 4; ++edge) {
-        const Side s = side(*r, edge);
-        double shared = 0;
-        for (const auto& [id, other] : m.slabs()) {
-            const auto o = rectangle(m, other.corners);
-            if (id == slab.id || !o || !same(o->z, r->z)) continue;
-            const Side facing = side(*o, (edge + 2) % 4);
-            if (same(facing.at, s.at))
-                shared += std::max(0.0, std::min(s.to, facing.to) - std::max(s.from, facing.from));
-        }
-        out[static_cast<std::size_t>(edge)] = shared >= (s.to - s.from) / 2 - kTol;
-    }
+    for (int edge = 0; edge < 4; ++edge) out[static_cast<std::size_t>(edge)] = meeting(m, slab, *r, edge, true) >= 0.5 - kTol;
     return out;
+}
+
+double strip(const model::Slab& slab, const Rect& r, const std::array<bool, 4>& continuous, int edge) {
+    const RibWays ways = ribWays(slab, r);
+    const bool loaded = edge % 2 == 0 ? ways.y : ways.x;
+    if (!loaded) return 0;
+    const double span = edge % 2 == 0 ? r.ly() : r.lx();
+    const bool own = continuous[static_cast<std::size_t>(edge)], other = continuous[static_cast<std::size_t>((edge + 2) % 4)];
+    return span * (own == other ? 0.5 : own ? 0.625 : 0.375);
 }
 
 std::vector<std::array<NodeId, 4>> bays(const StructuralModel& m, const std::set<ElementId>& elements,
@@ -214,7 +241,12 @@ std::vector<std::array<NodeId, 4>> bays(const StructuralModel& m, const std::set
 
 double selfLoad(const StructuralModel& m, const model::Slab& slab) {
     const auto material = m.materials().find(slab.material);
-    return material == m.materials().end() ? 0 : material->second.unitWeight * slab.thickness;
+    if (material == m.materials().end()) return 0;
+    if (!slab.ribbed()) return material->second.unitWeight * slab.thickness;
+    const auto shape = region(m, slab);
+    if (!shape) return 0;
+    const SlabVolumes v = slabVolumes(slab, *shape);
+    return (v.concrete * material->second.unitWeight + v.filler * slab.ribs.filler) / shape->area();
 }
 
 double totalLoad(const StructuralModel& m, const model::Slab& slab, bool selfWeight) {
@@ -332,6 +364,9 @@ Loaded loaded(const StructuralModel& m, bool selfWeight, const MeshOptions& mesh
             const double cap = across * weight(continuous, opposite) / (own + weight(continuous, opposite));
             // Pontos em que a largura muda de inclinação.
             std::vector<double> cuts{0, length, wl * length / (wf + wl), cap * own / wf, length - cap * own / wl};
+            const RibWays ways = ribWays(slab, r);
+            const bool oneWay = ways.x != ways.y;
+            if (oneWay) cuts = {0, length};
             const auto lines = linesAt(m, r.z);
             const auto bars = cover(lines, s);
             for (const auto& line : lines)
@@ -342,7 +377,8 @@ Loaded loaded(const StructuralModel& m, bool selfWeight, const MeshOptions& mesh
             cuts.erase(std::unique(cuts.begin(), cuts.end(), same), cuts.end());
             for (std::size_t i = 1; i < cuts.size(); ++i) {
                 const double a = cuts[i - 1], b = cuts[i];
-                const double wa = tributary(r, continuous, edge, a), wb = tributary(r, continuous, edge, b);
+                const double wa = oneWay ? strip(slab, r, continuous, edge) : tributary(r, continuous, edge, a),
+                             wb = oneWay ? wa : tributary(r, continuous, edge, b);
                 if (wa <= kTol && wb <= kTol) continue;
                 const double middle = s.from + (a + b) / 2;
                 for (const auto& line : lines) {

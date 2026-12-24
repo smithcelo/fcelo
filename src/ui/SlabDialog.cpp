@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTextEdit>
@@ -42,7 +43,7 @@ QColor signedColour(double value, double scale) {
 
 SlabPlanDrawing::SlabPlanDrawing(QWidget* parent) : QWidget(parent) {
     setObjectName("slabPlan");
-    setMinimumSize(300, 300);
+    setMinimumSize(260, 260);
     setCursor(Qt::PointingHandCursor);
 }
 
@@ -166,7 +167,7 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
 
         QStringList text{QString("L%1").arg(d.id), tr("h = %1 cm").arg(decimal(d.h * 100, 0))};
         if (quantity_ == Quantity::Deflection)
-            text << tr("%1 mm (lim. %2)").arg(decimal(d.deflection * 1000, 1), decimal(d.limit * 1000, 1));
+            text << tr("%1 mm (lim. %2)").arg(decimal(d.net() * 1000, 1), decimal(d.limit * 1000, 1));
         if (quantity_ == Quantity::Situation)
             for (const auto& s : d.steel) {
                 if (s.face == slabs::SlabFace::BottomX) text << "x: " + slabSteelChoice(s);
@@ -212,13 +213,25 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     : QDialog(parent), document_(document), elements_(document->selectedElements()),
       nodes_(document->selectedNodes()) {
     setObjectName("slabDialog");
-    setWindowTitle(tr("Lajes maciças"));
+    setWindowTitle(tr("Lajes"));
     QSize size(1240, 760);
     if (const auto* display = screen()) size = size.boundedTo(display->availableGeometry().size() - QSize(40, 60));
     resize(size);
     setWindowFlag(Qt::WindowMaximizeButtonHint);
 
-    auto* form = new QFormLayout;
+    auto* form = form_ = new QFormLayout;
+    const auto combo = [&](QComboBox*& box, const char* name, const QString& label, const QString& tip = {}) {
+        box = new QComboBox;
+        box->setObjectName(name);
+        box->setToolTip(tip);
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        form->addRow(label, box);
+    };
+    combo(kind_, "slabKind", tr("Tipo"));
+    kind_->addItem(tr("Maciça"), static_cast<int>(model::SlabKind::Solid));
+    kind_->addItem(tr("Treliçada (vigotas)"), static_cast<int>(model::SlabKind::Joist));
+    kind_->addItem(tr("Nervurada moldada no local"), static_cast<int>(model::SlabKind::Ribbed));
+    combo(preset_, "slabPreset", tr("Medidas prontas"), tr("Preenche altura, capa, nervura e distância entre eixos. Depois dá para mudar."));
     material_ = new QComboBox;
     material_->setObjectName("slabMaterial");
     material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -233,6 +246,25 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
         form->addRow(label, edit);
     };
     field(thickness_, "slabThickness", tr("Espessura h (cm)"), 10);
+    field(topping_, "slabTopping", tr("Capa (cm)"), 4, tr("Concreto sobre o enchimento. No mínimo 4 cm e 1/15 da distância livre entre nervuras."));
+    field(ribWidth_, "slabRibWidth", tr("Largura da nervura (cm)"), 10, tr("A parte cheia entre os enchimentos. Nas treliçadas, sem a sobra da base da vigota."));
+    field(ribSpacing_, "slabRibSpacing", tr("Entre eixos (cm)"), 50, tr("Distância de uma nervura à outra. Acima de 65 cm a norma pede mais verificações."));
+    combo(way_, "slabWay", tr("Direção das nervuras"));
+    combo(filler_, "slabFiller", tr("Enchimento"), tr("Entra no peso próprio e no quantitativo."));
+    filler_->addItem(tr("EPS (isopor)"), 150.0);
+    filler_->addItem(tr("Lajota cerâmica"), 5000.0);
+    filler_->addItem(tr("Nenhum (cubeta retirada)"), 0.0);
+    combo(truss_, "slabTruss", tr("Treliça"), tr("Os fios de baixo contam na armadura da vigota."));
+    truss_->addItem(tr("Automática, pela altura"), QString());
+    for (const auto& t : slabs::trusses())
+        truss_->addItem(tr("%1 (%2 cm)").arg(QString::fromStdString(t.name)).arg(plain(std::round(t.height * 1000) / 10)), QString::fromStdString(t.name));
+    field(solid_, "slabSolid", tr("Faixa maciça nos apoios (cm)"), 0, tr("Trecho sem enchimento junto das vigas que as nervuras cruzam. Se faltar, o programa diz quanto."));
+    field(camber_, "slabCamber", tr("Contraflecha (cm)"), 0, tr("Curvatura para cima dada no escoramento. Conta até l/350."));
+    continuous_ = new QCheckBox(tr("Contar com a continuidade"));
+    continuous_->setObjectName("slabContinuous");
+    continuous_->setToolTip(tr("Marcada: momento negativo sobre as vigas entre lajes, e menos aço embaixo. Desmarcada: cada vão se resolve sozinho, "
+                               "como é usual nas treliçadas."));
+    form->addRow(QString(), continuous_);
     field(finishes_, "slabFinishes", tr("Revestimento (kN/m²)"), 1.0,
           tr("Piso, contrapiso e reboco. O peso próprio da laje é somado à parte."));
     field(live_, "slabLive", tr("Sobrecarga de uso (kN/m²)"), 1.5,
@@ -252,6 +284,20 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     for (double d : slabs::slabDiameters()) phi_->addItem(QString::fromUtf8("φ") + plain(units::toMilli(d)) + " mm", d);
     form->addRow(tr("Bitola"), phi_);
 
+    connect(kind_, &QComboBox::activated, this, [this] {
+        // Trocar de tipo parte das medidas usuais dele.
+        const auto kind = static_cast<model::SlabKind>(kind_->currentData().toInt());
+        showKind();
+        if (kind != model::SlabKind::Solid) preset_->setCurrentIndex(kind == model::SlabKind::Joist ? 2 : 1), emit preset_->activated(preset_->currentIndex());
+        continuous_->setChecked(kind == model::SlabKind::Ribbed);
+        way_->setCurrentIndex(kind == model::SlabKind::Ribbed ? 3 : 0);
+    });
+    connect(preset_, &QComboBox::activated, this, [this](int index) {
+        const QStringList v = preset_->itemData(index).toString().split(';');
+        if (v.size() < 5) return;
+        thickness_->setText(v[0]), topping_->setText(v[1]), ribWidth_->setText(v[2]), ribSpacing_->setText(v[3]);
+        filler_->setCurrentIndex(v[4].toInt());
+    });
     const auto button = [&](const QString& text, const char* name, const std::function<void()>& run) {
         auto* b = new QPushButton(text);
         b->setObjectName(name);
@@ -300,6 +346,13 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     leftLayout->addWidget(create);
     leftLayout->addWidget(apply);
     leftLayout->addWidget(erase);
+    edges_ = new QCheckBox(tr("Armadura em cima nas bordas"));
+    edges_->setObjectName("slabEdges");
+    edges_->setChecked(document_->analysisOptions().slabEdgeSteel);
+    edges_->setToolTip(tr("O mínimo da norma onde a laje se liga à viga e não há outra do outro lado. Vale para todas as lajes fora da malha; "
+                          "na malha ela já vai."));
+    connect(edges_, &QCheckBox::toggled, this, [this](bool on) { document_->setSlabEdgeSteel(on); });
+    leftLayout->addWidget(edges_);
     mesh_ = new QCheckBox(tr("Calcular todas por malha"));
     mesh_->setObjectName("slabMeshAll");
     mesh_->setChecked(document_->analysisOptions().slabMesh);
@@ -313,7 +366,14 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     hint->setWordWrap(true);
     leftLayout->addWidget(hint);
     leftLayout->addStretch(1);
-    left->setMaximumWidth(300);
+    auto* scroll = new QScrollArea;
+    scroll->setWidget(left);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setFixedWidth(385);
+    for (auto* box : left->findChildren<QComboBox*>()) box->setMaximumWidth(150);
+    showKind();
 
     table_ = new QTableWidget(0, 8);
     table_->setObjectName("slabTable");
@@ -334,7 +394,7 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     report_ = new QTextEdit;
     report_->setObjectName("slabReport");
     report_->setReadOnly(true);
-    report_->setMinimumWidth(340);
+    report_->setMinimumWidth(420);
 
     auto* planBox = new QWidget;
     auto* planLayout = new QVBoxLayout(planBox);
@@ -349,14 +409,14 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     auto* bottom = new QSplitter(Qt::Horizontal);
     bottom->addWidget(planBox);
     bottom->addWidget(report_);
-    bottom->setSizes({380, 560});
+    bottom->setSizes({330, 660});
     auto* right = new QSplitter(Qt::Vertical);
     right->addWidget(table_);
     right->addWidget(bottom);
     right->setSizes({200, 500});
 
     auto* top = new QHBoxLayout;
-    top->addWidget(left);
+    top->addWidget(scroll);
     top->addWidget(right, 1);
     status_ = new QLabel;
     status_->setObjectName("slabStatus");
@@ -402,7 +462,13 @@ std::optional<model::Slab> SlabDialog::readForm() {
         {finishes_, {&slab.finishes, 1e3}},
         {live_, {&slab.live, 1e3}},
         {cover_, {&slab.cover, 1e-2}},
-        {edge_, {&slab.edgeLoad, 1e3}}};
+        {edge_, {&slab.edgeLoad, 1e3}},
+        {topping_, {&slab.ribs.topping, 1e-2}},
+        {ribWidth_, {&slab.ribs.width, 1e-2}},
+        {ribSpacing_, {&slab.ribs.spacing, 1e-2}},
+        {solid_, {&slab.ribs.solid, 1e-2}},
+        {camber_, {&slab.ribs.camber, 1e-2}}};
+    slab.kind = static_cast<model::SlabKind>(kind_->currentData().toInt());
     for (const auto& [edit, target] : fields) {
         const auto value = units::parseDecimal(edit->text().toStdString());
         if (!value) {
@@ -413,8 +479,40 @@ std::optional<model::Slab> SlabDialog::readForm() {
     }
     slab.psi2 = psi_->currentData().toDouble();
     slab.phi = phi_->currentData().toDouble();
+    slab.ribs.way = way_->currentData().toInt();
+    slab.ribs.filler = filler_->currentData().toDouble();
+    slab.ribs.truss = truss_->currentData().toString().toStdString();
+    slab.ribs.continuous = continuous_->isChecked();
+    if (!slab.ribbed()) slab.ribs = {};
     status_->clear();
     return slab;
+}
+
+void SlabDialog::showKind() {
+    const auto kind = static_cast<model::SlabKind>(kind_->currentData().toInt());
+    const bool ribbed = kind != model::SlabKind::Solid, joist = kind == model::SlabKind::Joist;
+    for (QWidget* w : std::initializer_list<QWidget*>{preset_, topping_, ribWidth_, ribSpacing_, way_, filler_, solid_, camber_, continuous_}) form_->setRowVisible(w, ribbed);
+    form_->setRowVisible(truss_, joist);
+    if (auto* label = qobject_cast<QLabel*>(form_->labelForField(thickness_))) label->setText(ribbed ? tr("Altura total h (cm)") : tr("Espessura h (cm)"));
+    const auto way = way_->currentData();
+    way_->clear();
+    way_->addItem(tr("No menor vão"), 0);
+    way_->addItem(tr("Paralelas a X"), 1);
+    way_->addItem(tr("Paralelas a Y"), 2);
+    if (!joist) way_->addItem(tr("Nas duas"), 3);
+    way_->setCurrentIndex(std::max(0, way_->findData(way)));
+    // Altura; capa; largura; entre eixos; enchimento.
+    preset_->clear();
+    preset_->addItem(tr("Escolher..."));
+    if (joist)
+        for (const auto& [name, values] : {std::pair{"H12 (8+4), EPS", "12;4;10;50;0"}, {"H16 (12+4), EPS", "16;4;10;50;0"}, {"H20 (16+4), EPS", "20;4;10;50;0"},
+                                           {"H25 (20+5), EPS", "25;5;10;50;0"}, {"H30 (25+5), EPS", "30;5;10;50;0"}, {"H12 (8+4), lajota", "12;4;10;42;1"},
+                                           {"H16 (12+4), lajota", "16;4;10;42;1"}, {"H20 (16+4), lajota", "20;4;10;42;1"}})
+            preset_->addItem(QString::fromUtf8(name), QString(values));
+    else
+        for (const auto& [name, values] : {std::pair{"21+5, nervura de 12 a cada 60", "26;5;12;60;2"}, {"26+5, nervura de 12 a cada 60", "31;5;12;60;2"},
+                                           {"20+5 com EPS, 10 a cada 60", "25;5;10;60;0"}, {"25+5 com EPS, 12 a cada 60", "30;5;12;60;0"}})
+            preset_->addItem(QString::fromUtf8(name), QString(values));
 }
 
 void SlabDialog::loadForm(const model::Slab& slab) {
@@ -430,6 +528,20 @@ void SlabDialog::loadForm(const model::Slab& slab) {
             if (std::abs(box->itemData(i).toDouble() - value) < 1e-9) box->setCurrentIndex(i);
     };
     pick(psi_, slab.psi2);
+    kind_->setCurrentIndex(kind_->findData(static_cast<int>(slab.kind)));
+    showKind();
+    if (slab.ribbed()) {
+        const auto& r = slab.ribs;
+        topping_->setText(plain(r.topping * 100)), ribWidth_->setText(plain(r.width * 100)), ribSpacing_->setText(plain(r.spacing * 100));
+        solid_->setText(plain(r.solid * 100)), camber_->setText(plain(r.camber * 100));
+        way_->setCurrentIndex(std::max(0, way_->findData(r.way)));
+        // Um peso que não está na lista (vindo de outro arquivo) não se perde.
+        pick(filler_, r.filler);
+        if (std::abs(filler_->currentData().toDouble() - r.filler) > 1e-6)
+            filler_->addItem(QString::fromStdString(slabs::fillerName(r.filler)), r.filler), filler_->setCurrentIndex(filler_->count() - 1);
+        truss_->setCurrentIndex(std::max(0, truss_->findData(QString::fromStdString(r.truss))));
+        continuous_->setChecked(r.continuous);
+    }
     pick(phi_, slab.phi);
 }
 
@@ -453,6 +565,8 @@ void SlabDialog::refresh() {
     {
         const QSignalBlocker block(mesh_);
         mesh_->setChecked(document_->analysisOptions().slabMesh);
+        const QSignalBlocker other(edges_);
+        edges_->setChecked(document_->analysisOptions().slabEdgeSteel);
     }
     filling_ = true;
     // Um concreto pronto que entrou no projeto passa a ter o número dele.
@@ -477,9 +591,9 @@ void SlabDialog::refresh() {
             solved ? decimal(d.rect.lx(), 2) + " × " + decimal(d.rect.ly(), 2) +
                          (d.region.area() < d.rect.lx() * d.rect.ly() - 1e-6 ? " (" + decimal(d.region.area(), 2) + " m²)" : QString())
                    : QString("—"),
-            decimal(d.h * 100, 0),
+            decimal(d.h * 100, 0) + (d.ribbed() ? " " + slabKindName(d.kind) : QString()),
             solved ? decimal(d.load / 1000, 2) : QString("—"),
-            solved ? decimal(d.deflection * 1000, 1) + " / " + decimal(d.limit * 1000, 1) : QString("—"),
+            solved ? decimal(d.net() * 1000, 1) + " / " + decimal(d.limit * 1000, 1) : QString("—"),
             solved ? decimal(d.steelMass, 1) : QString("—"),
             situation};
         for (int c = 0; c < cells.size(); ++c) {

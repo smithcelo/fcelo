@@ -49,6 +49,8 @@ struct Options {
     // Todas as lajes por malha (placa sobre vigas que cedem), e não pelas charneiras. Pisos com
     // laje de contorno livre usam a malha de qualquer jeito.
     bool slabMesh = false;
+    // Lajes pelas charneiras: armadura em cima também nas bordas sem laje vizinha (a malha já põe).
+    bool slabEdgeSteel = false;
     CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };
