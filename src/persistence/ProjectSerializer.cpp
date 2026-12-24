@@ -72,6 +72,7 @@ Project fromJson(const std::string& text) {
             p.analysis.cantileverDouble = a.value("cantileverDouble", false);
             p.analysis.selfWeight = a.value("selfWeight", false);
             p.analysis.torsionStiffness = a.value("torsionStiffness", 1.0);
+            p.analysis.jointReduction = a.value("jointReduction", 0.0);
             p.analysis.plumbAxis = a.value("plumbAxis", 0) == 1 ? 1 : 0;
             p.analysis.physicalNonlinearity = a.value("physicalNonlinearity", false);
             p.analysis.gammaF = a.value("gammaF", 1.4);
@@ -92,6 +93,8 @@ Project fromJson(const std::string& text) {
                 throw std::runtime_error("Coeficiente das cargas inválido.");
             if (!(p.analysis.torsionStiffness > 0 && p.analysis.torsionStiffness <= 1))
                 throw std::runtime_error("Rigidez à torção inválida.");
+            if (p.analysis.jointReduction != 0 && !(p.analysis.jointReduction >= 1 && p.analysis.jointReduction <= 100))
+                throw std::runtime_error("Redução da rigidez das ligações inválida.");
             if (!(p.analysis.deflectionRatio >= 0)) throw std::runtime_error("Limite de flecha inválido.");
             if (index < 0 || !(p.analysis.plumb >= 0) || !(p.analysis.bow >= 0) || p.analysis.steps < 1 ||
                 p.analysis.steps > 1000)
@@ -334,6 +337,9 @@ std::string toJson(const Project& p) {
     analysis["cantileverDouble"] = p.analysis.cantileverDouble;
     analysis["selfWeight"] = p.analysis.selfWeight;
     analysis["torsionStiffness"] = p.analysis.torsionStiffness;
+    // Só quando há o que lembrar: com ligações rígidas o arquivo não ganha o campo.
+    if (p.analysis.jointReduction > 0 || analysis.contains("jointReduction"))
+        analysis["jointReduction"] = p.analysis.jointReduction;
     analysis["plumbAxis"] = p.analysis.plumbAxis;
     analysis["physicalNonlinearity"] = p.analysis.physicalNonlinearity;
     analysis["gammaF"] = p.analysis.gammaF;

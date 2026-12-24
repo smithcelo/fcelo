@@ -367,6 +367,9 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     criteria << (options.selfWeight ? "Peso próprio das barras, lajes e escadas incluído." : "Peso próprio NÃO incluído.");
     if (spatial && options.torsionStiffness < 1)
         criteria << QString("Rigidez à torção reduzida a %1%.").arg(num(100 * options.torsionStiffness, 0));
+    if (options.jointReduction >= 1)
+        criteria << QString("Ligações viga-pilar flexibilizadas nas pontas das vigas: mola de 4EI/l do pilar dividida por %1.")
+                        .arg(trimmed(options.jointReduction));
     if (spatial && !m.slabs().empty())
         criteria << (options.diaphragm ? "Lajes consideradas como diafragma rígido no plano de cada piso."
                                        : "Lajes sem efeito de diafragma: só levam carga às vigas.");

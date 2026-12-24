@@ -528,6 +528,14 @@ void MainWindow::buildActions() {
     }));
     analyzeMenu->addAction(action(tr("Rigidez à torção (3D)..."), "actionTorsionStiffness", {},
                                   [this] { askTorsionStiffness(); }));
+    auto* reduceTorsion = action(tr("Reduzir a torção de compatibilidade (3D)..."), "actionReduceTorsion", {},
+                                 [this] { offerTorsionReduction(document_, this); });
+    reduceTorsion->setToolTip(tr("Confere se alguma viga depende da torção para o equilíbrio e, se nenhuma depender, "
+                                 "reduz a rigidez à torção e recalcula."));
+    analyzeMenu->addAction(reduceTorsion);
+    auto* joints = action(tr("Ligações viga-pilar..."), "actionJoints", {}, [this] { askJoints(); });
+    joints->setToolTip(tr("Ligações rígidas ou flexibilizadas, no prédio todo de uma vez."));
+    analyzeMenu->addAction(joints);
     diaphragmAction_ = action(tr("Lajes como diafragma rígido (3D)"), "actionDiaphragm", {}, [] {});
     diaphragmAction_->setCheckable(true);
     diaphragmAction_->setToolTip(tr("Os nós de cada piso com lajes se movem juntos no plano horizontal: a laje "
@@ -869,6 +877,40 @@ void MainWindow::askTorsionStiffness() {
         if (options.torsionStiffness == value) return;
         const bool had = document_->solved();
         options.torsionStiffness = value;
+        document_->setAnalysisOptions(options);
+        if (had) document_->analyze();
+    });
+    dialog->open();
+}
+
+void MainWindow::askJoints() {
+    const double current = document_->analysisOptions().jointReduction;
+    std::vector<double> values{0, 1, 2, 3, 4};
+    if (std::find(values.begin(), values.end(), current) == values.end()) values.push_back(current);
+    std::sort(values.begin(), values.end());
+    QStringList items;
+    for (double v : values)
+        items << (v > 0 ? tr("Flexíveis: mola do pilar ÷ %1").arg(QString::number(v, 'g', 4).replace('.', ','))
+                        : tr("Rígidas (padrão)"));
+    auto* dialog = new QInputDialog(this);
+    dialog->setObjectName("jointsDialog");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Ligações viga-pilar"));
+    dialog->setLabelText(tr("Vale para todas as pontas em que uma linha de vigas de concreto termina num pilar.\n"
+                            "Flexível: o pilar recebe menos momento, e o vão da viga recebe mais. O prédio também\n"
+                            "fica mais flexível. A mola é 4EI/ℓ do pilar dividida pelo número escolhido.\n"
+                            "A NBR 6118 não fixa esse número: a escolha é do projetista."));
+    dialog->setComboBoxItems(items);
+    dialog->setOkButtonText(tr("Aplicar"));
+    dialog->setCancelButtonText(tr("Cancelar"));
+    dialog->setTextValue(items[static_cast<int>(std::find(values.begin(), values.end(), current) - values.begin())]);
+    connect(dialog, &QInputDialog::textValueSelected, this, [this, items, values](const QString& text) {
+        const auto at = items.indexOf(text);
+        if (at < 0) return;
+        auto options = document_->analysisOptions();
+        if (options.jointReduction == values[static_cast<std::size_t>(at)]) return;
+        const bool had = document_->solved();
+        options.jointReduction = values[static_cast<std::size_t>(at)];
         document_->setAnalysisOptions(options);
         if (had) document_->analyze();
     });

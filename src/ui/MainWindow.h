@@ -71,6 +71,7 @@ private:
     void updateShown();  // lista do que mostrar: característico, envoltória, combinações
     void chooseAnalysis(solver::AnalysisType type);
     void askTorsionStiffness();
+    void askJoints();
     void syncAnalysis();
     void updateModes();
     // Modos de flambagem e de vibração, desenhados na vista 3D.

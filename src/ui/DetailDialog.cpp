@@ -1,6 +1,8 @@
 #include "ui/DetailDialog.h"
 
+#include "core/solver/Joints.h"
 #include "core/units/Number.h"
+#include "ui/ActionDialogs.h"
 #include "ui/DetailViews.h"
 #include "ui/ResultsText.h"
 
@@ -205,12 +207,18 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     remove_ = new QPushButton(tr("Remover detalhamento"));
     remove_->setObjectName("detailRemove");
     auto* close = new QPushButton(tr("Fechar"));
-    for (auto* button : {saveButton, remove_, close}) button->setAutoDefault(false);
+    torsion_ = new QPushButton(tr("Reduzir a torção..."));
+    torsion_->setObjectName("detailTorsion");
+    torsion_->setToolTip(tr("Confere se a torção é só de compatibilidade e, se for, reduz a rigidez e recalcula."));
+    connect(torsion_, &QPushButton::clicked, this,
+            [this] { offerTorsionReduction(document_, this, [this] { recompute(); }); });
+    for (auto* button : {torsion_, saveButton, remove_, close}) button->setAutoDefault(false);
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(remove_, &QPushButton::clicked, this, [this] { remove(); });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(status_, 1);
+    buttons->addWidget(torsion_);
     buttons->addWidget(saveButton);
     buttons->addWidget(remove_);
     buttons->addWidget(close);
@@ -254,6 +262,8 @@ void DetailDialog::recompute() {
     elevation_->setDesign(design_);
     section_->setDesign(design_, elevation_->cursorX());
     remove_->setEnabled(stored_);
+    torsion_->setVisible(design_.torsionFails() && document_->spatialResults() &&
+                         document_->analysisOptions().torsionStiffness > solver::kReducedTorsion);
     showReport();
 }
 
@@ -340,6 +350,10 @@ void DetailDialog::showReport() {
                         .arg(design_.stirrupCount * std::max(1, design_.legs / 2))
                         .arg(phi(design_.phiStirrup), decimal(design_.stirrupMass, 1),
                              decimal(design_.steelMass + design_.stirrupMass, 1)) + "</p>";
+    if (design_.splices > 0)
+        html += "<p>" + tr("Mais %1 kg de traspasse em %2 emenda(s), nas barras com mais de 12 m. O quantitativo já soma "
+                           "esse aço; o lugar da emenda é decisão do projetista.")
+                            .arg(decimal(design_.lapMass, 1)).arg(design_.splices) + "</p>";
     // Quanto custa a outra forma de cortar, para decidir.
     if (design_.ok() && document_->solved()) {
         const auto total = [&](bool straight) {

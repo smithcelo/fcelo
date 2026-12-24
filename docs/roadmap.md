@@ -21,7 +21,9 @@ Solo elástico sob as sapatas e recalque, armadura dupla e de suspensão, sugest
 seções e padronização (0.26.0). Pranchas de armação em DXF e PDF, preços no
 quantitativo e plano de corte do aço (0.27.0). Escadas retas, em L e em U, e poços de
 elevador (0.28.0). Correção do vento em prédios com patamares ou nós no meio dos
-pilares, achada na comparação com a creche (0.28.1).
+pilares, achada na comparação com a creche (0.28.1). Ligações viga-pilar flexibilizadas,
+torção de compatibilidade, emendas no peso do aço e armadura dupla em flexão composta,
+também vindas dessa comparação (0.29.0).
 
 Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
 funções novas antes disso.

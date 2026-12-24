@@ -1,4 +1,4 @@
-SIGMA 0.28.1
+SIGMA 0.29.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -66,6 +66,13 @@ LIGAÇÕES SEMIRRÍGIDAS
   Selecione barras e digite a rigidez da mola à rotação no início ou no fim,
   em kN·m/rad. Vazio (ou zero): ligação rígida. Para rótula, use "Momento" nas
   liberações. A espiral no desenho marca a mola.
+  No prédio todo: Analisar > Ligações viga-pilar. "Flexíveis" põe uma mola em cada
+  ponta em que uma linha de vigas de concreto TERMINA num pilar: 4EI/l do pilar
+  (largura limitada a 1,5 vez a da viga) dividida por 1, 2, 3 ou 4. O pilar recebe
+  menos momento, o vão da viga recebe mais e o prédio desloca mais. Vigas que
+  continuam do outro lado do pilar seguem contínuas, e a ligação que você definiu
+  numa barra não muda. A NBR 6118 não fixa o divisor: a escolha é do projetista, e
+  o desenho não mostra essas molas (os Resultados e o memorial dizem quantas são).
 
 VISTA
   Roda do mouse                            zoom
@@ -493,9 +500,9 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   Sem armadura que atenda, o trecho fica vermelho e o motivo aparece embaixo.
   Armadura dupla ("Se precisar" ou "Não usar"): onde o momento passa do que a
   armadura simples aguenta (x/d = 0,45), entra aço também no lado comprimido, com
-  estribos a no máximo 12φ e de bitola φ/4 ou mais. Vale na flexão simples; em
-  flexão composta, aumente a seção. Costuma sair mais cara que uma viga mais alta, e
-  a flecha pode reprovar antes.
+  estribos a no máximo 12φ e de bitola φ/4 ou mais. Vale também com momento lateral
+  ou força normal: as barras escolhidas passam pela verificação conjunta. Costuma
+  sair mais cara que uma viga mais alta, e a flecha pode reprovar antes.
   Armadura de suspensão (NBR 6118, 18.3.6): onde outra viga se apoia nesta (nó sem
   pilar nem apoio), entram estribos a mais, em roxo na elevação: As = Rd·(h1/h2)/fywd,
   com h1 a altura da viga apoiada e h2 a desta, em h/2 para cada lado. Supõe os topos
@@ -526,10 +533,16 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   uma parcela nas faces de cima e de baixo; a janela mostra T atuante e
   permitido, e a biela é verificada com o cortante (VSd/VRd2 + TSd/TRd2 ≤ 1).
   Nas seções T, toda a torção fica no retângulo da alma, a favor da segurança.
-  Se a torção for só de compatibilidade (não é necessária para o equilíbrio),
-  Analisar > Rigidez à torção permite calcular com menos rigidez (por exemplo,
-  15%). Confira esse item na NBR 6118 antes de usar, e nunca reduza quando o
-  equilíbrio depende da torção (sacada, marquise).
+  Torção de compatibilidade é a que aparece só porque as vigas são ligadas: se a
+  viga fissurar e girar, ela some e a carga vai por outro caminho. Quando uma viga não
+  passa por torção, a janela mostra "Reduzir a torção..." (também em Analisar). O
+  programa recalcula com a rigidez à torção quase nula, só com as cargas verticais:
+  - se a torção some em todas as vigas, oferece usar 15% da rigidez (NBR 6118,
+    14.6.6.2; confira o item na norma) e recalcular com um clique;
+  - se alguma viga continua com mais da metade da torção, ela depende dela para o
+    equilíbrio (sacada, marquise): o programa diz qual é e não muda nada.
+  Analisar > Rigidez à torção continua lá, para digitar outro valor. A redução vale
+  para o prédio todo e muda os momentos das vigas: refaça a conferência.
 
   Força normal e momento lateral: quando a força normal passa de 10% de Ac·fcd
   (ou há momento lateral relevante), a viga é verificada em flexão composta, com
@@ -695,7 +708,7 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   - Sem detalhamento, a flecha de uma viga de concreto é a da seção bruta, MENOR
     que a real: não serve para aprovar a viga. Os Resultados avisam.
   - Projetos sem combinações usam o carregamento lançado inteiro nas duas contas.
-  Não faz: fck acima de 50 MPa, emendas, comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
+  Não faz: fck acima de 50 MPa, posição das emendas, comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 
@@ -705,7 +718,8 @@ QUANTITATIVO DE MATERIAIS
   - Volume e massa por material (por exemplo, cada classe de concreto). Para
     separar C20 de C50, use um material para cada um nas barras.
   - Aço das armaduras: comprimento total e massa por bitola e a massa total,
-    com estribos, porta-estribos e ganchos.
+    com estribos, porta-estribos, ganchos e o traspasse das emendas nas barras
+    maiores que a comercial (12 m). Na janela da viga, esse traspasse aparece à parte.
   - Lajes: volume (área x espessura) e aço, somados aos totais.
   O aço vem só das vigas, pilares e lajes calculados que atendem. Barras sem
   detalhamento entram no volume, mas não no aço; a aba avisa.

@@ -36,6 +36,8 @@ struct Options {
     bool selfWeight = false;        // soma o peso próprio das barras às cargas
     // 3D: fração da rigidez à torção considerada (1 = seção íntegra).
     double torsionStiffness = 1.0;
+    // Ligações viga-pilar: 0 = rígidas; a partir de 1, mola do pilar dividida por este número.
+    double jointReduction = 0;
     // Eixo do desaprumo no 3D: 0 = X, 1 = Y.
     int plumbAxis = 0;
     // Não linearidade física aproximada (NBR 6118, 15.7.3): EI das barras de

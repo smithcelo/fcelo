@@ -120,6 +120,9 @@ struct Design {
     FlangeSteel flange;
     double torsionRatio = 0;
     bool torsionUnresisted = false;
+    bool torsionCrushes = false;                  // a biela não aguenta cortante e torção juntos
+    // Reprovada por causa da torção.
+    bool torsionFails() const { return torsionCrushes || torsionUnresisted || torsionRatio > 1 + 1e-6; }
     double torsionSteel = 0;                      // maior Asl de torção (m²)
     double boxWidth() const { return flangeWidth > width ? flangeWidth : width; }
     double d = 0, dTop = 0, shift = 0;  // alturas úteis e decalagem al
@@ -134,7 +137,9 @@ struct Design {
     std::vector<Station> stations;      // a cada 2 cm, no máximo
     std::vector<std::string> cases;     // combinações usadas; um nome vazio sem elas
     std::vector<Option> bottomOptions, topOptions, stirrupOptions;
-    double steelMass = 0, stirrupMass = 0;  // kg
+    double steelMass = 0, stirrupMass = 0;  // kg, sem as emendas
+    double lapMass = 0;                     // kg de traspasse nas barras com mais de 12 m
+    int splices = 0;                        // emendas na viga
     int stirrupCount = 0;                   // sem os de suspensão
     double stirrupLength = 0;               // corte de cada um, com ganchos; legs/2 por seção
     std::vector<Hanging> hangings;

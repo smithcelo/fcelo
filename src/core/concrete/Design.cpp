@@ -1,6 +1,7 @@
 #include "core/concrete/Design.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/concrete/Schedule.h"
 #include "core/concrete/Section.h"
 #include "core/materials/Presets.h"
 #include "core/results/Checks.h"
@@ -335,7 +336,7 @@ Layout layout(const Context& c, Face face, double phi) {
             }
             if (moment > c.noise) {
                 double steel = requiredSteel(p, bw, d, moment, compressed);
-                if (steel < 0 && p.doubleSteel && !c.combined) {
+                if (steel < 0 && p.doubleSteel) {
                     const auto both = requiredDouble(p, bw, d, c.edge[other], moment, compressed);
                     steel = both.tension, out.pressed[i] = both.compression;
                 }
@@ -933,6 +934,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                 if (w.td / trd2 + std::abs(samples[i].v) / shearCrushing(p, g.bw, guess) > 1 + 1e-9)
                     crushed = true;
             }
+            out.torsionCrushes = crushed;
             if (crushed)
                 out.failures.push_back("Torção com cortante esmaga a biela (VSd/VRd2 + TSd/TRd2 > 1): aumente a "
                                        "largura, a altura ou o fck.");
@@ -999,7 +1001,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                 std::string why = best ? "φ" + millimetres(chosen) + " não serve (" + best->option.reason + ")."
                                        : reason + ".";
                 if (acting > limit) {
-                    const bool allowed = p.doubleSteel && !combined;
+                    const bool allowed = p.doubleSteel;
                     why = "o momento de cálculo (" + fixed(acting / 1000, 0) +
                           " kN·m) passa do que esta seção aguenta com armadura simples (cerca de " +
                           fixed(limit / 1000, 0) + " kN·m)" +
@@ -1013,7 +1015,6 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                     why += needed < 3 ? "Aumente a altura para uns " + fixed(needed * 100, 0) + " cm ou mais, ou o fck."
                                       : std::string("Aumente a seção.");
                     if (!p.doubleSteel) why += " Ou permita armadura dupla.";
-                    else if (combined) why += " Em flexão composta o programa não usa armadura dupla.";
                 }
                 else if (carries) {
                     why = "as barras comprimidas da armadura dupla não cabem (" + (best ? best->option.reason : reason) +
@@ -1192,6 +1193,12 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.steelMass += bar.length() * barMass(bar.diameter);
     }
     out.steelMass += out.flange.mass;
+    for (const auto& position : out.positions) {
+        const double lap = lapLength(p, position.diameter, position.face == Face::Bottom);
+        const int splices = position.quantity * splicesOf(position.length, lap, kStockLength);
+        out.splices += splices;
+        out.lapMass += splices * lap * barMass(position.diameter);
+    }
 
     // Estações: o que a viga aguenta em cada ponto.
     std::size_t zone = 0;

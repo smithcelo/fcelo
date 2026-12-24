@@ -170,6 +170,8 @@ public:
     }
     // Detalhamento de cada viga gravada, refeito a cada cálculo (por id).
     const std::map<int, concrete::Design>& designs() const { return designs_; }
+    // Detalhamentos de viga reprovados por torção.
+    std::vector<int> torsionFailures() const;
     // Grava o detalhamento e, se havia resultados, recalcula.
     bool setDetail(const concrete::BeamDetail& detail);
     // Detalha com os resultados atuais (2D ou 3D); sem resultados, só o erro.

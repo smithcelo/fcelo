@@ -11,7 +11,8 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
-                const std::map<int, foundations::FootingDesign>& footings, const std::vector<stairs::StairDesign>& stairs) {
+                const std::map<int, foundations::FootingDesign>& footings, const std::vector<stairs::StairDesign>& stairs,
+                double stock) {
     Takeoff out;
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
@@ -128,13 +129,14 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         if (!d.ok()) out.stairsFailing.push_back(d.id);
         else out.stairSteelMass += d.steelMass;
     }
-    out.pieces = schedule(m, designs, columns, floors, footings, stairs);
+    out.pieces = schedule(m, designs, columns, floors, footings, stairs, stock);
     std::map<std::pair<long, int>, SteelByDiameter> steel;  // décimos de milímetro e categoria
     for (const auto& piece : out.pieces) {
         auto& item = steel[{std::lround(piece.diameter * 1e4), piece.grade}];
         item.diameter = piece.diameter, item.grade = piece.grade;
-        item.length += piece.quantity * piece.length;
+        item.length += piece.quantity * (piece.length + piece.splices * piece.lap);
         item.mass += piece.mass();
+        out.lapMass += piece.lapMass();
     }
     for (const auto& [key, item] : steel) {
         out.steel.push_back(item);

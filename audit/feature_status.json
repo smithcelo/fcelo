@@ -2756,6 +2756,83 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LIG-001",
+      "name": "Ligações viga-pilar flexibilizadas",
+      "description": "Mola 4EI/l do pilar, dividida pelo número escolhido, nas pontas em que uma linha de vigas termina num pilar.",
+      "category": "Cálculo",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-001-01",
+        "T-LIG-001-02",
+        "T-LIG-001-03",
+        "T-LIG-001-04",
+        "T-LIG-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "TOR-001",
+      "name": "Torção de compatibilidade",
+      "description": "Ensaio que separa torção de compatibilidade e de equilíbrio e reduz a rigidez à torção com um clique.",
+      "category": "Cálculo",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-TOR-001-01",
+        "T-TOR-001-02",
+        "T-TOR-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "QTD-011",
+      "name": "Emendas das barras compridas",
+      "description": "Traspasse das barras maiores que a comercial no peso do aço e no quantitativo.",
+      "category": "Concreto armado",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-011-01",
+        "T-QTD-011-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DUP-002",
+      "name": "Armadura dupla em flexão composta",
+      "description": "Armadura comprimida também em vigas com momento lateral ou força normal, com verificação conjunta.",
+      "category": "Concreto armado",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DUP-002-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-020",
+      "name": "Conferência do usuário da 0.29.0",
+      "description": "Ligações flexíveis, redução da torção e emendas conferidas no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-020-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

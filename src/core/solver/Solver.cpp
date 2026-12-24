@@ -7,6 +7,7 @@
 
 #include "core/sections/Shapes.h"
 #include "core/solver/Expanded.h"
+#include "core/solver/Joints.h"
 #include "core/solver/Internal.h"
 #include "core/solver/Spatial.h"
 
@@ -820,6 +821,23 @@ void describe(const Expanded& e, R& r) {
     if (e.elevatorLoad > 0)
         r.notes.push_back("Elevadores: " + kilonewtons(e.elevatorLoad) + " kN nas vigas do topo do poço, já com o impacto.");
 }
+
+template <class R>
+void describeJoints(const Expanded& e, const Options& options, R& r) {
+    if (!(options.jointReduction >= 1)) return;
+    if (!e.joints) {
+        r.notes.push_back("Ligações viga-pilar flexibilizadas: nenhuma ponta de viga de concreto termina num pilar de "
+                          "concreto, e nada mudou.");
+        return;
+    }
+    char value[16];
+    std::snprintf(value, sizeof value, "%g", options.jointReduction);
+    std::string factor = value;
+    std::replace(factor.begin(), factor.end(), '.', ',');
+    r.notes.push_back("Ligações viga-pilar flexibilizadas em " + std::to_string(e.joints) +
+                      " ponta(s) de viga: mola de 4EI/ℓ do pilar dividida por " + factor +
+                      ". Alivia os pilares e as pontas das vigas e aumenta o momento nos vãos e o deslocamento do prédio.");
+}
 }
 
 Expanded expand(const StructuralModel& original, const Options& options) {
@@ -845,6 +863,7 @@ Expanded expand(const StructuralModel& original, const Options& options) {
         out.barWeight = weighted.total, out.weighted = true;
         if (!weighted.unknown.empty()) out.withoutWeight = original.elementNames(weighted.unknown);
     }
+    out.joints = softenJoints(out.model, options);
     return out;
 }
 
@@ -864,6 +883,7 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
         out.overload = std::move(spatial.overload);
         if (out.spatial) {
             describe(expanded, *out.spatial);
+            describeJoints(expanded, options, *out.spatial);
             if (!expanded.diaphragms.empty())
                 out.spatial->notes.push_back(
                     "Lajes como diafragma rígido em " + std::to_string(expanded.diaphragms.size()) +
@@ -885,6 +905,7 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
     Analysis out = run(m, options, scope.stability);
     if (out.results) {
         describe(expanded, *out.results);
+        describeJoints(expanded, options, *out.results);
         if (scope.limits) checkLimits(m, options, *out.results);
         // γz: o mesmo cálculo do 3D, restrito ao plano.
         SpatialSettings planar = spatialSettings(options);

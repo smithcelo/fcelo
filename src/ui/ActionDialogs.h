@@ -2,6 +2,7 @@
 #include "ui/Document.h"
 
 #include <QDialog>
+#include <functional>
 #include <vector>
 
 class QCheckBox;
@@ -12,6 +13,11 @@ class QTableWidget;
 class QTextEdit;
 
 namespace viga::ui {
+
+// Testa se a torção é só de compatibilidade e, se for, oferece reduzir a rigidez a 15% e
+// recalcular. Se alguma viga depender da torção para o equilíbrio, avisa quais e não reduz.
+void offerTorsionReduction(Document* document, QWidget* parent, std::function<void()> done = {});
+
 // Lista das naturezas de carga; as do vento em Y só no 3D.
 void fillActions(QComboBox* box, bool spatial);
 

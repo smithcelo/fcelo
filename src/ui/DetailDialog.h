@@ -47,6 +47,6 @@ private:
     SectionDrawing* section_;
     QTextEdit* report_;
     QLabel* status_;
-    QPushButton* remove_;
+    QPushButton *remove_, *torsion_;
 };
 }

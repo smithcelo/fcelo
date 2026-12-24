@@ -5,6 +5,9 @@
 // Dados do detalhamento de uma viga de concreto armado. Valores em SI.
 namespace viga::concrete {
 
+// Barra comercial usual no Brasil (m).
+inline constexpr double kStockLength = 12;
+
 // Um conjunto de esforços para dimensionar: os resultados vezes factor são os
 // valores de cálculo. Nas combinações o fator é 1, pois as cargas já o trazem.
 template <class R>

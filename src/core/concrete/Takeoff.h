@@ -36,7 +36,8 @@ struct Takeoff {
     double volume = 0;
     std::vector<Piece> pieces;           // a relação de aço, peça por peça
     std::vector<SteelByDiameter> steel;  // da menor para a maior bitola
-    double steelLength = 0, steelMass = 0;
+    double steelLength = 0, steelMass = 0;  // com os traspasses das emendas
+    double lapMass = 0;                // kg, só os traspasses das barras maiores que a comercial
     int incomplete = 0;                // elementos sem material ou sem seção
     std::vector<int> counted;          // detalhamentos somados no aço
     std::vector<int> failing;          // não atendem: aço não somado
@@ -56,5 +57,5 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
                 const std::map<int, ColumnDesign>& columns = {},
                 const std::vector<slabs::SlabDesign>& floors = {},
                 const std::map<int, foundations::FootingDesign>& footings = {},
-                const std::vector<stairs::StairDesign>& stairs = {});
+                const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength);
 }

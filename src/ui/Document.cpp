@@ -1,6 +1,7 @@
 #include "ui/Document.h"
 
 #include "core/materials/Presets.h"
+#include "core/solver/Joints.h"
 #include "core/units/Number.h"
 #include "persistence/GlobalLibrary.h"
 
@@ -418,6 +419,9 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
+    if (const auto failing = torsionFailures(); !failing.empty() && project_.analysis.torsionStiffness > solver::kReducedTorsion)
+        emit message(tr("%1 viga(s) detalhada(s) não passam por torção. Se ela for só de compatibilidade, veja Analisar > "
+                        "Reduzir a torção de compatibilidade.").arg(failing.size()));
     if (combined_ && !combined_->failures.empty())
         emit message(tr("%1 combinação(ões) sem resultado. A primeira: %2")
                          .arg(combined_->failures.size())
@@ -425,12 +429,21 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     return solved();
 }
 
+std::vector<int> Document::torsionFailures() const {
+    std::vector<int> out;
+    for (const auto& [id, d] : designs_)
+        if (d.torsionFails()) out.push_back(id);
+    return out;
+}
+
 bool Document::vibrate(solver::VibrationSettings settings) {
     settings.planar = !project_.model.spatial();
     settings.torsionStiffness = project_.analysis.torsionStiffness;
     settings.physicalNonlinearity = project_.analysis.physicalNonlinearity;
     settings.diaphragm = project_.analysis.diaphragm;
-    auto result = solver::vibrate(project_.model, settings);
+    auto model = project_.model;
+    solver::softenJoints(model, project_.analysis);
+    auto result = solver::vibrate(model, settings);
     for (const auto& error : result.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
     if (result.errors.empty()) vibration_ = std::move(result);
@@ -810,7 +823,8 @@ bool Document::setPurchase(const concrete::Purchase& purchase) {
 }
 
 concrete::Takeoff Document::takeoff() const {
-    return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns());
+    return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns(),
+                             project_.purchase.stock);
 }
 
 const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {

@@ -1,6 +1,7 @@
 #include "ui/ActionDialogs.h"
 
 #include "core/solver/Expanded.h"
+#include "core/solver/Joints.h"
 #include "core/units/Number.h"
 
 #include <QCheckBox>
@@ -8,15 +9,69 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
 
 namespace viga::ui {
+
+void offerTorsionReduction(Document* document, QWidget* parent, std::function<void()> done) {
+    const auto show = [&](QMessageBox::Icon icon, const QString& text, QMessageBox::StandardButtons buttons) {
+        auto* box = new QMessageBox(icon, Document::tr("Torção de compatibilidade"), text, buttons, parent);
+        box->setObjectName("torsionReduction");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        return box;
+    };
+    const auto percent = [](double v) { return QString::number(100 * v, 'f', 0); };
+    const double current = document->analysisOptions().torsionStiffness;
+    if (!document->model().spatial())
+        return show(QMessageBox::Information, Document::tr("A torção só entra no cálculo de estruturas 3D."), QMessageBox::Ok)->open();
+    if (current <= solver::kReducedTorsion)
+        return show(QMessageBox::Information,
+                    Document::tr("A rigidez à torção já está em %1%. Para mudar o valor, use Analisar > Rigidez à torção.")
+                        .arg(percent(current)), QMessageBox::Ok)->open();
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto trial = solver::tryWithoutTorsion(document->model(), document->analysisOptions());
+    QGuiApplication::restoreOverrideCursor();
+    if (!trial.ok())
+        return show(QMessageBox::Warning,
+                    Document::tr("Sem torção a estrutura não calcula: %1 Nada foi mudado.")
+                        .arg(QString::fromStdString(trial.errors.front())), QMessageBox::Ok)->open();
+    if (!trial.compatible()) {
+        const QString names = QString::fromStdString(document->model().elementNames(trial.needed));
+        const QString why = Document::tr("Estas vigas dependem da torção para o equilíbrio: %1. Nelas a torção não some quando a "
+                                         "rigidez cai, e precisa ser resistida pela seção.\n\nNada foi mudado. Aumente a largura "
+                                         "dessas vigas ou mude o apoio do que gira.").arg(names);
+        emit document->message(why);
+        return show(QMessageBox::Warning, why, QMessageBox::Ok)->open();
+    }
+    const double change = 100 * (trial.sway - 1);
+    auto* box = show(QMessageBox::Question,
+                     Document::tr("Nenhuma viga depende da torção para o equilíbrio: com as cargas verticais e a rigidez à "
+                                  "torção quase nula, ela praticamente some.\n\n"
+                                  "Reduzir a rigidez à torção de %1% para 15% (NBR 6118, 14.6.6.2) e recalcular? "
+                                  "Os momentos das vigas mudam, e o maior deslocamento %2 no máximo %3%.")
+                         .arg(percent(current), change >= 0 ? Document::tr("cresce") : Document::tr("cai"),
+                              QString::number(std::ceil(std::abs(change)), 'f', 0)),
+                     QMessageBox::Yes | QMessageBox::No);
+    box->button(QMessageBox::Yes)->setText(Document::tr("Reduzir e recalcular"));
+    box->button(QMessageBox::No)->setText(Document::tr("Cancelar"));
+    QObject::connect(box, &QDialog::finished, document, [document, done](int answer) {
+        if (answer != QMessageBox::Yes) return;
+        auto options = document->analysisOptions();
+        options.torsionStiffness = solver::kReducedTorsion;
+        document->setAnalysisOptions(options);
+        document->analyze();
+        if (done) done();
+    });
+    box->open();
+}
 namespace {
 QString plain(double v) { return QString::fromStdString(units::formatDecimal(v)); }
 QString fixed(double v, int places) { return QString::number(v, 'f', places).replace('.', ','); }

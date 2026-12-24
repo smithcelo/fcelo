@@ -116,7 +116,7 @@ struct Totals {
     std::map<std::pair<long, int>, std::pair<double, double>> list;  // comprimento e massa
     void add(const Piece& p, int times) {
         auto& item = list[{std::lround(p.diameter * 1e4), p.grade}];
-        item.first += times * p.quantity * p.length, item.second += times * p.mass();
+        item.first += times * p.quantity * (p.length + p.splices * p.lap), item.second += times * p.mass();
     }
 };
 

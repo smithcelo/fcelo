@@ -238,7 +238,15 @@ void stair(const stairs::StairDesign& d, std::vector<Piece>& out) {
 }
 }
 
-double Piece::mass() const { return quantity * length * barMass(diameter); }
+double Piece::lapMass() const { return quantity * splices * lap * barMass(diameter); }
+
+double Piece::mass() const { return quantity * length * barMass(diameter) + lapMass(); }
+
+int splicesOf(double length, double lap, double stock) {
+    if (length <= stock + 1e-9 || !(stock > 0)) return 0;
+    const double step = stock - std::min(lap, stock / 2);
+    return static_cast<int>(std::ceil((length - stock) / step - 1e-9));
+}
 
 int steelGrade(double diameter, double yield) {
     const int own = static_cast<int>(std::lround(yield / 1e7)) * 10;
@@ -260,7 +268,7 @@ std::vector<Piece> stairPieces(const stairs::StairDesign& design) {
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& all,
                             const std::map<int, foundations::FootingDesign>& footings,
-                            const std::vector<stairs::StairDesign>& stairs) {
+                            const std::vector<stairs::StairDesign>& stairs, double stock) {
     std::vector<Piece> out;
     for (const auto& [id, detail] : m.details()) {
         Piece base;
@@ -278,6 +286,7 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
         if (d.ok() && m.footings().count(id)) footing(m.footings().at(id), d, out);
     for (const auto& d : stairs)
         if (d.ok()) stair(d, out);
+    for (auto& piece : out) piece.splices = splicesOf(piece.length, piece.lap, stock);
     return out;
 }
 }

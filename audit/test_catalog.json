@@ -4810,6 +4810,126 @@
       "gtest": "Wind.SetbackUsesTheWidthOfEachStorey",
       "criterion": "Área de fachada de cada nível igual à calculada à mão (60; 37,5; 15; 7,5 m²)",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.1)"
+    },
+    {
+      "id": "T-LIG-001-01",
+      "name": "Pórtico confere com a conta à mão em 2D e 3D",
+      "objective": "Pórtico confere com a conta à mão em 2D e 3D",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-001",
+      "gtest": "Joints.PortalMatchesHandCalculationIn2dAnd3d",
+      "criterion": "Momento de topo do pilar a 2% de qL²/12·K/(K+2EI/L), com ligação rígida, ÷1 e ÷4",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-LIG-001-02",
+      "name": "Valor da mola e largura limitada",
+      "objective": "Valor da mola e largura limitada",
+      "type": "unitario",
+      "featureId": "LIG-001",
+      "gtest": "Joints.SpringValueAndWidthLimit",
+      "criterion": "Mola = 4EI/l ÷ divisor, com largura do pilar até 1,5 vez a da viga",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-LIG-001-03",
+      "name": "Vigas contínuas e molas do usuário",
+      "objective": "Vigas contínuas e molas do usuário",
+      "type": "unitario",
+      "featureId": "LIG-001",
+      "gtest": "Joints.UserJointsAndContinuousBeamsAreKept",
+      "criterion": "Só as pontas externas recebem mola; mola do usuário intacta; modelo não alterado; reações somam a carga",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-LIG-001-04",
+      "name": "Opção no arquivo",
+      "objective": "Opção no arquivo",
+      "type": "integracao",
+      "featureId": "LIG-001",
+      "gtest": "Joints.OptionSurvivesFileAndRejectsBadValues",
+      "criterion": "Grava e lê o valor; arquivo sem a opção não muda; valores inválidos são recusados",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-LIG-001-05",
+      "name": "Menu Ligações viga-pilar",
+      "objective": "Menu Ligações viga-pilar",
+      "type": "interface",
+      "featureId": "LIG-001",
+      "gtest": "JointsUi.MenuSoftensJointsAndRecalculates",
+      "criterion": "Escolher ÷4 recalcula e os resultados dizem quantas pontas mudaram",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-TOR-001-01",
+      "name": "Compatibilidade e equilíbrio",
+      "objective": "Compatibilidade e equilíbrio",
+      "type": "validacao_estrutural",
+      "featureId": "TOR-001",
+      "gtest": "TorsionTrial.SeparatesCompatibilityFromEquilibrium",
+      "criterion": "Grelha fechada é liberada; viga que segura um balanço é apontada como dependente da torção",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-TOR-001-02",
+      "name": "Aviso no menu Analisar",
+      "objective": "Aviso no menu Analisar",
+      "type": "interface",
+      "featureId": "TOR-001",
+      "gtest": "JointsUi.TorsionDialogReducesOnlyWhenEquilibriumAllows",
+      "criterion": "Reduz a 15% e recalcula quando pode; recusa e diz a viga quando não pode",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-TOR-001-03",
+      "name": "Botão no detalhamento",
+      "objective": "Botão no detalhamento",
+      "type": "interface",
+      "featureId": "TOR-001",
+      "gtest": "JointsUi.DetailDialogOffersReductionWhenTorsionFails",
+      "criterion": "Aparece quando a viga reprova por torção; depois de aceitar, a janela mostra o novo cálculo aprovado",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-QTD-011-01",
+      "name": "Número de emendas",
+      "objective": "Número de emendas",
+      "type": "unitario",
+      "featureId": "QTD-011",
+      "gtest": "Splices.CountMatchesHandCalculation",
+      "criterion": "Confere com a conta à mão para barras de 12 m e de 6 m",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-QTD-011-02",
+      "name": "Quantitativo com emendas",
+      "objective": "Quantitativo com emendas",
+      "type": "unitario",
+      "featureId": "QTD-011",
+      "gtest": "Splices.TakeoffAddsLapsAndAgreesWithBeamAndCuttingPlan",
+      "criterion": "Peso = barras + traspasses, igual na viga, no quantitativo e no plano de corte (até 2% de arredondamento)",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-DUP-002-01",
+      "name": "Armadura dupla com momento lateral",
+      "objective": "Armadura dupla com momento lateral",
+      "type": "validacao_estrutural",
+      "featureId": "DUP-002",
+      "gtest": "DoubleSteel.WorksWithLateralMoment",
+      "criterion": "Passa onde a simples não passa, com verificação conjunta até 100% e estribos até 12φ; momento lateral grande continua reprovando",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-VAL-020-01",
+      "name": "Usar os itens da 0.29.0 num projeto",
+      "objective": "Usar os itens da 0.29.0 num projeto",
+      "type": "manual",
+      "featureId": "VAL-020",
+      "gtest": null,
+      "criterion": "O usuário confirma que as ligações, o aviso de torção e o peso com emendas funcionam no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
     }
   ]
 }

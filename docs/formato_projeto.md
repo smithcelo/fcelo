@@ -7,7 +7,7 @@ JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 | `format` | sempre `analise-de-vigas` |
 | `formatVersion` | `maior.menor` |
 | `settings.snapEnabled`, `settings.gridSpacing` | snap e grade |
-| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1), `plumbAxis` (0 = X, 1 = Y), `physicalNonlinearity` (ausente = falso), `gammaF` (do γz; ausente = 1,4), `diaphragm` (lajes como diafragma rígido; ausente = falso) |
+| `settings.analysis` | `type` (`linear`, `p_delta`, `large_displacement`, `buckling`), `plumb` (desaprumo, m/m), `bow` (m), `steps`, `deflectionRatio` (o n de L/n; 0 = não verificar), `cantileverDouble`, `selfWeight` (ausente = falso), `torsionStiffness` (fração da rigidez à torção no 3D, 0 a 1; ausente = 1), `jointReduction` (ligações viga-pilar: 0 ou ausente = rígidas; de 1 a 100 = mola 4EI/l do pilar dividida por este número), `plumbAxis` (0 = X, 1 = Y), `physicalNonlinearity` (ausente = falso), `gammaF` (do γz; ausente = 1,4), `diaphragm` (lajes como diafragma rígido; ausente = falso) |
 | `materials[]` | `id`, `name`, `e`, `unit` (unidade de exibição), `strengthTension`, `strengthCompression` (Pa; 0 = não informada), `unitWeight` (N/m³; 0 = não informado) |
 | `sections[]` | `id`, `name`, `area`, `inertia`, `areaUnit`, `inertiaUnit`, `shape`, `dimensions` (m), `dimensionUnit` |
 | `nodes[]` | `id`, `x`, `y` (vertical: a cota, "Z" na tela), `z` (profundidade, "Y" na tela; 0 nos projetos planos) |

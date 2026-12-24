@@ -34,11 +34,13 @@ struct Piece {
     double straight = 0, hook0 = 0, hook1 = 0;
     double side0 = 0, side1 = 0;
     double lap = 0;         // traspasse, se a barra for maior que a comercial
+    int splices = 0;        // emendas em cada barra
     int other = 0;          // laje do outro lado, nas barras de cima sobre o apoio
     int edge = -1;          // lado da laje, nas barras de cima
     double spacing = 0;     // lajes e sapatas
     bool stirrup() const { return use == BarUse::Stirrup || use == BarUse::Tie; }
-    double mass() const;
+    double mass() const;    // com os traspasses das emendas
+    double lapMass() const;
 };
 
 // Categoria comercial: até 5 mm só existe CA-60.
@@ -49,7 +51,9 @@ double lapLength(Params p, double diameter, bool good);
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
                             const std::map<int, foundations::FootingDesign>& footings,
-                            const std::vector<stairs::StairDesign>& stairs = {});
+                            const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength);
+// Emendas de uma barra maior que a comercial (stock, em m).
+int splicesOf(double length, double lap, double stock);
 // Só as de uma escada.
 std::vector<Piece> stairPieces(const stairs::StairDesign& design);
 }
