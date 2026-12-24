@@ -12,10 +12,28 @@ const std::vector<double>& slabDiameters() {
     return all;
 }
 
+// Inércia equivalente de Branson para uma faixa de 1 m.
+double crackingFactor(double h, double d, double fck, double modulus, double moment, double area) {
+    constexpr double kEs = 210e9;
+    const double fct = concrete::fctm(fck);
+    const double mr = fct * h * h / 4;  // α = 1,5: Mr = 1,5 fct Ic / (h/2)
+    if (!(moment > mr) || !(area > 0) || !(modulus > 0)) return 1;
+    const double ic = h * h * h / 12, ratio = kEs / modulus;
+    const double x = ratio * area * (std::sqrt(1 + 2 * d / (ratio * area)) - 1);
+    const double second = x * x * x / 3 + ratio * area * (d - x) * (d - x);
+    const double part = std::pow(mr / moment, 3);
+    const double equivalent = std::min(ic, part * ic + (1 - part) * second);
+    return ic / equivalent;
+}
+
+double plainShear(const concrete::Params& p, double d, double ratio) {
+    return 0.25 * concrete::fctd(p) * std::max(1.6 - d, 1.0) * (1.2 + 40 * std::min(ratio, 0.02)) * d;
+}
+
 namespace {
 using model::StructuralModel;
 
-constexpr double kGammaF = 1.4, kCreep = 1.32, kEs = 210e9;
+constexpr double kGammaF = 1.4, kCreep = 1.32;
 
 std::string fixed(double value, int places) {
     char text[64];
@@ -49,19 +67,6 @@ SlabSteel bars(SlabSteel out, double forced, double h) {
         break;
     }
     return out;
-}
-
-// ELS: inércia equivalente de Branson para uma faixa de 1 m.
-double crackingFactor(double h, double d, double fck, double modulus, double moment, double area) {
-    const double fct = concrete::fctm(fck);
-    const double mr = fct * h * h / 4;  // α = 1,5: Mr = 1,5 fct Ic / (h/2)
-    if (!(moment > mr) || !(area > 0) || !(modulus > 0)) return 1;
-    const double ic = h * h * h / 12, ratio = kEs / modulus;
-    const double x = ratio * area * (std::sqrt(1 + 2 * d / (ratio * area)) - 1);
-    const double second = x * x * x / 3 + ratio * area * (d - x) * (d - x);
-    const double part = std::pow(mr / moment, 3);
-    const double equivalent = std::min(ic, part * ic + (1 - part) * second);
-    return ic / equivalent;
 }
 
 void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) {
@@ -174,10 +179,7 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) 
     double area = 1e30;
     for (const auto& s : out.steel)
         if (s.face == SlabFace::BottomX || s.face == SlabFace::BottomY) area = std::min(area, s.provided);
-    const double ratio = std::min(area / dy, 0.02);
-    const double tau = 0.25 * concrete::fctd(p);
-    const double k = std::max(1.6 - dy, 1.0);
-    out.vrd = tau * k * (1.2 + 40 * ratio) * dy;
+    out.vrd = plainShear(p, dy, area / dy);
     if (out.vd > out.vrd)
         out.failures.push_back("Cortante acima de VRd1 (" + fixed(out.vd / 1000, 1) + " > " + fixed(out.vrd / 1000, 1) +
                                " kN/m): aumente a espessura (laje sem estribos).");

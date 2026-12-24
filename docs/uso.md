@@ -1,4 +1,4 @@
-SIGMA 0.27.0
+SIGMA 0.28.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -17,7 +17,8 @@ PASSO A PASSO
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
   6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
   7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas.
-  8. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
+  8. Escadas e elevadores: tecle U.
+  9. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
   As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
   inclinadas E.
 
@@ -579,6 +580,46 @@ LAJES MACIÇAS (tecla L)
   aplicada em todos os vãos ao mesmo tempo; sem paredes sobre
   a laje, balanços, aberturas ou punção.
 
+ESCADAS E ELEVADORES (tecla U)
+  Escada de laje maciça, armada no sentido do lance, com degraus retos: reta (com ou
+  sem patamar), em L com patamar e em U com patamar.
+  - "Encaixar e criar": escolha o tipo, o vão entre vigas e o lado da partida. O
+    programa propõe degraus (espelho de até 18 cm, piso de 28), larguras, patamar e a
+    menor espessura que atende. "Repetir em todos os pisos" cria uma em cada piso.
+  - O patamar das escadas em L e em U precisa de uma viga na cota dele. "Criar a viga
+    do patamar, se faltar" desenha uma de pilar a pilar, com a seção da viga de
+    chegada; o pilar é dividido ali. Confira a seção depois.
+  - Tudo pode ser alterado: mude os campos e clique em "Aplicar às marcadas". As
+    medidas são entre os EIXOS das vigas. Fora de um vão regular, informe o nó de
+    referência e o afastamento, em Posição, e use "Criar outra com estes dados". Se a
+    escada não encostar numa viga (folga de 2 cm), o programa diz qual está perto.
+  - Escada em L: escolha o lance que vai até a viga do patamar; o outro se apoia no
+    patamar. No encaixe, vale o que já tiver viga.
+  - "Partida apoiada no solo": a reação de baixo não vai para nenhuma viga.
+  - Cargas: peso da laje e dos degraus (com o Peso próprio ligado), revestimento e
+    sobrecarga. Vão sozinhas para as vigas ao calcular (F5). Não as lance de novo.
+  - No desenho da janela: roda do mouse aproxima, arrastar move, duplo clique mostra
+    tudo.
+  Cálculo (NBR 6118:2023): faixas biapoiadas com o vão em planta, por metro de
+  largura. Flexão, cortante sem estribos, flecha com fissuração e fluência (l/250),
+  armadura mínima, distribuição e barras de cima nos apoios. Onde o lance chega ao
+  patamar, as barras se cruzam, para a dobra não empurrar o cobrimento.
+  Na L, o patamar conta inteiro na faixa principal e pela metade na outra, e a viga
+  dele recebe mais 15%. Esses ajustes vêm da comparação com elementos finitos de
+  placa em onze formatos. A soma das reações passa até 15% do peso da escada.
+  Não faz: degraus em leque, escada helicoidal, em balanço ou com viga central, nem
+  largura menor que 50 cm. A escada não trava os pisos. A laje vizinha não entra
+  como engaste.
+  Elevador (segunda aba):
+  - Escolha o vão no piso que recebe as cargas do equipamento, com viga nos quatro
+    lados. Dali para baixo é poço: "Criar em todos os vãos livres", nas lajes, deixa
+    aberto, e uma laje que o tampe aparece como erro. No piso de cima pode haver laje.
+  - Cargas (do FABRICANTE): máquina e quadro; cabina, contrapeso e cabos; passageiros.
+    As que se movem são multiplicadas pelo coeficiente de impacto (valor inicial 2; se
+    as reações do fabricante já o incluem, use 1). Ficam no meio das vigas escolhidas.
+  - Não faz: paredes de concreto do poço (pilar-parede), cargas no fundo do poço nem a
+    fundação dele. Se o equipamento se apoia todo no fundo, deixe as cargas em zero.
+
 SAPATAS (tecla B)
   Sapata isolada, retangular, de altura constante e centrada num pilar vertical de
   seção Retangular ou Quadrada, no nó do apoio. O nó é o topo da sapata.
@@ -700,7 +741,7 @@ DIAGRAMAS
 LIMITES DESTA VERSÃO
   Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
   retangulares, análise estática linear e de 2ª ordem, flambagem elástica e
-  frequências naturais. Não entram: deformação por cortante, rótulas plásticas,
+  frequências naturais, escadas retas, em L e em U. Não entram: deformação por cortante, rótulas plásticas,
   empenamento na torção, flambagem lateral com torção e sismo. Molas
   são só de rotação, lineares.
   Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,

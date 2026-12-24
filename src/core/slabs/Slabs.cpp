@@ -12,13 +12,7 @@ using model::StructuralModel;
 constexpr double kTol = 1e-6;
 
 bool same(double a, double b) { return std::abs(a - b) < kTol; }
-
-// Barra horizontal nivelada na cota z, como intervalo ao longo de x ou de y.
-struct Line {
-    ElementId id = 0;
-    bool alongX = true;
-    double at = 0, from = 0, to = 0;  // coordenada fixa e trecho
-};
+}
 
 std::vector<Line> linesAt(const StructuralModel& m, double z) {
     std::vector<Line> out;
@@ -31,10 +25,6 @@ std::vector<Line> linesAt(const StructuralModel& m, double z) {
     return out;
 }
 
-struct Side {
-    bool alongX;
-    double at, from, to;
-};
 Side side(const Rect& r, int edge) {
     switch (edge) {
     case 0: return {true, r.y0, r.x0, r.x1};
@@ -43,6 +33,8 @@ Side side(const Rect& r, int edge) {
     default: return {false, r.x0, r.y0, r.y1};
     }
 }
+
+namespace {
 
 std::vector<ElementId> cover(const std::vector<Line>& lines, const Side& s) {
     std::vector<const Line*> on;

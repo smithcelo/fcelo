@@ -52,6 +52,11 @@ struct SlabDesign {
     bool ok() const { return errors.empty() && failures.empty(); }
 };
 
+// ELS: Ic / Ieq de Branson numa faixa de 1 m com a armadura area (m²/m).
+double crackingFactor(double h, double d, double fck, double modulus, double moment, double area);
+// Cortante resistente sem estribos (19.4.1), por metro. ratio = As / d, até 0,02.
+double plainShear(const concrete::Params& p, double d, double ratio);
+
 // Bitolas usadas nas lajes (m).
 const std::vector<double>& slabDiameters();
 // Todas as lajes do modelo, na ordem do número. selfWeight como no cálculo da estrutura.

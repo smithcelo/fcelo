@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares) e 7.0 (ações)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações) e 8.0 (escadas e elevadores)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -114,3 +114,18 @@ anteriores somariam os dois sentidos do vento.
   `price` em R$/m³ para concretos e R$/kg para o resto. Só existe se algo foi informado.
 - `settings.wind`: os últimos dados usados no vento: `{v0 (m/s), s1, category (1 a
   5), s3, drag: [X, Y] (0 = tabela), influence (m), facade (m), directions}`.
+
+## Escadas e elevadores (8.0)
+
+Um projeto com escada ou elevador é gravado como 8.0: versões anteriores calculariam sem
+as cargas deles.
+
+- `stairs[]`: `{id, group, node (nó de referência, na cota de saída), dx, dy (m; do nó ao
+  canto direito do 1º lance, para quem sobe, no eixo da viga), direction (0 = +X, 1 = +Y,
+  2 = −X, 3 = −Y), shape (0 = reta, 1 = L, 2 = U), left, rise (m), risers1, risers2
+  (espelhos), tread, start, end, width1, width2, landing, gap (m), carrier (1 ou 2: lance
+  que vai até a viga do patamar, na L), ground, material, thickness (m), finishes, live
+  (N/m²), cover (m), psi2, phi (m; 0 = automática)}`.
+- `elevators[]`: `{id, group, nodes: [4 cantos no piso das cargas], height (m para baixo;
+  0 = até a cota mais baixa), machine, suspended, capacity (N), impact, bearing (0 =
+  quatro vigas, 1 = as duas paralelas a X, 2 = as duas paralelas a Y)}`.

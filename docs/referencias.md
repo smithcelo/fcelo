@@ -10,7 +10,15 @@ são copiados para este repositório.
 - Memorial de cálculo da estrutura:
   https://drive.prefeitura.sp.gov.br/cidade/secretarias/upload/obras/STR_MC_CEI10S_R00.pdf
 - Calculado no TQS V18. Concreto C30, vento V0 = 45 m/s, γz máximo 1,10.
-- Situação: comparação ainda não feita. Só parte do memorial foi lida.
+- Escadas (pranchas S-29 e S-30), usadas nos testes da 0.28.0 com cargas adotadas (a
+  prancha não as traz: revestimento 1 e sobrecarga 3 kN/m²):
+  - Escada 1, em L: 295 × 301, h = 22; φ10 c/15 no 1º lance, φ16 c/12,5 no 2º, que vai à
+    viga do patamar. O SIGMA pede h de 22 cm, 5,1 e 9,2 cm²/m (projeto: 5,2 e 16,1).
+  - Escada 2, em L: largura 127, h = 15; φ12,5 c/10 no 1º lance, que vai à viga do
+    patamar, e φ10 c/10 no 2º. O SIGMA pede h de 14 cm, 5,8 e 5,0 cm²/m (projeto: 12,3 e
+    7,9).
+- Situação: comparação do prédio ainda não feita. Só parte do memorial foi lida.
+- O memorial modela o poço do elevador só com vigas.
 - Ordem combinada: cargas nos pilares, esforços, deslocamentos e, por último, armadura.
 
 ## Outros projetos padrão da mesma Prefeitura

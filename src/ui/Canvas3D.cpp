@@ -611,7 +611,8 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
     else {
         // No vazio: arrastar abre a janela; soltar no lugar escolhe a laje ou a sapata.
         windowFrom_ = screen;
-        if (additive && (!document_->selectedSlabs().isEmpty() || !document_->selectedFootings().isEmpty())) return;
+        if (additive && (!document_->selectedSlabs().isEmpty() || !document_->selectedFootings().isEmpty() ||
+                         !document_->selectedStairs().isEmpty())) return;
     }
     document_->select(nodes, elements, loads, supports);
 }
@@ -633,6 +634,7 @@ bool Canvas3D::pickPanel(QPointF screen, bool additive) {
     const bool bars = !document_->selectedElements().isEmpty() || !document_->selectedNodes().isEmpty();
     if (additive && bars) return false;
     if (const int id = under(footingAreas_)) document_->selectFootings(toggled(document_->selectedFootings(), id));
+    else if (const int stair = under(stairAreas_)) document_->selectStairs(toggled(document_->selectedStairs(), stair));
     else if (const int slab = under(slabAreas_)) document_->selectSlabs(toggled(document_->selectedSlabs(), slab));
     else return false;
     return true;
@@ -857,6 +859,7 @@ void Canvas3D::drawScene(QPainter& p) {
     labels_.clear();
     slabAreas_.clear();
     footingAreas_.clear();
+    stairAreas_.clear();
     hidden_ = 0;
     if (skeleton_) {
         colors_.clear();
@@ -882,6 +885,7 @@ void Canvas3D::drawScene(QPainter& p) {
     drawGrid(p);
     drawFootings(p);
     drawSlabs(p);
+    drawStairs(p);
     drawDiagrams(p);
     drawStructure(p);
     loadAreas_.clear();
@@ -1074,6 +1078,76 @@ void Canvas3D::drawFootings(QPainter& p) const {
         p.drawText(QRectF(box.center().x() - 30, box.bottom(), 60, 16), Qt::AlignCenter, QString("S%1").arg(id));
         written_ << QRectF(box.center().x() - 12, box.bottom(), 24, 16);
         footingAreas_.push_back(std::move(panel));
+    }
+    p.setBrush(Qt::NoBrush);
+}
+
+// Escadas com os degraus e poços de elevador tracejados. Vermelhos se não atendem.
+void Canvas3D::drawStairs(QPainter& p) const {
+    const auto& m = document_->model();
+    stairAreas_.clear();
+    const auto label = [&](const QRectF& box, const QString& text, bool bad) {
+        p.setPen(bad ? QColor(170, 30, 30) : QColor(95, 75, 45));
+        const QRectF at(box.center().x() - 30, box.center().y() - 9, 60, 18);
+        p.drawText(at, Qt::AlignCenter, text);
+        written_ << at.adjusted(12, 2, -12, -2);
+    };
+    for (const auto& d : document_->stairDesigns()) {
+        const auto& stair = m.stairs().at(d.id);
+        if (!document_->stairShown(stair.group) || !inView(stair.node)) continue;
+        const auto plan = d.plan.panels.empty() ? stairs::layout(m, stair, false, false) : d.plan;
+        const bool bad = showAlerts_ && !d.ok(), chosen = document_->selectedStairs().contains(d.id);
+        const QPen edge(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(150, 120, 75), chosen ? 2.5 : 1.2);
+        Panel panel{d.id, {}, 0};
+        panel.area.setFillRule(Qt::WindingFill);
+        for (const auto& q : plan.panels) {
+            // A cota varia no sentido da subida.
+            const auto corner = [&](double x, double y) {
+                const double t = q.direction < 0 ? 0 : q.direction == 0 ? (x - q.x0) / (q.x1 - q.x0) : q.direction == 1 ? (y - q.y0) / (q.y1 - q.y0)
+                               : q.direction == 2 ? (q.x1 - x) / (q.x1 - q.x0) : (q.y1 - y) / (q.y1 - q.y0);
+                return camera_.toScreen({x, y, q.z0 + t * (q.z1 - q.z0)});
+            };
+            const QPolygonF shape{corner(q.x0, q.y0), corner(q.x1, q.y0), corner(q.x1, q.y1), corner(q.x0, q.y1)};
+            p.setPen(edge);
+            p.setBrush(chosen ? QColor(230, 126, 34, 70) : bad ? QColor(225, 90, 75, 60) : QColor(205, 180, 135, 90));
+            p.drawPolygon(shape);
+            p.setPen(QPen(edge.color(), 0.8));
+            for (int i = 1; i < q.treads; ++i) {
+                const double t = static_cast<double>(i) / q.treads;
+                const double x = q.x0 + t * (q.x1 - q.x0), y = q.y0 + t * (q.y1 - q.y0);
+                if (q.direction % 2 == 0) p.drawLine(corner(x, q.y0), corner(x, q.y1));
+                else p.drawLine(corner(q.x0, y), corner(q.x1, y));
+            }
+            QPainterPath part;
+            part.addPolygon(shape);
+            part.closeSubpath();
+            panel.area = panel.area.united(part);
+            panel.depth += camera_.depth({(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2}) / static_cast<double>(plan.panels.size());
+        }
+        label(panel.area.boundingRect(), QString("ESC%1").arg(d.id), bad);
+        stairAreas_.push_back(std::move(panel));
+    }
+    for (const auto& c : document_->elevatorChecks()) {
+        const auto& e = m.elevators().at(c.id);
+        if (!document_->stairShown(e.group) || !inView(e.corners[0]) || !(c.rect.lx() > 0)) continue;
+        const bool bad = showAlerts_ && !c.ok(), chosen = document_->selectedStairs().contains(-c.id);
+        const auto corner = [&](int k, double z) {
+            return camera_.toScreen({k == 0 || k == 3 ? c.rect.x0 : c.rect.x1, k < 2 ? c.rect.y0 : c.rect.y1, z});
+        };
+        p.setPen(QPen(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(110, 110, 140), chosen ? 2.5 : 1, Qt::DashLine));
+        p.setBrush(chosen ? QColor(230, 126, 34, 60) : QColor(150, 150, 190, 60));
+        const QPolygonF top{corner(0, c.rect.z), corner(1, c.rect.z), corner(2, c.rect.z), corner(3, c.rect.z)};
+        p.drawPolygon(top);
+        p.drawLine(top[0], top[2]), p.drawLine(top[1], top[3]);
+        for (int k = 0; k < 4; ++k) {
+            p.drawLine(top[k], corner(k, c.bottom));
+            p.drawLine(corner(k, c.bottom), corner((k + 1) % 4, c.bottom));
+        }
+        Panel panel{-c.id, {}, camera_.depth({(c.rect.x0 + c.rect.x1) / 2, (c.rect.y0 + c.rect.y1) / 2, c.rect.z})};
+        panel.area.addPolygon(top);
+        panel.area.closeSubpath();
+        label(panel.area.boundingRect(), QString("EL%1").arg(c.id), bad);
+        stairAreas_.push_back(std::move(panel));
     }
     p.setBrush(Qt::NoBrush);
 }

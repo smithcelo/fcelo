@@ -102,6 +102,10 @@ void StructuralModel::removeGroup(int id) {
         if (slab.group == id) slab.group = 0;
     for (auto& [key, footing] : footings_)
         if (footing.group == id) footing.group = 0;
+    for (auto& [key, stair] : stairs_)
+        if (stair.group == id) stair.group = 0;
+    for (auto& [key, elevator] : elevators_)
+        if (elevator.group == id) elevator.group = 0;
 }
 
 std::optional<std::string> StructuralModel::setGroup(const std::vector<ElementId>& elements, int group) {
@@ -122,6 +126,8 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
         m.footings_.clear();
         for (auto& [id, e] : m.elements_) e.group = 0;
         for (auto& [id, slab] : m.slabs_) slab.group = 0;
+        for (auto& [id, stair] : m.stairs_) stair.group = 0;
+        for (auto& [id, elevator] : m.elevators_) elevator.group = 0;
         // Material ou seção que nada da análise usa também não a altera.
         std::erase_if(m.materials_, [&m](const auto& item) { return m.materialUse(item.first) == 0; });
         std::erase_if(m.sections_, [&m](const auto& item) { return m.sectionUse(item.first) == 0; });
@@ -330,6 +336,7 @@ int StructuralModel::materialUse(int id) const {
     for (const auto& [key, e] : elements_) n += e.material == id;
     for (const auto& [key, slab] : slabs_) n += slab.material == id;
     for (const auto& [key, footing] : footings_) n += footing.material == id;
+    for (const auto& [key, stair] : stairs_) n += stair.material == id;
     return n;
 }
 
@@ -340,7 +347,7 @@ int StructuralModel::sectionUse(int id) const {
 }
 
 std::optional<std::string> StructuralModel::removeMaterial(int id) {
-    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s), laje(s) ou sapata(s).";
+    if (const int n = materialUse(id)) return "Material em uso por " + std::to_string(n) + " elemento(s), laje(s), sapata(s) ou escada(s).";
     materials_.erase(id);
     return std::nullopt;
 }
@@ -426,6 +433,80 @@ std::optional<std::string> StructuralModel::setSlabGroup(int slab, int group) {
     if (group && !groups_.count(group)) return "Grupo inexistente.";
     slabs_.at(slab).group = group;
     return std::nullopt;
+}
+
+namespace {
+// Item novo recebe o próximo número; de arquivo, o número gravado.
+template <class T>
+void store(std::map<int, T>& items, T item, int* created) {
+    if (!item.id) item.id = items.empty() ? 1 : items.rbegin()->first + 1;
+    if (created) *created = item.id;
+    items[item.id] = item;
+}
+}
+
+std::optional<std::string> StructuralModel::putStair(Stair s, int* created) {
+    if (!nodes_.count(s.node)) return "Escolha o nó de referência da escada.";
+    if (!materials_.count(s.material)) return "Escolha o concreto da escada.";
+    if (s.group && !groups_.count(s.group)) return "Grupo inexistente.";
+    if (s.direction < 0 || s.direction > 3) return "Sentido da escada inválido.";
+    for (double v : {s.dx, s.dy})
+        if (!std::isfinite(v) || std::abs(v) > 1000) return "Posição da escada inválida.";
+    if (!(s.rise >= 0.3 && s.rise <= 20)) return "O desnível da escada deve ficar entre 30 cm e 20 m.";
+    const bool turns = s.shape != StairShape::Straight;
+    if (s.risers1 < 2 || s.risers1 > 60) return "O 1º lance deve ter de 2 a 60 espelhos.";
+    if (s.risers2 < 0 || s.risers2 > 60 || s.risers2 == 1 || (turns && !s.risers2))
+        return "O 2º lance deve ter de 2 a 60 espelhos.";
+    const double riser = s.rise / (s.risers1 + s.risers2);
+    if (!(riser >= 0.05 && riser <= 0.30)) return "O espelho resultante deve ficar entre 5 e 30 cm: ajuste o número de espelhos.";
+    if (!(s.tread >= 0.15 && s.tread <= 0.6)) return "O piso do degrau deve ficar entre 15 e 60 cm.";
+    if (!(s.start >= 0 && s.start <= 10 && s.end >= 0 && s.end <= 10)) return "Os trechos planos devem ficar entre 0 e 10 m.";
+    if (!(s.width1 >= 0.5 && s.width1 <= 10) || (turns && !(s.width2 >= 0.5 && s.width2 <= 10)))
+        return "A largura dos lances deve ficar entre 50 cm e 10 m.";
+    if (s.shape != StairShape::LShape && s.risers2 && !(s.landing >= 0.5 && s.landing <= 10))
+        return "O patamar deve ter de 50 cm a 10 m.";
+    if (!(s.gap >= 0 && s.gap <= 10)) return "A folga entre os lances deve ficar entre 0 e 10 m.";
+    if (s.carrier != 1 && s.carrier != 2) return "Escolha o lance que segue pelo patamar.";
+    if (!(s.thickness >= 0.07 && s.thickness <= 0.5)) return "A espessura da escada deve ficar entre 7 e 50 cm.";
+    if (!(s.finishes >= 0 && s.live >= 0 && s.finishes < 1e5 && s.live < 1e5)) return "As cargas da escada não podem ser negativas.";
+    if (!(s.cover >= 0.01 && s.cover < s.thickness / 2)) return "O cobrimento da escada deve ficar entre 1 cm e metade da espessura.";
+    if (!(s.psi2 >= 0 && s.psi2 <= 1)) return "ψ2 deve ficar entre 0 e 1.";
+    if (!(s.phi >= 0 && s.phi <= 0.025)) return "Bitola inválida.";
+    if (s.id && !stairs_.count(s.id)) return "Escada inexistente.";
+    store(stairs_, s, created);
+    return std::nullopt;
+}
+
+bool StructuralModel::insertStair(const Stair& s) {
+    if (s.id <= 0 || stairs_.count(s.id)) return false;
+    stairs_[s.id] = s;
+    if (!putStair(s)) return true;
+    stairs_.erase(s.id);
+    return false;
+}
+
+std::optional<std::string> StructuralModel::putElevator(Elevator e, int* created) {
+    if (std::set<NodeId>(e.corners.begin(), e.corners.end()).size() != 4)
+        return "Os quatro cantos do poço têm de ser nós diferentes.";
+    for (NodeId id : e.corners)
+        if (!nodes_.count(id)) return "Nó de canto inexistente.";
+    if (e.group && !groups_.count(e.group)) return "Grupo inexistente.";
+    if (!(e.height >= 0 && e.height <= 1000)) return "A altura do poço não pode ser negativa.";
+    for (double load : {e.machine, e.suspended, e.capacity})
+        if (!(load >= 0 && load <= 1e8)) return "As cargas do elevador não podem ser negativas.";
+    if (!(e.impact >= 1 && e.impact <= 5)) return "O coeficiente de impacto deve ficar entre 1 e 5.";
+    if (e.bearing < 0 || e.bearing > 2) return "Escolha as vigas que recebem as cargas do elevador.";
+    if (e.id && !elevators_.count(e.id)) return "Elevador inexistente.";
+    store(elevators_, e, created);
+    return std::nullopt;
+}
+
+bool StructuralModel::insertElevator(const Elevator& e) {
+    if (e.id <= 0 || elevators_.count(e.id)) return false;
+    elevators_[e.id] = e;
+    if (!putElevator(e)) return true;
+    elevators_.erase(e.id);
+    return false;
 }
 
 int StructuralModel::footingAt(NodeId node) const {

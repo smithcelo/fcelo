@@ -18,6 +18,7 @@
 #include "ui/Report.h"
 #include "ui/ResultsText.h"
 #include "ui/SlabDialog.h"
+#include "ui/StairDialog.h"
 
 #include <QVBoxLayout>
 #include <QAction>
@@ -152,6 +153,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(panel_, &PropertiesPanel::detailRequested, this, [this] { openDetail(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::slabsRequested, this, [this] { openSlabs(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::footingsRequested, this, [this] { openFootings(); }, Qt::QueuedConnection);
+    connect(panel_, &PropertiesPanel::stairsRequested, this, [this] { openStairs(); }, Qt::QueuedConnection);
     view3d_->canvas()->setOptions(canvas_);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
             [this](const model::Support& support) { canvas_->supportType = support; });
@@ -432,7 +434,8 @@ void MainWindow::buildActions() {
         {"actionShowBeams", tr("Mostrar vigas"), Document::kBeams},
         {"actionShowColumns", tr("Mostrar pilares"), Document::kColumns},
         {"actionShowSlabs", tr("Mostrar lajes"), Document::kSlabs},
-        {"actionShowFootings", tr("Mostrar sapatas"), Document::kFootings}};
+        {"actionShowFootings", tr("Mostrar sapatas"), Document::kFootings},
+        {"actionShowStairs", tr("Mostrar escadas e elevadores"), Document::kStairs}};
     for (const auto& [name, text, kind] : kinds) {
         auto* show = action(text, name, {}, [] {});
         show->setCheckable(true);
@@ -471,6 +474,9 @@ void MainWindow::buildActions() {
     auto* footings = action(tr("Sapatas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
     footings->setIconText(tr("Sapatas (B)"));
     analyzeMenu->addAction(footings);
+    auto* stairs = action(tr("Escadas e elevadores..."), "actionStairs", {QKeySequence(Qt::Key_U)}, [this] { openStairs(); });
+    stairs->setIconText(tr("Escadas (U)"));
+    analyzeMenu->addAction(stairs);
     analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
                                   {QKeySequence(Qt::CTRL | Qt::Key_D)}, [this] { openSizing(); }));
     analyzeMenu->addAction(action(tr("Preços e barra comercial..."), "actionPurchase", {}, [this] { openPurchase(); }));
@@ -686,6 +692,7 @@ void MainWindow::buildActions() {
     toolbar->addAction(detail);
     toolbar->addAction(floors);
     toolbar->addAction(footings);
+    toolbar->addAction(stairs);
     toolbar->addActions({walls, wind, combinations});
     toolbar->addSeparator();
     toolbar->addWidget(weightBox_);
@@ -820,6 +827,12 @@ void MainWindow::openFootings() {
     dialog->open();
 }
 
+void MainWindow::openStairs() {
+    auto* dialog = new StairDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
 Plot MainWindow::currentPlot() const {
     for (int i = 0; i < 8; ++i)
         if (plotActions_[i] && plotActions_[i]->isChecked()) return static_cast<Plot>(i);
@@ -942,17 +955,20 @@ void MainWindow::leaveSkeleton() {
 }
 
 void MainWindow::updateGroupBanner() {
-    int bars = 0, slabs = 0, footings = 0;
+    int bars = 0, slabs = 0, footings = 0, stairs = 0;
     if (document_->hidingAny()) {
         const auto& m = document_->model();
         for (const auto& [id, e] : m.elements()) bars += !document_->elementShown(id);
         for (const auto& [id, slab] : m.slabs()) slabs += !document_->slabShown(slab);
         for (const auto& [id, footing] : m.footings()) footings += !document_->footingShown(footing);
+        for (const auto& [id, stair] : m.stairs()) stairs += !document_->stairShown(stair.group);
+        for (const auto& [id, elevator] : m.elevators()) stairs += !document_->stairShown(elevator.group);
     }
     QStringList parts;
     if (bars) parts << tr("%1 barra(s)").arg(bars);
     if (slabs) parts << tr("%1 laje(s)").arg(slabs);
     if (footings) parts << tr("%1 sapata(s)").arg(footings);
+    if (stairs) parts << tr("%1 escada(s) ou elevador(es)").arg(stairs);
     groupBanner_->setVisible(!parts.isEmpty());
     if (!parts.isEmpty())
         groupBanner_->setText(tr("Fora do desenho: %1. Continuam no cálculo. <a href=\"tudo\">Mostrar tudo</a>")
@@ -1238,6 +1254,7 @@ void MainWindow::showResults() {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
+                          stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
@@ -1246,6 +1263,7 @@ void MainWindow::showResults() {
         results_->setHtml(warning + detailsHtml(document_->model(), document_->designs()) +
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
+                          stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
             bottom_->setCurrentWidget(results_);
@@ -1449,8 +1467,8 @@ bool MainWindow::exportSheets(QString path) {
         return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
     const auto takeoff = document_->takeoff();
     if (takeoff.pieces.empty())
-        return refuse(tr("Ainda não há armadura para desenhar: detalhe as vigas e os pilares (D), crie as lajes (L) ou as "
-                         "sapatas (B). Só entra nas pranchas o que atende."));
+        return refuse(tr("Ainda não há armadura para desenhar: detalhe as vigas e os pilares (D), crie as lajes (L), as "
+                         "sapatas (B) ou as escadas (U). Só entra nas pranchas o que atende."));
     if (path.isEmpty())
         path = QFileDialog::getSaveFileName(this, tr("Pranchas de armação"),
                                             beside(document_->filePath(), " - armação.dxf"),
@@ -1472,6 +1490,7 @@ bool MainWindow::exportSheets(QString path) {
     names(takeoff.failing), names(takeoff.pending);
     for (int id : takeoff.slabsFailing) missing << QString("L%1").arg(id);
     for (int id : takeoff.footingsFailing) missing << QString("S%1").arg(id);
+    for (int id : takeoff.stairsFailing) missing << QString("ESC%1").arg(id);
     if (!missing.isEmpty()) text += " " + tr("FORA das pranchas, por não atender: %1.").arg(missing.join("; "));
     if (takeoff.undetailedBeams + takeoff.columns)
         text += " " + tr("Há %1 barra(s) sem detalhamento, que não aparecem.").arg(takeoff.undetailedBeams + takeoff.columns);

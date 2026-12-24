@@ -2661,6 +2661,99 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "ESC-001",
+      "name": "Cálculo das escadas",
+      "description": "Escadas retas, em L e em U: esforços, armadura, cortante, flecha e barras dobradas",
+      "category": "Concreto armado",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ESC-001-01",
+        "T-ESC-001-02",
+        "T-ESC-001-03",
+        "T-ESC-001-04",
+        "T-ESC-001-05",
+        "T-ESC-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ESC-002",
+      "name": "Cargas das escadas na estrutura",
+      "description": "Reações levadas às vigas, separadas em permanente e acidental",
+      "category": "Concreto armado",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ESC-002-01",
+        "T-ESC-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ELV-001",
+      "name": "Poço de elevador",
+      "description": "Cargas do equipamento nas vigas do topo e poço sem lajes",
+      "category": "Concreto armado",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ELV-001-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ESC-003",
+      "name": "Escadas e elevadores no programa",
+      "description": "Janela, desenho 3D, painel, grupos, arquivo, cópia, memorial, quantitativo e pranchas",
+      "category": "Interface",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ESC-003-01",
+        "T-ESC-003-02",
+        "T-ESC-003-03",
+        "T-ESC-003-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ARQ-010",
+      "name": "Lajes excluídas não voltam do arquivo",
+      "description": "Correção de falha: excluir todas as lajes de um projeto aberto e salvar trazia as lajes de volta",
+      "category": "Persistência",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ARQ-010-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-019",
+      "name": "Conferência da 0.28.0 pelo usuário",
+      "description": "Escadas e elevadores no Windows do usuário",
+      "category": "Validação",
+      "introducedIn": "0.28.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-019-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

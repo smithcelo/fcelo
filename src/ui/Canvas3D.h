@@ -158,6 +158,7 @@ private:
     void drawGrid(QPainter& p) const;
     void drawSlabs(QPainter& p) const;
     void drawFootings(QPainter& p) const;
+    void drawStairs(QPainter& p) const;  // escadas e poços de elevador
     bool inView(int node) const;  // no plano ou trecho mostrado, sem contar os grupos
     // Laje ou sapata sob o clique: só quando não há mais nada ali.
     bool pickPanel(QPointF screen, bool additive);
@@ -166,7 +167,7 @@ private:
         QPainterPath area;
         double depth = 0;
     };
-    mutable std::vector<Panel> slabAreas_, footingAreas_;
+    mutable std::vector<Panel> slabAreas_, footingAreas_, stairAreas_;
     void drawStructure(QPainter& p) const;
     void drawLoads(QPainter& p) const;
     void drawAxes(QPainter& p) const;

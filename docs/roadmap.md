@@ -19,10 +19,15 @@ carga das lajes no painel e exibição por tipo (0.24.0); flecha e fissuração 
 vigas, diafragma rígido, alternância e combinações mais rápidas (0.25.0).
 Solo elástico sob as sapatas e recalque, armadura dupla e de suspensão, sugestão de
 seções e padronização (0.26.0). Pranchas de armação em DXF e PDF, preços no
-quantitativo e plano de corte do aço (0.27.0).
+quantitativo e plano de corte do aço (0.27.0). Escadas retas, em L e em U, e poços de
+elevador (0.28.0).
+
+Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
+funções novas antes disso.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção e sapatas associadas ou de divisa.
+sismo, punção, sapatas associadas ou de divisa, pilar-parede e lajes que não sejam
+retângulos com vigas nos quatro lados.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

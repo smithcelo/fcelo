@@ -84,6 +84,21 @@ Fragment copyFragment(const StructuralModel& m, const Selection& chosen) {
         }
         if (whole) out.floors.push_back(floor);
     }
+    const auto taken = [&](NodeId node) {
+        const auto found = index.find(node);
+        return found != index.end() && out.vertices[found->second].create ? found->second : -1;
+    };
+    for (const auto& [id, stair] : m.stairs())
+        if (const int v = taken(stair.node); v >= 0) out.stairs.push_back({v, stair});
+    for (const auto& [id, elevator] : m.elevators()) {
+        Fragment::Shaft shaft{{}, elevator};
+        bool whole = true;
+        for (std::size_t c = 0; c < 4; ++c) {
+            shaft.corners[c] = taken(elevator.corners[c]);
+            whole = whole && shaft.corners[c] >= 0;
+        }
+        if (whole) out.elevators.push_back(shaft);
+    }
 
     for (const auto& [id, load] : m.loads()) {
         const bool picked = chosen.loads.count(id) > 0;
@@ -282,6 +297,36 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             if (exists) continue;
             if (const auto error = m.putSlab(slab)) problem("Laje não colada: " + *error);
             else ++report.slabs;
+        }
+
+        for (const auto& flight : f.stairs) {
+            Stair stair = flight.properties;
+            stair.id = 0, stair.node = node[flight.vertex];
+            if (!m.groups().count(stair.group)) stair.group = 0;
+            if (!stair.node || !m.materials().count(stair.material)) continue;
+            const bool exists = std::any_of(m.stairs().begin(), m.stairs().end(), [&](const auto& other) {
+                Stair same = other.second;
+                same.id = 0, same.group = stair.group;
+                return same == stair;
+            });
+            if (exists) continue;
+            if (const auto error = m.putStair(stair)) problem("Escada não colada: " + *error);
+            else ++report.stairs;
+        }
+        for (const auto& shaft : f.elevators) {
+            Elevator elevator = shaft.properties;
+            elevator.id = 0;
+            if (!m.groups().count(elevator.group)) elevator.group = 0;
+            bool whole = true;
+            for (std::size_t c = 0; c < 4; ++c) elevator.corners[c] = node[shaft.corners[c]], whole = whole && elevator.corners[c];
+            if (!whole) continue;
+            const std::set<NodeId> corners(elevator.corners.begin(), elevator.corners.end());
+            const bool exists = std::any_of(m.elevators().begin(), m.elevators().end(), [&](const auto& other) {
+                return std::set<NodeId>(other.second.corners.begin(), other.second.corners.end()) == corners;
+            });
+            if (exists) continue;
+            if (const auto error = m.putElevator(elevator)) problem("Elevador não colado: " + *error);
+            else ++report.elevators;
         }
 
         for (const auto& detail : f.details) {

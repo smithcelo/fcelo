@@ -3,6 +3,7 @@
 #include "core/concrete/Design.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
+#include "core/stairs/StairDesign.h"
 
 #include <map>
 #include <string>
@@ -13,15 +14,16 @@
 // Unidades SI.
 namespace viga::concrete {
 
-enum class Owner { Beam, Column, Slab, Footing };
+enum class Owner { Beam, Column, Slab, Footing, Stair };
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, SlabBottomX, SlabBottomY, SlabTop,
-                    SlabCorner, SlabDistribution, FootingX, FootingY };
+                    SlabCorner, SlabDistribution, FootingX, FootingY, StairMain, StairCrossing,
+                    StairTop, StairDistribution };
 
 struct Piece {
     Owner owner = Owner::Beam;
-    int id = 0;             // detalhamento, laje ou sapata
-    std::string place;      // "V1, V2", "P3", "L2" ou "S4"
-    int part = 0;           // pilares: lance, a partir de 0
+    int id = 0;             // detalhamento, laje, sapata ou escada
+    std::string place;      // "V1, V2", "P3", "L2", "S4" ou "ESC1"
+    int part = 0;           // pilares e escadas: lance, a partir de 0
     int number = 0;         // N1, N2... dentro da peça; iguais repetem o número
     BarUse use = BarUse::Bottom;
     double diameter = 0;
@@ -46,5 +48,8 @@ double lapLength(Params p, double diameter, bool good);
 
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
-                            const std::map<int, foundations::FootingDesign>& footings);
+                            const std::map<int, foundations::FootingDesign>& footings,
+                            const std::vector<stairs::StairDesign>& stairs = {});
+// Só as de uma escada.
+std::vector<Piece> stairPieces(const stairs::StairDesign& design);
 }

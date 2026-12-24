@@ -26,6 +26,18 @@ inline constexpr const char* kEdgeNames[] = {"y menor", "x maior", "y maior", "x
 std::optional<Rect> rectangle(const model::StructuralModel& m, const std::array<model::NodeId, 4>& corners);
 // Barras que cobrem um lado; vazio se ele não estiver todo coberto.
 std::vector<model::ElementId> edgeBars(const model::StructuralModel& m, const Rect& r, int edge);
+// Barra horizontal na cota z, como intervalo ao longo de x ou de y; e uma linha a cobrir.
+struct Line {
+    model::ElementId id = 0;
+    bool alongX = true;
+    double at = 0, from = 0, to = 0;  // coordenada fixa e trecho
+};
+struct Side {
+    bool alongX = true;
+    double at = 0, from = 0, to = 0;
+};
+std::vector<Line> linesAt(const model::StructuralModel& m, double z);
+Side side(const Rect& r, int edge);
 // Motivo que impede a laje de entrar no cálculo; vazio se estiver certa.
 std::string check(const model::StructuralModel& m, const model::Slab& slab);
 // Lado com outra laje do outro lado da viga: tratado como engastado.
@@ -33,7 +45,8 @@ std::array<bool, 4> continuity(const model::StructuralModel& m, const model::Sla
 
 // Cantos de cada vão fechado por vigas e ainda sem laje. Com barras ou nós
 // escolhidos, só os vãos deles; o térreo (vãos com todos os cantos apoiados)
-// fica de fora.
+// fica de fora. Vãos por onde passa uma escada ou um poço de elevador continuam na
+// lista: quem cria lajes é que os pula.
 std::vector<std::array<model::NodeId, 4>> bays(const model::StructuralModel& m,
                                                const std::set<model::ElementId>& elements = {},
                                                const std::set<model::NodeId>& nodes = {});

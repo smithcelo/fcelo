@@ -4640,6 +4640,156 @@
       "gtest": null,
       "criterion": "Custo igual à conta própria.",
       "reference": "Pedido do usuário de 23/12/2026 (versão 0.27.0)"
+    },
+    {
+      "id": "T-ESC-001-01",
+      "name": "Escada reta comparada com a conta à mão",
+      "objective": "Escada reta comparada com a conta à mão",
+      "type": "unitario",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.StraightFlightMatchesHandCalculation",
+      "criterion": "Reações, momento, cortante, flecha elástica, aço e volume iguais à fórmula",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-001-02",
+      "name": "Quatro sentidos e duas voltas",
+      "objective": "Quatro sentidos e duas voltas",
+      "type": "unitario",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.EveryDirectionAndTurnGivesTheSameResult",
+      "criterion": "Mesma escada girada ou espelhada dá o mesmo aço e fica dentro do vão",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-001-03",
+      "name": "Escada em L comparada com elementos finitos de placa, onze formatos",
+      "objective": "Escada em L comparada com elementos finitos de placa, onze formatos",
+      "type": "regressao",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.LShapeStaysOnTheSafeSideOfFiniteElements",
+      "criterion": "Momento principal nunca abaixo; o do outro lance até 5% abaixo; reações até 4% abaixo",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-001-04",
+      "name": "Duas escadas da creche padrão CEI 10 salas",
+      "objective": "Duas escadas da creche padrão CEI 10 salas",
+      "type": "regressao",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.PublicSchoolStairsPassWithTheirOwnSteel",
+      "criterion": "Espessura do projeto atende e o aço das pranchas resiste a 98% ou mais do momento calculado",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-001-05",
+      "name": "Barras dentro do concreto e cruzadas no patamar",
+      "objective": "Barras dentro do concreto e cruzadas no patamar",
+      "type": "unitario",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.BarsStayInsideTheConcreteAndCrossAtTheLanding",
+      "criterion": "Todo ponto da barra respeita o cobrimento; uma barra de recomeço por escada em L",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-001-06",
+      "name": "Escada fina, sem viga no patamar ou com medida impossível",
+      "objective": "Escada fina, sem viga no patamar ou com medida impossível",
+      "type": "unitario",
+      "featureId": "ESC-001",
+      "gtest": "Stairs.RefusesWhatDoesNotHold",
+      "criterion": "Não atende ou é recusada, com o motivo e a viga mais próxima",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-002-01",
+      "name": "Carga nas vigas igual ao peso da escada",
+      "objective": "Carga nas vigas igual ao peso da escada",
+      "type": "unitario",
+      "featureId": "ESC-002",
+      "gtest": "Stairs.LoadsReachTheBeamsInFull",
+      "criterion": "Soma exata na reta; na L, entre 100% e 115% do peso",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-002-02",
+      "name": "Prédio com escada e elevador",
+      "objective": "Prédio com escada e elevador",
+      "type": "unitario",
+      "featureId": "ESC-002",
+      "gtest": "Stairs.WholeBuildingBalancesTheStairAndTheElevator",
+      "criterion": "Reações dos apoios aumentam exatamente o que foi lançado",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ELV-001-01",
+      "name": "Cargas do elevador nas vigas escolhidas",
+      "objective": "Cargas do elevador nas vigas escolhidas",
+      "type": "unitario",
+      "featureId": "ELV-001",
+      "gtest": "Elevators.LoadsGoToTheChosenBeams",
+      "criterion": "Soma com o impacto, no meio das vigas certas; laje no poço ou falta de viga são recusadas",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-003-01",
+      "name": "Criar, alterar, calcular, exportar e desfazer pela janela",
+      "objective": "Criar, alterar, calcular, exportar e desfazer pela janela",
+      "type": "interface",
+      "featureId": "ESC-003",
+      "gtest": "StairsUi.FitsTheStairAndTheWholeProgramFollows",
+      "criterion": "Escada nos dois pisos, laje não tampa o vão, memorial, planilha e prancha trazem as escadas",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-003-02",
+      "name": "Clicar na escada no desenho 3D",
+      "objective": "Clicar na escada no desenho 3D",
+      "type": "interface",
+      "featureId": "ESC-003",
+      "gtest": "StairsUi.ClickOnTheDrawingSelectsTheStair",
+      "criterion": "A escada fica selecionada",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-003-03",
+      "name": "Salvar, abrir, copiar e excluir",
+      "objective": "Salvar, abrir, copiar e excluir",
+      "type": "integracao",
+      "featureId": "ESC-003",
+      "gtest": "Stairs.FileCopyAndDeletionKeepThem",
+      "criterion": "Arquivo 8.0 volta igual; cópia leva escada e elevador; sem o nó, saem juntos",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ESC-003-04",
+      "name": "Quantitativo e prancha com o mesmo aço",
+      "objective": "Quantitativo e prancha com o mesmo aço",
+      "type": "unitario",
+      "featureId": "ESC-003",
+      "gtest": "Stairs.QuantitiesAndSheetsAgree",
+      "criterion": "Massas iguais e cada posição escrita na prancha; a que não atende fica de fora",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-ARQ-010-01",
+      "name": "Excluir as lajes, salvar e abrir",
+      "objective": "Excluir as lajes, salvar e abrir",
+      "type": "regressao",
+      "featureId": "ARQ-010",
+      "gtest": "Stairs.DeletedSlabsDoNotComeBackFromTheFile",
+      "criterion": "O arquivo volta sem lajes",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
+    },
+    {
+      "id": "T-VAL-019-01",
+      "name": "Usuário cria escadas e elevador no Windows e confere o desenho e a prancha",
+      "objective": "Usuário cria escadas e elevador no Windows e confere o desenho e a prancha",
+      "type": "manual",
+      "featureId": "VAL-019",
+      "gtest": null,
+      "criterion": "Confirmação do usuário",
+      "reference": "Pedido do usuário de 23/12/2026 (versão 0.28.0)"
     }
   ]
 }

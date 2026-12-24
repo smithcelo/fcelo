@@ -36,6 +36,16 @@ struct Fragment {
     std::vector<Bar> bars;
     std::vector<CopiedLoad> loads;
     std::vector<Floor> floors;  // lajes com os quatro cantos copiados
+    struct Flight {
+        int vertex = 0;
+        Stair properties;
+    };
+    std::vector<Flight> stairs;      // escadas com o nó de referência copiado
+    struct Shaft {
+        std::array<int, 4> corners{};
+        Elevator properties;
+    };
+    std::vector<Shaft> elevators;    // poços com os quatro cantos copiados
     std::vector<concrete::BeamDetail> details;  // elements: índices em bars
 
     bool empty() const;
@@ -64,10 +74,10 @@ struct PasteReport {
     std::set<NodeId> nodes;        // criados
     std::set<ElementId> elements;  // criados
     std::set<int> loads;           // criadas
-    int supports = 0, mergedNodes = 0, slabs = 0;
+    int supports = 0, mergedNodes = 0, slabs = 0, stairs = 0, elevators = 0;
     int skippedBars = 0, skippedSupports = 0, skippedLoads = 0;
     std::vector<std::string> problems;  // o que não pôde ser colado, e por quê
-    bool changed() const { return !nodes.empty() || !elements.empty() || !loads.empty() || supports > 0 || slabs > 0; }
+    bool changed() const { return !nodes.empty() || !elements.empty() || !loads.empty() || supports > 0 || slabs > 0 || stairs > 0 || elevators > 0; }
 };
 
 // Cola deslocado de offset (eixos da tela: z é a cota), `copies` vezes, cada uma

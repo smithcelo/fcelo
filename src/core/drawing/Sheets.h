@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-// Pranchas de armação: vigas (elevação, cortes e estribos), pilares, lajes e sapatas, com a
+// Pranchas de armação: vigas (elevação, cortes e estribos), pilares, lajes, sapatas e escadas, com a
 // relação e o resumo do aço. Só entra o que atende. Desenho em centímetros na escala 1:50;
 // cortes e sapatas ampliados para 1:25, com as cotas escritas em tamanho real.
 namespace viga::drawing {
@@ -17,6 +17,7 @@ struct SheetData {
     const std::map<int, concrete::ColumnDesign>* columns = nullptr;
     const std::vector<slabs::SlabDesign>* slabs = nullptr;
     const std::map<int, foundations::FootingDesign>* footings = nullptr;
+    const std::vector<stairs::StairDesign>* stairs = nullptr;
     const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
     std::string project;  // nome no carimbo
     std::string version;
@@ -24,4 +25,6 @@ struct SheetData {
 };
 
 std::vector<Sheet> reinforcementSheets(const SheetData& data);
+// Planta, cortes e barras de uma escada, nas mesmas unidades das pranchas.
+Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<concrete::Piece>& pieces, double stock);
 }

@@ -2,6 +2,7 @@
 // vibração livre e γz. Barras divididas em trechos onde a análise pede.
 #include "core/solver/Spatial.h"
 #include "core/slabs/Slabs.h"
+#include "core/stairs/Stairs.h"
 
 #include "core/results/Results.h"
 #include "core/sections/Shapes.h"
@@ -1330,9 +1331,9 @@ Vibration vibrateLoaded(const StructuralModel& m, const VibrationSettings& setti
 
 Vibration vibrate(const StructuralModel& m, const VibrationSettings& settings) {
     Vibration out;
-    // As lajes entram como cargas (e, portanto, massa) nas vigas.
-    if (!m.slabs().empty()) {
-        const slabs::Loaded floor = slabs::loaded(m, true);
+    // Lajes, escadas e elevadores entram como cargas (e, portanto, massa) nas vigas.
+    if (stairs::any(m)) {
+        const stairs::Floors floor = stairs::pour(m, true);
         if (!floor.errors.empty()) {
             out.errors = floor.errors;
             return out;

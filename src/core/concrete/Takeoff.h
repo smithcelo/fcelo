@@ -21,6 +21,7 @@ struct MaterialVolume {
     int footings = 0;   // sapatas com este material
     double volume = 0;  // m³ (barras: área x comprimento entre nós; lajes: área x espessura)
     double mass = 0;    // kg; 0 se o material não tem peso específico
+    int stairs = 0;     // escadas com este material
 };
 
 struct SteelByDiameter {
@@ -47,10 +48,13 @@ struct Takeoff {
     std::vector<int> slabsFailing;     // lajes que não atendem: aço não somado
     double footingVolume = 0, footingSteelMass = 0;
     std::vector<int> footingsFailing;
+    double stairVolume = 0, stairSteelMass = 0;
+    std::vector<int> stairsFailing;
 };
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns = {},
                 const std::vector<slabs::SlabDesign>& floors = {},
-                const std::map<int, foundations::FootingDesign>& footings = {});
+                const std::map<int, foundations::FootingDesign>& footings = {},
+                const std::vector<stairs::StairDesign>& stairs = {});
 }

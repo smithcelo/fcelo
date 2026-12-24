@@ -1,6 +1,7 @@
 // Análises (linear, segunda ordem, flambagem), trechos dos diagramas e resultados.
 #include "core/solver/Solver.h"
 #include "core/slabs/Slabs.h"
+#include "core/stairs/Stairs.h"
 #include <cstdio>
 #include "core/results/Checks.h"
 
@@ -802,7 +803,7 @@ std::string kilonewtons(double force) {
 // O que se soma aos resultados por causa das cargas acrescentadas pelo programa.
 template <class R>
 void describe(const Expanded& e, R& r) {
-    r.selfWeight = e.barWeight + e.slabWeight;
+    r.selfWeight = e.barWeight + e.slabWeight + e.stairWeight;
     if (const auto soil = e.model.soilSprings().size())
         r.notes.push_back("Solo elástico em " + std::to_string(soil) +
                           " sapata(s): o recalque e o giro delas entram nos esforços da estrutura.");
@@ -812,6 +813,12 @@ void describe(const Expanded& e, R& r) {
     if (e.slabs)
         r.notes.push_back("Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1): " +
                           kilonewtons(e.slabLoad) + " kN.");
+    if (e.stairs)
+        r.notes.push_back("Escadas: " + kilonewtons(e.stairLoad) + " kN levados às vigas" +
+                          (e.stairGround > 0 ? " e " + kilonewtons(e.stairGround) + " kN direto no solo" : std::string()) +
+                          ". Elas entram só como carga: a rigidez delas não trava os pisos.");
+    if (e.elevatorLoad > 0)
+        r.notes.push_back("Elevadores: " + kilonewtons(e.elevatorLoad) + " kN nas vigas do topo do poço, já com o impacto.");
 }
 }
 
@@ -819,16 +826,18 @@ Expanded expand(const StructuralModel& original, const Options& options) {
     Expanded out;
     out.model = original;
     // As lajes entram como cargas nas vigas, numa cópia: o modelo não muda.
-    if (!original.slabs().empty()) {
-        slabs::Loaded floor = slabs::loaded(original, options.selfWeight);
+    if (stairs::any(original)) {
+        stairs::Floors floor = stairs::pour(original, options.selfWeight);
         if (!floor.errors.empty()) {
             out.errors = floor.errors;
             return out;
         }
         out.model = std::move(floor.model);
-        out.slabOf = std::move(floor.origin);
+        out.slabOf = std::move(floor.slabOf);
         if (options.diaphragm) out.diaphragms = slabs::diaphragms(original);
-        out.slabLoad = floor.total, out.slabWeight = floor.selfWeight, out.slabs = true;
+        out.slabLoad = floor.slabs, out.slabWeight = floor.slabWeight, out.slabs = !original.slabs().empty();
+        out.stairLoad = floor.stairs, out.stairWeight = floor.stairWeight, out.stairGround = floor.stairGround;
+        out.stairs = !original.stairs().empty(), out.elevatorLoad = floor.elevators;
     }
     if (options.selfWeight) {
         Weighted weighted = withSelfWeight(out.model);

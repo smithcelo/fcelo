@@ -269,6 +269,51 @@ void PropertiesPanel::refresh() {
         form->addRow(open);
         return;
     }
+    if (const auto& chosen = document_->selectedStairs(); !chosen.isEmpty()) {
+        std::vector<int> ids(chosen.begin(), chosen.end());
+        std::sort(ids.begin(), ids.end(), std::greater<>());
+        QStringList names;
+        QSet<int> groups, stairs, materials;
+        for (int id : ids) {
+            names << (id > 0 ? QString("ESC%1").arg(id) : QString("EL%1").arg(-id));
+            groups << (id > 0 ? m.stairs().at(id).group : m.elevators().at(-id).group);
+            if (id > 0) stairs << id, materials << m.stairs().at(id).material;
+        }
+        auto* title = value(names.join(", "), "selectionTitle");
+        title->setWordWrap(true);
+        form->addRow(title);
+        if (stairs.size() == chosen.size()) {
+            const auto line = [&](const char* name, const QString& label, double model::Stair::*field, double factor) {
+                std::vector<double> out;
+                for (int id : ids) out.push_back(m.stairs().at(id).*field / factor);
+                shared(name, label, out, [this, stairs, field, factor](double v) {
+                    document_->changeStairs(stairs, [=](model::Stair& s) { s.*field = v * factor; });
+                });
+            };
+            line("stairPanelLive", tr("Sobrecarga de uso (kN/m²)"), &model::Stair::live, 1e3);
+            line("stairPanelFinishes", tr("Revestimento (kN/m²)"), &model::Stair::finishes, 1e3);
+            line("stairPanelThickness", tr("Espessura h (cm)"), &model::Stair::thickness, 1e-2);
+            concreteRow("stairPanelMaterial", materials, [this, stairs](int material) {
+                document_->changeStairs(stairs, [material](model::Stair& s) { s.material = material; });
+            });
+        }
+        groupRow(groups);
+        if (ids.size() == 1) {
+            QString text = tr("atende");
+            for (const auto& d : document_->stairDesigns())
+                if (d.id == ids.front() && !d.ok()) text = QString::fromStdString(d.errors.empty() ? d.failures.front() : d.errors.front());
+            for (const auto& c : document_->elevatorChecks())
+                if (-c.id == ids.front()) text = c.ok() ? tr("certo") : QString::fromStdString(c.errors.front());
+            auto* state = value(text, "stairPanelState");
+            state->setWordWrap(true);
+            form->addRow(tr("Situação"), state);
+        }
+        auto* open = new QPushButton(tr("Abrir escadas e elevadores (U)"));
+        open->setObjectName("stairPanelOpen");
+        connect(open, &QPushButton::clicked, this, [this] { emit stairsRequested(); });
+        form->addRow(open);
+        return;
+    }
     const auto propertyRows = [&] {
         form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
         form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));

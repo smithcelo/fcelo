@@ -7,6 +7,7 @@
 #include "core/concrete/Takeoff.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
+#include "core/stairs/StairDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 
@@ -38,6 +39,13 @@ QString footingsHtml(const model::StructuralModel& model, const std::map<int, fo
 QString footingReportHtml(const model::StructuralModel& model, const model::Footing& footing,
                           const foundations::FootingDesign& design);
 QString footingSteelChoice(const foundations::Direction& steel);  // "11 φ12,5 c/ 19"
+// Resumo das escadas e dos elevadores (vazio se não houver) e o cálculo detalhado de cada um.
+QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs::StairDesign>& designs,
+                   const std::vector<stairs::ElevatorCheck>& elevators);
+QString stairReportHtml(const model::StructuralModel& model, const stairs::StairDesign& design);
+QString elevatorHtml(const model::StructuralModel& model, const stairs::ElevatorCheck& check);
+// Uma linha da tabela: nome, tipo, cotas, degrau, h, armadura, flecha, aço e situação.
+QStringList stairCells(const model::StructuralModel& model, const stairs::StairDesign& design);
 // Aba de quantitativo: volume por material, aço por bitola, preços e custo. links: com os
 // atalhos para a janela de preços (falso no memorial).
 QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff& takeoff,

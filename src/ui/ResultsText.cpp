@@ -571,6 +571,125 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
     return out;
 }
 
+QStringList stairCells(const model::StructuralModel& model, const stairs::StairDesign& d) {
+    const auto& s = model.stairs().at(d.id);
+    const QStringList shapes{"Reta", "Em L", "Em U"};
+    QStringList steel;
+    double worst = -1, deflection = 0, limit = 0;
+    if (d.errors.empty())
+        for (const auto& strip : d.strips) {
+            steel << (strip.spacing > 0 ? QString::fromUtf8("φ%1 c/ %2").arg(number(std::round(strip.diameter * 1e4) / 10),
+                                                                             number(std::round(strip.spacing * 1000) / 10))
+                                        : QString("sem solução"));
+            if (strip.limit > 0 && strip.deflection / strip.limit > worst)
+                worst = strip.deflection / strip.limit, deflection = strip.deflection, limit = strip.limit;
+        }
+    const bool placed = d.errors.empty();
+    return {QString("ESC%1").arg(d.id), shapes[static_cast<int>(s.shape)],
+            placed || d.plan.z1 > d.plan.z0 ? places(d.plan.z0, 2) + " → " + places(d.plan.z1, 2) : QString("—"),
+            d.plan.riser > 0 ? places(d.plan.riser * 100, 1) + " × " + places(s.tread * 100, 0) : QString("—"),
+            places(d.h * 100, 0), steel.isEmpty() ? QString("—") : steel.join(" / "),
+            worst >= 0 ? places(deflection * 1000, 1) + " / " + places(limit * 1000, 1) : QString("—"),
+            placed ? places(d.steelMass, 1) : QString("—"),
+            d.ok() ? QString("atende")
+                   : placed ? "não atende: " + QString::fromStdString(d.failures.front()) : QString::fromStdString(d.errors.front())};
+}
+
+QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs::StairDesign>& designs,
+                   const std::vector<stairs::ElevatorCheck>& elevators) {
+    QString out;
+    if (!designs.empty()) {
+        out += "<h3>Escadas</h3><table cellspacing='0'>" +
+               row({"Escada", "Tipo", "Cotas (m)", "Degrau (cm)", "h (cm)", "Armadura principal (cm)", "Flecha / limite (mm)",
+                    "Aço (kg)", "Situação"}, "th");
+        for (const auto& d : designs) {
+            auto cells = stairCells(model, d);
+            cells.last() = d.ok() ? "<span style='color:#288c46'>atende</span>"
+                                  : "<b style='color:#c81e1e'>" + cells.last().toHtmlEscaped() + "</b>";
+            out += row(cells);
+        }
+        out += "</table><p><i>Faixas biapoiadas nas vigas; flecha quase permanente com fissuração e fluência, comparada a l/250 "
+               "(NBR 6118:2023; Emenda 1:2026 não incorporada). Abra com U para ver cada escada.</i></p>";
+    }
+    if (!elevators.empty()) out += "<h3>Elevadores</h3>";
+    for (const auto& c : elevators) out += elevatorHtml(model, c);
+    return out;
+}
+
+QString elevatorHtml(const model::StructuralModel& model, const stairs::ElevatorCheck& c) {
+    QString out = QString("<p><b>EL%1</b>").arg(c.id);
+    const auto& e = model.elevators().at(c.id);
+    out += QString(" — poço de %1 × %2 m, da cota %3 à %4 m.</p>")
+               .arg(places(c.rect.lx(), 2), places(c.rect.ly(), 2), places(c.bottom, 2), places(c.rect.z, 2));
+    for (const auto& why : c.errors) out += "<p><b style='color:#c81e1e'>" + QString::fromStdString(why).toHtmlEscaped() + "</b></p>";
+    const auto kn = [](double v) { return places(v / 1000, 1); };
+    const QStringList where{"nas quatro vigas", "nas duas vigas paralelas a X", "nas duas vigas paralelas a Y"};
+    out += QString("<p>Permanente: %1 (máquina) + %2 × %3 (cabina, contrapeso e cabos) = <b>%4 kN</b>. Acidental: %2 × %5 = <b>%6 kN</b>. "
+                   "Em partes iguais, %7.</p>")
+               .arg(kn(e.machine), number(e.impact), kn(e.suspended), kn(c.dead), kn(e.capacity), kn(c.live), where[e.bearing]);
+    for (const auto& n : c.notes) out += "<p><i>" + QString::fromStdString(n).toHtmlEscaped() + "</i></p>";
+    return out;
+}
+
+QString stairReportHtml(const model::StructuralModel& model, const stairs::StairDesign& d) {
+    QString out = QString("<p><b>ESC%1</b>").arg(d.id);
+    if (!d.errors.empty()) {
+        for (const auto& e : d.errors) out += ": <span style='color:#c81e1e'>" + QString::fromStdString(e).toHtmlEscaped() + "</span>";
+        return out + "</p>";
+    }
+    const auto& s = model.stairs().at(d.id);
+    const auto kn = [](double v) { return places(v / 1000, 2); };
+    const auto cm2 = [](double v) { return places(v * 1e4, 2); };
+    out += QString(" — da cota %1 à %2 m, %3 espelhos de %4 cm e pisos de %5 cm (inclinação de %6°), h = %7 cm, fck %8 MPa, cobrimento "
+                   "%9 cm.")
+               .arg(places(d.plan.z0, 2), places(d.plan.z1, 2)).arg(s.risers1 + s.risers2)
+               .arg(places(d.plan.riser * 100, 2), places(s.tread * 100, 1), places(d.plan.angle * 180 / 3.14159265358979, 1),
+                    places(d.h * 100, 0), places(d.fck / 1e6, 0), places(s.cover * 100, 1));
+    if (s.risers2) out += " Patamar na cota " + places(d.plan.zLanding, 2) + " m.";
+    out += "</p>";
+    for (const auto& f : d.failures) out += "<p><b style='color:#c81e1e'>" + QString::fromStdString(f).toHtmlEscaped() + "</b></p>";
+    const double weight = model.materials().at(s.material).unitWeight;
+    out += QString("<p>Cargas em planta (kN/m²): revestimento %1, sobrecarga %2. Lance: laje h/cos α %3 + degraus %4; patamar: laje %5 "
+                   "(peso próprio %6).</p>")
+               .arg(kn(s.finishes), kn(s.live), kn(weight * d.h / std::cos(d.plan.angle)), kn(weight * d.plan.riser / 2),
+                    kn(weight * d.h), "se ligado no cálculo");
+    for (std::size_t i = 0; i < d.strips.size(); ++i) {
+        const auto& strip = d.plan.strips[i];
+        const auto& r = d.strips[i];
+        QStringList parts;
+        for (const auto& p : strip.statical())
+            parts << QString("%1 m com %2 + %3").arg(places(p.length, 2), kn(p.load.dead), kn(p.load.live));
+        out += "<p><b>" + QString::fromStdString(strip.name) + "</b>, largura " + places(strip.width, 2) + " m, vão " + places(r.span, 2) +
+               " m, por metro de largura. Trechos (permanente + acidental, kN/m²): " + parts.join("; ") + ".</p>";
+        if (static_cast<int>(i) == d.plan.carrier)
+            out += "<p>O patamar já traz a reação do outro lance, espalhada nele (tomada com o vão dele até a borda do patamar). A reação na viga do patamar leva mais 15%, porque a laje torce e puxa carga para lá.</p>";
+        else if (d.plan.carrier >= 0)
+            out += "<p>Apoia-se no patamar: o vão vai até a borda oposta dele, com metade da carga do patamar (que conta inteira no outro lance). A reação na viga é calculada com o apoio no meio do patamar.</p>";
+        out += QString("<p>Reações (kN/m): embaixo %1 + %2, em cima %3 + %4. Momento a %5 m do apoio de baixo: %6 + %7, de cálculo "
+                       "<b>Md = %8 kN·m/m</b>.</p>")
+                   .arg(kn(r.reactions.first.dead), kn(r.reactions.first.live), kn(r.reactions.second.dead), kn(r.reactions.second.live),
+                        places(r.at, 2), kn(r.dead), kn(r.live), kn(r.md));
+        if (!(r.spacing > 0)) continue;
+        out += QString::fromUtf8("<p>As = %1 cm²/m (mínima %2; d = %3 cm) → <b>φ%4 c/ %5</b> = %6 cm²/m. Distribuição: %7 cm²/m.</p>")
+                   .arg(cm2(r.required), cm2(r.minimum), places(r.d * 100, 1), number(std::round(r.diameter * 1e4) / 10),
+                        number(std::round(r.spacing * 1000) / 10), cm2(r.provided), cm2(r.distribution));
+        out += "<p>Cortante: VSd = " + kn(r.vd) + " kN/m " + (r.vd <= r.vrd ? "≤" : ">") + " VRd1 = " + kn(r.vrd) + " kN/m (sem estribos). ";
+        out += "Flecha: elástica " + places(r.elastic * 1000, 2) + " mm × fissuração " + places(r.cracking, 2) + " × (1 + " +
+               places(d.creep, 2) + " de fluência) = <b>" + places(r.deflection * 1000, 1) + " mm</b> (limite l/250 = " +
+               places(r.limit * 1000, 1) + " mm).</p>";
+    }
+    out += "<table cellspacing='0'>" + row({"Barra", "Lance", "Bitola e espaçamento (cm)", "Quantidade", "Corte (m)", "Massa (kg)"}, "th");
+    for (const auto& b : d.bars) {
+        const char* names[] = {"Principal, embaixo", "Principal, recomeço no patamar", "Em cima, no apoio", "Distribuição"};
+        out += row({names[static_cast<int>(b.use)], QString::fromStdString(d.plan.strips[static_cast<std::size_t>(b.strip)].name),
+                    QString::fromUtf8("φ%1 c/ %2").arg(number(std::round(b.diameter * 1e4) / 10), number(std::round(b.spacing * 1000) / 10)),
+                    QString::number(b.count), places(b.length, 2), places(b.mass, 1)});
+    }
+    out += "</table><p>Concreto " + places(d.volume, 2) + " m³ (com os degraus), aço " + places(d.steelMass, 1) + " kg.</p>";
+    for (const auto& n : d.notes) out += "<p><i>" + QString::fromStdString(n).toHtmlEscaped() + "</i></p>";
+    return out;
+}
+
 QString footingSteelChoice(const foundations::Direction& s) {
     return QString::fromUtf8("%1 φ%2 c/ %3").arg(s.bars).arg(number(std::round(s.diameter * 1e4) / 10),
                                                               places(s.spacing * 100, 0));
@@ -799,7 +918,8 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
     for (const auto& item : t.materials)
         out += row({QString::fromStdString(item.name).toHtmlEscaped(),
                     QString::number(item.bars) + (item.slabs ? QString(" (+ %1 laje(s))").arg(item.slabs) : QString()) +
-                        (item.footings ? QString(" (+ %1 sapata(s))").arg(item.footings) : QString()),
+                        (item.footings ? QString(" (+ %1 sapata(s))").arg(item.footings) : QString()) +
+                        (item.stairs ? QString(" (+ %1 escada(s))").arg(item.stairs) : QString()),
                     fixed(item.volume, 3), item.mass > 0 ? fixed(item.mass / 1000, 2) : QString("—"),
                     price(purchase.materials, item.name, concrete::pricedByVolume(model, item.material) ? " /m³" : " /kg"),
                     priced(concrete::materialCost(model, item, purchase))});
@@ -860,6 +980,14 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
         QStringList list;
         for (int id : t.footingsFailing) list << QString("S%1").arg(id);
         notes << "<b style='color:#c81e1e'>Não atende ou falta calcular, aço NÃO somado: " + list.join(", ") + ".</b>";
+    }
+    if (t.stairVolume > 0)
+        notes << "Escadas: " + fixed(t.stairVolume, 3) + " m³ (com os degraus) e " + fixed(t.stairSteelMass, 1) +
+                     " kg de aço, já somados nos totais.";
+    if (!t.stairsFailing.empty()) {
+        QStringList list;
+        for (int id : t.stairsFailing) list << QString("ESC%1").arg(id);
+        notes << "<b style='color:#c81e1e'>Não atende, aço NÃO somado: " + list.join(", ") + ".</b>";
     }
     if (t.incomplete) notes << QString("<b>Barras sem material ou seção, fora do volume: %1.</b>").arg(t.incomplete);
     if (!t.otherConcrete.empty())

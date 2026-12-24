@@ -64,16 +64,21 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
         hidden.remove(group);  // o que está selecionado precisa estar à vista
         document_->setHidden(hidden, {});
         const auto& m = document_->model();
-        QSet<int> bars, slabs, footings;
+        QSet<int> bars, slabs, footings, stairs;
         for (const auto& [id, e] : m.elements())
             if (document_->groupOf(id) == group) bars.insert(id);
         for (const auto& [id, slab] : m.slabs())
             if ((slab.group ? slab.group : Document::kSlabs) == group) slabs.insert(id);
         for (const auto& [id, footing] : m.footings())
             if ((footing.group ? footing.group : Document::kFootings) == group) footings.insert(id);
+        for (const auto& [id, stair] : m.stairs())
+            if ((stair.group ? stair.group : Document::kStairs) == group) stairs.insert(id);
+        for (const auto& [id, elevator] : m.elevators())
+            if ((elevator.group ? elevator.group : Document::kStairs) == group) stairs.insert(-id);
         if (!bars.isEmpty()) document_->select({}, bars);
         else if (!slabs.isEmpty()) document_->selectSlabs(slabs);
-        else document_->selectFootings(footings);
+        else if (!footings.isEmpty()) document_->selectFootings(footings);
+        else document_->selectStairs(stairs);
     });
     connect(rename_, &QPushButton::clicked, this, [this] {
         if (list_->currentItem()) list_->editItem(list_->currentItem());
@@ -133,6 +138,7 @@ void GroupPanel::refresh() {
                                               {Document::kSlabs, tr("Lajes (padrão)")}};
     if (count.count(Document::kBraces)) rows.emplace_back(Document::kBraces, tr("Inclinadas (padrão)"));
     if (count.count(Document::kFootings)) rows.emplace_back(Document::kFootings, tr("Sapatas (padrão)"));
+    if (count.count(Document::kStairs)) rows.emplace_back(Document::kStairs, tr("Escadas e elevadores (padrão)"));
     for (const auto& [id, name] : document_->model().groups()) rows.emplace_back(id, QString::fromStdString(name));
     const QSignalBlocker block(list_);
     const int kept = current();
@@ -166,7 +172,7 @@ void GroupPanel::refresh() {
 void GroupPanel::updateButtons() {
     const int group = current();
     const auto chosen = document_->selectedElements().size() + document_->selectedSlabs().size() +
-                        document_->selectedFootings().size();
+                        document_->selectedFootings().size() + document_->selectedStairs().size();
     const auto count = counts();
     const int items = count.count(group) ? count.at(group) : 0;
     assign_->setEnabled(group != 0 && chosen > 0);
@@ -186,6 +192,8 @@ std::map<int, int> GroupPanel::counts() const {
     for (const auto& [id, e] : m.elements()) ++out[document_->groupOf(id)];
     for (const auto& [id, slab] : m.slabs()) ++out[slab.group ? slab.group : Document::kSlabs];
     for (const auto& [id, footing] : m.footings()) ++out[footing.group ? footing.group : Document::kFootings];
+    for (const auto& [id, stair] : m.stairs()) ++out[stair.group ? stair.group : Document::kStairs];
+    for (const auto& [id, elevator] : m.elevators()) ++out[elevator.group ? elevator.group : Document::kStairs];
     return out;
 }
 }

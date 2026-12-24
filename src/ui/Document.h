@@ -11,6 +11,7 @@
 #include "core/foundations/FootingDesign.h"
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
+#include "core/stairs/StairDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
@@ -57,6 +58,9 @@ public:
     const QSet<int>& selectedFootings() const { return footings_; }
     void selectSlabs(const QSet<int>& ids);
     void selectFootings(const QSet<int>& ids);
+    // Escadas e elevadores andam juntos: os elevadores com o número negativo.
+    const QSet<int>& selectedStairs() const { return stairs_; }
+    void selectStairs(const QSet<int>& ids);
 
     // Devolvem false e emitem message() quando a operação é recusada.
     bool addNode(double x, double y = 0);
@@ -198,10 +202,21 @@ public:
     bool resizeFootings(const QSet<int>& ids);
     bool removeFootings(const QSet<int>& ids);
     const std::map<int, foundations::FootingDesign>& footingDesigns() const;
+    // Escadas: encaixa uma em cada vão, partindo do lado dado, com degraus e espessura
+    // propostos; beams cria a viga do patamar que faltar. Devolve quantas criou.
+    int createStairs(const model::Stair& data, const std::vector<stairs::Bay>& bays, int side, bool beams);
+    bool putStair(model::Stair stair, int* created = nullptr);
+    bool changeStairs(const QSet<int>& ids, const std::function<void(model::Stair&)>& change);
+    bool addLandingBeam(int stair);
+    bool putElevator(const model::Elevator& elevator, int* created = nullptr);
+    bool changeElevators(const QSet<int>& ids, const std::function<void(model::Elevator&)>& change);
+    bool removeStairs(const QSet<int>& ids);  // elevadores: números negativos
+    const std::vector<stairs::StairDesign>& stairDesigns() const;
+    const std::vector<stairs::ElevatorCheck>& elevatorChecks() const;
     // Grupos de exibição. Ocultar não muda o cálculo; o que está oculto também não é
     // selecionado. A visibilidade não é gravada no projeto. O que não tem grupo fica
     // no padrão do seu tipo, com estes números negativos.
-    static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5;
+    static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5, kStairs = -6;
     int kindOf(int element) const;                 // viga, pilar ou inclinada
     int groupOf(int element) const;                // o grupo dela ou o padrão do tipo
     // Liga e desliga um tipo inteiro, qualquer que seja o grupo.
@@ -211,7 +226,7 @@ public:
     void showEverything() { setHidden({}, {}); }
     void setHidden(QSet<int> groups, QSet<int> kinds);
     const QSet<int>& hiddenKinds() const { return hiddenKinds_; }
-    bool assignGroup(int group);                   // barras, lajes ou sapatas selecionadas
+    bool assignGroup(int group);                   // barras, lajes, sapatas ou escadas selecionadas
     int putGroup(int id, const QString& name);  // devolve o id; 0 se recusado
     int groupWith(const QString& name, const QSet<int>& elements);  // cria e põe as barras, num passo só
     bool removeGroup(int id);
@@ -224,6 +239,7 @@ public:
     bool nodeShown(int id) const;  // tem alguma barra visível, ou nenhuma barra
     bool slabShown(const model::Slab& slab) const;
     bool footingShown(const model::Footing& footing) const;
+    bool stairShown(int group) const;  // escada ou elevador deste grupo
     // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
     // troca só as que o programa criou.
     const actions::WindSettings& windSettings() const { return project_.wind; }
@@ -292,6 +308,9 @@ private:
     std::map<int, concrete::Design> designs_;
     std::map<int, concrete::ColumnDesign> columns_;
     mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
+    mutable std::optional<std::vector<stairs::StairDesign>> stairDesigns_;
+    mutable std::optional<std::vector<stairs::ElevatorCheck>> elevatorChecks_;
+    void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;
     // Solo elástico: as medidas mudam as reações. Recalcula e aumenta as que deixarem de
     // atender, até estabilizar.
@@ -300,7 +319,7 @@ private:
     QSet<int> hiddenGroups_, hiddenKinds_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;
-    QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_;
+    QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_, stairs_;
     QString path_;
     bool settingsModified_ = false;
     mutable std::vector<concrete::CutGroup> cuts_;

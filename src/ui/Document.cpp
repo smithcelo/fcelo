@@ -43,10 +43,11 @@ Document::~Document() { undo_.disconnect(this); }
 
 void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet<int> supports) {
     if (nodes == nodes_ && elements == elements_ && loads == loads_ && supports == supports_ && slabs_.isEmpty() &&
-        footings_.isEmpty())
+        footings_.isEmpty() && stairs_.isEmpty())
         return;
     slabs_.clear();
     footings_.clear();
+    stairs_.clear();
     nodes_ = std::move(nodes);
     elements_ = std::move(elements);
     loads_ = std::move(loads);
@@ -57,7 +58,7 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 void Document::selectSlabs(const QSet<int>& ids) {
     if (ids.isEmpty()) return clearSelection();
     if (ids == slabs_) return;
-    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), footings_.clear();
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), footings_.clear(), stairs_.clear();
     slabs_ = ids;
     emit selectionChanged();
 }
@@ -65,8 +66,16 @@ void Document::selectSlabs(const QSet<int>& ids) {
 void Document::selectFootings(const QSet<int>& ids) {
     if (ids.isEmpty()) return clearSelection();
     if (ids == footings_) return;
-    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear();
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), stairs_.clear();
     footings_ = ids;
+    emit selectionChanged();
+}
+
+void Document::selectStairs(const QSet<int>& ids) {
+    if (ids.isEmpty()) return clearSelection();
+    if (ids == stairs_) return;
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), footings_.clear();
+    stairs_ = ids;
     emit selectionChanged();
 }
 
@@ -447,16 +456,129 @@ bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, 
                           ? "Não há vão livre: a laje precisa de vigas nos quatro lados, num retângulo nivelado."
                           : "Não há vão livre entre as barras ou nós selecionados.");
     auto next = project_.model;
+    int skipped = 0;
+    const auto over = [&](int slab) {
+        const auto has = [slab](const std::vector<int>& list) { return std::count(list.begin(), list.end(), slab) > 0; };
+        return std::any_of(next.stairs().begin(), next.stairs().end(),
+                           [&](const auto& item) { return has(stairs::slabsOver(next, item.second)); }) ||
+               std::any_of(next.elevators().begin(), next.elevators().end(),
+                           [&](const auto& item) { return has(stairs::slabsOver(next, item.second)); });
+    };
     for (const auto& corners : found) {
         auto slab = model;
         slab.id = 0;
         slab.material = adoptMaterial(next, slab.material);
         slab.corners = corners;
-        if (const auto error = next.putSlab(slab)) return refuse(*error);
+        int made = 0;
+        if (const auto error = next.putSlab(slab, &made)) return refuse(*error);
+        // Vão de escada ou de elevador continua aberto.
+        if (over(made)) next.removeSlab(made), ++skipped;
     }
+    const auto created = static_cast<int>(found.size()) - skipped;
+    if (!created) return refuse("Os vãos livres são de escada ou de elevador: ali não há laje.");
     if (!commit(next, tr("Lajes"))) return false;
-    emit message(tr("%1 laje(s) criada(s).").arg(found.size()));
+    emit message(tr("%1 laje(s) criada(s).").arg(created) +
+                 (skipped ? " " + tr("%1 vão(s) de escada ou elevador ficaram abertos.").arg(skipped) : QString()));
     return true;
+}
+
+void Document::forgetFloors() {
+    floors_.reset();
+    stairDesigns_.reset();
+    elevatorChecks_.reset();
+}
+
+const std::vector<stairs::StairDesign>& Document::stairDesigns() const {
+    if (!stairDesigns_) {
+        const auto& c = project_.analysis.combinations;
+        stairDesigns_ = c.enabled ? stairs::designStairs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ)
+                                  : stairs::designStairs(project_.model, project_.analysis.selfWeight);
+    }
+    return *stairDesigns_;
+}
+
+const std::vector<stairs::ElevatorCheck>& Document::elevatorChecks() const {
+    if (!elevatorChecks_) elevatorChecks_ = stairs::checkElevators(project_.model);
+    return *elevatorChecks_;
+}
+
+int Document::createStairs(const model::Stair& data, const std::vector<stairs::Bay>& bays, int side, bool beams) {
+    auto next = project_.model;
+    const auto& c = project_.analysis.combinations;
+    QSet<int> made;
+    int added = 0;
+    for (const auto& bay : bays) {
+        auto stair = data;
+        stair.id = 0;
+        stair.material = adoptMaterial(next, stair.material);
+        if (const auto error = stairs::fit(next, bay, side, stair)) return refuse(*error), 0;
+        if (beams && stairs::needsLandingBeam(next, stair)) {
+            if (const auto error = stairs::addLandingBeam(next, stair)) return refuse(*error), 0;
+            ++added;
+        }
+        if (const auto least = stairs::leastThickness(next, stair, project_.analysis.selfWeight, c.enabled ? c.gammaG : 1.4,
+                                                      c.enabled ? c.gammaQ : 1.4))
+            stair.thickness = *least;
+        int id = 0;
+        if (const auto error = next.putStair(stair, &id)) return refuse(*error), 0;
+        made.insert(id);
+    }
+    if (made.isEmpty() || !commit(next, tr("Escadas"))) return 0;
+    selectStairs(made);
+    emit message(tr("%1 escada(s) criada(s).").arg(made.size()) +
+                 (added ? " " + tr("%1 viga(s) de patamar criada(s), com a seção da viga de chegada.").arg(added) : QString()));
+    return static_cast<int>(made.size());
+}
+
+bool Document::putStair(model::Stair stair, int* created) {
+    auto next = project_.model;
+    stair.material = adoptMaterial(next, stair.material);
+    if (const auto error = next.putStair(stair, created)) return refuse(*error);
+    return commit(next, tr("Escada"));
+}
+
+bool Document::changeStairs(const QSet<int>& ids, const std::function<void(model::Stair&)>& change) {
+    auto next = project_.model;
+    for (int id : ids) {
+        if (!next.stairs().count(id)) continue;
+        auto stair = next.stairs().at(id);
+        change(stair);
+        stair.material = adoptMaterial(next, stair.material);
+        if (const auto error = next.putStair(stair)) return refuse(*error);
+    }
+    return commit(next, tr("Alterar escadas"));
+}
+
+bool Document::addLandingBeam(int stair) {
+    auto next = project_.model;
+    if (!next.stairs().count(stair)) return false;
+    if (!stairs::needsLandingBeam(next, next.stairs().at(stair)))
+        return refuse("O patamar desta escada não precisa de viga nova.");
+    if (const auto error = stairs::addLandingBeam(next, next.stairs().at(stair))) return refuse(*error);
+    return commit(next, tr("Viga do patamar"));
+}
+
+bool Document::putElevator(const model::Elevator& elevator, int* created) {
+    auto next = project_.model;
+    if (const auto error = next.putElevator(elevator, created)) return refuse(*error);
+    return commit(next, tr("Elevador"));
+}
+
+bool Document::changeElevators(const QSet<int>& ids, const std::function<void(model::Elevator&)>& change) {
+    auto next = project_.model;
+    for (int id : ids) {
+        if (!next.elevators().count(id)) continue;
+        auto elevator = next.elevators().at(id);
+        change(elevator);
+        if (const auto error = next.putElevator(elevator)) return refuse(*error);
+    }
+    return commit(next, tr("Alterar elevadores"));
+}
+
+bool Document::removeStairs(const QSet<int>& ids) {
+    auto next = project_.model;
+    for (int id : ids) id > 0 ? next.removeStair(id) : next.removeElevator(-id);
+    return commit(next, tr("Excluir escadas ou elevadores"));
 }
 
 bool Document::editSlabs(const QSet<int>& ids, const model::Slab& model) {
@@ -688,7 +810,7 @@ bool Document::setPurchase(const concrete::Purchase& purchase) {
 }
 
 concrete::Takeoff Document::takeoff() const {
-    return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns());
+    return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns());
 }
 
 const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {
@@ -773,6 +895,18 @@ int Document::groupWith(const QString& name, const QSet<int>& elements) {
             footing.group = created;
             error = next.putFooting(footing);
         }
+    for (int id : stairs_) {
+        if (error) break;
+        if (id > 0) {
+            auto stair = next.stairs().at(id);
+            stair.group = created;
+            error = next.putStair(stair);
+        } else {
+            auto elevator = next.elevators().at(-id);
+            elevator.group = created;
+            error = next.putElevator(elevator);
+        }
+    }
     if (error) {
         refuse(*error);
         return 0;
@@ -796,6 +930,21 @@ bool Document::setGroup(const QSet<int>& elements, int group) {
 bool Document::assignGroup(int group) {
     if (!slabs_.isEmpty()) return changeSlabs(slabs_, [group](model::Slab& s) { s.group = group; });
     if (!footings_.isEmpty()) return changeFootings(footings_, [group](model::Footing& f) { f.group = group; });
+    if (!stairs_.isEmpty()) {
+        auto next = project_.model;
+        for (int id : stairs_) {
+            std::optional<std::string> error;
+            if (id > 0) {
+                auto stair = next.stairs().at(id);
+                stair.group = group, error = next.putStair(stair);
+            } else {
+                auto elevator = next.elevators().at(-id);
+                elevator.group = group, error = next.putElevator(elevator);
+            }
+            if (error) return refuse(*error);
+        }
+        return commit(next, tr("Mudar de grupo"));
+    }
     return setGroup(elements_, group);
 }
 
@@ -832,17 +981,21 @@ void Document::setHidden(QSet<int> groups, QSet<int> kinds) {
                       : std::none_of(l.segments.begin(), l.segments.end(),
                                      [this](const auto& s) { return elementShown(s.element); });
     });
-    QSet<int> slabs = slabs_, footings = footings_;
+    QSet<int> slabs = slabs_, footings = footings_, passages = stairs_;
+    passages.removeIf([this](int id) {
+        return !stairShown(id > 0 ? project_.model.stairs().at(id).group : project_.model.elevators().at(-id).group);
+    });
     slabs.removeIf([this](int id) { return !slabShown(project_.model.slabs().at(id)); });
     footings.removeIf([this](int id) { return !footingShown(project_.model.footings().at(id)); });
     emit visibilityChanged();
     if (!slabs_.isEmpty()) selectSlabs(slabs);
     else if (!footings_.isEmpty()) selectFootings(footings);
+    else if (!stairs_.isEmpty()) selectStairs(passages);
     else select(nodes, elements, loads, supports);
 }
 
 void Document::showOnlyGroup(int id) {
-    QSet<int> hidden{kBeams, kColumns, kBraces, kSlabs, kFootings};
+    QSet<int> hidden{kBeams, kColumns, kBraces, kSlabs, kFootings, kStairs};
     for (const auto& [other, name] : project_.model.groups()) hidden.insert(other);
     hidden.remove(id);
     setHidden(hidden, {});
@@ -876,6 +1029,10 @@ bool Document::footingShown(const model::Footing& footing) const {
     return !hiddenKinds_.contains(kFootings) && !hiddenGroups_.contains(footing.group ? footing.group : kFootings);
 }
 
+bool Document::stairShown(int group) const {
+    return !hiddenKinds_.contains(kStairs) && !hiddenGroups_.contains(group ? group : kStairs);
+}
+
 void Document::restore(const model::StructuralModel& m) {
     // Mudar só os grupos ou as sapatas não invalida o cálculo.
     const bool sameAnalysis = project_.model.sameAnalysis(m);
@@ -887,6 +1044,10 @@ void Document::restore(const model::StructuralModel& m) {
     if (gone) emit visibilityChanged();
     slabs_.removeIf([&](int id) { return !m.slabs().count(id) || !slabShown(m.slabs().at(id)); });
     footings_.removeIf([&](int id) { return !m.footings().count(id) || !footingShown(m.footings().at(id)); });
+    stairs_.removeIf([&](int id) {
+        return id > 0 ? !m.stairs().count(id) || !stairShown(m.stairs().at(id).group)
+                      : !m.elevators().count(-id) || !stairShown(m.elevators().at(-id).group);
+    });
     if (sameAnalysis) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
@@ -895,7 +1056,7 @@ void Document::restore(const model::StructuralModel& m) {
         emit selectionChanged();
         return;
     }
-    floors_.reset();
+    forgetFloors();
     // A seleção é limpa antes de qualquer aviso: quem escuta não pode encontrar
     // um item que já não existe.
     nodes_.removeIf([&](int id) { return !m.nodes().count(id); });
@@ -920,6 +1081,10 @@ bool Document::commit(const model::StructuralModel& next, const QString& text) {
             if (!project_.model.slabs().count(id)) reveal(slab.group, kSlabs);
         for (const auto& [id, footing] : next.footings())
             if (!project_.model.footings().count(id)) reveal(footing.group, kFootings);
+        for (const auto& [id, stair] : next.stairs())
+            if (!project_.model.stairs().count(id)) reveal(stair.group, kStairs);
+        for (const auto& [id, elevator] : next.elevators())
+            if (!project_.model.elevators().count(id)) reveal(elevator.group, kStairs);
         setHidden(groups, kinds);
     }
     const auto lost = project_.model.footings().size() > next.footings().size() &&
@@ -1003,6 +1168,7 @@ bool Document::moveNode(int id, double x, double y) {
 bool Document::deleteSelection() {
     if (!slabs_.isEmpty()) return removeSlabs(slabs_);
     if (!footings_.isEmpty()) return removeFootings(footings_);
+    if (!stairs_.isEmpty()) return removeStairs(stairs_);
     if (nodes_.isEmpty() && elements_.isEmpty() && loads_.isEmpty() && supports_.isEmpty()) return false;
     auto next = project_.model;
     for (int node : supports_) next.setSupport(node, {});
@@ -1116,6 +1282,8 @@ bool Document::confirmPaste() {
                        .arg(report.supports)
                        .arg(report.loads.size());
     if (report.slabs) text += tr(" %1 laje(s).").arg(report.slabs);
+    if (report.stairs) text += tr(" %1 escada(s).").arg(report.stairs);
+    if (report.elevators) text += tr(" %1 elevador(es).").arg(report.elevators);
     if (!notes.isEmpty()) text += " " + notes.join("; ") + ".";
     emit message(text);
     return true;
@@ -1382,7 +1550,7 @@ void Document::setSnap(bool enabled, double spacing) {
 void Document::setAnalysisOptions(const solver::Options& options) {
     if (options == project_.analysis) return;
     discardResults();
-    floors_.reset();
+    forgetFloors();
     project_.analysis = options;
     settingsModified_ = true;
     emit analysisChanged();
@@ -1420,7 +1588,7 @@ void Document::reset() {
     footingDesigns_.reset();
     shownNodes_.reset();
     emit visibilityChanged();
-    floors_.reset();
+    forgetFloors();
     settingsModified_ = false;
     undo_.clear();
     nodes_.clear();
@@ -1429,6 +1597,7 @@ void Document::reset() {
     supports_.clear();
     slabs_.clear();
     footings_.clear();
+    stairs_.clear();
     emit analysisChanged();
     emit changed();
     emit selectionChanged();
@@ -1441,7 +1610,7 @@ bool Document::open(const QString& path) {
         project_ = std::move(loaded);
         shownNodes_.reset();
         footingDesigns_.reset();
-        floors_.reset();
+        forgetFloors();
         path_ = path;
         emit analysisChanged();
         emit changed();

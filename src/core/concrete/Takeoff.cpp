@@ -11,7 +11,7 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
-                const std::map<int, foundations::FootingDesign>& footings) {
+                const std::map<int, foundations::FootingDesign>& footings, const std::vector<stairs::StairDesign>& stairs) {
     Takeoff out;
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
@@ -58,6 +58,19 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         item.mass += volume * material->second.unitWeight / kGravity;
         out.volume += volume;
         out.footingVolume += volume;
+    }
+    for (const auto& d : stairs) {
+        const auto found = m.stairs().find(d.id);
+        const auto material = found == m.stairs().end() ? m.materials().end() : m.materials().find(found->second.material);
+        if (material == m.materials().end() || !(d.volume > 0)) continue;
+        auto& item = volumes[material->first];
+        item.material = material->first;
+        item.name = material->second.name;
+        ++item.stairs;
+        item.volume += d.volume;
+        item.mass += d.volume * material->second.unitWeight / kGravity;
+        out.volume += d.volume;
+        out.stairVolume += d.volume;
     }
     for (const auto& [id, item] : volumes) out.materials.push_back(item);
 
@@ -111,7 +124,11 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         }
         out.footingSteelMass += d.steelMass;
     }
-    out.pieces = schedule(m, designs, columns, floors, footings);
+    for (const auto& d : stairs) {
+        if (!d.ok()) out.stairsFailing.push_back(d.id);
+        else out.stairSteelMass += d.steelMass;
+    }
+    out.pieces = schedule(m, designs, columns, floors, footings, stairs);
     std::map<std::pair<long, int>, SteelByDiameter> steel;  // décimos de milímetro e categoria
     for (const auto& piece : out.pieces) {
         auto& item = steel[{std::lround(piece.diameter * 1e4), piece.grade}];

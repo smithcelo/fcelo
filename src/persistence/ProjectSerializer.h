@@ -20,6 +20,8 @@ inline constexpr int kFormatMajorSpatial = 5;
 inline constexpr int kFormatMajorFloors = 6;
 // Cargas acidentais ou de vento: versões anteriores somariam os dois sentidos do vento.
 inline constexpr int kFormatMajorActions = 7;
+// Escadas ou elevadores: versões anteriores calculariam sem as cargas deles.
+inline constexpr int kFormatMajorStairs = 8;
 
 struct Project {
     model::StructuralModel model;

@@ -20,6 +20,7 @@ signals:
     void detailRequested();
     void slabsRequested();
     void footingsRequested();
+    void stairsRequested();
     void newSupportChanged(const viga::model::Support& support);
 
 private:

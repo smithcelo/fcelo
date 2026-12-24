@@ -345,6 +345,11 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
             return std::count(nodes.begin(), nodes.end(), id) > 0;
         });
     });
+    std::erase_if(elevators_, [&](const auto& item) {
+        return std::any_of(item.second.corners.begin(), item.second.corners.end(),
+                           [&](NodeId id) { return std::count(nodes.begin(), nodes.end(), id) > 0; });
+    });
+    std::erase_if(stairs_, [&](const auto& item) { return std::count(nodes.begin(), nodes.end(), item.second.node) > 0; });
     for (NodeId id : nodes) {
         nodes_.erase(id);
         supports_.erase(id);

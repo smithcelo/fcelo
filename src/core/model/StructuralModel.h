@@ -1,5 +1,6 @@
 #pragma once
 #include "core/slabs/Slab.h"
+#include "core/stairs/Stair.h"
 #include "core/foundations/Footing.h"
 #include "core/concrete/Params.h"
 #include "core/loads/Load.h"
@@ -136,6 +137,16 @@ public:
     void removeSlab(int id) { slabs_.erase(id); }
     bool insertSlab(const Slab& slab);  // ao abrir arquivos
     std::optional<std::string> setSlabGroup(int slab, int group);
+    // Escadas (ESC1...) e poços de elevador (EL1...). id 0 cria; outro id altera. Saem junto
+    // com o nó de referência ou um nó de canto.
+    const std::map<int, Stair>& stairs() const { return stairs_; }
+    std::optional<std::string> putStair(Stair stair, int* created = nullptr);
+    void removeStair(int id) { stairs_.erase(id); }
+    bool insertStair(const Stair& stair);  // ao abrir arquivos
+    const std::map<int, Elevator>& elevators() const { return elevators_; }
+    std::optional<std::string> putElevator(Elevator elevator, int* created = nullptr);
+    void removeElevator(int id) { elevators_.erase(id); }
+    bool insertElevator(const Elevator& elevator);  // ao abrir arquivos
     // Sapatas (S1, S2...), uma por nó de apoio. id 0 cria (ou substitui a do nó); outro
     // id altera. Sai junto com o apoio.
     const std::map<int, Footing>& footings() const { return footings_; }
@@ -232,6 +243,8 @@ private:
     std::map<int, concrete::BeamDetail> details_;
     std::map<int, Slab> slabs_;
     std::map<int, Footing> footings_;
+    std::map<int, Stair> stairs_;
+    std::map<int, Elevator> elevators_;
     std::map<int, std::string> groups_;
 };
 }

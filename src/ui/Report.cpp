@@ -257,7 +257,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     // A seleção não aparece nas figuras.
     const auto nodes = document.selectedNodes(), elements = document.selectedElements(),
                loads = document.selectedLoads(), supports = document.selectedSupports(),
-               slabs = document.selectedSlabs(), footings = document.selectedFootings();
+               slabs = document.selectedSlabs(), footings = document.selectedFootings(), stairs = document.selectedStairs();
     document.clearSelection();
     // O memorial é da estrutura inteira, também com grupos ocultos na tela.
     const auto hidden = document.hiddenGroups(), kinds = document.hiddenKinds();
@@ -343,6 +343,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     document.select(nodes, elements, loads, supports);
     if (!slabs.isEmpty()) document.selectSlabs(slabs);
     if (!footings.isEmpty()) document.selectFootings(footings);
+    if (!stairs.isEmpty()) document.selectStairs(stairs);
     return out;
 }
 
@@ -363,7 +364,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     criteria << QString("Modelo: %1, barras de Euler-Bernoulli (método da rigidez).")
                     .arg(spatial ? "pórtico espacial" : "estrutura plana");
     criteria << QString("Análise: %1.").arg(types[static_cast<int>(options.type)]);
-    criteria << (options.selfWeight ? "Peso próprio das barras e lajes incluído." : "Peso próprio NÃO incluído.");
+    criteria << (options.selfWeight ? "Peso próprio das barras, lajes e escadas incluído." : "Peso próprio NÃO incluído.");
     if (spatial && options.torsionStiffness < 1)
         criteria << QString("Rigidez à torção reduzida a %1%.").arg(num(100 * options.torsionStiffness, 0));
     if (spatial && !m.slabs().empty())
@@ -493,6 +494,11 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     }
 
     int chapter = m.slabs().empty() ? 8 : 9;
+    if (!m.stairs().empty() || !m.elevators().empty()) {
+        out += QString("<h2 style='page-break-before:always'>%1. Escadas e elevadores</h2>").arg(chapter++);
+        out += stairsHtml(m, doc.stairDesigns(), doc.elevatorChecks());
+        for (const auto& d : doc.stairDesigns()) out += stairReportHtml(m, d);
+    }
     if (!m.footings().empty()) {
         out += QString("<h2 style='page-break-before:always'>%1. Sapatas</h2>").arg(chapter++);
         out += footingsHtml(m, doc.footingDesigns());
@@ -510,8 +516,9 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
 
     out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
-           "ligações, escadas, sismo, fogo nem fissuração dos pilares. As lajes "
-           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. A flecha das vigas "
+           "ligações, sismo, fogo nem fissuração dos pilares. As lajes "
+           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. As escadas entram como carga nas vigas, sem travar os pisos, "
+           "e os elevadores, só com as cargas informadas. A flecha das vigas "
            "detalhadas inclui fissuração e fluência; a das outras é a da seção bruta. " +
            QString(options.combinations.enabled
                        ? "As combinações são as normais de edifícios: sem ações excepcionais, de construção, recalques, "
@@ -709,6 +716,22 @@ QString resultsCsv(const Document& doc) {
                 line({QString("L%1").arg(d.id), slabSteelPlace(s), num(s.required * 1e4, 2),
                       trimmed(s.diameter * 1000), num(s.spacing * 100, 1), QString::number(s.bars),
                       num(s.length, 2), num(s.mass, 2)});
+    }
+
+    if (!m.stairs().empty()) {
+        title("ESCADAS");
+        line({"Escada", "Lance", "Vão (m)", "h (cm)", "Md (kN.m/m)", "As (cm2/m)", "Bitola (mm)", "Espaçamento (cm)", "Flecha (mm)",
+              "Limite (mm)", "Reação embaixo G (kN/m)", "Reação embaixo Q (kN/m)", "Reação em cima G (kN/m)", "Reação em cima Q (kN/m)",
+              "Situação"});
+        for (const auto& d : doc.stairDesigns())
+            for (std::size_t i = 0; i < d.strips.size(); ++i) {
+                const auto& r = d.strips[i];
+                line({QString("ESC%1").arg(d.id), QString::fromStdString(d.plan.strips[i].name), num(r.span, 2), num(d.h * 100, 0),
+                      num(r.md / 1000, 2), num(r.required * 1e4, 2), trimmed(r.diameter * 1000), num(r.spacing * 100, 1),
+                      num(r.deflection * 1000, 1), num(r.limit * 1000, 1), num(r.reactions.first.dead / 1000, 2),
+                      num(r.reactions.first.live / 1000, 2), num(r.reactions.second.dead / 1000, 2), num(r.reactions.second.live / 1000, 2),
+                      d.ok() ? "atende" : "não atende"});
+            }
     }
 
     if (!m.footings().empty()) {

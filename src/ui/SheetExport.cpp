@@ -35,6 +35,7 @@ std::vector<drawing::Sheet> sheetsOf(const Document& document) {
     data.model = &document.model();
     data.beams = &document.designs(), data.columns = &document.columnDesigns();
     data.slabs = &document.slabDesigns(), data.footings = &document.footingDesigns();
+    data.stairs = &document.stairDesigns();
     data.pieces = &takeoff.pieces;
     data.project = QFileInfo(document.filePath()).completeBaseName().toStdString();
     data.version = build::kVersion;

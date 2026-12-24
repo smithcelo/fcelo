@@ -709,6 +709,173 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     return out;
 }
 
+// ---------------------------------------------------------------- escadas
+
+// Ferro dobrado: o contorno com o comprimento de cada trecho.
+void bent(Drawing& out, const std::vector<stairs::Point2>& path, Point origin, const std::string& text) {
+    Path bar{Layer::Steel, {}, false, false};
+    for (const auto& q : path) bar.points.push_back({origin.x + cm(q.x) * kZoom, origin.y + cm(q.z) * kZoom});
+    double low = 1e30, left = 1e30;
+    for (std::size_t i = 0; i < bar.points.size(); ++i) {
+        low = std::min(low, bar.points[i].y), left = std::min(left, bar.points[i].x);
+        if (!i) continue;
+        const Point a = bar.points[i - 1], b = bar.points[i];
+        const double length = std::hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+        if (length < 0.02) continue;
+        const Point middle{(a.x + b.x) / 2, (a.y + b.y) / 2};
+        const bool upright = std::abs(a.x - b.x) < 1e-6;
+        // Sempre legível da esquerda para a direita.
+        const double angle = upright ? 90 : std::atan((b.y - a.y) / (b.x - a.x)) * 180 / 3.14159265358979;
+        const bool first = i == 1;
+        if (upright) write(out, {middle.x + (first ? -mm(0.8) : mm(2.8)), middle.y}, centimetres(length), kSmall, Align::Center, 90, Layer::Dimension);
+        else {
+            const double r = angle * 3.14159265358979 / 180;
+            write(out, {middle.x - std::sin(r) * mm(0.8), middle.y + std::cos(r) * mm(0.8)}, centimetres(length), kSmall, Align::Center, angle, Layer::Dimension);
+        }
+    }
+    out.paths.push_back(std::move(bar));
+    write(out, {left, low - mm(3.6)}, text, kSmall);
+}
+
+Drawing stairPlan(const stairs::StairDesign& d) {
+    Drawing out;
+    double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30;
+    for (const auto& p : d.plan.panels)
+        x0 = std::min(x0, p.x0), y0 = std::min(y0, p.y0), x1 = std::max(x1, p.x1), y1 = std::max(y1, p.y1);
+    const auto at = [&](double x, double y) { return Point{cm(x - x0), cm(y - y0)}; };
+    for (const auto& p : d.plan.panels) {
+        const Point a = at(p.x0, p.y0), b = at(p.x1, p.y1);
+        out.rectangle(Layer::Concrete, a.x, a.y, b.x, b.y);
+        const Point c{(a.x + b.x) / 2, (a.y + b.y) / 2};
+        const bool alongX = p.direction % 2 == 0;
+        if (p.direction < 0) {
+            write(out, {c.x, c.y + mm(1.5)}, (p.z0 >= 0 ? "+" : "") + decimal(p.z0, 2), kSmall, Align::Center);
+            write(out, {c.x, c.y - mm(3)}, "h=" + centimetres(d.h), kSmall, Align::Center);
+        }
+        for (int i = 1; i < p.treads; ++i) {
+            const double t = static_cast<double>(i) / p.treads;
+            if (alongX) out.line(Layer::Dimension, {a.x + t * (b.x - a.x), a.y}, {a.x + t * (b.x - a.x), b.y});
+            else out.line(Layer::Dimension, {a.x, a.y + t * (b.y - a.y)}, {b.x, a.y + t * (b.y - a.y)});
+        }
+        if (p.direction >= 0) {
+            // Seta de subida.
+            const double sx = p.direction == 0 ? 1 : p.direction == 2 ? -1 : 0, sy = p.direction == 1 ? 1 : p.direction == 3 ? -1 : 0;
+            const double reach = 0.42 * (alongX ? b.x - a.x : b.y - a.y);
+            const Point tail{c.x - sx * reach, c.y - sy * reach}, tip{c.x + sx * reach, c.y + sy * reach};
+            out.line(Layer::Axis, tail, tip);
+            for (int side : {-1, 1})
+                out.line(Layer::Axis, tip, {tip.x - mm(2) * sx + side * mm(1) * sy, tip.y - mm(2) * sy + side * mm(1) * sx});
+            out.circles.push_back({Layer::Axis, tail, mm(0.8), false});
+            write(out, alongX ? Point{tail.x + sx * mm(3), tail.y + mm(1)} : Point{tail.x + mm(1.5), tail.y + sy * mm(3)}, "S", kSmall, Align::Center, 0, Layer::Axis);
+        }
+        // Cotas só por fora: cada trecho no lado do contorno em que encosta.
+        const double bottom = at(x0, y0).y - mm(4), top = at(x1, y1).y + mm(4), left = at(x0, y0).x - mm(4), right = at(x1, y1).x + mm(4);
+        if (p.y0 < y0 + 1e-6) dimension(out, {a.x, bottom}, {b.x, bottom}, centimetres(p.x1 - p.x0));
+        else if (p.y1 > y1 - 1e-6) dimension(out, {a.x, top}, {b.x, top}, centimetres(p.x1 - p.x0));
+        if (p.x0 < x0 + 1e-6) dimension(out, {left, a.y}, {left, b.y}, centimetres(p.y1 - p.y0));
+        else if (p.x1 > x1 - 1e-6) dimension(out, {right, a.y}, {right, b.y}, centimetres(p.y1 - p.y0), -1);
+    }
+    // Linhas de apoio.
+    for (const auto& strip : d.plan.strips)
+        for (bool start : {true, false}) {
+            if (start ? strip.fromLanding || strip.fromGround : strip.toLanding) continue;
+            const auto& s = start ? strip.from : strip.to;
+            const Point a = s.alongX ? at(s.from, s.at) : at(s.at, s.from), b = s.alongX ? at(s.to, s.at) : at(s.at, s.to);
+            out.line(Layer::Stirrup, a, b, true);
+        }
+    const Box box = out.bounds();
+    write(out, {box.x0, box.y1 + mm(3)}, "Planta (1:50): tracejado = eixo das vigas de apoio", kSmall);
+    return out;
+}
+
+Drawing stairSection(const stairs::StairDesign& d, std::size_t index, const std::vector<Piece>& pieces, double stock) {
+    Drawing out;
+    const auto& strip = d.plan.strips[index];
+    const auto shape = stairs::outline(d.plan, strip, d.h);
+    const double base = shape.bottom.front().z;
+    const auto at = [&](const stairs::Point2& q) { return Point{cm(q.x) * kZoom, cm(q.z - base) * kZoom}; };
+    Path edge{Layer::Concrete, {}, true, false};
+    for (const auto& q : shape.top) edge.points.push_back(at(q));
+    for (std::size_t i = shape.bottom.size(); i-- > 0;) edge.points.push_back(at(shape.bottom[i]));
+    out.paths.push_back(std::move(edge));
+    // As relações das barras seguem a ordem do cálculo.
+    std::vector<const Piece*> own;
+    for (const auto& p : pieces)
+        if (p.owner == Owner::Stair && p.part == static_cast<int>(index)) own.push_back(&p);
+    std::vector<std::pair<const stairs::StairBar*, const Piece*>> list;
+    std::size_t next = 0;
+    for (const auto& bar : d.bars)
+        if (bar.strip == static_cast<int>(index) && next < own.size()) list.emplace_back(&bar, own[next++]);
+    std::string tied;
+    for (const auto& [bar, piece] : list) {
+        if (bar->path.empty()) {
+            tied = "Distribuição: " + spaced(*piece);
+            continue;
+        }
+        Path line{bar->use == stairs::StairBarUse::Top ? Layer::Stirrup : Layer::Steel, {}, false, false};
+        for (const auto& q : bar->path) line.points.push_back(at(q));
+        out.paths.push_back(std::move(line));
+        // As de distribuição, em corte, sobre as de baixo.
+        if (bar->use == stairs::StairBarUse::Top) continue;
+        const Piece* across = nullptr;
+        for (const auto& [other, p] : list)
+            if (other->use == stairs::StairBarUse::Distribution) across = p;
+        if (!across || !(across->spacing > 0)) continue;
+        for (std::size_t i = 1; i < bar->path.size(); ++i) {
+            const auto a = bar->path[i - 1], b = bar->path[i];
+            const double length = std::hypot(b.x - a.x, b.z - a.z);
+            if (length < across->spacing || std::abs(b.x - a.x) < 1e-6) continue;
+            for (double s = across->spacing / 2; s < length; s += across->spacing) {
+                const double off = (bar->diameter + across->diameter) / 2, nx = -(b.z - a.z) / length, nz = (b.x - a.x) / length;
+                const stairs::Point2 q{a.x + (b.x - a.x) * s / length + nx * off, a.z + (b.z - a.z) * s / length + nz * off};
+                out.circles.push_back({Layer::Steel, at(q), mm(0.35), true});
+            }
+        }
+    }
+    // Apoios, cotas de nível e medidas.
+    double x = 0;
+    for (const auto& p : strip.parts) {
+        const double y = -mm(14);
+        dimension(out, {cm(x) * kZoom, y}, {cm(x + p.length) * kZoom, y},
+                  p.flight ? centimetres(p.length) + " (" + std::to_string(static_cast<int>(std::lround((p.z1 - p.z0) / d.plan.riser)) - 1) + " pisos)"
+                           : centimetres(p.length));
+        if (p.landing)
+            write(out, {cm(x + p.length / 2) * kZoom, at({0, p.z0}).y + mm(1.2)}, "Patamar " + decimal(p.z0, 2), kSmall, Align::Center);
+        x += p.length;
+    }
+    for (bool start : {true, false}) {
+        const auto& top = start ? shape.top.front() : shape.top.back();
+        const Point q = at(top);
+        const bool rests = start ? strip.fromLanding : strip.toLanding;
+        const std::string what = rests ? "no patamar" : start && strip.fromGround ? "no solo" : "viga";
+        out.line(Layer::Axis, {q.x, q.y + mm(4)}, {q.x, at(start ? shape.bottom.front() : shape.bottom.back()).y - mm(6)}, true);
+        write(out, {q.x + (start ? -mm(1) : mm(1)), q.y + mm(4.5)}, decimal(start ? strip.parts.front().z0 : strip.parts.back().z1, 2) + " (" + what + ")", kSmall,
+              start ? Align::Left : Align::Right, 0, Layer::Axis);
+    }
+    write(out, {0, out.bounds().y1 + mm(3)}, (d.plan.strips.size() > 1 ? strip.name : std::string("Corte")) + ": largura " + centimetres(strip.width) + ", h = " + centimetres(d.h) +
+              ", degraus " + centimetres(d.plan.riser) + " × " + centimetres(strip.parts.empty() ? 0 : [&] {
+                  for (const auto& p : strip.parts)
+                      if (p.flight) return p.length / std::max(1.0, std::round((p.z1 - p.z0) / d.plan.riser) - 1);
+                  return 0.0;
+              }()), kNormal);
+    // Barras soltas, uma embaixo da outra.
+    double y = -mm(20);
+    for (const auto& [bar, piece] : list) {
+        if (bar->path.empty()) continue;
+        double high = -1e30, low = 1e30;
+        for (const auto& q : bar->path) high = std::max(high, q.z), low = std::min(low, q.z);
+        y -= cm(high - low) * kZoom + mm(4);
+        std::string text = "N" + std::to_string(piece->number) + " " + std::to_string(piece->quantity) + " " + phi(piece->diameter) + " c/" +
+                           centimetres(piece->spacing) + " C=" + cutLength(piece->length);
+        if (piece->length > stock + 1e-9) text += " (emendar, traspasse " + centimetres(piece->lap) + ")";
+        if (bar->use == stairs::StairBarUse::Top) text += ", em cima no apoio";
+        bent(out, bar->path, {0, y - cm(low) * kZoom}, text);
+        y -= mm(5);
+    }
+    if (!tied.empty()) write(out, {0, y - mm(3)}, tied, kSmall);
+    return out;
+}
+
 // ---------------------------------------------------------------- agrupamento
 
 // Junta as peças de mesma chave, na ordem em que aparecem.
@@ -738,6 +905,21 @@ std::vector<Group> gather(const SheetData& data, Owner owner, const Key& keyOf) 
     return out;
 }
 long tenth(double metres) { return std::lround(metres * 1000); }
+}
+
+Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<Piece>& pieces, double stock) {
+    Drawing out;
+    if (!design.errors.empty()) return out;
+    // Da esquerda para a direita, com os títulos alinhados em cima.
+    double x = 0;
+    const auto place = [&](const Drawing& part) {
+        const Box box = part.bounds();
+        out.add(part, {x - box.x0, -box.y1});
+        x += box.width() + mm(14);
+    };
+    place(stairPlan(design));
+    for (std::size_t i = 0; i < design.plan.strips.size(); ++i) place(stairSection(design, i, pieces, stock));
+    return out;
 }
 
 std::vector<Sheet> reinforcementSheets(const SheetData& data) {
@@ -794,6 +976,33 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                      << tenth(d.ap) << ' ' << tenth(d.bp) << ' ' << d.fck << ' ' << f.soil;
              })) {
             kind.block(footingBlock(data, group));
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    if (data.stairs) {
+        Kind kind(data, "ARMAÇÃO DAS ESCADAS");
+        const auto of = [&](int id) {
+            return std::find_if(data.stairs->begin(), data.stairs->end(), [id](const auto& d) { return d.id == id; });
+        };
+        // Escadas iguais em pisos iguais saem num desenho só.
+        for (const auto& group : gather(data, Owner::Stair, [&](int id, std::ostream& key) {
+                 const auto& d = *of(id);
+                 const auto& s = m.stairs().at(id);
+                 key << tenth(d.h) << ' ' << d.fck << ' ' << tenth(s.cover) << ' ' << static_cast<int>(s.shape) << ' ' << s.left << ' '
+                     << s.direction << ' ' << s.carrier << ' ' << s.ground << ' ' << tenth(s.rise) << ' ' << s.risers1 << ' ' << s.risers2;
+                 for (double v : {s.tread, s.start, s.end, s.width1, s.width2, s.landing, s.gap}) key << ' ' << tenth(v);
+             })) {
+            const auto& d = *of(group.ids.front());
+            Drawing block = stairDrawing(d, group.pieces, data.stock);
+            double y = block.bounds().y1 + mm(5);
+            const double left = block.bounds().x0;
+            write(block, {left, y}, fckText(d.fck) + ", cobrimento " + centimetres(m.stairs().at(d.id).cover) + " cm" +
+                      (group.ids.size() > 1 ? ", cotas da primeira" : ""), kSmall);
+            y += mm(5);
+            const auto lines = wrap(group.names, 60);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {left, y}, lines[i], kTitle);
+            kind.block(block);
             kind.list(group);
         }
         kind.compose(out);

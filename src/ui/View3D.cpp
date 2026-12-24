@@ -133,7 +133,8 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     const std::tuple<const char*, QString, int> kindsShown[] = {{"showBeams", tr("Vigas"), Document::kBeams},
                                                                 {"showColumns", tr("Pilares"), Document::kColumns},
                                                                 {"showSlabs", tr("Lajes"), Document::kSlabs},
-                                                                {"showFootings", tr("Sapatas"), Document::kFootings}};
+                                                                {"showFootings", tr("Sapatas"), Document::kFootings},
+                                                                {"showStairs", tr("Escadas"), Document::kStairs}};
     for (const auto& [name, text, kind] : kindsShown) {
         auto* box = new QCheckBox(text);
         box->setObjectName(name);

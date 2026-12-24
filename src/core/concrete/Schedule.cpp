@@ -214,6 +214,28 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
         list.add(std::move(piece));
     }
 }
+
+void stair(const stairs::StairDesign& d, std::vector<Piece>& out) {
+    Params p;
+    p.fck = d.fck;
+    Numbering list(out);
+    for (const auto& bar : d.bars) {
+        Piece piece;
+        piece.owner = Owner::Stair, piece.id = d.id, piece.place = "ESC" + std::to_string(d.id);
+        piece.part = bar.strip;
+        switch (bar.use) {
+        case stairs::StairBarUse::Main: piece.use = BarUse::StairMain; break;
+        case stairs::StairBarUse::Crossing: piece.use = BarUse::StairCrossing; break;
+        case stairs::StairBarUse::Top: piece.use = BarUse::StairTop; break;
+        case stairs::StairBarUse::Distribution: piece.use = BarUse::StairDistribution; break;
+        }
+        piece.diameter = bar.diameter, piece.grade = steelGrade(bar.diameter, p.fyk);
+        piece.quantity = bar.count, piece.length = piece.straight = bar.length;
+        piece.spacing = bar.spacing;
+        piece.lap = lapLength(p, bar.diameter, true);
+        list.add(std::move(piece));
+    }
+}
 }
 
 double Piece::mass() const { return quantity * length * barMass(diameter); }
@@ -229,9 +251,16 @@ double lapLength(Params p, double diameter, bool good) {
     return std::ceil(std::max({lap, 15 * diameter, 0.20}) * 20 - 1e-6) / 20;
 }
 
+std::vector<Piece> stairPieces(const stairs::StairDesign& design) {
+    std::vector<Piece> out;
+    stair(design, out);
+    return out;
+}
+
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& all,
-                            const std::map<int, foundations::FootingDesign>& footings) {
+                            const std::map<int, foundations::FootingDesign>& footings,
+                            const std::vector<stairs::StairDesign>& stairs) {
     std::vector<Piece> out;
     for (const auto& [id, detail] : m.details()) {
         Piece base;
@@ -247,6 +276,8 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
     floors(m, all, out);
     for (const auto& [id, d] : footings)
         if (d.ok() && m.footings().count(id)) footing(m.footings().at(id), d, out);
+    for (const auto& d : stairs)
+        if (d.ok()) stair(d, out);
     return out;
 }
 }

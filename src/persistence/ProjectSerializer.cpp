@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorActions)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorStairs)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -232,6 +232,32 @@ Project fromJson(const std::string& text) {
             if (p.model.groups().count(s.value("group", 0))) slab.group = s.value("group", 0);
             if (!p.model.insertSlab(slab)) throw std::runtime_error("Laje inválida ou repetida.");
         }
+        for (const auto& s : j.value("stairs", Json::array())) {
+            model::Stair t;
+            t.id = s.at("id"), t.node = s.at("node"), t.material = s.at("material");
+            const int shape = s.at("shape");
+            if (shape < 0 || shape > 2) throw std::runtime_error("Tipo de escada desconhecido.");
+            t.shape = static_cast<model::StairShape>(shape);
+            t.dx = s.value("dx", 0.0), t.dy = s.value("dy", 0.0), t.direction = s.value("direction", 0);
+            t.left = s.value("left", true), t.rise = s.at("rise");
+            t.risers1 = s.at("risers1"), t.risers2 = s.value("risers2", 0), t.tread = s.at("tread");
+            t.start = s.value("start", 0.0), t.end = s.value("end", 0.0);
+            t.width1 = s.at("width1"), t.width2 = s.value("width2", t.width1);
+            t.landing = s.value("landing", t.landing), t.gap = s.value("gap", t.gap), t.carrier = s.value("carrier", 1);
+            t.ground = s.value("ground", false), t.thickness = s.at("thickness");
+            t.finishes = s.value("finishes", t.finishes), t.live = s.value("live", t.live);
+            t.cover = s.value("cover", t.cover), t.psi2 = s.value("psi2", t.psi2), t.phi = s.value("phi", 0.0);
+            if (p.model.groups().count(s.value("group", 0))) t.group = s.value("group", 0);
+            if (!p.model.insertStair(t)) throw std::runtime_error("Escada inválida ou repetida.");
+        }
+        for (const auto& s : j.value("elevators", Json::array())) {
+            model::Elevator e;
+            e.id = s.at("id"), e.corners = s.at("nodes").get<std::array<int, 4>>();
+            e.height = s.value("height", 0.0), e.machine = s.value("machine", 0.0), e.suspended = s.value("suspended", 0.0);
+            e.capacity = s.value("capacity", 0.0), e.impact = s.value("impact", e.impact), e.bearing = s.value("bearing", 0);
+            if (p.model.groups().count(s.value("group", 0))) e.group = s.value("group", 0);
+            if (!p.model.insertElevator(e)) throw std::runtime_error("Elevador inválido ou repetido.");
+        }
         for (const auto& d : j.value("details", Json::array())) {
             concrete::BeamDetail detail{d.at("id"), d.at("elements").get<std::vector<int>>(), {}};
             concrete::Params& params = detail.params;
@@ -284,12 +310,14 @@ std::string toJson(const Project& p) {
     for (const auto& [id, d] : p.model.details()) floors = floors || d.column;
     bool actions = false;
     for (const auto& [id, l] : p.model.loads()) actions = actions || l.action != model::Action::Permanent;
-    const int major = actions      ? kFormatMajorActions
+    const bool stairs = !p.model.stairs().empty() || !p.model.elevators().empty();
+    const int major = stairs       ? kFormatMajorStairs
+                      : actions    ? kFormatMajorActions
                       : floors     ? kFormatMajorFloors
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = actions || floors || spatial ? 0 : kFormatMinor;
+              minor = stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -443,6 +471,8 @@ std::string toJson(const Project& p) {
     j["details"] = details;
     j.erase("groups");
     for (const auto& [id, name] : p.model.groups()) j["groups"].push_back({{"id", id}, {"name", name}});
+    // Sem isto, lajes excluídas voltariam do arquivo lido.
+    j.erase("slabs");
     if (!p.model.slabs().empty()) {
         Json floors = Json::array();
         for (const auto& [id, s] : p.model.slabs())
@@ -451,6 +481,20 @@ std::string toJson(const Project& p) {
                               {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}, {"group", s.group}});
         j["slabs"] = floors;
     }
+    j.erase("stairs");
+    for (const auto& [id, t] : p.model.stairs())
+        j["stairs"].push_back({{"id", id}, {"node", t.node}, {"dx", t.dx}, {"dy", t.dy}, {"direction", t.direction},
+                               {"shape", static_cast<int>(t.shape)}, {"left", t.left}, {"rise", t.rise},
+                               {"risers1", t.risers1}, {"risers2", t.risers2}, {"tread", t.tread}, {"start", t.start},
+                               {"end", t.end}, {"width1", t.width1}, {"width2", t.width2}, {"landing", t.landing},
+                               {"gap", t.gap}, {"carrier", t.carrier}, {"ground", t.ground}, {"material", t.material},
+                               {"thickness", t.thickness}, {"finishes", t.finishes}, {"live", t.live}, {"cover", t.cover},
+                               {"psi2", t.psi2}, {"phi", t.phi}, {"group", t.group}});
+    j.erase("elevators");
+    for (const auto& [id, e] : p.model.elevators())
+        j["elevators"].push_back({{"id", id}, {"nodes", e.corners}, {"height", e.height}, {"machine", e.machine},
+                                  {"suspended", e.suspended}, {"capacity", e.capacity}, {"impact", e.impact},
+                                  {"bearing", e.bearing}, {"group", e.group}});
     j.erase("footings");
     for (const auto& [id, f] : p.model.footings())
         j["footings"].push_back({{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
