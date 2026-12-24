@@ -17,7 +17,16 @@ são copiados para este repositório.
   - Escada 2, em L: largura 127, h = 15; φ12,5 c/10 no 1º lance, que vai à viga do
     patamar, e φ10 c/10 no 2º. O SIGMA pede h de 14 cm, 5,8 e 5,0 cm²/m (projeto: 12,3 e
     7,9).
-- Situação: comparação do prédio ainda não feita. Só parte do memorial foi lida.
+- Comparação feita na 0.28.1 (24/12/2026), com as paredes medidas nas plantas e cortes
+  (platibanda 1,50 m; brinquedoteca 0,86 m acima da laje) e vento equivalente ao do projeto:
+  - Pilares, soma na base sem vento: projeto 2.083 tf, SIGMA 2.036 tf.
+  - Vigas, 213 valores: 127 a até 20% do projeto. Mediana SIGMA/projeto: M+ 1,08; M− 1,04;
+    V 0,94 (cortante no eixo do apoio, como o memorial).
+  - Momentos do SIGMA contra a armadura original, 300 seções: 225 atendem, 18 passam até 15%
+    e 57 passam mais de 15% (47 delas em apoios).
+  - Hipóteses adotadas: parede de 3,4 kN/m² (o bloco não está especificado); lajes com borda
+    livre ou recorte calculadas fora do SIGMA. Baldrames e fundação ficaram de fora.
+  - Testadas e descartadas como causa das diferenças: torção reduzida e pontas semirrígidas.
 - O memorial modela o poço do elevador só com vigas.
 - Ordem combinada: cargas nos pilares, esforços, deslocamentos e, por último, armadura.
 
