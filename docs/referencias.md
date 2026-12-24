@@ -27,6 +27,15 @@ são copiados para este repositório.
   - Hipóteses adotadas: parede de 3,4 kN/m² (o bloco não está especificado); lajes com borda
     livre ou recorte calculadas fora do SIGMA. Baldrames e fundação ficaram de fora.
   - Testadas e descartadas como causa das diferenças: torção reduzida e pontas semirrígidas.
+- Detalhamento no SIGMA com os esforços dele (24/12/2026), comparado com o aço das pranchas:
+  - Torção inteira: 16 vigas esmagam a biela. Com a torção reduzida (0,01), 62 de 64 vigas passam
+    em resistência, com 12% menos aço que o projeto (8.109 contra 9.220 kg; faltam cerca de
+    100 kg de emendas, que o SIGMA não conta).
+  - Esforços do projeto contra a resistência nova: cabem em 377 de 401 seções de viga.
+  - Pilares: com ligação rígida, 8 não passam e o resto leva 32% mais aço; com as pontas das vigas
+    semirrígidas, 3 não passam (P11, P16 e P18) e o resto fica 3% acima.
+  - Conferência da flexo-compressão: os esforços do projeto cabem na armadura do projeto em 74 de
+    75 trechos, pelo cálculo do SIGMA.
 - O memorial modela o poço do elevador só com vigas.
 - Ordem combinada: cargas nos pilares, esforços, deslocamentos e, por último, armadura.
 
@@ -38,12 +47,3 @@ são copiados para este repositório.
   https://drive.prefeitura.sp.gov.br/cidade/secretarias/upload/obras/Memorial%20Descritivo%20Estrutura.pdf
 - Memorial da CEI 8 salas:
   https://drive.prefeitura.sp.gov.br/cidade/secretarias/upload/obras/STR_MC_CEI8S_R00.pdf
-- Detalhamento no SIGMA com os esforços dele (24/12/2026), comparado com o aço das pranchas:
-  - Torção inteira: 16 vigas esmagam a biela. Com a torção reduzida (0,01), 62 de 64 vigas passam
-    em resistência, com 12% menos aço que o projeto (8.109 contra 9.220 kg; faltam cerca de
-    100 kg de emendas, que o SIGMA não conta).
-  - Esforços do projeto contra a resistência nova: cabem em 377 de 401 seções de viga.
-  - Pilares: com ligação rígida, 8 não passam e o resto leva 32% mais aço; com as pontas das vigas
-    semirrígidas, 3 não passam (P11, P16 e P18) e o resto fica 3% acima.
-  - Conferência da flexo-compressão: os esforços do projeto cabem na armadura do projeto em 74 de
-    75 trechos, pelo cálculo do SIGMA.
