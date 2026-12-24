@@ -568,6 +568,16 @@ void MainWindow::buildActions() {
                                     "distribui o vento entre os pórticos."));
     connect(diaphragmAction_, &QAction::triggered, this, [this](bool on) { setDiaphragm(on); });
     analyzeMenu->addAction(diaphragmAction_);
+    meshAction_ = action(tr("Todas as lajes por malha"), "actionSlabMesh", {}, [] {});
+    meshAction_->setCheckable(true);
+    meshAction_->setToolTip(tr("Placa sobre vigas que cedem, no lugar das charneiras plásticas. Pisos com laje em balanço, em L, com "
+                               "abertura ou borda sem viga usam a malha de qualquer jeito."));
+    connect(meshAction_, &QAction::triggered, this, [this](bool on) {
+        const Plot plot = currentPlot();
+        document_->setSlabMesh(on);
+        if (document_->solved()) showPlot(plot);
+    });
+    analyzeMenu->addAction(meshAction_);
     syncAnalysis();
 
     auto* plots = new QActionGroup(this);
@@ -610,6 +620,7 @@ void MainWindow::buildActions() {
     auto* tools = new QActionGroup(this);
     const auto tool = [&](const QString& text, const char* name, Qt::Key key, Canvas::Tool t) {
         auto* a = action(text, name, {QKeySequence(key)}, [this, t] {
+            if (t == Canvas::Tool::AddSlab && !spatialView()) setSpatialView(true);
             canvas_->setTool(t);
             view3d_->canvas()->setTool(t);
             if (spatialView()) view3d_->canvas()->setFocus();
@@ -622,6 +633,8 @@ void MainWindow::buildActions() {
     tool(tr("Selecionar (S)"), "toolSelect", Qt::Key_S, Canvas::Tool::Select)->setChecked(true);
     tool(tr("Nó (N)"), "toolNode", Qt::Key_N, Canvas::Tool::AddNode);
     tool(tr("Elemento (E)"), "toolElement", Qt::Key_E, Canvas::Tool::AddElement);
+    tool(tr("Laje livre (C)"), "toolSlab", Qt::Key_C, Canvas::Tool::AddSlab)
+        ->setToolTip(tr("Desenhar uma laje de qualquer contorno: em L, em balanço, com borda sem viga. Dentro de outra laje, abre um vão."));
     toolbar->addSeparator();
     tool(tr("Apoio (A)"), "toolSupport", Qt::Key_A, Canvas::Tool::AddSupport);
     tool(tr("Rótula (R)"), "toolHinge", Qt::Key_R, Canvas::Tool::AddHinge);
@@ -952,6 +965,7 @@ void MainWindow::syncAnalysis() {
         weightBox_->setChecked(document_->analysisOptions().selfWeight);
     }
     if (diaphragmAction_) diaphragmAction_->setChecked(document_->analysisOptions().diaphragm);
+    if (meshAction_) meshAction_->setChecked(document_->analysisOptions().slabMesh);
     if (deflectionEdit_) {
         const double ratio = document_->analysisOptions().deflectionRatio;
         deflectionEdit_->setText(ratio > 0 ? QString::number(ratio, 'g', 6).replace('.', ',') : QString());
@@ -1262,7 +1276,8 @@ void MainWindow::goToPending(const Pending& item) {
         case Pending::Target::Nodes: node(id), hidden = hidden || !document_->nodeShown(id); break;
         case Pending::Target::Slabs:
             if (!m.slabs().count(id)) break;
-            for (const int corner : m.slabs().at(id).corners) node(corner);
+            if (const auto shape = slabs::region(m, m.slabs().at(id)))
+                for (const auto& q : shape->outline) points.push_back({q[0], q[1], shape->z});
             hidden = hidden || !document_->slabShown(m.slabs().at(id));
             break;
         case Pending::Target::Footings:

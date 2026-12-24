@@ -192,7 +192,14 @@ public:
     bool putFootings(const std::map<int, model::Footing>& footings);
     // Lajes: cria nos vãos fechados (das barras ou nós escolhidos; vazios = todos),
     // altera ou exclui. Cada operação é um passo só de desfazer.
-    bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {});
+    // irregular: também nos vãos fechados que não são um retângulo (o piso deles passa à malha).
+    bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {}, bool irregular = false);
+    // Laje de contorno livre, com os dados da última laje usada; dentro de outra, abre um vão nela.
+    bool drawSlab(double z, const std::vector<model::PlanPoint>& outline);
+    // Os dados que a próxima laje desenhada recebe.
+    model::Slab slabTemplate() const;
+    void setSlabTemplate(const model::Slab& slab) { slabTemplate_ = slab; }
+    void setSlabMesh(bool on);
     bool editSlabs(const QSet<int>& ids, const model::Slab& model);
     bool changeSlabs(const QSet<int>& ids, const std::function<void(model::Slab&)>& change);
     bool removeSlabs(const QSet<int>& ids);
@@ -282,6 +289,7 @@ signals:
     void visibilityChanged();
 
 private:
+    std::optional<model::Slab> slabTemplate_;
     bool commit(const model::StructuralModel& next, const QString& text);
     bool refuse(const std::string& reason);
     template <class R> std::vector<concrete::LoadCase<R>> designCases() const;

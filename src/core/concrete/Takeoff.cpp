@@ -35,9 +35,9 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
     // O volume das lajes vai até o eixo das vigas: a sobreposição fica a favor.
     for (const auto& [id, slab] : m.slabs()) {
         const auto material = m.materials().find(slab.material);
-        const auto rect = slabs::rectangle(m, slab.corners);
-        if (material == m.materials().end() || !rect) continue;
-        const double volume = rect->lx() * rect->ly() * slab.thickness;
+        const auto shape = slabs::region(m, slab);
+        if (material == m.materials().end() || !shape) continue;
+        const double volume = shape->area() * slab.thickness;
         auto& item = volumes[slab.material];
         item.material = slab.material;
         item.name = material->second.name;

@@ -92,6 +92,28 @@ int indexOf(const std::vector<double>& values, double v) {
 }
 }
 
+PlateElement plateElement(double lx, double ly, double rigidity, double poisson) {
+    const double a = lx / 2, b = ly / 2;
+    const Element e = element(a, b, rigidity, poisson);
+    PlateElement out;
+    for (int r = 0; r < kTerms; ++r) {
+        out.load[static_cast<std::size_t>(r)] = e.load(r);
+        for (int c = 0; c < kTerms; ++c) out.stiffness[static_cast<std::size_t>(r * kTerms + c)] = e.stiffness(r, c);
+    }
+    for (int k = 0; k < 4; ++k) {
+        const double x = kCorners[k][0] * a, y = kCorners[k][1] * b;
+        const Row xx = terms(x, y, 2, 0) * e.inverse, yy = terms(x, y, 0, 2) * e.inverse, xy = terms(x, y, 1, 1) * e.inverse;
+        for (int c = 0; c < kTerms; ++c) {
+            auto& at = out.moments[static_cast<std::size_t>(k)];
+            const auto n = static_cast<std::size_t>(c);
+            at[0][n] = -rigidity * (xx(c) + poisson * yy(c));
+            at[1][n] = -rigidity * (yy(c) + poisson * xx(c));
+            at[2][n] = -rigidity * (1 - poisson) * xy(c);
+        }
+    }
+    return out;
+}
+
 std::vector<PlateField> solvePlates(const std::vector<PlatePanel>& panels, double size) {
     std::vector<PlateField> out(panels.size());
     if (panels.empty()) return out;

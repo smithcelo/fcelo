@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações) e 8.0 (escadas e elevadores)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores) e 9.0 (lajes de contorno livre e malha)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -129,3 +129,16 @@ as cargas deles.
 - `elevators[]`: `{id, group, nodes: [4 cantos no piso das cargas], height (m para baixo;
   0 = até a cota mais baixa), machine, suspended, capacity (N), impact, bearing (0 =
   quatro vigas, 1 = as duas paralelas a X, 2 = as duas paralelas a Y)}`.
+
+## Lajes de contorno livre e malha (9.0)
+
+Um projeto com laje de contorno livre, abertura, carga de borda ou com a malha ligada é gravado
+como 9.0: versões anteriores não teriam como calculá-lo. Os outros continuam nos formatos de
+antes, e abrem com o mesmo resultado.
+
+- `slabs[]`: além dos campos de sempre, `outline` ([[x, y], ...], m, a partir do nó de referência,
+  que é o primeiro de `nodes`; os outros três são 0), `openings` (lista de contornos, na mesma
+  origem) e `edgeLoad` (N/m, permanente, nas bordas livres). Sem `outline`, vale o retângulo dos
+  quatro nós. Os lados são paralelos a X ou Y.
+- `settings.analysis.slabMesh`: verdadeiro = malha em todos os pisos. Falso ou ausente = só nos
+  pisos com alguma laje de contorno livre, abertura, ou carga de borda.

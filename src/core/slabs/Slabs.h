@@ -11,12 +11,41 @@
 // cargas para as vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1).
 namespace viga::slabs {
 
+// Quando a malha substitui as charneiras.
+struct MeshOptions {
+    bool all = false;        // em todos os pisos; senão, só nos que têm laje que precisa dela
+    double torsion = 1;      // fração da rigidez à torção das vigas
+    bool perSlab = false;    // sobrecarga de cada laje em separado, para a alternância
+    bool operator==(const MeshOptions&) const = default;
+};
 // Retângulo em planta: x e y são os eixos horizontais da tela; z, a cota.
 struct Rect {
     double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z = 0;
     double lx() const { return x1 - x0; }
     double ly() const { return y1 - y0; }
 };
+
+// Contorno da laje em planta, com os lados paralelos a X e Y, e as aberturas. Coordenadas da
+// estrutura.
+struct Region {
+    double z = 0;
+    std::vector<model::PlanPoint> outline;
+    std::vector<std::vector<model::PlanPoint>> holes;
+    Rect box() const;
+    double area() const;                      // sem as aberturas
+    bool contains(double x, double y) const;  // dentro do contorno e fora das aberturas
+    // Retângulos que cobrem a laje sem se sobrepor, em faixas paralelas a X (ou a Y).
+    std::vector<Rect> parts(bool bandsAlongX = true) const;
+};
+// Vazio se a forma não serve; o motivo vai em problem.
+std::optional<Region> region(const model::StructuralModel& m, const model::Slab& slab, std::string* problem = nullptr);
+bool overlap(const Region& a, const Region& b);
+bool overlap(const Region& a, double x0, double x1, double y0, double y1);
+// Vãos fechados por vigas que não são um retângulo (em L, T, U...) e ainda sem laje.
+std::vector<Region> irregularBays(const model::StructuralModel& m);
+
+// O piso desta cota é calculado por malha?
+bool meshedFloor(const model::StructuralModel& m, double z, const MeshOptions& mesh);
 
 // Lados: 0 = y menor, 1 = x maior, 2 = y maior, 3 = x menor.
 inline constexpr const char* kEdgeNames[] = {"y menor", "x maior", "y maior", "x menor"};
@@ -39,7 +68,7 @@ struct Side {
 std::vector<Line> linesAt(const model::StructuralModel& m, double z);
 Side side(const Rect& r, int edge);
 // Motivo que impede a laje de entrar no cálculo; vazio se estiver certa.
-std::string check(const model::StructuralModel& m, const model::Slab& slab);
+std::string check(const model::StructuralModel& m, const model::Slab& slab, const MeshOptions& mesh = {});
 // Lado com outra laje do outro lado da viga: tratado como engastado.
 std::array<bool, 4> continuity(const model::StructuralModel& m, const model::Slab& slab);
 
@@ -70,6 +99,7 @@ struct Loaded {
     double selfWeight = 0;   // dos quais, peso próprio das lajes
     std::vector<std::string> errors;
     std::map<int, int> origin;  // carga acidental criada -> laje
+    int meshed = 0;             // lajes calculadas por malha
 };
-Loaded loaded(const model::StructuralModel& m, bool selfWeight);
+Loaded loaded(const model::StructuralModel& m, bool selfWeight, const MeshOptions& mesh = {});
 }

@@ -584,6 +584,21 @@ void slabSheets(const SheetData& data, Kind& kind) {
             const auto& r = s->rect;
             const double x0 = cm(r.x0), x1 = cm(r.x1), y0 = cm(r.y0), y1 = cm(r.y1), w = x1 - x0, h = y1 - y0;
             Group group{{s->id}, {"L" + std::to_string(s->id)}, {}};
+            if (s->meshed)
+                for (Drawing* d : {&bottom, &top}) {
+                    const auto loop = [&](const std::vector<model::PlanPoint>& points) {
+                        Path path{Layer::Concrete, {}, true, false};
+                        for (const auto& q : points) path.points.push_back({cm(q[0]), cm(q[1])});
+                        d->paths.push_back(std::move(path));
+                    };
+                    loop(s->region.outline);
+                    for (const auto& hole : s->region.holes) {
+                        loop(hole);
+                        const slabs::Rect r = slabs::Region{s->region.z, hole, {}}.box();
+                        d->line(Layer::Concrete, {cm(r.x0), cm(r.y0)}, {cm(r.x1), cm(r.y1)});
+                        d->line(Layer::Concrete, {cm(r.x0), cm(r.y1)}, {cm(r.x1), cm(r.y0)});
+                    }
+                }
             for (Drawing* d : {&bottom, &top}) {
                 write(*d, {x0 + 0.60 * w, y0 + 0.72 * h}, "L" + std::to_string(s->id), kTitle, Align::Center);
                 write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(4)}, "h=" + centimetres(s->h), kSmall, Align::Center);
@@ -593,6 +608,25 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 group.pieces.push_back(p);
                 const double half = cm(p.straight) / 2;
                 const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
+                if (p.placed) {
+                    const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening;
+                    Drawing& d = below ? bottom : top;
+                    upper = upper || !below;
+                    const double u0 = cm(p.alongX ? p.x0 : p.y0), u1 = cm(p.alongX ? p.x1 : p.y1), v0 = cm(p.alongX ? p.y0 : p.x0), v1 = cm(p.alongX ? p.y1 : p.x1);
+                    if (p.use == BarUse::SlabCorner || p.use == BarUse::SlabOpening) {
+                        if (p.use == BarUse::SlabCorner)
+                            top.paths.push_back({Layer::Steel, {{cm(p.x0), cm(p.y0)}, {cm(p.x1), cm(p.y0)}, {cm(p.x1), cm(p.y1)}, {cm(p.x0), cm(p.y1)}}, true, true});
+                        write(d, {(cm(p.x0) + cm(p.x1)) / 2, cm(p.y1) + mm(p.alongX ? 1 : 4.5)}, own + (p.alongX ? " X" : " Y"), kSmall, Align::Center);
+                    } else if (p.use == BarUse::SlabDistribution) {
+                        const double at = v0 + 0.8 * (v1 - v0);
+                        if (p.alongX) top.line(Layer::Steel, {u0, at}, {u1, at}, true), write(top, {u0 + 0.76 * (u1 - u0), at + mm(0.8)}, own, kSmall, Align::Center);
+                        else top.line(Layer::Steel, {at, u0}, {at, u1}, true), write(top, {at - mm(0.8), u0 + 0.74 * (u1 - u0)}, own, kSmall, Align::Center, 90);
+                    } else {
+                        spread(d, p.alongX, v0 + (p.alongX ? 0.38 : 0.30) * (v1 - v0), (u0 + u1) / 2 - half, (u0 + u1) / 2 + half, p.hook0, p.hook1, v0, v1,
+                               below ? spaced(p) : own, 0.60);
+                    }
+                    continue;
+                }
                 switch (p.use) {
                 case BarUse::SlabBottomX: spread(bottom, true, y0 + 0.38 * h, (x0 + x1) / 2 - half, (x0 + x1) / 2 + half, 0, 0, y0, y1, spaced(p), 0.60); break;
                 case BarUse::SlabBottomY: spread(bottom, false, x0 + 0.30 * w, (y0 + y1) / 2 - half, (y0 + y1) / 2 + half, 0, 0, x0, x1, spaced(p), 0.70); break;

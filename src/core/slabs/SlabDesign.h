@@ -1,4 +1,6 @@
 #pragma once
+#include "core/concrete/Params.h"
+#include "core/slabs/Floor.h"
 #include "core/slabs/Plate.h"
 #include "core/slabs/Slabs.h"
 
@@ -12,11 +14,17 @@
 namespace viga::slabs {
 
 // Distribution: barras que acompanham as de cima, na direção do apoio.
-enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution };
+// Opening: reforço em volta de uma abertura.
+enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening };
 
 struct SlabSteel {
     SlabFace face = SlabFace::BottomX;
     int edge = -1;            // lado, nas armaduras de cima
+    // Nas lajes por malha: a faixa em planta que as barras ocupam e a direção delas.
+    bool placed = false, alongX = true;
+    Rect band;
+    int support = -1;         // apoio que a barra de cima cruza, em SlabDesign::lines
+    double at = 0;            // coordenada desse apoio
     double md = 0;            // momento de cálculo (N·m/m)
     double required = 0;      // m²/m, já com o mínimo
     double diameter = 0, spacing = 0;  // spacing 0: não há solução
@@ -47,6 +55,21 @@ struct SlabDesign {
     double creep = 1.32;                // αf
     double deflection = 0, limit = 0;   // total e l/250
     double reaction = 0;                // N levados às vigas
+    // Calculada por malha: contorno real, apoios sobre vigas que cedem. continuous, top e
+    // corner não valem; os momentos negativos estão em lines.
+    bool meshed = false;
+    Region region;
+    struct Line {
+        SlabSupport support;
+        double moment = 0;              // característico, o maior sobre o apoio (N·m/m)
+        double shear = 0;               // de cálculo, a maior reação desta laje no apoio (N/m)
+        double reach = 0;               // até onde vão as barras de cima, dentro desta laje (m)
+    };
+    std::vector<Line> lines;
+    double topField = 0;                // maior momento de cima fora dos apoios
+    bool cantilever = false;            // tem trecho em balanço
+    double gammaN = 1;                  // coeficiente adicional dos balanços finos
+    double span = 0;                    // vão de referência da flecha (o dobro da maior distância a um apoio)
     std::vector<SlabSteel> steel;
     double steelMass = 0;
     bool ok() const { return errors.empty() && failures.empty(); }
@@ -57,9 +80,13 @@ double crackingFactor(double h, double d, double fck, double modulus, double mom
 // Cortante resistente sem estribos (19.4.1), por metro. ratio = As / d, até 0,02.
 double plainShear(const concrete::Params& p, double d, double ratio);
 
+// Bitola e espaçamento que dão s.required; spacing 0 se não houver.
+SlabSteel chooseBars(SlabSteel s, double forced, double h);
+double slabConcrete(const model::StructuralModel& m, const model::Slab& slab);  // fck usado no cálculo
+
 // Bitolas usadas nas lajes (m).
 const std::vector<double>& slabDiameters();
 // Todas as lajes do modelo, na ordem do número. selfWeight como no cálculo da estrutura.
 std::vector<SlabDesign> designSlabs(const model::StructuralModel& m, bool selfWeight, double gammaG = 1.4,
-                                    double gammaQ = 1.4);
+                                    double gammaQ = 1.4, const MeshOptions& mesh = {});
 }

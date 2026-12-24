@@ -1,4 +1,4 @@
-SIGMA 0.30.0
+SIGMA 0.31.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -16,7 +16,8 @@ PASSO A PASSO
   5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
   6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
-  7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas.
+  7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas, ou C para desenhar
+     uma de outro contorno (em L, em balanço, com abertura).
   8. Escadas e elevadores: tecle U.
   9. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
   As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
@@ -271,6 +272,8 @@ VER COM A SEÇÃO REAL (3D)
   - Vigas e lajes têm o topo na cota dos nós, como o piso. É só o desenho: o cálculo usa
     os eixos. Barra sem medidas (seção personalizada ou por definir) fica só com o eixo.
   - O memorial em PDF ganhou uma figura assim.
+  - Em estruturas grandes, cargas, nomes e valores somem enquanto a vista gira, anda ou
+    aproxima, e voltam ao parar. Assim o movimento não trava.
 
 O QUE FALTA PARA APROVAR (F8, ou a aba "O que falta")
   Uma lista só, da estrutura toda, com três situações:
@@ -484,7 +487,8 @@ DIAFRAGMA RÍGIDO (Analisar > Lajes como diafragma rígido)
   - Lajes vizinhas formam um só diafragma. Um nó preso por apoio fica de fora.
   - As vigas sob as lajes ficam sem força normal, que passa pela laje.
   - Desligado (ou sem lajes), as vigas repartem o vento sozinhas.
-  - Não use em pisos com aberturas grandes ou muito alongados.
+  - Não use em pisos com aberturas grandes ou muito alongados. A abertura de uma laje não
+    muda o diafragma.
 
 PAREDES (Analisar > Paredes sobre vigas, NBR 6120:2019)
   Selecione as vigas e escolha a alvenaria e o revestimento (tabela 2 da norma),
@@ -602,7 +606,8 @@ DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   γz > 1,1, use a análise P-Delta.
 
 LAJES MACIÇAS (tecla L)
-  A laje é um retângulo nivelado, com vigas nos quatro lados.
+  Aqui se criam as lajes que são um retângulo nivelado com vigas nos quatro lados. As
+  outras estão em LAJES DE CONTORNO LIVRE, logo abaixo.
   - "Criar em todos os vãos livres": uma laje em cada vão sem laje. Com barras ou
     nós selecionados antes de abrir, cria só nos vãos deles.
   - Dados: material (fck), espessura, revestimento, sobrecarga, ψ2, cobrimento e
@@ -623,10 +628,40 @@ LAJES MACIÇAS (tecla L)
   - Na janela: tabela, planta colorida (situação, flecha, Mx, My, Mxy) e o
     cálculo completo da laje escolhida.
   - Copiar um pavimento (Ctrl+C) leva as lajes junto.
-  Limites: só lajes retangulares, maciças, apoiadas nos quatro lados em vigas
-  consideradas indeformáveis; a flecha das vigas se soma à da laje; a carga é
-  aplicada em todos os vãos ao mesmo tempo; sem paredes sobre
-  a laje, balanços, aberturas ou punção.
+  Limites deste método: as vigas são consideradas indeformáveis, e a flecha delas se soma
+  à da laje; a carga é aplicada em todos os vãos ao mesmo tempo; sem paredes sobre a laje;
+  não calcula a armadura negativa nas bordas sem laje vizinha (a malha calcula).
+
+LAJES DE CONTORNO LIVRE E CÁLCULO POR MALHA
+  Desenhar (tecla C, botão "Laje livre"; abre a vista 3D):
+  - Dois cliques em cantos opostos fazem um retângulo. Para um L, T ou U, clique canto a
+    canto e feche no primeiro, ou com Enter. Esc volta um canto. Também dá para digitar X
+    e Y. Os lados seguem X ou Y, e todos os cantos ficam na mesma cota.
+  - Lado sem viga é borda livre. Laje que passa da viga é balanço.
+  - Contorno desenhado dentro de uma laje que já existe abre um vão nela. "Fechar as
+    aberturas", no painel da direita, desfaz.
+  - A laje nasce com os dados da última. Mude no painel: sobrecarga, revestimento,
+    espessura e "Carga na borda livre" (guarda-corpo ou mureta, em kN/m).
+  - Vãos em L, T ou U fechados por vigas: na janela das lajes (L), marque "Também nos vãos
+    em L, T ou U" e crie todos de uma vez.
+  Cálculo: o piso que tem uma laje dessas passa a ser calculado por malha, inteiro. Os
+  outros continuam nas charneiras. "Todas as lajes por malha" (menu Analisar, ou na janela
+  das lajes) usa a malha em todos os pisos.
+  - A malha é uma placa contínua, com elementos de até 50 cm, ligada às vigas e aos pilares.
+    As vigas cedem e giram com a rigidez delas: viga flexível recebe menos carga, e a
+    laje e as vigas rígidas recebem mais. Nas charneiras, cada viga recebe a área dela,
+    ceda ou não.
+  - As vigas recebem carga distribuída e torção; os pilares, a parte que vai direto a eles.
+  - Armaduras: embaixo em faixas que seguem o contorno; em cima sobre cada viga, inclusive
+    nas bordas; malha nos cantos; reforço em volta das aberturas (repõe as barras cortadas).
+  - Junto de pilares e encontros de vigas a placa tem picos. O momento vale pela média em
+    meio vão da viga, e o cortante, no contorno a 2d do pilar.
+  - Balanço com menos de 19 cm: momentos e cortante multiplicados por γn = 1,95 − 0,05h
+    (NBR 6118, 13.2.4.1), com 10 cm no mínimo. Confira o item na norma.
+  - Flecha: a da laje, com as vigas sem descer; limite l/250, com l igual ao dobro da maior
+    distância até um apoio (num balanço, o dobro dele).
+  Não faz: lados inclinados ou curvos, laje apoiada direto no pilar (aparece como erro: a
+  punção não é calculada), carga concentrada ou parede sobre a laje.
 
 ESCADAS E ELEVADORES (tecla U)
   Escada de laje maciça, armada no sentido do lance, com degraus retos: reta (com ou
@@ -789,7 +824,7 @@ DIAGRAMAS
 
 LIMITES DESTA VERSÃO
   Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças
-  retangulares, análise estática linear e de 2ª ordem, flambagem elástica e
+  com lados paralelos a X e Y, análise estática linear e de 2ª ordem, flambagem elástica e
   frequências naturais, escadas retas, em L e em U. Não entram: deformação por cortante, rótulas plásticas,
   empenamento na torção, flambagem lateral com torção e sismo. Molas
   são só de rotação, lineares.

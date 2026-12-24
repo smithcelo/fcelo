@@ -44,6 +44,7 @@ public:
     // Valor mostrado no campo: o travado ou o do ponto sob o mouse.
     std::optional<double> shown(Field field) const;
     std::optional<model::Point3> start() const { return start_; }  // início da barra em desenho
+    const std::vector<model::Point3>& slabPath() const { return path_; }
     std::optional<view::Placed> current() const;                   // onde o próximo clique cairia
     // Apoio e carga a criar: os mesmos valores das ferramentas do desenho 2D.
     void setOptions(const Canvas* options) { options_ = options; }
@@ -80,6 +81,8 @@ public:
     // nas formas de flambagem e vibração valem os eixos.
     enum Solids { SolidBeams = 1, SolidColumns = 2, SolidSlabs = 4, SolidFootings = 8, SolidStairs = 16, AllSolids = 31 };
     unsigned solids() const { return solids_; }
+    // Girando, arrastando ou aproximando uma estrutura grande: o quadro sai sem cargas nem textos.
+    bool lightFrame() const;
     void setSolids(unsigned solids);
     const view::SolidImage& solidImage() const { return solidImage_; }  // do último desenho
     // Desenha a cena em outro lugar, na resolução dele (figuras do memorial).
@@ -148,6 +151,12 @@ private:
     view::Placed placeAt(QPointF screen) const;
     model::Point3 through() const;
     void act(model::Point3 at);
+    void addCorner(model::Point3 at);  // ferramenta de laje
+    void closeSlab();
+    bool drawing() const {
+        return tool_ == Canvas::Tool::AddNode || tool_ == Canvas::Tool::AddElement || tool_ == Canvas::Tool::AddSlab;
+    }
+    bool inView(const model::Slab& slab) const;
     void click(QPointF screen, Qt::KeyboardModifiers modifiers);
     std::optional<int> nodeUnder(QPointF screen, double radius) const;
     std::optional<int> elementUnder(QPointF screen, double radius) const;
@@ -240,9 +249,11 @@ private:
     bool automaticZ_ = true;  // o Z = 0 inicial, que o usuário não digitou
     bool relative_ = false;
     std::optional<model::Point3> start_, last_;
+    std::vector<model::Point3> path_;  // cantos da laje em desenho
     Show show_ = Show::All;
     double level_ = 0;
     QSet<int> isolatedNodes_, isolatedElements_;
+    QTimer* settle_ = nullptr;  // corre enquanto a roda do mouse gira
     std::optional<QPointF> cursor_, pan_, orbit_;
     QPointF pressed_;
     bool fitted_ = true;

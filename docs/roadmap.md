@@ -24,18 +24,18 @@ elevador (0.28.0). Correção do vento em prédios com patamares ou nós no meio
 pilares, achada na comparação com a creche (0.28.1). Ligações viga-pilar flexibilizadas,
 torção de compatibilidade, emendas no peso do aço e armadura dupla em flexão composta,
 também vindas dessa comparação (0.29.0). Vista 3D com a seção real por tipo de peça e lista
-do que falta para aprovar (0.30.0).
+do que falta para aprovar (0.30.0). Lajes de contorno livre (L, balanço, abertura, borda sem
+viga) calculadas por malha, e giro 3D mais leve (0.31.0).
 
-Combinado para as próximas: lajes por malha (balanço, L, abertura, borda sem viga),
-treliçadas e nervuradas; pilar-parede, em L e circular; blocos sobre estacas, sapata de
+Combinado para as próximas: lajes treliçadas e nervuradas; pilar-parede, em L e circular; blocos sobre estacas, sapata de
 divisa e associada e vigas baldrame.
 
 Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
 funções novas antes disso.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção, sapatas associadas ou de divisa, pilar-parede e lajes que não sejam
-retângulos com vigas nos quatro lados.
+sismo, punção, sapatas associadas ou de divisa, pilar-parede e lajes com lados
+inclinados, apoiadas direto em pilares, treliçadas ou nervuradas.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

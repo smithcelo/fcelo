@@ -5,6 +5,7 @@
 #include "ui/PresetItems.h"
 #include "ui/ResultsText.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -69,17 +70,32 @@ QList<int> SlabPlanDrawing::shown() const {
     return out;
 }
 
-QRectF SlabPlanDrawing::screenRect(const slabs::Rect& r) const {
+QPointF SlabPlanDrawing::screenPoint(double x, double y) const {
     const double w = std::max(x1_ - x0_, 1e-6), h = std::max(y1_ - y0_, 1e-6);
     const double scale = std::min((width() - 2 * kMargin) / w, (height() - 2 * kMargin - kLegend) / h);
     const double left = (width() - w * scale) / 2, top = kMargin + (height() - 2 * kMargin - kLegend - h * scale) / 2;
-    const auto point = [&](double x, double y) { return QPointF(left + (x - x0_) * scale, top + (y1_ - y) * scale); };
-    return {point(r.x0, r.y1), point(r.x1, r.y0)};
+    return {left + (x - x0_) * scale, top + (y1_ - y) * scale};
+}
+
+QRectF SlabPlanDrawing::screenRect(const slabs::Rect& r) const { return {screenPoint(r.x0, r.y1), screenPoint(r.x1, r.y0)}; }
+
+QPainterPath SlabPlanDrawing::outline(const slabs::Region& region) const {
+    QPainterPath out;
+    out.setFillRule(Qt::OddEvenFill);
+    const auto add = [&](const std::vector<model::PlanPoint>& loop) {
+        QPolygonF polygon;
+        for (const auto& q : loop) polygon << screenPoint(q[0], q[1]);
+        out.addPolygon(polygon);
+        out.closeSubpath();
+    };
+    add(region.outline);
+    for (const auto& hole : region.holes) add(hole);
+    return out;
 }
 
 int SlabPlanDrawing::slabAt(const QPointF& point) const {
     for (const auto& d : floors_)
-        if (screenRect(d.rect).contains(point)) return d.id;
+        if (outline(d.region).contains(point)) return d.id;
     return 0;
 }
 
@@ -109,12 +125,12 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
         for (const auto& q : d.field.points) largest = std::max(largest, std::abs(value(d, q)));
 
     for (const auto& d : floors_) {
-        const QRectF box = screenRect(d.rect);
         if (quantity_ == Quantity::Situation) {
-            p.fillRect(box, d.failures.empty() ? QColor(215, 238, 218) : QColor(250, 208, 204));
+            p.fillPath(outline(d.region), d.failures.empty() ? QColor(215, 238, 218) : QColor(250, 208, 204));
         } else if (d.field.nx > 0 && d.field.ny > 0) {
             for (int j = 0; j < d.field.ny; ++j)
                 for (int i = 0; i < d.field.nx; ++i) {
+                    if (!d.field.covers(i, j)) continue;
                     double mean = 0;
                     for (int k = 0; k < 4; ++k) mean += value(d, d.field.at(i + k % 2, j + k / 2)) / 4;
                     QColor colour = quantity_ == Quantity::Deflection
@@ -129,18 +145,24 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
     }
     p.setRenderHint(QPainter::Antialiasing);
     for (const auto& d : floors_) {
-        const QRectF box = screenRect(d.rect);
+        const QRectF whole = screenRect(d.rect);
         const bool marked = marked_.contains(d.id);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(marked ? QColor(230, 126, 34) : QColor(60, 65, 75), marked ? 3 : 1.5));
-        p.drawRect(box);
+        p.drawPath(outline(d.region));
         // Lados contínuos: traço duplo por dentro.
-        const QLineF edges[4] = {{box.bottomLeft(), box.bottomRight()}, {box.topRight(), box.bottomRight()},
-                                 {box.topLeft(), box.topRight()}, {box.topLeft(), box.bottomLeft()}};
+        const QLineF edges[4] = {{whole.bottomLeft(), whole.bottomRight()}, {whole.topRight(), whole.bottomRight()},
+                                 {whole.topLeft(), whole.topRight()}, {whole.topLeft(), whole.bottomLeft()}};
         const QPointF inward[4] = {{0, -4}, {-4, 0}, {0, 4}, {4, 0}};
         p.setPen(QPen(QColor(60, 65, 75), 1.5, Qt::DashLine));
         for (int e = 0; e < 4; ++e)
             if (d.continuous[static_cast<std::size_t>(e)]) p.drawLine(edges[e].translated(inward[e]));
+        // Por malha: traço cheio e grosso onde há viga.
+        p.setPen(QPen(QColor(60, 65, 75), 3.5));
+        for (const auto& l : d.lines) {
+            const auto& s = l.support;
+            p.drawLine(s.alongX ? QLineF(screenPoint(s.from, s.at), screenPoint(s.to, s.at)) : QLineF(screenPoint(s.at, s.from), screenPoint(s.at, s.to)));
+        }
 
         QStringList text{QString("L%1").arg(d.id), tr("h = %1 cm").arg(decimal(d.h * 100, 0))};
         if (quantity_ == Quantity::Deflection)
@@ -150,7 +172,11 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
                 if (s.face == slabs::SlabFace::BottomX) text << "x: " + slabSteelChoice(s);
                 if (s.face == slabs::SlabFace::BottomY) text << "y: " + slabSteelChoice(s);
             }
+        text.removeDuplicates();
         const QString label = text.join('\n');
+        // O nome vai na maior parte da laje; num retângulo, no centro.
+        const auto parts = d.region.parts();
+        const QRectF box = screenRect(*std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.lx() * a.ly() < b.lx() * b.ly(); }));
         const QRectF needed = p.boundingRect(box, Qt::AlignCenter, label);
         if (needed.width() <= box.width() && needed.height() <= box.height()) {
             p.fillRect(needed.adjusted(-3, -1, 3, 1), QColor(255, 255, 255, 215));
@@ -165,7 +191,8 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
     QString legend;
     switch (quantity_) {
     case Quantity::Situation:
-        legend = tr("Verde atende, vermelho não atende. Tracejado: lado contínuo (engastado).");
+        legend = tr("Verde atende, vermelho não atende. Tracejado: lado contínuo (engastado). Linha grossa: "
+                    "viga de um piso por malha.");
         break;
     case Quantity::Deflection:
         legend = tr("Flecha total / l/250: verde até 60%, verde-amarelo até 80%, amarelo até 100%, vermelho acima. "
@@ -217,6 +244,8 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     psi_->addItem(tr("0,6 — depósito, garagem"), 0.6);
     form->addRow(tr("ψ2 (flecha)"), psi_);
     field(cover_, "slabCover", tr("Cobrimento (cm)"), 2.5);
+    field(edge_, "slabEdgeLoad", tr("Carga na borda livre (kN/m)"), 0,
+          tr("Permanente: guarda-corpo, mureta ou parede na borda sem viga."));
     phi_ = new QComboBox;
     phi_->setObjectName("slabPhi");
     phi_->addItem(tr("Automática"), 0.0);
@@ -234,7 +263,8 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
                                                                   : tr("Criar nos vãos selecionados"),
                           "slabCreate", [this] {
                               if (const auto slab = readForm()) {
-                                  document_->createSlabs(*slab, elements_, nodes_);
+                                  document_->setSlabTemplate(*slab);
+                                  document_->createSlabs(*slab, elements_, nodes_, irregular_->isChecked());
                                   refresh();
                               }
                           });
@@ -245,6 +275,7 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
             return;
         }
         if (const auto slab = readForm()) {
+            document_->setSlabTemplate(*slab);
             document_->editSlabs(ids, *slab);
             refresh();
         }
@@ -261,12 +292,23 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     auto* leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->addLayout(form);
+    irregular_ = new QCheckBox(tr("Também nos vãos em L, T ou U"));
+    irregular_->setObjectName("slabIrregular");
+    irregular_->setToolTip(tr("O piso com uma laje dessas passa a ser calculado por malha."));
+    irregular_->setVisible(elements_.isEmpty() && nodes_.isEmpty());
+    leftLayout->addWidget(irregular_);
     leftLayout->addWidget(create);
     leftLayout->addWidget(apply);
     leftLayout->addWidget(erase);
-    auto* hint = new QLabel(tr("A laje se apoia em vigas nos quatro lados, num retângulo nivelado. As cargas vão "
-                               "para as vigas quando a estrutura é calculada (F5). Laje vizinha do outro lado da "
-                               "viga conta como continuidade.\n\nPara repetir um pavimento, selecione e copie com "
+    mesh_ = new QCheckBox(tr("Calcular todas por malha"));
+    mesh_->setObjectName("slabMeshAll");
+    mesh_->setChecked(document_->analysisOptions().slabMesh);
+    mesh_->setToolTip(tr("Placa contínua sobre vigas que cedem, no lugar das charneiras plásticas. Muda as cargas das vigas."));
+    connect(mesh_, &QCheckBox::toggled, this, [this](bool on) { document_->setSlabMesh(on); });
+    leftLayout->addWidget(mesh_);
+    auto* hint = new QLabel(tr("Aqui se criam as lajes com vigas em volta. Para uma laje em balanço, com borda sem viga ou com "
+                               "abertura, feche esta janela e desenhe com a ferramenta Laje livre (C): o piso dela "
+                               "é calculado por malha. As cargas vão para as vigas no cálculo (F5).\n\nPara repetir um pavimento, selecione e copie com "
                                "Ctrl+C: as lajes vão junto."));
     hint->setWordWrap(true);
     leftLayout->addWidget(hint);
@@ -359,7 +401,8 @@ std::optional<model::Slab> SlabDialog::readForm() {
         {thickness_, {&slab.thickness, 1e-2}},
         {finishes_, {&slab.finishes, 1e3}},
         {live_, {&slab.live, 1e3}},
-        {cover_, {&slab.cover, 1e-2}}};
+        {cover_, {&slab.cover, 1e-2}},
+        {edge_, {&slab.edgeLoad, 1e3}}};
     for (const auto& [edit, target] : fields) {
         const auto value = units::parseDecimal(edit->text().toStdString());
         if (!value) {
@@ -381,6 +424,7 @@ void SlabDialog::loadForm(const model::Slab& slab) {
     finishes_->setText(plain(slab.finishes / 1000));
     live_->setText(plain(slab.live / 1000));
     cover_->setText(plain(slab.cover * 100));
+    edge_->setText(plain(slab.edgeLoad / 1000));
     const auto pick = [](QComboBox* box, double value) {
         for (int i = 0; i < box->count(); ++i)
             if (std::abs(box->itemData(i).toDouble() - value) < 1e-9) box->setCurrentIndex(i);
@@ -406,6 +450,10 @@ void SlabDialog::select(int id) {
 
 void SlabDialog::refresh() {
     const auto keep = marked();
+    {
+        const QSignalBlocker block(mesh_);
+        mesh_->setChecked(document_->analysisOptions().slabMesh);
+    }
     filling_ = true;
     // Um concreto pronto que entrou no projeto passa a ter o número dele.
     const QString concreteName = material_->currentText();
@@ -426,7 +474,9 @@ void SlabDialog::refresh() {
         const QStringList cells{
             QString("L%1").arg(d.id),
             solved ? decimal(d.rect.z, 2) : QString("—"),
-            solved ? decimal(d.rect.lx(), 2) + " × " + decimal(d.rect.ly(), 2) : QString("—"),
+            solved ? decimal(d.rect.lx(), 2) + " × " + decimal(d.rect.ly(), 2) +
+                         (d.region.area() < d.rect.lx() * d.rect.ly() - 1e-6 ? " (" + decimal(d.region.area(), 2) + " m²)" : QString())
+                   : QString("—"),
             decimal(d.h * 100, 0),
             solved ? decimal(d.load / 1000, 2) : QString("—"),
             solved ? decimal(d.deflection * 1000, 1) + " / " + decimal(d.limit * 1000, 1) : QString("—"),

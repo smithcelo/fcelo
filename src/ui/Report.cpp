@@ -380,6 +380,9 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (spatial && !m.slabs().empty())
         criteria << (options.diaphragm ? "Lajes consideradas como diafragma rígido no plano de cada piso."
                                        : "Lajes sem efeito de diafragma: só levam carga às vigas.");
+    if (!doc.slabDesigns().empty() && std::any_of(doc.slabDesigns().begin(), doc.slabDesigns().end(), [](const auto& d) { return d.meshed; }))
+        criteria << QString("Lajes por malha de placa sobre vigas deformáveis (elementos de no máximo 50 cm), em %1.")
+                        .arg(options.slabMesh ? "todos os pisos" : "cada piso com laje de contorno livre, abertura ou borda sem viga");
     if (options.combinations.enabled && options.combinations.alternate)
         criteria << "Sobrecarga também em vãos alternados e em vãos vizinhos (NBR 6118, 14.6.6.3).";
     if (options.physicalNonlinearity)
@@ -463,12 +466,12 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         out += "<p><i>Tabela refeita com a geometria atual; as forças aplicadas são as listadas acima.</i></p>";
     }
     if (!m.slabs().empty()) {
-        out += "<p>Cargas de área das lajes (levadas às vigas pelas charneiras plásticas, NBR 6118, "
-               "14.7.6.1):</p>" +
-               table({"Laje", "h (cm)", "Revestimento (kN/m²)", "Sobrecarga (kN/m²)", "ψ2"});
+        out += "<p>Cargas de área das lajes, levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1) ou, nos pisos "
+               "calculados assim, pela malha:</p>" +
+               table({"Laje", "h (cm)", "Revestimento (kN/m²)", "Sobrecarga (kN/m²)", "ψ2", "Borda livre (kN/m)"});
         for (const auto& [id, slab] : m.slabs())
             out += row({QString("L%1").arg(id), num(slab.thickness * 100, 0), kilo(slab.finishes),
-                        kilo(slab.live), trimmed(slab.psi2)});
+                        kilo(slab.live), trimmed(slab.psi2), slab.edgeLoad > 0 ? kilo(slab.edgeLoad) : QString("—")});
         out += "</table>";
     }
 
@@ -527,7 +530,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     out += QString("<h2>%1. Limitações</h2>").arg(chapter);
     out += "<p>Este memorial é gerado por programa e precisa ser conferido por um engenheiro responsável. Não há "
            "ligações, sismo, fogo nem fissuração dos pilares. As lajes "
-           "consideram apoios indeformáveis nas vigas e carga em todos os vãos ao mesmo tempo. As escadas entram como carga nas vigas, sem travar os pisos, "
+           "fora da malha consideram apoios indeformáveis nas vigas, e todas são dimensionadas com carga em todos os vãos ao mesmo tempo. As escadas entram como carga nas vigas, sem travar os pisos, "
            "e os elevadores, só com as cargas informadas. A flecha das vigas "
            "detalhadas inclui fissuração e fluência; a das outras é a da seção bruta. " +
            QString(options.combinations.enabled

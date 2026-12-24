@@ -1333,7 +1333,7 @@ Vibration vibrate(const StructuralModel& m, const VibrationSettings& settings) {
     Vibration out;
     // Lajes, escadas e elevadores entram como cargas (e, portanto, massa) nas vigas.
     if (stairs::any(m)) {
-        const stairs::Floors floor = stairs::pour(m, true);
+        const stairs::Floors floor = stairs::pour(m, true, {settings.slabMesh, settings.torsionStiffness, false});
         if (!floor.errors.empty()) {
             out.errors = floor.errors;
             return out;

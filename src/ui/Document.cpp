@@ -1,5 +1,7 @@
 #include "ui/Document.h"
 
+#include "core/materials/Material.h"
+
 #include "core/materials/Presets.h"
 #include "core/solver/Joints.h"
 #include "core/units/Number.h"
@@ -441,6 +443,7 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     settings.torsionStiffness = project_.analysis.torsionStiffness;
     settings.physicalNonlinearity = project_.analysis.physicalNonlinearity;
     settings.diaphragm = project_.analysis.diaphragm;
+    settings.slabMesh = project_.analysis.slabMesh;
     auto model = project_.model;
     solver::softenJoints(model, project_.analysis);
     auto result = solver::vibrate(model, settings);
@@ -455,16 +458,98 @@ bool Document::vibrate(solver::VibrationSettings settings) {
 const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
     if (!floors_) {
         const auto& c = project_.analysis.combinations;
-        floors_ = c.enabled ? slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ)
-                            : slabs::designSlabs(project_.model, project_.analysis.selfWeight);
+        const slabs::MeshOptions mesh{project_.analysis.slabMesh, project_.analysis.torsionStiffness, false};
+        floors_ = c.enabled ? slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ, mesh)
+                            : slabs::designSlabs(project_.model, project_.analysis.selfWeight, 1.4, 1.4, mesh);
     }
     return *floors_;
 }
 
-bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, const QSet<int>& nodes) {
+namespace {
+// O contorno passa a valer a partir de um nó do piso: o que coincide com um canto ou o mais próximo.
+bool anchorSlab(const model::StructuralModel& m, double z, const std::vector<model::PlanPoint>& outline, model::Slab& slab) {
+    double best = 1e30;
+    int node = 0;
+    for (const auto& [id, n] : m.nodes()) {
+        const auto p = m.point3d(id);
+        if (std::abs(p.z - z) > model::kCoincidence) continue;
+        for (const auto& q : outline)
+            if (const double d = std::hypot(p.x - q[0], p.y - q[1]); d < best - 1e-9) best = d, node = id;
+    }
+    if (!node) return false;
+    const auto at = m.point3d(node);
+    slab.corners = {node, 0, 0, 0};
+    slab.outline.clear(), slab.openings.clear();
+    for (const auto& q : outline) slab.outline.push_back({q[0] - at.x, q[1] - at.y});
+    return true;
+}
+}
+
+model::Slab Document::slabTemplate() const {
+    const auto& slabs = project_.model.slabs();
+    model::Slab out;
+    if (slabTemplate_) out = *slabTemplate_;
+    else if (!slabs.empty()) out = slabs.rbegin()->second;
+    else out.thickness = 0.12;
+    if (!project_.model.materials().count(out.material)) {
+        out.material = 0;
+        for (const auto& [id, material] : project_.model.materials())
+            if (!out.material && model::looksConcrete(material)) out.material = id;
+    }
+    out.id = 0, out.group = 0;
+    out.corners = {}, out.outline.clear(), out.openings.clear();
+    return out;
+}
+
+bool Document::drawSlab(double z, const std::vector<model::PlanPoint>& outline) {
+    auto next = project_.model;
+    auto slab = slabTemplate();
+    if (!slab.material) return refuse("Cadastre um material de concreto primeiro.");
+    if (!anchorSlab(next, z, outline, slab)) return refuse("Não há nenhum nó nesta cota: a laje precisa de vigas ou pilares.");
+    std::string problem;
+    const auto shape = slabs::region(next, slab, &problem);
+    if (!shape) return refuse("Laje não criada: " + problem + ".");
+    const slabs::MeshOptions mesh{true};
+    const bool before = slabs::meshedFloor(next, z, {project_.analysis.slabMesh});
+    // Dentro de outra laje: abertura.
+    for (const auto& [id, other] : project_.model.slabs()) {
+        const auto around = slabs::region(next, other);
+        if (!around || !slabs::overlap(*around, *shape)) continue;
+        auto holed = other;  // commit troca o modelo: id e other deixam de valer
+        const auto at = next.point3d(holed.corners[0]);
+        auto& hole = holed.openings.emplace_back();
+        for (const auto& q : outline) hole.push_back({q[0] - at.x, q[1] - at.y});
+        if (!slabs::region(next, holed, &problem)) return refuse("O contorno pega só parte da laje L" + std::to_string(id) + ": " + problem + ".");
+        if (const auto error = next.putSlab(holed)) return refuse(*error);
+        if (!commit(next, tr("Abertura na laje"))) return false;
+        emit message(tr("Abertura feita na laje L%1.").arg(holed.id) + (before ? QString() : " " + tr("Este piso passa a ser calculado por malha.")));
+        return true;
+    }
+    int made = 0;
+    if (const auto error = next.putSlab(slab, &made)) return refuse(*error);
+    if (const auto wrong = slabs::check(next, next.slabs().at(made), mesh); !wrong.empty()) return refuse("Laje não criada: " + wrong + ".");
+    if (!commit(next, tr("Laje de contorno livre"))) return false;
+    selectSlabs({made});
+    emit message(tr("Laje L%1 criada, com h = %2 cm. Confira os dados no painel Propriedades.")
+                     .arg(made).arg(QString::number(slab.thickness * 100, 'g', 4).replace('.', ',')) +
+                 (before ? QString() : " " + tr("Este piso passa a ser calculado por malha.")));
+    return true;
+}
+
+void Document::setSlabMesh(bool on) {
+    auto options = project_.analysis;
+    if (options.slabMesh == on) return;
+    const bool had = solved();
+    options.slabMesh = on;
+    setAnalysisOptions(options);
+    if (had) analyze();
+}
+
+bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, const QSet<int>& nodes, bool irregular) {
     const auto found = slabs::bays(project_.model, std::set<model::ElementId>(elements.begin(), elements.end()),
                                    std::set<model::NodeId>(nodes.begin(), nodes.end()));
-    if (found.empty())
+    const auto odd = irregular && elements.isEmpty() && nodes.isEmpty() ? slabs::irregularBays(project_.model) : std::vector<slabs::Region>{};
+    if (found.empty() && odd.empty())
         return refuse(elements.isEmpty() && nodes.isEmpty()
                           ? "Não há vão livre: a laje precisa de vigas nos quatro lados, num retângulo nivelado."
                           : "Não há vão livre entre as barras ou nós selecionados.");
@@ -487,7 +572,21 @@ bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, 
         // Vão de escada ou de elevador continua aberto.
         if (over(made)) next.removeSlab(made), ++skipped;
     }
-    const auto created = static_cast<int>(found.size()) - skipped;
+    for (const auto& bay : odd) {
+        auto slab = model;
+        slab.id = 0;
+        slab.material = adoptMaterial(next, slab.material);
+        if (!anchorSlab(next, bay.z, bay.outline, slab)) continue;
+        const auto at = next.point3d(slab.corners[0]);
+        for (const auto& hole : bay.holes) {
+            auto& opening = slab.openings.emplace_back();
+            for (const auto& q : hole) opening.push_back({q[0] - at.x, q[1] - at.y});
+        }
+        int made = 0;
+        if (const auto error = next.putSlab(slab, &made)) return refuse(*error);
+        if (over(made)) next.removeSlab(made), ++skipped;
+    }
+    const auto created = static_cast<int>(found.size() + odd.size()) - skipped;
     if (!created) return refuse("Os vãos livres são de escada ou de elevador: ali não há laje.");
     if (!commit(next, tr("Lajes"))) return false;
     emit message(tr("%1 laje(s) criada(s).").arg(created) +
@@ -600,7 +699,7 @@ bool Document::editSlabs(const QSet<int>& ids, const model::Slab& model) {
         if (!next.slabs().count(id)) continue;
         auto slab = model;
         slab.id = id;
-        slab.corners = next.slabs().at(id).corners;
+        slab.copyShape(next.slabs().at(id));
         slab.group = next.slabs().at(id).group;
         slab.material = adoptMaterial(next, slab.material);
         if (const auto error = next.putSlab(slab)) return refuse(*error);

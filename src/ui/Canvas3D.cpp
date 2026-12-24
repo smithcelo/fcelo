@@ -91,6 +91,7 @@ void Canvas3D::setTool(Canvas::Tool tool) {
     if (tool_ == tool) return;
     tool_ = tool;
     start_.reset();
+    path_.clear();
     setCursor(tool == Canvas::Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     changed();
 }
@@ -334,6 +335,9 @@ void Canvas3D::act(Point3 at) {
             follow(at);
             done = true;
         }
+    } else if (tool_ == Canvas::Tool::AddSlab) {
+        addCorner(at);
+        return;
     }
     // O que foi criado numa seleção isolada continua aparecendo.
     if (done && show_ == Show::Isolated) {
@@ -346,8 +350,69 @@ void Canvas3D::act(Point3 at) {
     changed();
 }
 
+// Os lados da laje seguem X ou Y. Dois cliques em diagonal já fecham um retângulo.
+void Canvas3D::addCorner(Point3 at) {
+    const auto pixels = [this](Point3 a, Point3 b) {
+        const QPointF d = camera_.toScreen(a) - camera_.toScreen(b);
+        return std::hypot(d.x(), d.y());
+    };
+    const auto next = [&](Point3 p) {
+        path_.push_back(p);
+        start_ = p;
+        releaseTyped();
+        follow(p);
+        changed();
+    };
+    if (path_.empty()) {
+        next(at);
+        emit document_->message(tr("Canto marcado. Clique no canto oposto para um retângulo, ou siga o contorno canto a canto "
+                                   "e feche no primeiro (ou com Enter). Esc volta um canto."));
+        return;
+    }
+    if (std::abs(at.z - path_.front().z) > model::kCoincidence) {
+        emit document_->message(tr("Todos os cantos da laje ficam na mesma cota (%1 m).").arg(decimal(path_.front().z)));
+        return;
+    }
+    if (path_.size() >= 3 && pixels(at, path_.front()) < kNodePx) return closeSlab();
+    const Point3 last = path_.back();
+    if (view::norm(at - last) < 0.05) return;
+    // Um desalinhamento de poucos pixels é da mão.
+    if (std::abs(at.x - last.x) > 1e-9 && pixels({last.x, at.y, at.z}, at) < 5) at.x = last.x;
+    else if (std::abs(at.y - last.y) > 1e-9 && pixels({at.x, last.y, at.z}, at) < 5) at.y = last.y;
+    const bool aligned = std::abs(at.x - last.x) < 1e-6 || std::abs(at.y - last.y) < 1e-6;
+    if (!aligned && path_.size() == 1) {
+        path_ = {last, {at.x, last.y, last.z}, at, {last.x, at.y, last.z}};
+        return closeSlab();
+    }
+    if (!aligned) {
+        emit document_->message(tr("Os lados da laje seguem X ou Y: alinhe este canto com o anterior (trave X ou Y)."));
+        return;
+    }
+    next(at);
+}
+
+void Canvas3D::closeSlab() {
+    auto corners = path_;
+    if (corners.size() == 3) corners.push_back(corners[0] + corners[2] - corners[1]);  // o canto que falta do retângulo
+    if (corners.size() < 4) {
+        emit document_->message(tr("Marque pelo menos três cantos antes de fechar."));
+        return;
+    }
+    std::vector<model::PlanPoint> outline;
+    for (const Point3& p : corners) outline.push_back({p.x, p.y});
+    const bool done = document_->drawSlab(corners.front().z, outline);
+    if (done || path_.size() == 4) path_.clear(), start_.reset();
+    releaseTyped();
+    changed();
+}
+
 bool Canvas3D::confirm() {
-    if (tool_ != Canvas::Tool::AddNode && tool_ != Canvas::Tool::AddElement) {
+    if (tool_ == Canvas::Tool::AddSlab && path_.size() >= 3 &&
+        std::none_of(once_.begin(), once_.end(), [](bool typed) { return typed; })) {
+        closeSlab();
+        return true;
+    }
+    if (!drawing()) {
         emit document_->message(tr("Escolha a ferramenta Nó (N) ou Elemento (E) para criar pelo teclado."));
         return false;
     }
@@ -366,7 +431,10 @@ bool Canvas3D::confirm() {
 
 void Canvas3D::cancel() {
     releaseTyped();
-    if (start_) {
+    if (!path_.empty()) {
+        path_.pop_back();
+        start_ = path_.empty() ? std::nullopt : std::optional(path_.back());
+    } else if (start_) {
         start_.reset();
     } else if (locks_[Length] || locks_[Angle] || locks_[Slope]) {
         locks_[Length].reset();
@@ -432,6 +500,15 @@ bool Canvas3D::inView(int id) const {
     case Show::Isolated: return isolatedNodes_.contains(id);
     default: return true;
     }
+}
+
+bool Canvas3D::inView(const model::Slab& slab) const {
+    const auto& m = document_->model();
+    if (!slab.freeform()) return std::all_of(slab.corners.begin(), slab.corners.end(), [this](int node) { return inView(node); });
+    const Point3 at = m.point3d(slab.corners[0]);
+    // Numa elevação, a laje só apareceria de perfil.
+    if (show_ == Show::ElevationX || show_ == Show::ElevationY) return false;
+    return show_ == Show::Plan ? std::abs(at.z - level_) <= model::kCoincidence : inView(slab.corners[0]);
 }
 
 bool Canvas3D::visibleElement(int id) const {
@@ -593,7 +670,7 @@ void Canvas3D::selectWindow(QPointF from, QPointF to, bool additive) {
 
 void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
     cursor_ = screen;
-    if (tool_ == Canvas::Tool::AddNode || tool_ == Canvas::Tool::AddElement) {
+    if (drawing()) {
         const view::Placed at = placeAt(screen);
         if (at.ok) act(at.point);
         else emit document_->message(QString::fromStdString(at.problem));
@@ -830,7 +907,7 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
     const bool moving = pan_ || orbit_;
     pan_.reset();
     orbit_.reset();
-    if (moving && solids_) redraw();  // agora na resolução cheia
+    if (moving) redraw();  // agora completo
     if (event->button() == Qt::LeftButton) {
         if (windowing_ && windowFrom_)
             selectWindow(*windowFrom_, event->position(), event->modifiers() & Qt::ShiftModifier);
@@ -845,6 +922,13 @@ void Canvas3D::mouseReleaseEvent(QMouseEvent* event) {
 void Canvas3D::wheelEvent(QWheelEvent* event) {
     camera_.zoomAt(event->position(), std::pow(1.2, event->angleDelta().y() / 120.0));
     fitted_ = false;
+    if (!settle_) {
+        settle_ = new QTimer(this);
+        settle_->setSingleShot(true);
+        settle_->setInterval(180);
+        connect(settle_, &QTimer::timeout, this, [this] { redraw(); });
+    }
+    settle_->start();
     redraw();
 }
 
@@ -877,6 +961,12 @@ void Canvas3D::paintEvent(QPaintEvent*) {
     p.setFont(font());
     drawGhost(p, *document_, [this](Point3 q) { return camera_.toScreen(q); });
     if (windowing_ && windowFrom_ && cursor_) drawWindow(p, *windowFrom_, *cursor_);
+}
+
+bool Canvas3D::lightFrame() const {
+    constexpr std::size_t kLarge = 120;
+    const auto& m = document_->model();
+    return (orbit_ || pan_ || (settle_ && settle_->isActive())) && m.elements().size() + m.loads().size() + m.slabs().size() > kLarge;
 }
 
 void Canvas3D::drawScene(QPainter& p) {
@@ -918,6 +1008,7 @@ void Canvas3D::drawScene(QPainter& p) {
     drawDiagrams(p);
     drawStructure(p);
     loadAreas_.clear();
+    if (lightFrame()) return drawAxes(p);
     drawResults(p);
     reserveLegend(p);
     // Quem rotula primeiro escolhe o lugar: com diagramas na tela, os valores
@@ -1046,22 +1137,33 @@ void Canvas3D::drawSlabs(QPainter& p) const {
             if (!d.ok()) failing.insert(d.id);
     for (const auto& [id, slab] : m.slabs()) {
         if (!document_->slabShown(slab)) continue;
-        QPolygonF outline;
-        for (model::NodeId node : slab.corners)
-            if (inView(node)) outline << camera_.toScreen(m.point3d(node));
-        if (outline.size() != 4) continue;
+        const auto shape = inView(slab) ? slabs::region(m, slab) : std::nullopt;
+        if (!shape) continue;
+        const auto place = [&](const std::vector<model::PlanPoint>& loop) {
+            QPolygonF out;
+            for (const auto& q : loop) out << camera_.toScreen({q[0], q[1], shape->z});
+            return out;
+        };
+        QPainterPath outline;
+        outline.setFillRule(Qt::OddEvenFill);
+        outline.addPolygon(place(shape->outline));
+        outline.closeSubpath();
+        for (const auto& hole : shape->holes) outline.addPolygon(place(hole)), outline.closeSubpath();
         const bool bad = failing.count(id) > 0, chosen = document_->selectedSlabs().contains(id);
         Panel panel{id, {}, 0};
-        panel.area.addPolygon(outline);
-        for (model::NodeId node : slab.corners) panel.depth += camera_.depth(m.point3d(node)) / 4;
+        panel.area = outline;
+        // O nome vai na maior parte da laje; num retângulo, no centro.
+        const auto parts = shape->parts();
+        const auto widest = *std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.lx() * a.ly() < b.lx() * b.ly(); });
+        const Point3 middle{(widest.x0 + widest.x1) / 2, (widest.y0 + widest.y1) / 2, shape->z};
+        panel.depth = camera_.depth(middle);
         slabAreas_.push_back(panel);
         const bool solid = solids_ & SolidSlabs;
         p.setPen(QPen(bad ? QColor(200, 60, 50) : QColor(130, 145, 165), 1, Qt::DashLine));
         p.setBrush(bad ? QColor(225, 90, 75, 55) : QColor(120, 145, 180, 45));
         if (chosen) p.setPen(QPen(kSelected, 3)), p.setBrush(QColor(230, 126, 34, 60));
-        if (!solid) p.drawPolygon(outline);
-        QPointF centre;
-        for (const QPointF& corner : outline) centre += corner / 4;
+        if (!solid) p.drawPath(outline);
+        const QPointF centre = camera_.toScreen(middle);
         const auto* front = solid ? solidUnder(centre) : nullptr;
         if (m.slabs().size() <= 120 && (!solid || (front && *front == view::SolidItem{view::SolidKind::Slab, id}))) {
             p.setPen(bad ? QColor(170, 30, 30) : QColor(80, 95, 115));
@@ -1262,9 +1364,7 @@ void Canvas3D::drawSolids(QPainter& p) const {
             for (const auto& d : document_->slabDesigns())
                 if (!d.ok()) failing.insert(d.id);
         for (const auto& [id, slab] : m.slabs()) {
-            if (!document_->slabShown(slab) ||
-                !std::all_of(slab.corners.begin(), slab.corners.end(), [this](int node) { return inView(node); }))
-                continue;
+            if (!document_->slabShown(slab) || !inView(slab)) continue;
             all.push_back(view::slabSolid(m, id));
             all.back().colour = shade(document_->selectedSlabs().contains(id) ? kSelected
                                       : failing.count(id) ? QColor(222, 120, 108) : QColor(222, 227, 233));
@@ -1291,7 +1391,7 @@ void Canvas3D::drawSolids(QPainter& p) const {
     // O dobro da resolução suaviza as linhas; girando ou arrastando, vale a rapidez.
     const double device = p.device()->devicePixelRatioF();
     const double pixels = width() * device * height() * device;
-    const double finer = orbit_ || pan_ || pixels > 5e6 ? 1 : 2;
+    const double finer = orbit_ || pan_ || (settle_ && settle_->isActive()) || pixels > 5e6 ? 1 : 2;
     const int across = static_cast<int>(std::ceil(width() * device * finer)), down = static_cast<int>(std::ceil(height() * device * finer));
     solidImage_.begin(across, down, device * finer);
     for (const auto& solid : all) solidImage_.draw(solid, camera_);
@@ -1414,7 +1514,7 @@ double Canvas3D::deformedScale() const {
 
 // O que o clique vai pegar, com as ferramentas de apoio e de carga.
 void Canvas3D::drawTarget(QPainter& p) const {
-    if (tool_ == Canvas::Tool::Select || tool_ == Canvas::Tool::AddNode || tool_ == Canvas::Tool::AddElement) return;
+    if (tool_ == Canvas::Tool::Select || drawing()) return;
     const auto& m = document_->model();
     if (start_) {
         p.setPen(QPen(kAccent, 2));
@@ -1571,8 +1671,15 @@ void Canvas3D::setShowDeformed(bool on) {
 }
 
 void Canvas3D::drawCursor(QPainter& p) const {
-    if (tool_ != Canvas::Tool::AddNode && tool_ != Canvas::Tool::AddElement) return;
+    if (!drawing()) return;
     const auto at = current();
+    for (std::size_t i = 0; i < path_.size(); ++i) {
+        const QPointF a = camera_.toScreen(path_[i]);
+        p.setPen(QPen(kAccent, 2.5));
+        if (i) p.drawLine(camera_.toScreen(path_[i - 1]), a);
+        p.setBrush(i ? QBrush(kAccent) : QBrush(Qt::white));
+        p.drawEllipse(a, 4, 4);
+    }
     if (start_) {
         const QPointF a = camera_.toScreen(*start_);
         p.setPen(QPen(kAccent, 2));

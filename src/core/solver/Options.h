@@ -46,6 +46,9 @@ struct Options {
     double gammaF = 1.4;  // coeficiente das cargas no γz
     // 3D: cada piso com lajes se move como um corpo rígido no plano horizontal.
     bool diaphragm = false;
+    // Todas as lajes por malha (placa sobre vigas que cedem), e não pelas charneiras. Pisos com
+    // laje de contorno livre usam a malha de qualquer jeito.
+    bool slabMesh = false;
     CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };

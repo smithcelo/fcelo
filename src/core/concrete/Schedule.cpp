@@ -140,7 +140,7 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
     for (std::size_t i = 0; i < all.size(); ++i)
         if (all[i].ok())
             for (const auto& s : all[i].steel)
-                if (s.face == slabs::SlabFace::Top && s.bars > 0) halves.push_back({i, &s, s.bars});
+                if (s.face == slabs::SlabFace::Top && !s.placed && s.bars > 0) halves.push_back({i, &s, s.bars});
     for (std::size_t i = 0; i < all.size(); ++i) {
         const auto& d = all[i];
         if (!d.ok()) continue;
@@ -160,6 +160,7 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
             piece.length = straight + h0 + h1;
             piece.edge = s.edge, piece.spacing = s.spacing;
             piece.lap = lapLength(p, s.diameter, true);
+            if (s.placed) piece.placed = true, piece.alongX = s.alongX, piece.x0 = s.band.x0, piece.x1 = s.band.x1, piece.y0 = s.band.y0, piece.y1 = s.band.y1;
             return piece;
         };
         for (const auto& s : d.steel) {
@@ -168,8 +169,13 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
             case slabs::SlabFace::BottomX: list.add(put(s, BarUse::SlabBottomX, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::BottomY: list.add(put(s, BarUse::SlabBottomY, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Distribution: list.add(put(s, BarUse::SlabDistribution, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Opening: list.add(put(s, BarUse::SlabOpening, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Corner: list.add(put(s, BarUse::SlabCorner, s.bars, s.length - hook, hook, 0)); break;
             case slabs::SlabFace::Top: {
+                if (s.placed) {
+                    list.add(put(s, BarUse::SlabTop, s.bars, s.length - 2 * hook, hook, hook));
+                    break;
+                }
                 const auto own = std::find_if(halves.begin(), halves.end(), [&](const Half& h) { return h.steel == &s; });
                 const double across = s.edge % 2 == 0 ? d.rect.lx() : d.rect.ly();
                 for (auto& half : halves) {

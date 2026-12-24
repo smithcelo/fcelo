@@ -1,5 +1,6 @@
 #include "visualization/Solids.h"
 
+#include "core/slabs/Slabs.h"
 #include "core/solver/Spatial.h"
 
 #include <algorithm>
@@ -197,17 +198,19 @@ Solid slabSolid(const model::StructuralModel& m, int id) {
     Solid out;
     out.item = {SolidKind::Slab, id};
     const auto& slab = m.slabs().at(id);
-    SolidFace top, bottom;
-    for (const model::NodeId node : slab.corners) {
-        const Point3 p = m.point3d(node);
-        top.corners.push_back(p);
-        bottom.corners.push_back(p - Point3{0, 0, slab.thickness});
-    }
-    for (std::size_t i = 0; i < 4; ++i) {
-        const std::size_t j = (i + 1) % 4;
-        out.faces.push_back({{top.corners[i], top.corners[j], bottom.corners[j], bottom.corners[i]}});
-    }
-    out.faces.push_back(std::move(top)), out.faces.push_back(std::move(bottom));
+    const auto shape = slabs::region(m, slab);
+    if (!shape) return out;
+    const double top = shape->z, bottom = top - slab.thickness;
+    for (const auto& r : shape->parts())
+        for (const double z : {top, bottom}) out.faces.push_back({{{r.x0, r.y0, z}, {r.x1, r.y0, z}, {r.x1, r.y1, z}, {r.x0, r.y1, z}}});
+    const auto around = [&](const std::vector<model::PlanPoint>& loop) {
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            const auto &a = loop[i], &b = loop[(i + 1) % loop.size()];
+            out.faces.push_back({{{a[0], a[1], top}, {b[0], b[1], top}, {b[0], b[1], bottom}, {a[0], a[1], bottom}}});
+        }
+    };
+    around(shape->outline);
+    for (const auto& hole : shape->holes) around(hole);
     return out;
 }
 

@@ -333,8 +333,9 @@ std::vector<Pattern> patternsFor(const StructuralModel& original, const Expanded
         if (load.action != Action::Live || load.node || load.segments.empty()) continue;
         Item item{id, 0, {-1, -1}};
         if (const auto slab = expanded.slabOf.find(id); slab != expanded.slabOf.end()) {
-            const auto r = slabs::rectangle(original, original.slabs().at(slab->second).corners);
-            if (!r) continue;
+            const auto shape = slabs::region(original, original.slabs().at(slab->second));
+            if (!shape) continue;
+            const auto r = std::optional(shape->box());
             item.floor = place(floors, r->z);
             item.bay = {place(lines[0], (r->x0 + r->x1) / 2), place(lines[1], (r->y0 + r->y1) / 2)};
         } else {

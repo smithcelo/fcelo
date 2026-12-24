@@ -2897,6 +2897,81 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LAJ-011",
+      "name": "Lajes calculadas por malha",
+      "description": "Placa contínua sobre vigas que cedem e giram, com bordas livres e balanços; cargas e torção para as vigas.",
+      "category": "Lajes",
+      "introducedIn": "0.31.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-011-01",
+        "T-LAJ-011-02",
+        "T-LAJ-011-03",
+        "T-LAJ-011-04",
+        "T-LAJ-011-05",
+        "T-LAJ-011-06",
+        "T-LAJ-011-07",
+        "T-LAJ-011-08",
+        "T-LAJ-011-09",
+        "T-LAJ-011-10",
+        "T-LAJ-011-11"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-012",
+      "name": "Lajes de contorno livre",
+      "description": "Em L, T e U, em balanço, com borda sem viga e com aberturas: desenho, cálculo, cópia, arquivo e quantitativo.",
+      "category": "Lajes",
+      "introducedIn": "0.31.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-012-01",
+        "T-LAJ-012-02",
+        "T-LAJ-012-03",
+        "T-LAJ-012-04",
+        "T-LAJ-012-05",
+        "T-LAJ-012-06",
+        "T-LAJ-012-07",
+        "T-LAJ-012-08",
+        "T-LAJ-012-09",
+        "T-LAJ-012-10"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-021",
+      "name": "Movimento leve na vista 3D",
+      "description": "Em estruturas grandes, cargas e textos somem durante o giro, o arraste e a aproximação.",
+      "category": "Visualização",
+      "introducedIn": "0.31.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-021-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-022",
+      "name": "Conferência do usuário da 0.31.0",
+      "description": "Lajes de contorno livre e giro 3D, conferidos no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.31.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-022-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -36,6 +36,16 @@ são copiados para este repositório.
     semirrígidas, 3 não passam (P11, P16 e P18) e o resto fica 3% acima.
   - Conferência da flexo-compressão: os esforços do projeto cabem na armadura do projeto em 74 de
     75 trechos, pelo cálculo do SIGMA.
+- Lajes por malha (24/12/2026): a V309 (19 × 75, 8 m) tinha momento muito maior que o do projeto.
+  A causa é o método das cargas: nas charneiras a viga recebe a área dela sem ceder.
+
+  | V309, valores de cálculo | Projeto | Charneiras | Malha |
+  |---|---|---|---|
+  | Momento positivo (tf·m) | 39,2 | 60,8 a 72,1 | 35,7 a 43,0 |
+  | Cortante (tf) | 37,4 | 41,9 a 45,7 | 40,7 a 43,1 |
+
+  As faixas são com ligações rígidas e com pontas das vigas semirrígidas. O aço das vigas do prédio cai
+  4%; o das lajes sobe, porque a malha põe armadura de borda e as lajes recebem o que as vigas largam.
 - O memorial modela o poço do elevador só com vigas.
 - Ordem combinada: cargas nos pilares, esforços, deslocamentos e, por último, armadura.
 

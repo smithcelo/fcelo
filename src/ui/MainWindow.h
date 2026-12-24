@@ -112,6 +112,7 @@ private:
     QCheckBox* snapBox_ = nullptr;
     QCheckBox* weightBox_ = nullptr;
     QAction* diaphragmAction_ = nullptr;
+    QAction* meshAction_ = nullptr;
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.
     PropertiesPanel* panel_ = nullptr;

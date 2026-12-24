@@ -268,7 +268,7 @@ void View3D::reset() {
 }
 
 void View3D::refresh() {
-    const bool drawing = canvas_->tool() == Canvas::Tool::AddElement;
+    const bool drawing = canvas_->tool() == Canvas::Tool::AddElement || canvas_->tool() == Canvas::Tool::AddSlab;
     for (int i = 0; i < Canvas3D::kFields; ++i) {
         const auto field = static_cast<Canvas3D::Field>(i);
         const auto lock = canvas_->lock(field);
@@ -333,7 +333,7 @@ bool View3D::commit(int i) {
 }
 
 void View3D::type(const QString& text) {
-    const bool drawing = canvas_->tool() == Canvas::Tool::AddElement && canvas_->start();
+    const bool drawing = (canvas_->tool() == Canvas::Tool::AddElement || canvas_->tool() == Canvas::Tool::AddSlab) && canvas_->start();
     int target = drawing && !canvas_->lock(Canvas3D::Length) ? Canvas3D::Length : -1;
     for (int i = Canvas3D::X; target < 0 && i <= Canvas3D::Z; ++i)
         if (!canvas_->lock(static_cast<Canvas3D::Field>(i))) target = i;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.30.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.31.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,7 @@ target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 add_library(viga_core STATIC
   src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/results/Intensity.cpp src/core/model/Fragment.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
   src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/solver/Spatial.cpp src/core/solver/Modes.cpp src/core/solver/Joints.cpp src/core/combinations/Combinations.cpp src/core/actions/Wind.cpp src/core/actions/Walls.cpp src/core/results/Results.cpp src/core/results/Checks.cpp
-  src/core/concrete/Formulas.cpp src/core/concrete/Service.cpp src/core/concrete/Section.cpp src/core/concrete/Column.cpp src/core/slabs/Slabs.cpp src/core/slabs/Plate.cpp src/core/slabs/SlabDesign.cpp src/core/stairs/Stairs.cpp src/core/stairs/StairDesign.cpp src/core/foundations/FootingDesign.cpp src/core/sizing/Sizing.cpp src/core/drawing/Dxf.cpp src/core/drawing/Sheets.cpp src/core/concrete/Design.cpp src/core/concrete/Takeoff.cpp src/core/concrete/Schedule.cpp src/core/concrete/Cutting.cpp src/core/concrete/Purchase.cpp
+  src/core/concrete/Formulas.cpp src/core/concrete/Service.cpp src/core/concrete/Section.cpp src/core/concrete/Column.cpp src/core/slabs/Slabs.cpp src/core/slabs/Plate.cpp src/core/slabs/Region.cpp src/core/slabs/Floor.cpp src/core/slabs/MeshDesign.cpp src/core/slabs/SlabDesign.cpp src/core/stairs/Stairs.cpp src/core/stairs/StairDesign.cpp src/core/foundations/FootingDesign.cpp src/core/sizing/Sizing.cpp src/core/drawing/Dxf.cpp src/core/drawing/Sheets.cpp src/core/concrete/Design.cpp src/core/concrete/Takeoff.cpp src/core/concrete/Schedule.cpp src/core/concrete/Cutting.cpp src/core/concrete/Purchase.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
 target_include_directories(viga_core PUBLIC src)
 find_package(Threads REQUIRED)
@@ -91,7 +91,7 @@ if(VIGA_BUILD_TESTS)
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
-    tests/main.cpp tests/unit/spatial_test.cpp tests/unit/stability3d_test.cpp tests/unit/column_test.cpp tests/unit/slab_test.cpp tests/unit/combinations_test.cpp tests/unit/wind_walls_test.cpp tests/ui/actions_ui_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
+    tests/main.cpp tests/unit/spatial_test.cpp tests/unit/stability3d_test.cpp tests/unit/column_test.cpp tests/unit/slab_test.cpp tests/unit/mesh_test.cpp tests/ui/free_slab_ui_test.cpp tests/unit/combinations_test.cpp tests/unit/wind_walls_test.cpp tests/ui/actions_ui_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/stability3d_ui_test.cpp tests/ui/column_ui_test.cpp tests/ui/slab_ui_test.cpp tests/ui/report_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp

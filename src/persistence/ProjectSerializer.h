@@ -22,6 +22,8 @@ inline constexpr int kFormatMajorFloors = 6;
 inline constexpr int kFormatMajorActions = 7;
 // Escadas ou elevadores: versões anteriores calculariam sem as cargas deles.
 inline constexpr int kFormatMajorStairs = 8;
+// Laje de contorno livre, com abertura, ou calculada por malha: versões anteriores não a leriam.
+inline constexpr int kFormatMajorMesh = 9;
 
 struct Project {
     model::StructuralModel model;

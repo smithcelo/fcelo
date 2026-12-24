@@ -812,7 +812,9 @@ void describe(const Expanded& e, R& r) {
         r.notes.push_back("Peso próprio não incluído em " + e.withoutWeight +
                           ": o material não tem peso específico.");
     if (e.slabs)
-        r.notes.push_back("Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1): " +
+        r.notes.push_back((e.meshed ? "Cargas das lajes levadas às vigas pela malha em " + std::to_string(e.meshed) +
+                                          " laje(s) e pelas charneiras nas demais: "
+                                    : std::string("Cargas das lajes levadas às vigas pelas charneiras plásticas (NBR 6118, 14.7.6.1): ")) +
                           kilonewtons(e.slabLoad) + " kN.");
     if (e.stairs)
         r.notes.push_back("Escadas: " + kilonewtons(e.stairLoad) + " kN levados às vigas" +
@@ -840,18 +842,22 @@ void describeJoints(const Expanded& e, const Options& options, R& r) {
 }
 }
 
+slabs::MeshOptions meshOf(const Options& options) {
+    return {options.slabMesh, options.torsionStiffness, options.combinations.enabled && options.combinations.alternate};
+}
+
 Expanded expand(const StructuralModel& original, const Options& options) {
     Expanded out;
     out.model = original;
     // As lajes entram como cargas nas vigas, numa cópia: o modelo não muda.
     if (stairs::any(original)) {
-        stairs::Floors floor = stairs::pour(original, options.selfWeight);
+        stairs::Floors floor = stairs::pour(original, options.selfWeight, meshOf(options));
         if (!floor.errors.empty()) {
             out.errors = floor.errors;
             return out;
         }
         out.model = std::move(floor.model);
-        out.slabOf = std::move(floor.slabOf);
+        out.slabOf = std::move(floor.slabOf), out.meshed = floor.meshed;
         if (options.diaphragm) out.diaphragms = slabs::diaphragms(original);
         out.slabLoad = floor.slabs, out.slabWeight = floor.slabWeight, out.slabs = !original.slabs().empty();
         out.stairLoad = floor.stairs, out.stairWeight = floor.stairWeight, out.stairGround = floor.stairGround;

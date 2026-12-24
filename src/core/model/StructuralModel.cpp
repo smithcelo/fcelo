@@ -409,11 +409,25 @@ bool StructuralModel::insertDetail(const concrete::BeamDetail& d) {
 }
 
 std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
-    for (std::size_t i = 0; i < slab.corners.size(); ++i) {
-        if (!nodes_.count(slab.corners[i])) return "Nó de canto inexistente.";
-        for (std::size_t j = 0; j < i; ++j)
-            if (slab.corners[i] == slab.corners[j]) return "Os quatro cantos da laje têm de ser nós diferentes.";
+    if (slab.freeform()) {
+        if (!nodes_.count(slab.corners[0])) return "Nó de referência inexistente.";
+        slab.corners[1] = slab.corners[2] = slab.corners[3] = 0;
+        if (slab.outline.size() < 4) return "O contorno da laje precisa de pelo menos quatro cantos.";
+    } else {
+        for (std::size_t i = 0; i < slab.corners.size(); ++i) {
+            if (!nodes_.count(slab.corners[i])) return "Nó de canto inexistente.";
+            for (std::size_t j = 0; j < i; ++j)
+                if (slab.corners[i] == slab.corners[j]) return "Os quatro cantos da laje têm de ser nós diferentes.";
+        }
     }
+    const auto sane = [](const std::vector<PlanPoint>& loop) {
+        return loop.size() <= 200 && std::all_of(loop.begin(), loop.end(), [](const PlanPoint& p) {
+            return std::isfinite(p[0]) && std::isfinite(p[1]) && std::abs(p[0]) < 1e4 && std::abs(p[1]) < 1e4;
+        });
+    };
+    if (!sane(slab.outline) || slab.openings.size() > 50 || !std::all_of(slab.openings.begin(), slab.openings.end(), sane))
+        return "Contorno da laje inválido.";
+    if (!(slab.edgeLoad >= 0 && slab.edgeLoad < 1e5)) return "A carga na borda da laje não pode ser negativa.";
     if (!materials_.count(slab.material)) return "Escolha o material da laje.";
     if (!(slab.thickness >= 0.05 && slab.thickness <= 0.5)) return "A espessura da laje deve ficar entre 5 e 50 cm.";
     if (!(slab.finishes >= 0 && slab.live >= 0 && slab.finishes < 1e5 && slab.live < 1e5))

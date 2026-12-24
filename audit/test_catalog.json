@@ -5050,6 +5050,236 @@
       "gtest": null,
       "criterion": "O usuário confirma que a vista com volume e a lista funcionam no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.30.0)"
+    },
+    {
+      "id": "T-LAJ-011-01",
+      "name": "Placas apoiadas nos quatro lados",
+      "objective": "Placas apoiadas nos quatro lados",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.PlatesMatchTimoshenko",
+      "criterion": "Flecha e momentos a 1,5% de Timoshenko (1:1 e 1:1,5)",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-02",
+      "name": "Placas com borda livre",
+      "objective": "Placas com borda livre",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.FreeEdgesMatchTimoshenko",
+      "criterion": "Três lados e dois lados apoiados: flecha a 2,5% e momento a 2% de Timoshenko",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-03",
+      "name": "Laje direto nos pilares",
+      "objective": "Laje direto nos pilares",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.SlabStraightOnColumnsIsSolvedButRefusedForPunching",
+      "criterion": "Flecha a 3% da tabela; recusada, porque a punção não é calculada",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-04",
+      "name": "Balanço",
+      "objective": "Balanço",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.CantileverMatchesStatics",
+      "criterion": "Momento q·c²/2 a 4%, flecha perto de q·c⁴/8EI, vão da flecha igual a 2c",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-05",
+      "name": "Balanço em viga que gira",
+      "objective": "Balanço em viga que gira",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.CantileverMomentGathersAtTheColumnsButTheSumIsStatics",
+      "criterion": "A média do momento ao longo da viga é q·c²/2 a 1%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-06",
+      "name": "Balanço fino",
+      "objective": "Balanço fino",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.ThinCantileversGetTheExtraFactor",
+      "criterion": "γn = 1,95 − 0,05h abaixo de 19 cm; nenhum a partir daí",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-07",
+      "name": "Equilíbrio do balanço",
+      "objective": "Equilíbrio do balanço",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.CantileverTwistsTheBeamAndReachesTheBase",
+      "criterion": "Reações e momento de tombamento nas bases iguais aos da carga",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-08",
+      "name": "Continuidade",
+      "objective": "Continuidade",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.SlabsAreContinuousOverStiffBeams",
+      "criterion": "Dois vãos: q·l²/8 no apoio e 9q·l²/128 no vão, a 4%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-09",
+      "name": "Viga no pórtico e na malha",
+      "objective": "Viga no pórtico e na malha",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.BeamsOfTheFrameAgreeWithTheFloor",
+      "criterion": "Mesmo momento, a 2%, e reação igual à carga",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-10",
+      "name": "Vigas curtas",
+      "objective": "Vigas curtas",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.ShortBeamsKeepTheEquilibrium",
+      "criterion": "Força e momentos nas bases iguais aos da carga, sem carga infinita",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-011-11",
+      "name": "Lajes que já existiam",
+      "objective": "Lajes que já existiam",
+      "type": "regressao",
+      "featureId": "LAJ-011",
+      "gtest": "SlabMesh.RectangularFloorsKeepTheOldMethodUnlessAsked",
+      "criterion": "Continuam nas charneiras, a não ser que a malha seja pedida",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-01",
+      "name": "Contornos recusados",
+      "objective": "Contornos recusados",
+      "type": "unitario",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.ShapesAreChecked",
+      "criterion": "Lado inclinado, abertura para fora, aberturas que se cruzam e laje sobre laje dão erro",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-02",
+      "name": "Vão em L",
+      "objective": "Vão em L",
+      "type": "unitario",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.LShapedBaysAreFoundAndSolved",
+      "criterion": "Achado sozinho, com a área certa; as faixas de barras cobrem o contorno",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-03",
+      "name": "Aberturas",
+      "objective": "Aberturas",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.OpeningsTakeLoadAwayAndGetExtraBars",
+      "criterion": "A carga do vão sai do cálculo; as barras cortadas são repostas em volta",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-04",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "integracao",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.FilesKeepTheShapeAndOldOnesDoNotChange",
+      "criterion": "Ida e volta sem perda no formato 9.0; projetos sem essas lajes não mudam de formato",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-05",
+      "name": "Quantitativo e relação de aço",
+      "objective": "Quantitativo e relação de aço",
+      "type": "integracao",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.MaterialsAndSheetsFollowTheShape",
+      "criterion": "Volume pela área real; aço igual ao do cálculo, dentro do contorno",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-06",
+      "name": "Copiar pavimento",
+      "objective": "Copiar pavimento",
+      "type": "integracao",
+      "featureId": "LAJ-012",
+      "gtest": "SlabMesh.CopiesTakeTheShapeAlong",
+      "criterion": "Contorno e aberturas vão junto; nada se repete",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-07",
+      "name": "Desenhar em L e abrir um vão",
+      "objective": "Desenhar em L e abrir um vão",
+      "type": "interface",
+      "featureId": "LAJ-012",
+      "gtest": "FreeSlabUi.DrawnCornerByCorner",
+      "criterion": "Contorno canto a canto, abertura por dois cliques, desfazer",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-08",
+      "name": "Balanço no relatório",
+      "objective": "Balanço no relatório",
+      "type": "interface",
+      "featureId": "LAJ-012",
+      "gtest": "FreeSlabUi.CantileverLoadsTheBeamsAndIsReported",
+      "criterion": "Apoio, γn e método aparecem no relatório da laje",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-09",
+      "name": "Cliques errados",
+      "objective": "Cliques errados",
+      "type": "interface",
+      "featureId": "LAJ-012",
+      "gtest": "FreeSlabUi.WrongClicksAreExplainedAndEscapeStepsBack",
+      "criterion": "Mensagem clara; Esc volta um canto",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-LAJ-012-10",
+      "name": "Janela das lajes",
+      "objective": "Janela das lajes",
+      "type": "interface",
+      "featureId": "LAJ-012",
+      "gtest": "FreeSlabUi.DialogCreatesIrregularBaysAndSwitchesTheMethod",
+      "criterion": "Cria nos vãos em L, aplica dados sem mudar o contorno e liga a malha",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-VIS-021-01",
+      "name": "Giro com muitas barras",
+      "objective": "Giro com muitas barras",
+      "type": "interface",
+      "featureId": "VIS-021",
+      "gtest": "FreeSlabUi.TurningALargeModelSkipsTextsUntilReleased",
+      "criterion": "Quadro leve só durante o movimento; completo ao soltar",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
+    },
+    {
+      "id": "T-VAL-022-01",
+      "name": "Desenhar uma laje em L, uma em balanço e abrir um vão; girar a creche",
+      "objective": "Desenhar uma laje em L, uma em balanço e abrir um vão; girar a creche",
+      "type": "manual",
+      "featureId": "VAL-022",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
     }
   ]
 }

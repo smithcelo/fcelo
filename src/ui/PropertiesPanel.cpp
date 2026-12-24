@@ -202,6 +202,7 @@ void PropertiesPanel::refresh() {
                change(&model::Slab::finishes, 1e3));
         shared("slabPanelThickness", tr("Espessura h (cm)"), values(&model::Slab::thickness, 1e-2),
                change(&model::Slab::thickness, 1e-2));
+        shared("slabPanelEdge", tr("Carga na borda livre (kN/m)"), values(&model::Slab::edgeLoad, 1e3), change(&model::Slab::edgeLoad, 1e3));
         QSet<int> materials, groups;
         for (int id : ids) materials << m.slabs().at(id).material, groups << m.slabs().at(id).group;
         concreteRow("slabPanelMaterial", materials, [this, chosen](int material) {
@@ -219,6 +220,14 @@ void PropertiesPanel::refresh() {
                                    "calcule de novo (F5)."));
         hint->setWordWrap(true);
         form->addRow(hint);
+        if (std::any_of(ids.begin(), ids.end(), [&](int id) { return !m.slabs().at(id).openings.empty(); })) {
+            auto* fill = new QPushButton(tr("Fechar as aberturas"));
+            fill->setObjectName("slabPanelFill");
+            connect(fill, &QPushButton::clicked, this, [this, chosen] {
+                document_->changeSlabs(chosen, [](model::Slab& slab) { slab.openings.clear(); });
+            });
+            form->addRow(fill);
+        }
         auto* open = new QPushButton(tr("Abrir lajes (L)"));
         open->setObjectName("slabPanelOpen");
         connect(open, &QPushButton::clicked, this, [this] { emit slabsRequested(); });

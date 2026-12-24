@@ -325,14 +325,21 @@ Layout layout(const StructuralModel& m, const model::Stair& s, bool selfWeight, 
     return out;
 }
 
+namespace {
+bool over(const slabs::Region& slab, double x0, double x1, double y0, double y1) {
+    const auto parts = slab.parts();
+    return std::any_of(parts.begin(), parts.end(), [&](const Rect& r) { return overlaps(r, x0, x1, y0, y1); });
+}
+}
+
 std::vector<int> slabsOver(const StructuralModel& m, const model::Stair& stair) {
     std::vector<int> out;
     const auto plan = layout(m, stair, false, false);
     for (const auto& [id, slab] : m.slabs()) {
-        const auto r = slabs::rectangle(m, slab.corners);
+        const auto r = slabs::region(m, slab);
         if (!r || r->z < plan.z0 + kFit || r->z > plan.z1 + kFit) continue;
         if (std::any_of(plan.panels.begin(), plan.panels.end(),
-                        [&](const Panel& p) { return overlaps(*r, p.x0, p.x1, p.y0, p.y1); }))
+                        [&](const Panel& p) { return over(*r, p.x0, p.x1, p.y0, p.y1); }))
             out.push_back(id);
     }
     return out;
@@ -351,10 +358,10 @@ std::vector<int> slabsOver(const StructuralModel& m, const model::Elevator& e) {
     if (!shaft) return out;
     const double bottom = shaftBottom(m, e);
     for (const auto& [id, slab] : m.slabs()) {
-        const auto r = slabs::rectangle(m, slab.corners);
+        const auto r = slabs::region(m, slab);
         // No piso de cima pode haver a laje do elevador; no fundo, a do poço.
         if (!r || r->z > shaft->z - kFit || r->z < bottom + kFit) continue;
-        if (overlaps(*r, shaft->x0, shaft->x1, shaft->y0, shaft->y1)) out.push_back(id);
+        if (over(*r, shaft->x0, shaft->x1, shaft->y0, shaft->y1)) out.push_back(id);
     }
     return out;
 }
@@ -376,9 +383,9 @@ std::string check(const StructuralModel& m, const model::Elevator& e) {
 
 bool any(const StructuralModel& m) { return !m.slabs().empty() || !m.stairs().empty() || !m.elevators().empty(); }
 
-Floors pour(const StructuralModel& m, bool selfWeight) {
+Floors pour(const StructuralModel& m, bool selfWeight, const slabs::MeshOptions& mesh) {
     Floors out;
-    slabs::Loaded floor = slabs::loaded(m, selfWeight);
+    slabs::Loaded floor = slabs::loaded(m, selfWeight, mesh);
     out.errors = std::move(floor.errors);
     std::vector<std::pair<const model::Stair*, Layout>> stairs;
     for (const auto& [id, stair] : m.stairs()) {
@@ -391,7 +398,7 @@ Floors pour(const StructuralModel& m, bool selfWeight) {
             out.errors.push_back("Elevador EL" + std::to_string(id) + ": " + why + ".");
     if (!out.errors.empty()) return out;
     out.model = std::move(floor.model);
-    out.slabs = floor.total, out.slabWeight = floor.selfWeight, out.slabOf = std::move(floor.origin);
+    out.slabs = floor.total, out.slabWeight = floor.selfWeight, out.slabOf = std::move(floor.origin), out.meshed = floor.meshed;
     int next = out.model.loads().empty() ? 1 : out.model.loads().rbegin()->first + 1;
     for (const auto& [id, stair] : m.stairs()) out.model.removeStair(id);
     for (const auto& [id, elevator] : m.elevators()) out.model.removeElevator(id);

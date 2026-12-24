@@ -13,7 +13,7 @@ namespace viga::ui {
 class Canvas : public QWidget {
     Q_OBJECT
 public:
-    enum class Tool { Select, AddNode, AddElement, AddSupport, AddHinge, AddForce, AddMoment, AddDistributed };
+    enum class Tool { Select, AddNode, AddElement, AddSupport, AddHinge, AddForce, AddMoment, AddDistributed, AddSlab };
 
     explicit Canvas(Document* document, QWidget* parent = nullptr);
 

@@ -3,11 +3,13 @@
 #include "ui/Document.h"
 
 #include <QDialog>
+#include <QPainterPath>
 #include <QSet>
 #include <QWidget>
 #include <functional>
 #include <optional>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -33,7 +35,9 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
 
 private:
+    QPointF screenPoint(double x, double y) const;
     QRectF screenRect(const slabs::Rect& r) const;
+    QPainterPath outline(const slabs::Region& region) const;
 
     std::vector<slabs::SlabDesign> floors_;  // só as do piso mostrado
     Quantity quantity_ = Quantity::Situation;
@@ -63,7 +67,8 @@ private:
     int current_ = 0;
     bool filling_ = false;
     QComboBox *material_, *psi_, *phi_, *quantity_;
-    QLineEdit *thickness_, *finishes_, *live_, *cover_;
+    QLineEdit *thickness_, *finishes_, *live_, *cover_, *edge_;
+    QCheckBox *irregular_, *mesh_;
     QTableWidget* table_;
     SlabPlanDrawing* plan_;
     QTextEdit* report_;

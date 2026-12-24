@@ -114,7 +114,8 @@ struct Floors {
     double stairs = 0, stairWeight = 0, stairGround = 0;  // N; ground: direto no solo
     double elevators = 0;
     std::map<int, int> slabOf;  // carga acidental vinda de laje -> laje
+    int meshed = 0;             // lajes por malha
 };
 bool any(const model::StructuralModel& m);  // há laje, escada ou elevador
-Floors pour(const model::StructuralModel& m, bool selfWeight);
+Floors pour(const model::StructuralModel& m, bool selfWeight, const slabs::MeshOptions& mesh = {});
 }

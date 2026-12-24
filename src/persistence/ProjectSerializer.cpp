@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorStairs)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorMesh)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -77,6 +77,7 @@ Project fromJson(const std::string& text) {
             p.analysis.physicalNonlinearity = a.value("physicalNonlinearity", false);
             p.analysis.gammaF = a.value("gammaF", 1.4);
             p.analysis.diaphragm = a.value("diaphragm", false);
+            p.analysis.slabMesh = a.value("slabMesh", false);
             if (a.contains("combinations")) {
                 const auto& c = a.at("combinations");
                 solver::CombinationOptions& o = p.analysis.combinations;
@@ -225,6 +226,9 @@ Project fromJson(const std::string& text) {
             model::Slab slab;
             slab.id = s.at("id");
             slab.corners = s.at("nodes").get<std::array<int, 4>>();
+            slab.outline = s.value("outline", slab.outline);
+            slab.openings = s.value("openings", slab.openings);
+            slab.edgeLoad = s.value("edgeLoad", 0.0);
             slab.material = s.at("material");
             slab.thickness = s.at("thickness");
             slab.finishes = s.value("finishes", slab.finishes);
@@ -314,13 +318,16 @@ std::string toJson(const Project& p) {
     bool actions = false;
     for (const auto& [id, l] : p.model.loads()) actions = actions || l.action != model::Action::Permanent;
     const bool stairs = !p.model.stairs().empty() || !p.model.elevators().empty();
-    const int major = stairs       ? kFormatMajorStairs
+    bool meshed = p.analysis.slabMesh;
+    for (const auto& [id, s] : p.model.slabs()) meshed = meshed || s.needsMesh();
+    const int major = meshed       ? kFormatMajorMesh
+                      : stairs     ? kFormatMajorStairs
                       : actions    ? kFormatMajorActions
                       : floors     ? kFormatMajorFloors
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -347,6 +354,7 @@ std::string toJson(const Project& p) {
     analysis["combinations"]["enabled"] = coefficients.enabled;
     analysis["combinations"]["alternate"] = coefficients.alternate;
     analysis["diaphragm"] = p.analysis.diaphragm;
+    if (p.analysis.slabMesh || analysis.contains("slabMesh")) analysis["slabMesh"] = p.analysis.slabMesh;
     for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
     // Só quando há o que lembrar: projetos sem vento não ganham o campo.
     if (p.wind != actions::WindSettings{} || j["settings"].contains("wind"))
@@ -481,10 +489,14 @@ std::string toJson(const Project& p) {
     j.erase("slabs");
     if (!p.model.slabs().empty()) {
         Json floors = Json::array();
-        for (const auto& [id, s] : p.model.slabs())
+        for (const auto& [id, s] : p.model.slabs()) {
             floors.push_back({{"id", id}, {"nodes", s.corners}, {"material", s.material},
                               {"thickness", s.thickness}, {"finishes", s.finishes}, {"live", s.live},
                               {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}, {"group", s.group}});
+            if (s.freeform()) floors.back()["outline"] = s.outline;
+            if (!s.openings.empty()) floors.back()["openings"] = s.openings;
+            if (s.edgeLoad > 0) floors.back()["edgeLoad"] = s.edgeLoad;
+        }
         j["slabs"] = floors;
     }
     j.erase("stairs");

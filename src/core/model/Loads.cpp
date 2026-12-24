@@ -342,7 +342,7 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
     // Laje sem um nó de canto deixa de existir.
     std::erase_if(slabs_, [&](const auto& item) {
         return std::any_of(item.second.corners.begin(), item.second.corners.end(), [&](NodeId id) {
-            return std::count(nodes.begin(), nodes.end(), id) > 0;
+            return id && std::count(nodes.begin(), nodes.end(), id) > 0;
         });
     });
     std::erase_if(elevators_, [&](const auto& item) {

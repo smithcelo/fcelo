@@ -57,6 +57,7 @@ struct VibrationSettings {
     double torsionStiffness = 1.0;
     bool physicalNonlinearity = false;
     bool diaphragm = false;    // as lajes como diafragma rígido
+    bool slabMesh = false;     // cargas das lajes pela malha
 };
 
 struct VibrationMode {

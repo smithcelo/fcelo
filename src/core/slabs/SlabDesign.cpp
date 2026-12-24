@@ -1,6 +1,7 @@
 #include "core/slabs/SlabDesign.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/slabs/MeshDesign.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,13 +47,15 @@ std::string fixed(double value, int places) {
 // Taxa mínima de flexão (NBR 6118, tabela 17.3, usada nas lajes em 19.3.3.2).
 double minimumSlabRatio(double fck) { return concrete::minimumRatio(fck); }
 
-double fckOf(const StructuralModel& m, const model::Slab& slab) {
+}
+
+double slabConcrete(const StructuralModel& m, const model::Slab& slab) {
     const double fck = m.materials().at(slab.material).strengthCompression;
     return fck >= 20e6 - 1 && fck <= concrete::kMaxFck + 1 ? fck : 25e6;
 }
 
 // Bitola e espaçamento (múltiplo de 0,5 cm, de 8 cm até o máximo).
-SlabSteel bars(SlabSteel out, double forced, double h) {
+SlabSteel chooseBars(SlabSteel out, double forced, double h) {
     const double widest = std::min(0.20, 2 * h);
     // Bitolas de laje; a de 5 mm é calculada como CA-50, a favor da segurança.
     for (double phi : slabDiameters()) {
@@ -69,6 +72,7 @@ SlabSteel bars(SlabSteel out, double forced, double h) {
     return out;
 }
 
+namespace {
 void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) {
     const auto& material = m.materials().at(slab.material);
     concrete::Params p;
@@ -126,7 +130,7 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out) 
             if (area < 0) area = 0.02 * d;
         }
         s.required = std::max(area, least * h);
-        s = bars(s, slab.phi, h);
+        s = chooseBars(s, slab.phi, h);
         if (!s.enough())
             out.failures.push_back("Armadura não cabe (bitola até h/8 e 12,5 mm, espaçamento de 8 cm no mínimo): "
                                    "aumente a espessura ou troque a bitola.");
@@ -251,7 +255,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
     };
     for (std::size_t i = 0; i < all.size(); ++i) {
         SlabDesign& d = all[i];
-        if (!d.errors.empty()) continue;
+        if (!d.errors.empty() || d.meshed) continue;
         const model::Slab& slab = m.slabs().at(d.id);
         for (SlabSteel& s : d.steel) {
             if (s.face != SlabFace::Top) continue;
@@ -259,7 +263,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
             bool shared = false;
             for (std::size_t j = 0; j < before.size(); ++j) {
                 const SlabDesign& o = before[j];
-                if (j == i || !o.errors.empty() || !facing(d.rect, o.rect, s.edge)) continue;
+                if (j == i || o.meshed || !o.errors.empty() || !facing(d.rect, o.rect, s.edge)) continue;
                 for (const SlabSteel& t : o.steel) {
                     if (t.face != SlabFace::Top || t.edge != (s.edge + 2) % 4) continue;
                     span = std::max(span, shortest(o.rect));
@@ -283,7 +287,8 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
 }
 }
 
-std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, double gammaG, double gammaQ) {
+std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, double gammaG, double gammaQ,
+                                    const MeshOptions& mesh) {
     std::vector<SlabDesign> out;
     double top = -1e30;
     for (const auto& [id, n] : m.nodes()) top = std::max(top, m.point3d(id).z);
@@ -293,23 +298,31 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
         SlabDesign d;
         d.id = id;
         d.h = slab.thickness;
-        if (const std::string problem = check(m, slab); !problem.empty()) {
+        if (const std::string problem = check(m, slab, mesh); !problem.empty()) {
             d.errors.push_back(problem + ".");
             out.push_back(std::move(d));
             continue;
         }
-        d.rect = *rectangle(m, slab.corners);
-        d.fck = fckOf(m, slab);
-        d.continuous = continuity(m, slab);
+        d.region = *region(m, slab);
+        d.rect = d.region.box();
+        d.meshed = meshedFloor(m, d.rect.z, mesh);
+        d.fck = slabConcrete(m, slab);
+        if (!d.meshed) d.continuous = continuity(m, slab);
         d.self = selfWeight ? selfLoad(m, slab) : 0;
         d.load = totalLoad(m, slab, selfWeight);
         d.design = gammaG * (d.load - slab.live) + gammaQ * slab.live;
         d.quasi = d.self + slab.finishes + slab.psi2 * slab.live;
-        d.reaction = d.load * d.rect.lx() * d.rect.ly();
+        d.reaction = d.load * d.region.area();
         floors[std::llround(d.rect.z * 1e4)].push_back(out.size());
         out.push_back(std::move(d));
     }
     for (const auto& [z, members] : floors) {
+        if (out[members.front()].meshed) {
+            std::vector<SlabDesign*> list;
+            for (std::size_t i : members) list.push_back(&out[i]);
+            designMeshed(m, *solveFloor(m, out[members.front()].rect.z, selfWeight, mesh), list, gammaG, gammaQ);
+            continue;
+        }
         std::vector<PlatePanel> panels;
         for (std::size_t i : members) {
             const SlabDesign& d = out[i];
@@ -330,9 +343,10 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
     for (auto& d : out) {
         if (!d.errors.empty()) continue;
         const model::Slab& slab = m.slabs().at(d.id);
-        design(m, slab, d);
+        if (!d.meshed) design(m, slab, d);
         // Espessuras mínimas (13.2.4.1): 8 cm em piso, 7 cm em cobertura.
-        const double least = d.rect.z >= top - 1e-6 ? 0.07 : 0.08;
+        // Nos balanços, 10 cm.
+        const double least = d.cantilever ? 0.10 : d.rect.z >= top - 1e-6 ? 0.07 : 0.08;
         if (slab.thickness < least - 1e-9)
             d.failures.push_back("Espessura abaixo do mínimo da norma (" + fixed(least * 100, 0) + " cm).");
     }

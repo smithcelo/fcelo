@@ -1,5 +1,7 @@
 #include "core/slabs/Slabs.h"
 
+#include "core/slabs/Floor.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -103,22 +105,23 @@ std::vector<ElementId> edgeBars(const StructuralModel& m, const Rect& r, int edg
     return cover(linesAt(m, r.z), side(r, edge));
 }
 
-std::string check(const StructuralModel& m, const model::Slab& slab) {
-    const auto r = rectangle(m, slab.corners);
-    if (!r) return "os cantos não formam um retângulo nivelado com os lados paralelos a X e Y";
-    const auto lines = linesAt(m, r->z);
-    for (int edge = 0; edge < 4; ++edge)
-        if (cover(lines, side(*r, edge)).empty())
-            return std::string("falta viga no lado de ") + kEdgeNames[edge];
-    if (crossed(m, *r)) return "há uma viga atravessando a laje: divida-a em duas";
+std::string check(const StructuralModel& m, const model::Slab& slab, const MeshOptions& mesh) {
+    std::string problem;
+    const auto own = region(m, slab, &problem);
+    if (!own) return problem;
     if (!m.materials().count(slab.material)) return "sem material";
     for (const auto& [id, other] : m.slabs()) {
         if (id == slab.id) continue;
-        const auto o = rectangle(m, other.corners);
-        if (o && same(o->z, r->z) && o->x0 < r->x1 - kTol && o->x1 > r->x0 + kTol && o->y0 < r->y1 - kTol &&
-            o->y1 > r->y0 + kTol)
-            return "está sobre outra laje";
+        if (const auto o = region(m, other); o && overlap(*own, *o)) return "está sobre outra laje";
     }
+    // Na malha, a laje aceita borda livre e viga no meio; se faltar apoio, é o cálculo que diz.
+    if (meshedFloor(m, own->z, mesh)) return {};
+    const Rect r = own->box();
+    const auto lines = linesAt(m, r.z);
+    for (int edge = 0; edge < 4; ++edge)
+        if (cover(lines, side(r, edge)).empty())
+            return std::string("falta viga no lado de ") + kEdgeNames[edge];
+    if (crossed(m, r)) return "há uma viga atravessando a laje: divida-a em duas";
     return {};
 }
 
@@ -200,9 +203,8 @@ std::vector<std::array<NodeId, 4>> bays(const StructuralModel& m, const std::set
             }
             bool taken = false;
             for (const auto& [id, slab] : m.slabs()) {
-                const auto r = rectangle(m, slab.corners);
-                taken = taken || (r && same(r->z, z) && r->x0 < found.x1 - kTol && r->x1 > found.x0 + kTol &&
-                                  r->y0 < found.y1 - kTol && r->y1 > found.y0 + kTol);
+                const auto r = region(m, slab);
+                taken = taken || (r && same(r->z, z) && overlap(*r, found.x0, found.x1, found.y0, found.y1));
             }
             if (!taken) out.push_back(*best);
         }
@@ -248,12 +250,15 @@ double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge,
 std::vector<std::vector<NodeId>> diaphragms(const StructuralModel& m) {
     std::vector<std::set<NodeId>> floors;
     for (const auto& [id, slab] : m.slabs()) {
-        const auto r = rectangle(m, slab.corners);
+        const auto r = region(m, slab);
         if (!r) continue;
+        const auto parts = r->parts();
         std::set<NodeId> own;
         for (const auto& [node, n] : m.nodes()) {
             const auto p = m.point3d(node);
-            if (same(p.z, r->z) && p.x > r->x0 - kTol && p.x < r->x1 + kTol && p.y > r->y0 - kTol && p.y < r->y1 + kTol)
+            if (same(p.z, r->z) && std::any_of(parts.begin(), parts.end(), [&](const Rect& q) {
+                    return p.x > q.x0 - kTol && p.x < q.x1 + kTol && p.y > q.y0 - kTol && p.y < q.y1 + kTol;
+                }))
                 own.insert(node);
         }
         // Junta com todos os pisos que ela toca.
@@ -274,18 +279,46 @@ std::vector<std::vector<NodeId>> diaphragms(const StructuralModel& m) {
     return out;
 }
 
-Loaded loaded(const StructuralModel& m, bool selfWeight) {
+Loaded loaded(const StructuralModel& m, bool selfWeight, const MeshOptions& mesh) {
     Loaded out{m};
     for (const auto& [id, slab] : m.slabs()) out.model.removeSlab(id);
     for (const auto& [id, slab] : m.slabs()) {
-        if (const std::string problem = check(m, slab); !problem.empty()) {
+        if (const std::string problem = check(m, slab, mesh); !problem.empty()) {
             out.errors.push_back("Laje L" + std::to_string(id) + ": " + problem + ".");
             continue;
         }
     }
     if (!out.errors.empty()) return out;
     int next = m.loads().empty() ? 1 : m.loads().rbegin()->first + 1;
+    // Pisos por malha: as cargas já vêm prontas.
+    std::vector<double> done;
     for (const auto& [id, slab] : m.slabs()) {
+        const Region own = *region(m, slab);
+        if (!meshedFloor(m, own.z, mesh)) continue;
+        ++out.meshed;
+        if (selfWeight) out.selfWeight += selfLoad(m, slab) * own.area();
+        if (std::any_of(done.begin(), done.end(), [&](double z) { return same(z, own.z); })) continue;
+        done.push_back(own.z);
+        const auto floor = solveFloor(m, own.z, selfWeight, mesh);
+        if (!floor->error.empty()) {
+            char level[32];
+            std::snprintf(level, sizeof level, "%.2f", own.z);
+            std::string text = level;
+            std::replace(text.begin(), text.end(), '.', ',');
+            out.errors.push_back("Piso na cota " + text + " m: " + floor->error + ".");
+            continue;
+        }
+        for (std::size_t i = 0; i < floor->loads.size(); ++i) {
+            model::Load load = floor->loads[i];
+            load.id = next++;
+            if (floor->origin[i]) out.origin[load.id] = floor->origin[i];
+            out.model.insertLoad(load);
+        }
+        out.total += floor->total;
+    }
+    if (!out.errors.empty()) return out;
+    for (const auto& [id, slab] : m.slabs()) {
+        if (std::any_of(done.begin(), done.end(), [&](double z) { return same(z, m.point3d(slab.corners[0]).z); })) continue;
         const Rect r = *rectangle(m, slab.corners);
         const auto continuous = continuity(m, slab);
         const double live = slab.live, dead = totalLoad(m, slab, selfWeight) - live, q = dead + live;
