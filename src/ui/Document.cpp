@@ -419,7 +419,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     emit resultsChanged();
     for (const auto& error : analysis.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
-    if (const auto failing = torsionFailures(); !failing.empty() && project_.analysis.torsionStiffness > solver::kReducedTorsion)
+    if (const auto failing = torsionFailures(); !failing.empty() && project_.analysis.torsionStiffness > solver::kNeglectedTorsion)
         emit message(tr("%1 viga(s) detalhada(s) não passam por torção. Se ela for só de compatibilidade, veja Analisar > "
                         "Reduzir a torção de compatibilidade.").arg(failing.size()));
     if (combined_ && !combined_->failures.empty())

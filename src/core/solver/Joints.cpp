@@ -115,7 +115,7 @@ TorsionTrial tryWithoutTorsion(const StructuralModel& original, const Options& c
     scope.stability = scope.limits = scope.gammaZ = false;
     std::array<Analysis, 2> run;
     for (int i = 0; i < 2; ++i) {
-        options.torsionStiffness = i ? 0.01 : 1.0;
+        options.torsionStiffness = i ? kNeglectedTorsion : 1.0;
         const Expanded expanded = expand(m, options);
         if (!expanded.errors.empty()) {
             out.errors = expanded.errors;

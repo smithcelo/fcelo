@@ -483,6 +483,7 @@ double score(const Option& o) {
 
 struct Stirrups {
     std::vector<StirrupZone> zones;
+    std::vector<std::size_t> last;  // última estação de cada trecho
     Option option;
     int legs = 2, count = 0;
     double mass = 0, length = 0;
@@ -528,9 +529,9 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
     if (p.uniformStirrups) std::fill(spacing.begin(), spacing.end(), *std::min_element(spacing.begin(), spacing.end()));
 
     for (std::size_t i = 0; i < samples.size(); ++i) {
-        if (out.zones.empty()) out.zones.push_back({samples[i].x, samples[i].x, spacing[i]});
-        else if (std::abs(spacing[i] - out.zones.back().spacing) < 1e-9) out.zones.back().x1 = samples[i].x;
-        else out.zones.push_back({out.zones.back().x1, samples[i].x, spacing[i]});
+        if (out.zones.empty()) out.zones.push_back({samples[i].x, samples[i].x, spacing[i]}), out.last.push_back(i);
+        else if (std::abs(spacing[i] - out.zones.back().spacing) < 1e-9) out.zones.back().x1 = samples[i].x, out.last.back() = i;
+        else out.zones.push_back({out.zones.back().x1, samples[i].x, spacing[i]}), out.last.push_back(i);
     }
     // Zonas curtas se juntam à vizinha, sempre com o menor espaçamento.
     while (out.zones.size() > 1) {
@@ -546,10 +547,12 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
         out.zones[first] = {out.zones[first].x0, out.zones[first + 1].x1,
                             std::min(out.zones[first].spacing, out.zones[first + 1].spacing)};
         out.zones.erase(out.zones.begin() + first + 1);
+        out.last.erase(out.last.begin() + first);
         for (std::size_t i = 0; i + 1 < out.zones.size();)
             if (std::abs(out.zones[i].spacing - out.zones[i + 1].spacing) < 1e-9) {
                 out.zones[i].x1 = out.zones[i + 1].x1;
                 out.zones.erase(out.zones.begin() + i + 1);
+                out.last.erase(out.last.begin() + i);
             } else {
                 ++i;
             }
@@ -1252,7 +1255,8 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             shortTorsion = true;
         double total = st.steelBottom + st.steelTop;
         if (total > 0.04 * g.area) excess = true;
-        while (zone + 1 < out.zones.size() && s.x > out.zones[zone].x1 + 1e-9) ++zone;
+        // Pela estação, não pela posição: na divisa, o cortante de cada lado do salto é do seu trecho.
+        while (zone + 1 < out.zones.size() && i > web.last[zone]) ++zone;
         if (!out.zones.empty()) {
             st.spacing = out.zones[zone].spacing;
             const double leg = barArea(out.phiStirrup) / st.spacing;  // m²/m por ramo
@@ -1288,6 +1292,8 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     }
     if (out.momentRatio > 1 + 1e-6 && !combined)
         out.failures.push_back("Há ponto com momento acima do resistente.");
+    if (out.shearRatio > 1 + 1e-6 && !out.zones.empty() && !out.torsionCrushes)
+        out.failures.push_back("Há ponto com cortante acima do resistente.");
     if (out.torsionRatio > 1 + 1e-6) out.failures.push_back("Há ponto com torção acima da resistente.");
     if (shortTorsion) out.failures.push_back("Falta armadura longitudinal para a torção em parte da viga.");
     if (excess) out.failures.push_back("A armadura passa de 4% da seção: aumente a seção.");

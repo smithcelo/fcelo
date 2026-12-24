@@ -537,8 +537,11 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   viga fissurar e girar, ela some e a carga vai por outro caminho. Quando uma viga não
   passa por torção, a janela mostra "Reduzir a torção..." (também em Analisar). O
   programa recalcula com a rigidez à torção quase nula, só com as cargas verticais:
-  - se a torção some em todas as vigas, oferece usar 15% da rigidez (NBR 6118,
-    14.6.6.2; confira o item na norma) e recalcular com um clique;
+  - se a torção some em todas as vigas, oferece dois caminhos, com um clique: usar 15%
+    da rigidez (NBR 6118, 14.6.6.2: vigas fissuradas; ainda sobra alguma torção para
+    dimensionar) ou desprezar a torção (17.5.1.2; o cálculo usa 1%). Para desprezar, a
+    norma exige que a viga consiga se adaptar, e o programa não confere a condição dos
+    trechos curtos (até 2h: VSd até 0,7 VRd2). Confira os dois itens na norma;
   - se alguma viga continua com mais da metade da torção, ela depende dela para o
     equilíbrio (sacada, marquise): o programa diz qual é e não muda nada.
   Analisar > Rigidez à torção continua lá, para digitar outro valor. A redução vale

@@ -869,7 +869,7 @@ void MainWindow::askTorsionStiffness() {
                             "100%: seção íntegra. Um valor baixo, como 15%, representa a fissuração e só vale\n"
                             "para torção de compatibilidade: confira o item na NBR 6118 antes de usar."));
     dialog->setInputMode(QInputDialog::IntInput);
-    dialog->setIntRange(5, 100);
+    dialog->setIntRange(1, 100);
     dialog->setIntValue(static_cast<int>(std::lround(100 * document_->analysisOptions().torsionStiffness)));
     connect(dialog, &QInputDialog::intValueSelected, this, [this](int percent) {
         auto options = document_->analysisOptions();

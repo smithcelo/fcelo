@@ -9,6 +9,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTextEdit>
 #include <gtest/gtest.h>
 
@@ -112,6 +113,22 @@ TEST(JointsUi, TorsionDialogReducesOnlyWhenEquilibriumAllows) {
     box->button(QMessageBox::Yes)->click();
     EXPECT_NEAR(s.doc().analysisOptions().torsionStiffness, 0.15, 1e-12);
     EXPECT_TRUE(s.doc().solved());
+    // Já em 15%, resta desprezar; depois disso, só informa.
+    QTest::qWait(1);
+    s.action("actionReduceTorsion");
+    box = s.w.findChild<QMessageBox*>("torsionReduction");
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->button(QMessageBox::Yes), nullptr);
+    ASSERT_NE(box->button(QMessageBox::Ignore), nullptr);
+    shot(box, "torcao-desprezar");
+    box->button(QMessageBox::Ignore)->click();
+    EXPECT_NEAR(s.doc().analysisOptions().torsionStiffness, 0.01, 1e-12);
+    QTest::qWait(1);
+    s.action("actionReduceTorsion");
+    box = s.w.findChild<QMessageBox*>("torsionReduction");
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->button(QMessageBox::Ignore), nullptr);
+    box->close();
 
     Screen other(floor(true));
     ASSERT_TRUE(other.doc().analyze());
@@ -119,6 +136,7 @@ TEST(JointsUi, TorsionDialogReducesOnlyWhenEquilibriumAllows) {
     auto* refused = other.w.findChild<QMessageBox*>("torsionReduction");
     ASSERT_NE(refused, nullptr);
     EXPECT_EQ(refused->button(QMessageBox::Yes), nullptr);
+    EXPECT_EQ(refused->button(QMessageBox::Ignore), nullptr);
     EXPECT_TRUE(refused->text().contains(QString::fromUtf8("dependem da torção")));
     shot(refused, "torcao-equilibrio");
     refused->close();

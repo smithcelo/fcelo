@@ -32,10 +32,10 @@ void offerTorsionReduction(Document* document, QWidget* parent, std::function<vo
     const double current = document->analysisOptions().torsionStiffness;
     if (!document->model().spatial())
         return show(QMessageBox::Information, Document::tr("A torção só entra no cálculo de estruturas 3D."), QMessageBox::Ok)->open();
-    if (current <= solver::kReducedTorsion)
+    if (current <= solver::kNeglectedTorsion)
         return show(QMessageBox::Information,
-                    Document::tr("A rigidez à torção já está em %1%. Para mudar o valor, use Analisar > Rigidez à torção.")
-                        .arg(percent(current)), QMessageBox::Ok)->open();
+                    Document::tr("A torção já está desprezada (%1% da rigidez). Para mudar o valor, use Analisar > Rigidez à "
+                                 "torção.").arg(percent(current)), QMessageBox::Ok)->open();
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto trial = solver::tryWithoutTorsion(document->model(), document->analysisOptions());
     QGuiApplication::restoreOverrideCursor();
@@ -52,20 +52,28 @@ void offerTorsionReduction(Document* document, QWidget* parent, std::function<vo
         return show(QMessageBox::Warning, why, QMessageBox::Ok)->open();
     }
     const double change = 100 * (trial.sway - 1);
+    const bool reduce = current > solver::kReducedTorsion;
     auto* box = show(QMessageBox::Question,
                      Document::tr("Nenhuma viga depende da torção para o equilíbrio: com as cargas verticais e a rigidez à "
-                                  "torção quase nula, ela praticamente some.\n\n"
-                                  "Reduzir a rigidez à torção de %1% para 15% (NBR 6118, 14.6.6.2) e recalcular? "
-                                  "Os momentos das vigas mudam, e o maior deslocamento %2 no máximo %3%.")
-                         .arg(percent(current), change >= 0 ? Document::tr("cresce") : Document::tr("cai"),
-                              QString::number(std::ceil(std::abs(change)), 'f', 0)),
-                     QMessageBox::Yes | QMessageBox::No);
-    box->button(QMessageBox::Yes)->setText(Document::tr("Reduzir e recalcular"));
-    box->button(QMessageBox::No)->setText(Document::tr("Cancelar"));
+                                  "torção quase nula, ela praticamente some.\n\n") +
+                         (reduce ? Document::tr("Reduzir a 15%: representa as vigas fissuradas (NBR 6118, 14.6.6.2).\n\n")
+                                 : QString()) +
+                         Document::tr("Desprezar: a torção sai do dimensionamento (17.5.1.2). A norma pede vigas capazes de se "
+                                      "adaptar: estribo mínimo sempre e, em trechos torcidos com até 2 alturas de "
+                                      "comprimento, cortante até 70% do que esmaga a biela. Isso o programa não confere.\n\n"
+                                      "Hoje: %1%. Os momentos das vigas mudam, e o maior deslocamento %2 no máximo %3%.")
+                             .arg(percent(current), change >= 0 ? Document::tr("cresce") : Document::tr("cai"),
+                                  QString::number(std::ceil(std::abs(change)), 'f', 0)),
+                     reduce ? QMessageBox::Yes | QMessageBox::Ignore | QMessageBox::Cancel
+                            : QMessageBox::Ignore | QMessageBox::Cancel);
+    if (reduce) box->button(QMessageBox::Yes)->setText(Document::tr("Reduzir a 15%"));
+    box->button(QMessageBox::Ignore)->setText(Document::tr("Desprezar a torção"));
+    box->button(QMessageBox::Cancel)->setText(Document::tr("Cancelar"));
+    box->setDefaultButton(reduce ? QMessageBox::Yes : QMessageBox::Cancel);
     QObject::connect(box, &QDialog::finished, document, [document, done](int answer) {
-        if (answer != QMessageBox::Yes) return;
+        if (answer != QMessageBox::Yes && answer != QMessageBox::Ignore) return;
         auto options = document->analysisOptions();
-        options.torsionStiffness = solver::kReducedTorsion;
+        options.torsionStiffness = answer == QMessageBox::Yes ? solver::kReducedTorsion : solver::kNeglectedTorsion;
         document->setAnalysisOptions(options);
         document->analyze();
         if (done) done();

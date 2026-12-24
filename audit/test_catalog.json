@@ -4930,6 +4930,16 @@
       "gtest": null,
       "criterion": "O usuário confirma que as ligações, o aviso de torção e o peso com emendas funcionam no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
+    },
+    {
+      "id": "T-CST-001-01",
+      "name": "Estribo na divisa sobre o apoio",
+      "objective": "Estribo na divisa sobre o apoio",
+      "type": "regressao",
+      "featureId": "CST-001",
+      "gtest": "Shear.ZoneBoundaryAtSupportUsesTheRightStirrups",
+      "criterion": "De cada lado do apoio, a porcentagem do cortante usa o estribo do seu trecho; nenhuma viga aprovada passa de 100%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.29.0)"
     }
   ]
 }

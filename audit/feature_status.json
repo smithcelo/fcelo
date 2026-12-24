@@ -2833,6 +2833,20 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "CST-001",
+      "name": "Cortante na divisa dos estribos",
+      "description": "Verificação do cortante de cada lado do apoio, e reprovação se algum ponto passar do resistente.",
+      "category": "Concreto armado",
+      "introducedIn": "0.29.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CST-001-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

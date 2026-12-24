@@ -341,3 +341,36 @@ TEST(DoubleSteel, WorksWithLateralMoment) {
     // A armadura dupla não é passe livre: com momento lateral grande, continua reprovando.
     EXPECT_FALSE(run(30e3, 40e3, true).ok());
 }
+
+TEST(Shear, ZoneBoundaryAtSupportUsesTheRightStirrups) {
+    // Vãos de 6 e 3 m: sobre o apoio o cortante salta, e a divisa dos estribos cai ali.
+    StructuralModel m;
+    const int c25 = material(m), section = rectangle(m, 0.2, 0.5);
+    rc::BeamDetail wanted;
+    const double at[] = {0, 6, 9, 15};
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_FALSE(m.addNodeAt(at[i], 0, false));
+        EXPECT_FALSE(m.setSupport(i + 1, i ? model::kRoller : model::kPinned));
+        if (!i) continue;
+        const int id = bar(m, i, i + 1, c25, section);
+        spread(m, id, i == 2 ? 5e3 : 35e3);
+        wanted.elements.push_back(id);
+    }
+    const auto a = solver::analyze(m, solver::Options{});
+    ASSERT_TRUE(a.results);
+    const auto d = rc::design(m, *a.results, wanted);
+    ASSERT_TRUE(d.ok()) << d.failures.front();
+    EXPECT_LE(d.shearRatio, 1 + 1e-6);
+    // Dos dois lados de cada apoio, a estação usa o estribo do seu trecho.
+    int jumps = 0;
+    for (std::size_t i = 1; i < d.stations.size(); ++i) {
+        const auto &left = d.stations[i - 1], &right = d.stations[i];
+        if (std::abs(left.x - right.x) > 1e-9 || std::abs(left.vd - right.vd) < 1e4) continue;
+        ++jumps;
+        for (const auto& z : d.zones) {
+            if (z.x0 < left.x - 1e-6 && z.x1 > left.x - 1e-6) EXPECT_NEAR(left.spacing, z.spacing, 1e-9) << left.x;
+            if (z.x0 < right.x + 1e-6 && z.x1 > right.x + 1e-6) EXPECT_NEAR(right.spacing, z.spacing, 1e-9) << right.x;
+        }
+    }
+    EXPECT_GE(jumps, 2);
+}

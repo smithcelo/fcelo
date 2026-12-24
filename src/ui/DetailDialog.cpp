@@ -263,7 +263,7 @@ void DetailDialog::recompute() {
     section_->setDesign(design_, elevation_->cursorX());
     remove_->setEnabled(stored_);
     torsion_->setVisible(design_.torsionFails() && document_->spatialResults() &&
-                         document_->analysisOptions().torsionStiffness > solver::kReducedTorsion);
+                         document_->analysisOptions().torsionStiffness > solver::kNeglectedTorsion);
     showReport();
 }
 

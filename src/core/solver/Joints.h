@@ -21,6 +21,8 @@ int softenJoints(model::StructuralModel& m, const Options& options);
 
 // Rigidez à torção das vigas fissuradas em grelhas e pórticos espaciais (NBR 6118, 14.6.6.2).
 inline constexpr double kReducedTorsion = 0.15;
+// Torção de compatibilidade desprezada no ELU (17.5.1.2): rigidez quase nula.
+inline constexpr double kNeglectedTorsion = 0.01;
 
 // Ensaio com a rigidez à torção quase nula, para separar a torção de compatibilidade (cai
 // com a rigidez) da de equilíbrio (não cai: a estrutura depende dela).
