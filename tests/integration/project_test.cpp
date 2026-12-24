@@ -45,7 +45,7 @@ TEST(Project, RejectsBadFilesWithClearMessage) {
     const std::string good = toJson(load(kExample));
     EXPECT_NE(errorOf("{{{").find("JSON"), std::string::npos);
     EXPECT_NE(errorOf("{}").find("não é um projeto"), std::string::npos);
-    EXPECT_NE(errorOf(replace(good, "\"3.2\"", "\"11.0\"")).find("incompatível"), std::string::npos);
+    EXPECT_NE(errorOf(replace(good, "\"3.2\"", "\"12.0\"")).find("incompatível"), std::string::npos);
     EXPECT_NE(errorOf(replace(good, "\"x\": 4.0", "\"x\": \"4\"")).find("inválido"), std::string::npos);
     EXPECT_NE(errorOf(replace(good, "\"x\": 4.0", "\"x\": 10.0")).find("Geometria inválida"), std::string::npos);
     EXPECT_EQ(errorOf(replace(good, "\"3.2\"", "\"3.7\"")), "");

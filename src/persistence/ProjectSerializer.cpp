@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorRibs)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorWalls)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         const auto& settings = j.at("settings");
@@ -300,7 +300,7 @@ Project fromJson(const std::string& text) {
             detail.column = d.value("column", false);
             detail.barsB = d.value("barsB", 0);
             detail.barsH = d.value("barsH", 0);
-            if (detail.barsB < 0 || detail.barsB > 12 || detail.barsH < 0 || detail.barsH > 12)
+            if (detail.barsB < 0 || detail.barsB > 40 || detail.barsH < 0 || detail.barsH > 40)
                 throw std::runtime_error("Detalhamento com valor inválido.");
             if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
         }
@@ -331,7 +331,10 @@ std::string toJson(const Project& p) {
     bool meshed = p.analysis.slabMesh;
     for (const auto& [id, s] : p.model.slabs()) meshed = meshed || s.needsMesh();
     const bool ribbed = std::any_of(p.model.slabs().begin(), p.model.slabs().end(), [](const auto& s) { return s.second.ribbed(); });
-    const int major = ribbed       ? kFormatMajorRibs
+    const bool walls = std::any_of(p.model.details().begin(), p.model.details().end(),
+                                   [](const auto& d) { return d.second.barsB > 12 || d.second.barsH > 12; });
+    const int major = walls        ? kFormatMajorWalls
+                      : ribbed     ? kFormatMajorRibs
                       : meshed     ? kFormatMajorMesh
                       : stairs     ? kFormatMajorStairs
                       : actions    ? kFormatMajorActions

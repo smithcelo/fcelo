@@ -43,6 +43,7 @@ private:
     std::vector<std::array<double, 2>> contour_;
     std::vector<concrete::ColumnCase> cases_;  // os de mesma normal do crítico
     double n_ = 0;
+    concrete::ColumnShape shape_ = concrete::ColumnShape::Rectangle;
     int critical_ = 0;
 };
 }

@@ -3032,6 +3032,109 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "PIL-003",
+      "name": "Regra do meio do pilar e envoltória mínima",
+      "description": "No meio do lance, αb vezes o maior momento das pontas (ou o mínimo) mais a 2ª ordem; envoltória mínima fora dos eixos.",
+      "category": "Concreto armado",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-003-01",
+        "T-PIL-003-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-004",
+      "name": "Resistência em flexão oblíqua, no círculo e no L",
+      "description": "Parábola-retângulo integrada quando a linha neutra não é paralela a um lado.",
+      "category": "Concreto armado",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-004-01",
+        "T-PIL-004-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-005",
+      "name": "Pilar circular",
+      "description": "Momento resultante, barras em anel, estribo circular, prancha e sapata.",
+      "category": "Concreto armado",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-005-01",
+        "T-PIL-005-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-006",
+      "name": "Pilar em L",
+      "description": "Flexão oblíqua com sinal, menor inércia e um estribo por aba.",
+      "category": "Concreto armado",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-006-01",
+        "T-PIL-006-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-007",
+      "name": "Pilar-parede",
+      "description": "Verificação do pilar inteiro e por faixas, e aço transversal mínimo.",
+      "category": "Concreto armado",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-007-01",
+        "T-PIL-007-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-008",
+      "name": "Seções novas de pilar na tela, no memorial e nas pranchas",
+      "description": "Janela de pilares com círculo, L e parede.",
+      "category": "Interface",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-008-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-024",
+      "name": "Conferência do usuário: pilares circular, em L e parede",
+      "description": "Abrir o exemplo no Windows e conferir os pilares novos na tela e na prancha.",
+      "category": "Validação",
+      "introducedIn": "0.33.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-024-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

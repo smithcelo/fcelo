@@ -46,6 +46,11 @@ são copiados para este repositório.
 
   As faixas são com ligações rígidas e com pontas das vigas semirrígidas. O aço das vigas do prédio cai
   4%; o das lajes sobe, porque a malha põe armadura de borda e as lajes recebem o que as vigas largam.
+- Pilares na 0.33.0 (24/12/2026), com a regra do meio do pilar corrigida e a flexão oblíqua
+  integrada pelo diagrama parábola-retângulo (vigas semirrígidas, 75 trechos): o aço longitudinal
+  passa de 12% acima do projeto para 6% abaixo; atendem 30 de 32 pilares (antes 29). Os esforços do
+  projeto cabem na armadura do SIGMA em 61 trechos, até 15% além em 5 e mais que isso em 9: nesses,
+  o pórtico do SIGMA dá menos momento que o do projeto.
 - O memorial modela o poço do elevador só com vigas.
 - Ordem combinada: cargas nos pilares, esforços, deslocamentos e, por último, armadura.
 
@@ -66,3 +71,22 @@ são copiados para este repositório.
   https://repositorio.ifs.edu.br/biblioteca/bitstream/123456789/1683/1/TCC%20Maur%c3%adcio%20Raimundo.pdf
 - Momento de 15% do biapoiado sobre os apoios (EN 15037-1) e travamento a cada 2 m, citados em
   Cunha (2012), https://producaocientifica.eesc.usp.br/producao/2012ME_MateusOrtigosaCunha.pdf
+
+## Regras de pilares (0.33.0)
+
+O texto da NBR 6118 é vendido pela ABNT. As regras foram conferidas nestes materiais, que a
+citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes de usar.
+
+- Bastos, UNESP, Pilares de concreto armado (cita a edição de 2023):
+  https://wwwp.feb.unesp.br/pbastos/concreto2/Pilares.pdf. Seção intermediária com αb·M1d,A (ou o
+  mínimo) + M2d; exemplos de borda 3 e de canto 1 e 3 nos testes. Bastos soma os mínimos das duas
+  direções no mesmo caso; o SIGMA usa uma direção por vez e a envoltória mínima elíptica.
+- Fernandes et al., UFU, pilares circulares:
+  https://seer.ufu.br/index.php/rbengcivil/article/download/56302/31252/256866. Dois exemplos nos
+  testes: 13,5 cm² (fontes de lá: 13,55 a 14,52) e 11,0 cm² (11,06 a 13,21).
+- Monografia da UFRN, pilares-parede:
+  https://repositorio.ufrn.br/server/api/core/bitstreams/8acf93d2-3d85-461f-b590-78d6c5fc6b32/content.
+  Forças das faixas da parede 25 × 180 nos testes. Lá αb = 0,6 com momentos abaixo do mínimo; aqui
+  αb = 1, e entra a 2ª ordem da faixa.
+- De memória, sem fonte conferida: mínimo de 6 barras em seção circular e dispensa de ganchos com
+  estribo circular (18.4.2.2 e 18.2.4).

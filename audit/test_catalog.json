@@ -5490,6 +5490,126 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.32.0)"
+    },
+    {
+      "id": "T-PIL-003-01",
+      "name": "Exemplos de pilar de borda e de canto",
+      "objective": "Exemplos de pilar de borda e de canto",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-003",
+      "gtest": "Column.MiddleSectionFollowsPublishedExamples",
+      "criterion": "Mínimos, αb, 2ª ordem e momentos do meio iguais aos da apostila da UNESP, a 1%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-003-02",
+      "name": "Quadrado com carga centrada",
+      "objective": "Quadrado com carga centrada",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-003",
+      "gtest": "Column.MinimumEnvelopeGovernsACentredSquare",
+      "criterion": "A envoltória mínima a 45° governa e entra na armadura",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-004-01",
+      "name": "Seção circular, dois exemplos",
+      "objective": "Seção circular, dois exemplos",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-004",
+      "gtest": "Section.CircularSteelMatchesPublishedExamples",
+      "criterion": "As a 1% do menor valor publicado em cada exemplo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-004-02",
+      "name": "L e quadrado, soma independente",
+      "objective": "L e quadrado, soma independente",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-004",
+      "gtest": "Section.InclinedNeutralAxisMatchesAnIndependentGrid",
+      "criterion": "N a 0,5% e momentos a 1% da soma em células de 1 mm",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-005-01",
+      "name": "Independe da direção do momento",
+      "objective": "Independe da direção do momento",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-005",
+      "gtest": "Column.CircularDependsOnlyOnTheResultant",
+      "criterion": "Mesma armadura e aproveitamento com o momento girado; barras no anel",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-005-02",
+      "name": "Relação de aço, arquivo e sapata",
+      "objective": "Relação de aço, arquivo e sapata",
+      "type": "integracao",
+      "featureId": "PIL-005",
+      "gtest": "Column.NewShapesEnterTheScheduleTheFileAndTheFooting",
+      "criterion": "Massa fecha, formato 11 com mais de 12 barras, sapata com quadrado de mesma área",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-006-01",
+      "name": "Sentido dos momentos e armadura",
+      "objective": "Sentido dos momentos e armadura",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-006",
+      "gtest": "Column.AngleKeepsTheSenseOfTheMoments",
+      "criterion": "O lado comprimido é o do deslocamento; λ pela menor inércia; barras dentro do cobrimento",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-006-02",
+      "name": "Plano e espacial",
+      "objective": "Plano e espacial",
+      "type": "regressao",
+      "featureId": "PIL-006",
+      "gtest": "Column.PlaneAndSpatialAgreeOnTheSenseOfTheAngle",
+      "criterion": "Os mesmos momentos, com o mesmo sinal",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-007-01",
+      "name": "Forças e momentos das faixas",
+      "objective": "Forças e momentos das faixas",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-007",
+      "gtest": "Column.WallStripsMatchAPublishedExample",
+      "criterion": "Forças das faixas e momentos mínimos iguais aos da monografia da UFRN",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-007-02",
+      "name": "Aço transversal e espaçamentos",
+      "objective": "Aço transversal e espaçamentos",
+      "type": "unitario",
+      "featureId": "PIL-007",
+      "gtest": "Column.WallHasItsOwnTransverseSteelAndSpacing",
+      "criterion": "25% do longitudinal por metro de face; barras a até 40 cm",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-PIL-008-01",
+      "name": "Janela, memorial e prancha",
+      "objective": "Janela, memorial e prancha",
+      "type": "interface",
+      "featureId": "PIL-008",
+      "gtest": "ColumnUi.CircularAngleAndWallAreDrawnListedAndFollowTheSection",
+      "criterion": "As três seções aparecem com as medidas, as opções de barras certas e o estribo desenhado",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
+    },
+    {
+      "id": "T-VAL-024-01",
+      "name": "Exemplo de pilares na máquina do usuário",
+      "objective": "Exemplo de pilares na máquina do usuário",
+      "type": "manual",
+      "featureId": "VAL-024",
+      "gtest": null,
+      "criterion": "O usuário abre o exemplo, vê as seções em 3D, a janela de cada pilar e a prancha",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.33.0)"
     }
   ]
 }

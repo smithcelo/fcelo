@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace viga::concrete {
 namespace {
@@ -103,10 +104,14 @@ void column(const Params& p, const ColumnDesign& d, Piece base, std::vector<Piec
         Piece stirrup = base;
         stirrup.use = BarUse::Stirrup;
         stirrup.diameter = l.phiStirrup, stirrup.grade = steelGrade(l.phiStirrup, p.fywk);
-        stirrup.quantity = l.stirrups, stirrup.length = l.stirrupLength;
-        stirrup.side0 = l.b - 2 * p.cover, stirrup.side1 = l.h - 2 * p.cover;
-        stirrup.hook0 = stirrup.hook1 = (stirrup.length - 2 * (stirrup.side0 + stirrup.side1)) / 2;
-        list.add(stirrup);
+        stirrup.quantity = l.stirrups;
+        for (const auto& loop : l.loops) {
+            // Circular: side0 é o diâmetro e side1 = 0.
+            const double around = loop.b > 0 ? 2 * (loop.a + loop.b) : std::numbers::pi * loop.a;
+            stirrup.side0 = loop.a, stirrup.side1 = loop.b, stirrup.length = loop.length;
+            stirrup.hook0 = stirrup.hook1 = (loop.length - around) / 2;
+            list.add(stirrup);
+        }
         for (std::size_t k = 0; k < 2; ++k) {
             Piece tie = stirrup;
             tie.use = BarUse::Tie;

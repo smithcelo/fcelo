@@ -26,16 +26,17 @@ torção de compatibilidade, emendas no peso do aço e armadura dupla em flexão
 também vindas dessa comparação (0.29.0). Vista 3D com a seção real por tipo de peça e lista
 do que falta para aprovar (0.30.0). Lajes de contorno livre (L, balanço, abertura, borda sem
 viga) calculadas por malha, e giro 3D mais leve (0.31.0). Lajes treliçadas e nervuradas, e
-armadura nas bordas das maciças (0.32.0).
+armadura nas bordas das maciças (0.32.0). Pilar circular, em L e pilar-parede, e regra do
+meio do pilar corrigida por apostilas de universidades (0.33.0).
 
-Combinado para as próximas: pilar-parede, em L e circular; blocos sobre estacas, sapata de
-divisa e associada e vigas baldrame.
+Combinado para as próximas: blocos sobre estacas, sapata de divisa e associada e vigas
+baldrame.
 
 Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
 funções novas antes disso.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção, sapatas associadas ou de divisa, pilar-parede e lajes com lados
+sismo, punção, sapatas associadas ou de divisa, pilar-parede composto e lajes com lados
 inclinados, ou apoiadas direto em pilares.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas

@@ -4,12 +4,16 @@
 #include "core/concrete/Takeoff.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
+#include "core/concrete/Schedule.h"
+#include "core/foundations/FootingDesign.h"
+#include "core/materials/Presets.h"
 #include "persistence/ProjectSerializer.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 
 // Flexo-compressão e detalhamento de pilares (NBR 6118), conferidos com contas
@@ -154,8 +158,12 @@ TEST(Column, SlenderColumnGetsMinimumAndSecondOrderMoments) {
     const double nu = Nd / (b * h * fcdValue);
     const double M2 = Nd * L * L / 10 * 0.005 / (b * std::max(nu + 0.5, 1.0));
     near(B.second, M2);
-    // Meio do pilar: mínimo em H sozinho; mínimo em B somado à 2ª ordem.
-    ASSERT_EQ(l.cases.size(), 6u);
+    // Meio do pilar: mínimo em H sozinho; mínimo em B somado à 2ª ordem; e a envoltória
+    // mínima a 45° (11.3.3.4.3).
+    ASSERT_EQ(l.cases.size(), 7u);
+    EXPECT_EQ(l.cases[6].name, "mínimo");
+    near(l.cases[6].mh, H.minimum / std::numbers::sqrt2);
+    near(l.cases[6].mb, (B.minimum + M2) / std::numbers::sqrt2);
     near(l.cases[4].mh, H.minimum);
     EXPECT_NEAR(l.cases[4].mb, 0, 1);
     near(l.cases[5].mb, B.minimum + M2);
@@ -300,4 +308,350 @@ TEST(Column, DetailIsSavedInTheProjectAndItsSteelEntersTheTakeoff) {
     const auto t = concrete::takeoff(m, {}, {{1, d}});
     ASSERT_EQ(t.counted.size(), 1u);
     near(t.steelMass, d.steelMass + d.stirrupMass, 1e-6);
+}
+
+// ------------------------------------------------- circular, L, pilar-parede e regra do meio
+namespace {
+void shaped(StructuralModel& m, const std::string& shape, const std::vector<double>& dimensions) {
+    model::Section section{0, "S", 0, 0};
+    section.shape = shape;
+    section.dimensions = dimensions;
+    const auto refused = m.putSection(section);
+    EXPECT_FALSE(refused) << *refused;
+}
+
+// Pilar rotulado nas pontas, em 3D, com normal e momentos de cálculo dados em cada ponta: h em
+// torno da altura e b em torno da base da seção.
+struct Ends {
+    double n, hBase = 0, hTop = 0, bBase = 0, bTop = 0;
+};
+ColumnDesign ended(const std::string& shape, const std::vector<double>& dimensions, double strength, double L, const Ends& e,
+                   double gammaN = 1, Params p = {}) {
+    StructuralModel m;
+    EXPECT_FALSE(m.putMaterial({0, "C", 25e9, "GPa", 2e6, strength, 0, 0.2}));
+    shaped(m, shape, dimensions);
+    EXPECT_FALSE(m.addNodeAt(0, 0, false));
+    EXPECT_FALSE(m.addNodeAt(0, L, false));
+    EXPECT_FALSE(m.addElement(1, 2));
+    EXPECT_FALSE(m.assign({1}, 1, 1));
+    model::Support base, top;
+    base.ux = base.uy = base.ud = base.rv = true, base.rx = base.rz = false;
+    top.ux = top.ud = true, top.uy = top.rx = top.rz = top.rv = false;
+    EXPECT_FALSE(m.setSupport(1, base));
+    EXPECT_FALSE(m.setSupport(2, top));
+    load(m, 2, -e.n / gammaN, LoadDirection::Y);
+    const auto moment = [&](int node, double value, model::MomentAxis axis) {
+        if (value == 0) return;
+        Load l{0, LoadType::PointMoment, value / gammaN};
+        l.axis = axis;
+        EXPECT_FALSE(m.addLoadOnNode(l, node));
+    };
+    moment(1, e.hBase, model::MomentAxis::Front), moment(2, -e.hTop, model::MomentAxis::Front);
+    moment(1, e.bBase, model::MomentAxis::X), moment(2, -e.bTop, model::MomentAxis::X);
+    const auto analysis = solver::analyzeSpatial(m);
+    EXPECT_TRUE(analysis.results) << join(analysis.errors);
+    p.fck = strength, p.gammaF = 1;
+    return concrete::designColumn(m, *analysis.results, {0, {1}, p, true});
+}
+
+const concrete::ColumnCase* find(const concrete::Lance& l, const std::string& name, const std::function<bool(const concrete::ColumnCase&)>& test) {
+    for (const auto& c : l.cases)
+        if (c.name == name && test(c)) return &c;
+    return nullptr;
+}
+
+double ringSteel(double diameter, double inset, double strength, double n, double moment) {
+    Params p;
+    p.fck = strength;
+    double low = 0, high = 100e-4;
+    for (int i = 0; i < 50; ++i) {
+        const double area = (low + high) / 2;
+        auto s = concrete::circleSection(diameter);
+        for (int k = 0; k < 12; ++k) {
+            const double a = 2 * pi * k / 12;
+            s.bars.push_back({(diameter / 2 - inset) * std::sin(a), (diameter / 2 - inset) * std::cos(a), area / 12});
+        }
+        (concrete::roundRatio(p, s, n, moment) > 1 ? low : high) = area;
+    }
+    return high * 1e4;
+}
+}
+
+TEST(Section, CircularSteelMatchesPublishedExamples) {
+    // Fernandes et al. (UFU), CA-50. D 50, C25, 840 kN e 210 kN·m: as fontes comparadas lá dão de
+    // 13,55 a 14,52 cm². D 40, C20, 900 kN e 100 kN·m: de 11,06 a 13,21 cm².
+    near(ringSteel(0.50, 0.025, 25e6, 840e3, 210e3), 13.55, 0.01);
+    near(ringSteel(0.40, 0.030, 20e6, 900e3, 100e3), 11.06, 0.01);
+    // Compressão centrada: área exata do círculo.
+    near(concrete::axialLimits(Params{.fck = fck}, concrete::circleSection(0.4))[0], sigma * pi * 0.04);
+}
+
+TEST(Section, InclinedNeutralAxisMatchesAnIndependentGrid) {
+    const Params p{.fck = fck};
+    // L 60×50×20 em todas as direções e quadrado 30×30 na diagonal, somados em células de 1 mm com a
+    // parábola-retângulo, no domínio 3 e com a linha neutra fora da seção.
+    for (const bool angled : {true, false}) {
+        const double B = angled ? 0.6 : 0.3, Ht = angled ? 0.5 : 0.3, t = angled ? 0.2 : 0.3;
+        auto s = angled ? concrete::angleSection(B, Ht, t) : concrete::rectangleSection(B, Ht);
+        const double z0 = s.outline[0][0], y0 = s.outline[0][1], As = 5e-4;
+        s.bars = {{z0 + 0.05, y0 + 0.05, As}, {z0 + 0.05, y0 + Ht - 0.05, As}, {z0 + B - 0.05, y0 + 0.05, As}};
+        for (const double angle : angled ? std::vector<double>{0.0, 0.7, pi / 2, 2.4, pi, 4.0, 5.5} : std::vector<double>{0.4, pi / 4, 2.0})
+            for (const double x : {0.22, 1.1}) {
+                const double nz = std::sin(angle), ny = std::cos(angle);
+                double top = -1e9, bottom = 1e9, n = 0, mz = 0, my = 0, deepest = 0;
+                for (const auto& q : s.outline) top = std::max(top, nz * q[0] + ny * q[1]), bottom = std::min(bottom, nz * q[0] + ny * q[1]);
+                const double height = top - bottom;
+                for (const auto& bar : s.bars) deepest = std::max(deepest, top - (nz * bar.z + ny * bar.y));
+                const auto strain = [&](double from) {
+                    if (x > height) return 0.002 * (x - from) / (x - 3.0 / 7 * height);
+                    return x <= 0.0035 / 0.0135 * deepest ? 0.010 * (x - from) / (deepest - x) : 0.0035 * (x - from) / x;
+                };
+                const auto stress = [&](double e) {
+                    if (e <= 0) return 0.0;
+                    return e >= 0.002 ? sigma : sigma * (1 - std::pow(1 - e / 0.002, 2));
+                };
+                constexpr double cell = 0.001;
+                for (double z = cell / 2; z < B; z += cell)
+                    for (double y = cell / 2; y < Ht; y += cell) {
+                        if (z > t && y > t) continue;
+                        const double gz = z0 + z, gy = y0 + y, force = stress(strain(top - (nz * gz + ny * gy))) * cell * cell;
+                        n += force, mz += force * gy, my += force * gz;
+                    }
+                for (const auto& bar : s.bars) {
+                    const double e = strain(top - (nz * bar.z + ny * bar.y));
+                    const double force = As * (std::clamp(210e9 * e, -fydValue, fydValue) - stress(e));
+                    n += force, mz += force * bar.y, my += force * bar.z;
+                }
+                const auto r = concrete::resultant(p, s, angle, x);
+                EXPECT_NEAR(r.n, n, 0.005 * std::abs(n) + 3e3) << angled << ' ' << angle << ' ' << x;
+                EXPECT_NEAR(r.mz, mz, 0.01 * std::hypot(mz, my) + 500) << angled << ' ' << angle << ' ' << x;
+                EXPECT_NEAR(r.my, my, 0.01 * std::hypot(mz, my) + 500) << angled << ' ' << angle << ' ' << x;
+            }
+    }
+}
+
+TEST(Column, MiddleSectionFollowsPublishedExamples) {
+    // Bastos (UNESP), pilares de borda e de canto pela curvatura aproximada. Borda, 15×40, C30,
+    // 840 kN, 35 e 20 kN·m: no meio, 0,6·35 + 0,4·20 = 29,0 e mais 19,07 de 2ª ordem.
+    const auto edge = ended("rectangle", {0.15, 0.40}, 30e6, 2.8, {840e3, 0, 0, 35e3, 20e3}, 1.2);
+    ASSERT_TRUE(edge.errors.empty()) << join(edge.errors);
+    const auto& E = edge.lances.front();
+    near(E.direction[1].alphaB * E.direction[1].base, 29.0e3, 2e-3);
+    near(E.direction[1].second, 19.07e3, 5e-3);
+    near(E.direction[0].minimum, 22.68e3, 2e-3);
+    ASSERT_TRUE(find(E, "meio", [](const auto& c) { return std::abs(c.mb - 48.07e3) < 300; }));
+    // O momento da ponta (35) não volta a aparecer inteiro no meio de quem não tem 2ª ordem.
+    // Canto, 18×50, C25, 1250 kN, 30 kN·m trocando de lado: mínimo 25,50 mais 33,25.
+    const auto corner = ended("rectangle", {0.18, 0.50}, 25e6, 3.5, {1250e3, 0, 0, 30e3, -30e3}, 1.05);
+    const auto& C = corner.lances.front();
+    near(C.direction[1].lambda, 67.3, 2e-3);
+    near(C.direction[1].second, 33.25e3, 5e-3);
+    ASSERT_TRUE(find(C, "meio", [](const auto& c) { return std::abs(c.mb - 58.75e3) < 300; }));
+    near(C.direction[0].minimum, 37.5e3);
+    Params thin;
+    thin.cover = 0.025;
+    // Canto, 15×30, C30, 588 kN, 35 e 11,05 kN·m: 14,11 numa direção e 27,35 na outra.
+    const auto third = ended("rectangle", {0.15, 0.30}, 30e6, 3.0, {588e3, 35e3, -35e3, 11.05e3, -11.05e3}, 1.2, thin);
+    const auto& T = third.lances.front();
+    ASSERT_TRUE(find(T, "meio", [](const auto& c) { return std::abs(c.mb - 27.35e3) < 300 && std::abs(c.mh - 14.0e3) < 300; }));
+    // Na ponta, o momento inteiro.
+    ASSERT_TRUE(find(T, "base", [](const auto& c) { return std::abs(c.mh - 35e3) < 100; }));
+    for (const auto& c : T.cases)
+        if (c.name == "meio") EXPECT_LT(c.mh, 30e3);
+    EXPECT_TRUE(third.ok()) << join(third.failures);
+}
+
+TEST(Column, MinimumEnvelopeGovernsACentredSquare) {
+    const auto d = design(pinned(900e3, 3, 0.25, 0.25));
+    ASSERT_TRUE(d.errors.empty()) << join(d.errors);
+    const auto& l = d.lances.front();
+    double axis = 0, inclined = 0;
+    for (const auto& c : l.cases) (c.name == "mínimo" ? inclined : axis) = std::max(c.name == "mínimo" ? inclined : axis, c.ratio);
+    EXPECT_GT(inclined, axis) << "o quadrado é mais fraco na diagonal";
+    near(l.worst, inclined, 1e-9);
+}
+
+TEST(Column, CircularDependsOnlyOnTheResultant) {
+    const auto straight = ended("circle", {0.40}, 25e6, 4.0, {1000e3, 50e3, -20e3});
+    const auto turned = ended("circle", {0.40}, 25e6, 4.0, {1000e3, 30e3, -12e3, 40e3, -16e3});
+    ASSERT_TRUE(straight.ok()) << join(straight.errors) << join(straight.failures);
+    const auto &a = straight.lances.front(), &c = turned.lances.front();
+    EXPECT_EQ(concrete::sizeText(a), "D 40");
+    near(a.area, pi * 0.04);
+    near(a.direction[0].lambda, 4 * 4.0 / 0.4);  // le / (D/4)
+    near(a.direction[0].base, 50e3);
+    near(a.direction[0].alphaB, 0.44);
+    near(c.direction[0].base, 50e3), near(c.direction[0].top, 20e3), near(c.direction[0].alphaB, 0.44);
+    near(c.worst, a.worst, 1e-6);
+    EXPECT_GE(a.bars(), 6);
+    const auto bars = concrete::barsOf(a, straight.cover);
+    ASSERT_EQ(static_cast<int>(bars.size()), a.bars());
+    for (const auto& bar : bars) near(std::hypot(bar.z, bar.y), 0.2 - straight.cover - a.phiStirrup - a.phi / 2);
+    ASSERT_EQ(a.loops.size(), 1u);
+    near(a.loops[0].length, pi * (0.4 - 2 * straight.cover) + 2 * std::max(10 * a.phiStirrup, 0.07));
+    EXPECT_EQ(a.crossties, 0);
+    // Menos de 14 cm não é pilar; 20 cm tem menos de 360 cm².
+    EXPECT_FALSE(ended("circle", {0.12}, 25e6, 2.0, {50e3}).errors.empty());
+    EXPECT_FALSE(ended("circle", {0.20}, 25e6, 2.0, {50e3}).failures.empty());
+}
+
+TEST(Column, AngleKeepsTheSenseOfTheMoments) {
+    // Balanço em L 60×60×20 empurrado no topo para +X: comprime o lado +X, que é o −y da seção
+    // (y local aponta para −X). Empurrado em +Y, comprime o −z.
+    StructuralModel m;
+    material(m);
+    shaped(m, "l", {0.6, 0.6, 0.2});
+    ASSERT_FALSE(m.addNodeAt(0, 0, false));
+    ASSERT_FALSE(m.addNodeAt(0, 3, false));
+    ASSERT_FALSE(m.addElement(1, 2));
+    ASSERT_FALSE(m.assign({1}, 1, 1));
+    ASSERT_FALSE(m.setSupport(1, model::kFixed3d));
+    const auto run = [&](double x, double y) {
+        auto own = m;
+        load(own, 2, -300e3, LoadDirection::Y);
+        load(own, 2, x, LoadDirection::X);
+        load(own, 2, y, LoadDirection::Depth);
+        const auto analysis = solver::analyzeSpatial(own);
+        EXPECT_TRUE(analysis.results) << join(analysis.errors);
+        return concrete::designColumn(own, *analysis.results, {0, {1}, Params{}, true});
+    };
+    const auto one = run(40e3, 40e3), other = run(-40e3, -40e3);
+    ASSERT_TRUE(one.errors.empty()) << join(one.errors);
+    const auto& l = one.lances.front();
+    const double M = 1.4 * 120e3;
+    EXPECT_TRUE(find(l, "base", [&](const auto& c) { return std::abs(c.mh + M) < 10 && std::abs(c.mb + M) < 10; }));
+    // Comprimir o canto das abas não é o mesmo que comprimir as pontas.
+    Params fixed;
+    const auto section = concrete::sectionOf(l, one.cover);
+    const double corner = concrete::capacityRatio(fixed, section, 1500e3, -M, -M), tips = concrete::capacityRatio(fixed, section, 1500e3, M, M);
+    EXPECT_GT(std::abs(corner / tips - 1), 0.05) << corner << ' ' << tips;
+    EXPECT_NE(l.worst, other.lances.front().worst);
+    // Esbeltez pela menor inércia: Iyy − |Iyz| nas abas iguais.
+    const double c = 0.22, I = 0.2 * 0.36 * 0.6 / 3 - 0.2 * c * c + 0.4 * 0.008 / 3, product = 0.12 * (0.1 - c) * (0.3 - c) + 0.08 * (0.4 - c) * (0.1 - c);
+    near(l.direction[0].lambda, 6.0 / std::sqrt((I - std::abs(product)) / 0.2), 1e-6);
+    // Armadura dentro do concreto, com o cobrimento, e um estribo por aba.
+    const auto bars = concrete::barsOf(l, one.cover);
+    ASSERT_EQ(static_cast<int>(bars.size()), l.bars());
+    const double edge = one.cover + l.phiStirrup + l.phi / 2, z0 = section.outline[0][0], y0 = section.outline[0][1];
+    double sumZ = 0;
+    for (const auto& bar : bars) {
+        const double z = bar.z - z0, y = bar.y - y0;
+        EXPECT_GE(std::min(z, y), edge - 1e-9);
+        EXPECT_LE(std::min(z, y), 0.2 - edge + 1e-9);
+        EXPECT_LE(std::max(z, y), 0.6 - edge + 1e-9);
+        sumZ += bar.area;
+    }
+    near(sumZ, l.steelArea);
+    ASSERT_EQ(l.loops.size(), 2u);
+    near(l.loops[0].a, 0.2 - 2 * one.cover), near(l.loops[0].b, 0.6 - 2 * one.cover);
+    near(l.loops[1].a, 0.6 - 2 * one.cover), near(l.loops[1].b, 0.2 - 2 * one.cover);
+    EXPECT_EQ(static_cast<int>(concrete::tiesOf(l, one.cover).size()), l.crossties);
+
+    // Aba comprida demais: parede composta, fora do escopo.
+    EXPECT_FALSE(ended("l", {1.2, 1.2, 0.2}, 25e6, 3, {500e3}).failures.empty());
+}
+
+TEST(Column, PlaneAndSpatialAgreeOnTheSenseOfTheAngle) {
+    StructuralModel m;
+    material(m);
+    shaped(m, "l", {0.6, 0.5, 0.2});
+    ASSERT_FALSE(m.addNodeAt(0, 0, false));
+    ASSERT_FALSE(m.addNodeAt(0, 3, false));
+    ASSERT_FALSE(m.addElement(1, 2));
+    ASSERT_FALSE(m.assign({1}, 1, 1));
+    ASSERT_FALSE(m.setSupport(1, model::kFixed3d));
+    load(m, 2, -300e3, LoadDirection::Y);
+    load(m, 2, 30e3, LoadDirection::X);
+    const auto spatial = solver::analyzeSpatial(m);
+    ASSERT_TRUE(spatial.results);
+    const auto three = concrete::designColumn(m, *spatial.results, {0, {1}, Params{}, true});
+    ASSERT_FALSE(m.setSupport(1, model::Support{true, true, true}));
+    const auto two = design(m);
+    ASSERT_EQ(two.lances.front().cases.size(), three.lances.front().cases.size());
+    for (std::size_t i = 0; i < two.lances.front().cases.size(); ++i)
+        EXPECT_NEAR(two.lances.front().cases[i].mh, three.lances.front().cases[i].mh, 5) << i;
+}
+
+TEST(Column, WallStripsMatchAPublishedExample) {
+    // Monografia da UFRN: parede 25×180, le 3 m, C30, 4075 kN, 1714,52/2520,19 e 12,52/21,23 kN·m.
+    // Três faixas de 60 cm: 4158,54 e 2291,74 kN, momentos mínimos 93,57 e 51,56 kN·m, λ 41,57.
+    Params p;
+    p.cover = 0.03;
+    const auto d = ended("rectangle", {0.25, 1.80}, 30e6, 3.0, {4075e3, 1714.52e3, 2520.19e3, 12.52e3, 21.23e3}, 1, p);
+    ASSERT_TRUE(d.errors.empty()) << join(d.errors);
+    const auto& l = d.lances.front();
+    EXPECT_TRUE(l.wall);
+    EXPECT_EQ(l.strips, 3);
+    near(l.direction[1].lambda, 41.57);
+    const auto force = [&](double n) { return find(l, "faixa", [&](const auto& c) { return std::abs(c.n - n) < 500; }); };
+    const auto *outer = force(4158.54e3), *inner = force(2291.74e3);
+    ASSERT_TRUE(outer && inner);
+    near(outer->strip, 0.60);
+    // Momentos abaixo do mínimo: αb = 1, λ1 = 35 e entra a 2ª ordem da faixa.
+    const double nu = 4158.54e3 / (0.25 * 0.6 * 30e6 / 1.4);
+    near(outer->mb, 93.57e3 + 4158.54e3 * 0.9 * 0.005 / (0.25 * (nu + 0.5)), 2e-3);
+    EXPECT_GT(inner->mb, 51.56e3);
+    // Baixa e larga: λi < 35 dispensa as faixas.
+    EXPECT_EQ(ended("rectangle", {0.25, 1.80}, 30e6, 2.4, {4075e3}, 1, p).lances.front().strips, 0);
+}
+
+TEST(Column, WallHasItsOwnTransverseSteelAndSpacing) {
+    const auto d = design(pinned(2500e3, 2.8, 0.20, 1.50));
+    ASSERT_TRUE(d.ok()) << join(d.errors) << join(d.failures);
+    const auto& l = d.lances.front();
+    EXPECT_TRUE(l.wall);
+    const double A = pi * l.phi * l.phi / 4, At = pi * l.phiStirrup * l.phiStirrup / 4;
+    // Por metro de face, 25% do longitudinal.
+    EXPECT_GE(At / l.spacing, 0.25 * l.barsH * A / 1.50 * (1 - 1e-6));
+    EXPECT_LE((1.50 - 2 * d.cover - 2 * l.phiStirrup - l.phi) / (l.barsH - 1), 0.40 + 1e-9);
+    EXPECT_EQ(static_cast<int>(concrete::tiesOf(l, d.cover).size()), l.crossties);
+    EXPECT_GT(l.crossties, 0);
+    // A faixa de aço uniforme soma o aço das faces grandes.
+    const auto strip = concrete::sectionOf(l, d.cover, 0.5);
+    double area = 0;
+    for (const auto& bar : strip.bars) area += bar.area;
+    near(area, 2 * l.barsH * A / 3);
+}
+
+TEST(Column, NewShapesEnterTheScheduleTheFileAndTheFooting) {
+    StructuralModel m;
+    material(m);
+    shaped(m, "circle", {0.40});
+    ASSERT_FALSE(m.addNodeAt(0, 0, false));
+    ASSERT_FALSE(m.addNodeAt(0, 3, false));
+    ASSERT_FALSE(m.addElement(1, 2));
+    ASSERT_FALSE(m.assign({1}, 1, 1));
+    ASSERT_FALSE(m.setSupport(1, model::Support{true, true, true}));
+    ASSERT_FALSE(m.setSupport(2, model::Support{true, false, false}));
+    load(m, 2, -600e3, LoadDirection::Y);
+    concrete::BeamDetail detail{0, {1}, Params{}, true, 14, 0};
+    ASSERT_FALSE(m.setDetail(detail));
+    const auto d = concrete::designColumn(m, *solver::analyze(m).results, m.details().at(1));
+    ASSERT_TRUE(d.ok()) << join(d.errors) << join(d.failures);
+    EXPECT_EQ(d.lances.front().bars(), 14);
+    const auto pieces = concrete::schedule(m, {}, {{1, d}}, {}, {});
+    double mass = 0;
+    for (const auto& piece : pieces) mass += piece.mass();
+    near(mass, d.steelMass + d.stirrupMass, 1e-6);
+    ASSERT_EQ(pieces.size(), 2u);
+    near(pieces[1].side0, 0.4 - 2 * d.cover);
+    EXPECT_EQ(pieces[1].side1, 0);
+    // Mais de 12 barras fixadas: formato que as versões antigas recusam em vez de abrir errado.
+    viga::persistence::Project project;
+    project.model = m;
+    const auto text = viga::persistence::toJson(project);
+    EXPECT_NE(text.find("\"11."), std::string::npos);
+    EXPECT_EQ(viga::persistence::fromJson(text).model.details().begin()->second.barsB, 14);
+    // Sapata: o quadrado de mesma área.
+    model::Footing f;
+    f.node = 1, f.material = 1, f.a = f.b = 1.8, f.h = 0.5, f.depth = 1.0, f.soil = 300e3;
+    const auto analysis = solver::analyze(m);
+    ASSERT_TRUE(analysis.results);
+    const auto footing = foundations::designFooting(m, f, {});
+    near(footing.ap * footing.bp, pi * 0.04);
+
+    // Número de barras de outra seção: explica e pede para voltar ao automático.
+    detail.barsB = 4;
+    const auto wrong = concrete::designColumn(m, *analysis.results, detail);
+    EXPECT_NE(join(wrong.failures).find("Automático"), std::string::npos);
 }

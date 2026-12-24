@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <numbers>
 
 namespace viga::foundations {
 namespace {
@@ -115,6 +116,7 @@ void chooseBars(Direction& s, double phi, double length, double across, double c
 struct Column {
     ElementId id = 0;
     double ap = 0, bp = 0;
+    bool round = false;
 };
 
 std::string columnAt(const StructuralModel& m, NodeId node, Column& out) {
@@ -132,8 +134,14 @@ std::string columnAt(const StructuralModel& m, NodeId node, Column& out) {
     const auto section = m.sections().find(e.section);
     if (section == m.sections().end()) return "Defina a seção do pilar.";
     const auto& s = section->second;
+    if (s.shape == "circle" && !s.dimensions.empty()) {
+        // O quadrado de mesma área, em qualquer giro do pilar.
+        out.ap = out.bp = s.dimensions[0] * std::sqrt(std::numbers::pi) / 2, out.round = true;
+        return {};
+    }
     if ((s.shape != "rectangle" && s.shape != "square") || s.dimensions.empty())
-        return "A sapata exige pilar de seção Retangular ou Quadrada, com as medidas.";
+        return "A sapata exige pilar de seção Retangular, Quadrada ou Circular, com as medidas (sob pilar em L ainda não "
+               "é calculada).";
     const double b = s.dimensions[0], h = s.shape == "square" ? b : s.dimensions.at(1);
     const auto axis = solver::localAxes(m, out.id).y;  // direção da altura da seção
     if (std::abs(axis.x) > 1 - 1e-6) out.ap = h, out.bp = b;
@@ -263,6 +271,7 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
         return out;
     }
     out.column = column.id, out.ap = column.ap, out.bp = column.bp;
+    if (column.round) out.notes.push_back("Pilar circular: a sapata usa o quadrado de mesma área.");
     const auto material = m.materials().find(f.material);
     if (material == m.materials().end() || material->second.strengthCompression < 20e6 - 1 ||
         material->second.strengthCompression > concrete::kMaxFck + 1) {

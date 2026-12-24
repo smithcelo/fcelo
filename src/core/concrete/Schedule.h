@@ -32,7 +32,7 @@ struct Piece {
     double length = 0;      // corte de cada uma, com dobras
     // Forma: trecho reto e ganchos nas pontas; nos estribos, os lados por fora.
     double straight = 0, hook0 = 0, hook1 = 0;
-    double side0 = 0, side1 = 0;
+    double side0 = 0, side1 = 0;  // estribo circular: diâmetro e zero
     double lap = 0;         // traspasse, se a barra for maior que a comercial
     int splices = 0;        // emendas em cada barra
     int other = 0;          // laje do outro lado, nas barras de cima sobre o apoio

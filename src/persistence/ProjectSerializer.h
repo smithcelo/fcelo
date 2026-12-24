@@ -26,6 +26,8 @@ inline constexpr int kFormatMajorStairs = 8;
 inline constexpr int kFormatMajorMesh = 9;
 // Lajes treliçadas e nervuradas: versões anteriores as calculariam como maciças.
 inline constexpr int kFormatMajorRibs = 10;
+// Com mais de 12 barras fixadas numa face de pilar (parede) ou no anel:
+inline constexpr int kFormatMajorWalls = 11;
 
 struct Project {
     model::StructuralModel model;

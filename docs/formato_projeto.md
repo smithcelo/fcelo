@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha) e 10.0 (treliçadas e nervuradas)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas) e 11.0 (mais de 12 barras por face de pilar)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -86,7 +86,8 @@ versões anteriores o recusem em vez de perder as cargas ou os dados.
   Só os dados são gravados; cargas nas vigas, esforços e armaduras são
   recalculados.
 - Em `details[]`, pilares têm `column: true`, `barsB` e `barsH` (barras por face;
-  0 = automático). `phiBottom` é a bitola longitudinal.
+  0 = automático; no circular, `barsB` é o total; no L, as das faces de fora das abas).
+  Com mais de 12 (pilar-parede ou anel), o projeto é gravado como 11.0. `phiBottom` é a bitola longitudinal.
 
 ## Apoios, rótulas e cargas (1.3)
 

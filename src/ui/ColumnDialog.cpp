@@ -1,6 +1,7 @@
 #include "ui/ColumnDialog.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "ui/ColumnViews.h"
 
@@ -120,12 +121,22 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
         if (d >= 0.010 - 1e-9) phi_->addItem(phi(d) + " mm", d);
     combo(stirrup_, "columnPhiStirrup", tr("Bitola do estribo"));
     for (double d : concrete::stirrupDiameters()) stirrup_->addItem(phi(d) + " mm", d);
-    combo(barsB_, "columnBarsB", tr("Barras na face b"));
-    combo(barsH_, "columnBarsH", tr("Barras na face h"));
-    for (int n = 2; n <= 12; ++n) {
-        barsB_->addItem(QString::number(n), static_cast<double>(n));
-        barsH_->addItem(QString::number(n), static_cast<double>(n));
-    }
+    // As opções seguem a seção: em anel no circular, por aba no L, e mais barras na parede.
+    const auto& section = model.sections().at(model.elements().at(draft_.elements.front()).section);
+    const bool round = section.shape == "circle", angle = section.shape == "l";
+    combo(barsB_, "columnBarsB", round ? tr("Número de barras") : angle ? tr("Barras na aba b") : tr("Barras na face b"));
+    combo(barsH_, "columnBarsH", angle ? tr("Barras na aba h") : tr("Barras na face h"));
+    double wide = 0, tall = 0;
+    if (section.shape == "rectangle") wide = section.dimensions.at(0), tall = section.dimensions.at(1);
+    const auto fill = [](QComboBox* box, int from, int to) {
+        for (int n = from; n <= to; ++n) box->addItem(QString::number(n), static_cast<double>(n));
+    };
+    fill(barsB_, round ? 6 : angle ? 3 : 2, round ? 24 : wide > 5 * tall ? 40 : 12);
+    fill(barsH_, angle ? 3 : 2, tall > 5 * wide ? 40 : 12);
+    if (round) form->setRowVisible(barsH_, false);
+    // Um número gravado para outra seção não serve mais: volta a ser automático.
+    if (barsB_->findData(static_cast<double>(draft_.barsB)) < 0) draft_.barsB = 0;
+    if (round || barsH_->findData(static_cast<double>(draft_.barsH)) < 0) draft_.barsH = 0;
     const auto select = [](QComboBox* box, double value) {
         for (int i = 0; i < box->count(); ++i)
             if (std::abs(box->itemData(i).toDouble() - value) < 1e-9) box->setCurrentIndex(i);
@@ -258,7 +269,9 @@ void ColumnDialog::recompute() {
                                         .arg(l.bars())
                                         .arg(phi(l.phi), phi(l.phiStirrup), decimal(l.spacing * 100, 1))
                                   : QString("—"),
-                         decimal(l.direction[0].lambda, 0) + " / " + decimal(l.direction[1].lambda, 0),
+                         l.shape == concrete::ColumnShape::Circle
+                             ? decimal(l.direction[0].lambda, 0)
+                             : decimal(l.direction[0].lambda, 0) + " / " + decimal(l.direction[1].lambda, 0),
                          kilo(l.nMax, 0), l.bars() ? share(l.worst) : QString("—")});
     }
     remove_->setEnabled(stored_);
@@ -284,7 +297,13 @@ void ColumnDialog::showLance(int index) {
     }
     lance_ = index;
     const auto& l = design_.lances[static_cast<std::size_t>(index)];
-    section_->setLance(l, design_.cover, document_->model().spatial() ? tr("eixo X") : tr("no plano do desenho"));
+    // Para onde a altura h aponta na planta, com o giro da seção.
+    QString direction = tr("no plano do desenho");
+    if (document_->model().spatial()) {
+        const auto axis = solver::localAxes(document_->model(), l.elements.front()).y;
+        direction = std::abs(axis.x) > 1 - 1e-6 ? tr("eixo X") : std::abs(axis.y) > 1 - 1e-6 ? tr("eixo Y") : tr("inclinada");
+    }
+    section_->setLance(l, design_.cover, direction);
     interaction_->setLance(draft_.params, l, design_.cover);
     lances_->selectRow(static_cast<int>(design_.lances.size()) - 1 - index);
     showReport();
@@ -299,10 +318,14 @@ void ColumnDialog::showReport() {
     if (lance_ >= 0 && lance_ < static_cast<int>(design_.lances.size())) {
         const auto& l = design_.lances[static_cast<std::size_t>(lance_)];
         html += "<p><b>" +
-                tr("Lance %1: %2 × %3 cm, comprimento de flambagem %4 m%5")
+                tr("Lance %1: %2 cm, comprimento de flambagem %3 m%4")
                     .arg(lance_ + 1)
-                    .arg(decimal(l.b * 100, 0), decimal(l.h * 100, 0), decimal(l.le, 2),
+                    .arg(QString::fromStdString(concrete::sizeText(l)), decimal(l.le, 2),
                          l.cantilever ? tr(" (em balanço)") : QString()) +
+                (l.wall ? tr(" — pilar-parede") +
+                              (l.strips ? tr(", verificado também em %1 faixas").arg(l.strips)
+                                        : tr(", faixas dispensadas (λi < 35)"))
+                        : QString()) +
                 "</b><br>" +
                 tr("Nd: base %1 kN, topo %2 kN%5. As: %3 cm² (mínimo %4 cm²).")
                     .arg(kilo(l.nBase), kilo(l.nTop), decimal(l.steelArea * 1e4, 2),
@@ -314,11 +337,12 @@ void ColumnDialog::showReport() {
                                  tr("M mín."), tr("M 2ª ordem")})
             html += "<th align='left'>" + head + "</th>";
         html += "</tr>";
-        for (int axis = 0; axis < 2; ++axis) {
+        const bool circular = l.shape == concrete::ColumnShape::Circle;
+        for (int axis = 0; axis < (circular ? 1 : 2); ++axis) {
             const auto& d = l.direction[static_cast<std::size_t>(axis)];
             html += QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td><td>%7</td>"
                             "<td>%8</td></tr>")
-                        .arg(axis == 0 ? "h" : "b")
+                        .arg(circular ? tr("resultante") : QString(axis == 0 ? "h" : "b"))
                         .arg(decimal(d.lambda, 1), decimal(d.lambda1, 1), decimal(d.alphaB, 2), kilo(d.base),
                              kilo(d.top), kilo(d.minimum), kilo(d.second));
         }

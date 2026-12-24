@@ -15,7 +15,7 @@ using model::NodeId;
 using model::StructuralModel;
 
 constexpr double kTolerance = 1e-6;
-const int kMostPerFace = 12;
+constexpr int kMostPerFace = 12, kMostWall = 40, kMostRound = 24;
 
 std::string fixed(double value, int places) {
     char text[64];
@@ -39,6 +39,7 @@ struct Efforts {
     Point bottom, middle, top;
     double nMin = 0;            // menor normal (maior compressão)
     double mh = 0, mb = 0;      // maiores momentos em módulo
+    double resultant = 0;       // maior resultante dos dois
 };
 
 double zOf(const StructuralModel& m, NodeId node) { return m.point3d(node).z; }
@@ -55,6 +56,7 @@ Efforts effortsOf(const StructuralModel& m, const Results& results, const std::v
                   Sampler sample) {
     std::vector<std::pair<double, Point>> along;  // cota, esforços
     double signH = 1, signB = 1;
+    bool up = true;
     for (ElementId id : elements) {
         const auto& e = m.elements().at(id);
         const double length = m.length(id), z0 = zOf(m, e.start), z1 = zOf(m, e.end);
@@ -68,7 +70,7 @@ Efforts effortsOf(const StructuralModel& m, const Results& results, const std::v
         }
         std::stable_sort(own.begin(), own.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         if (own.empty()) continue;
-        if (!along.empty()) {
+        if (!along.empty() && upward(m, id) != up) {
             const Point& last = along.back().second;
             const Point& next = own.front().second;
             signH = last.mh * next.mh < 0 ? -1 : 1;
@@ -78,6 +80,7 @@ Efforts effortsOf(const StructuralModel& m, const Results& results, const std::v
             q.mh *= signH, q.mb *= signB;
             along.push_back({z, q});
         }
+        up = upward(m, id);
     }
     Efforts out;
     if (along.empty()) return out;
@@ -90,6 +93,7 @@ Efforts effortsOf(const StructuralModel& m, const Results& results, const std::v
         out.nMin = std::min(out.nMin, q.n);
         out.mh = std::max(out.mh, std::abs(q.mh));
         out.mb = std::max(out.mb, std::abs(q.mb));
+        out.resultant = std::max(out.resultant, std::hypot(q.mh, q.mb));
     }
     return out;
 }
@@ -117,7 +121,7 @@ struct Arrangement {
 // Arranjos que cabem na seção, do menor para o maior.
 std::vector<Arrangement> arrangements(const Params& p, const Lance& l, double phi, double stirrup, int fixedB,
                                       int fixedH) {
-    const double smallest = std::min(l.b, l.h);
+    const double smallest = l.smallest();
     const double clear = std::max({0.020, phi, 1.2 * p.aggregate});
     const double farthest = std::min(2 * smallest, 0.40);
     const auto fits = [&](double side, int count) {
@@ -126,10 +130,42 @@ std::vector<Arrangement> arrangements(const Params& p, const Lance& l, double ph
         return (free - phi) / (count - 1) <= farthest + kTolerance;
     };
     std::vector<Arrangement> out;
-    for (int nb = 2; nb <= kMostPerFace; ++nb) {
+    if (l.shape == ColumnShape::Circle) {
+        // Em anel: no mínimo 6 barras (18.4.2.2).
+        const double radius = l.b / 2 - p.cover - stirrup - phi / 2;
+        for (int n = 6; n <= kMostRound && radius > 0; ++n) {
+            if (fixedB && n != fixedB) continue;
+            const double chord = 2 * radius * std::sin(std::numbers::pi / n);
+            if (chord - phi < clear - kTolerance || chord > farthest + kTolerance) continue;
+            out.push_back({n, 0, n * barArea(phi)});
+        }
+        return out;
+    }
+    if (l.shape == ColumnShape::Angle) {
+        // Quatro barras no canto das abas, duas em cada ponta e pares no meio.
+        const double inner = l.t - 2 * (p.cover + stirrup) - phi;
+        if (inner - phi < clear - kTolerance) return out;
+        const auto gap = [&](double side, int count) { return (side - l.t) / (count - 2); };
+        const auto leg = [&](double side, int count) {
+            return gap(side, count) - phi >= clear - kTolerance && gap(side, count) <= farthest + kTolerance;
+        };
+        for (int nb = 3; nb <= kMostPerFace; ++nb) {
+            if ((fixedB && nb != fixedB) || !leg(l.b, nb)) continue;
+            for (int nh = 3; nh <= kMostPerFace; ++nh)
+                if ((!fixedH || nh == fixedH) && leg(l.h, nh))
+                    out.push_back({nb, nh, (2 * nb + 2 * (nh - 2)) * barArea(phi)});
+        }
+        std::stable_sort(out.begin(), out.end(), [&](const Arrangement& x, const Arrangement& y) {
+            if (std::abs(x.area - y.area) > 1e-9) return x.area < y.area;
+            return std::abs(gap(l.b, x.b) - gap(l.h, x.h)) < std::abs(gap(l.b, y.b) - gap(l.h, y.h));
+        });
+        return out;
+    }
+    const int mostB = l.wall && l.b > l.h ? kMostWall : kMostPerFace, mostH = l.wall && l.h > l.b ? kMostWall : kMostPerFace;
+    for (int nb = 2; nb <= mostB; ++nb) {
         if (fixedB && nb != fixedB) continue;
         if (!fits(l.b, nb)) continue;
-        for (int nh = 2; nh <= kMostPerFace; ++nh) {
+        for (int nh = 2; nh <= mostH; ++nh) {
             if (fixedH && nh != fixedH) continue;
             if (!fits(l.h, nh)) continue;
             out.push_back({nb, nh, (2 * nb + 2 * (nh - 2)) * barArea(phi)});
@@ -149,61 +185,104 @@ double stirrupFor(const Params& p, double phi) {
     return stirrupDiameters().back();
 }
 
-// Barras de um lado que ficam a mais de 20 φt dos cantos pedem gancho.
-int unprotected(double side, double cover, double stirrup, double phi, int count) {
-    const double free = side - 2 * (cover + stirrup) - phi;
+// Entre dois cantos de estribo afastados de "free", com count barras contando os cantos: a
+// barra i precisa de gancho? Cada canto protege até duas barras a no máximo 20 φt dele.
+bool needsTie(double free, double stirrup, int count, int i) {
+    const double x = free * i / (count - 1);
+    return std::min(x, free - x) > 20 * stirrup + kTolerance || std::min(i, count - 1 - i) > 2;
+}
+
+int unprotected(double free, double stirrup, int count) {
     int out = 0;
-    for (int i = 1; i + 1 < count; ++i) {
-        // Cada canto protege até duas barras a no máximo 20 φt dele.
-        const double x = free * i / (count - 1);
-        if (std::min(x, free - x) > 20 * stirrup + kTolerance || std::min(i, count - 1 - i) > 2) ++out;
-    }
+    for (int i = 1; i + 1 < count; ++i) out += needsTie(free, stirrup, count, i);
     return out;
+}
+
+// Aço transversal de pilar-parede: por metro de face, 25% do longitudinal (18.5). Maior
+// espaçamento que cumpre.
+double wallSpacing(const Lance& l, const Arrangement& a, double phi, double stirrup) {
+    const double face = std::max(a.b, a.h) * barArea(phi) / std::max(l.b, l.h);
+    return barArea(stirrup) / (0.25 * face);
 }
 
 void dress(const Params& p, Lance& l, const Arrangement& a, double phi, bool last) {
     l.barsB = a.b, l.barsH = a.h, l.phi = phi;
     l.phiStirrup = stirrupFor(p, phi);
     l.steelArea = a.area;
-    l.rho = a.area / (l.b * l.h);
-    const double smallest = std::min(l.b, l.h);
-    l.spacing = std::floor(std::min({0.20, smallest, 12 * phi}) * 100 + 1e-6) / 100;
+    l.rho = a.area / l.area;
+    double spacing = std::min({0.20, l.smallest(), 12 * phi});
+    if (l.wall) {
+        for (double thicker : stirrupDiameters())
+            if (!(p.phiStirrup > 0) && thicker > l.phiStirrup + kTolerance &&
+                wallSpacing(l, a, phi, l.phiStirrup) < std::min(spacing, 0.10) - kTolerance)
+                l.phiStirrup = thicker;
+        spacing = std::max(0.05, std::min(spacing, wallSpacing(l, a, phi, l.phiStirrup)));
+    }
+    l.spacing = std::floor(spacing * 100 + 1e-6) / 100;
     l.stirrups = static_cast<int>(std::floor(l.length() / l.spacing + 1e-6)) + 1;
-    const int inB = unprotected(l.b, p.cover, l.phiStirrup, phi, a.b);
-    const int inH = unprotected(l.h, p.cover, l.phiStirrup, phi, a.h);
+    const double edge = 2 * (p.cover + l.phiStirrup) + phi;
+    int inB = 0, inH = 0;
+    if (l.shape == ColumnShape::Rectangle)
+        inB = unprotected(l.b - edge, l.phiStirrup, a.b), inH = unprotected(l.h - edge, l.phiStirrup, a.h);
+    if (l.shape == ColumnShape::Angle)
+        inB = unprotected(l.b - l.t, l.phiStirrup, a.b - 1), inH = unprotected(l.h - l.t, l.phiStirrup, a.h - 1);
     l.crossties = inB + inH;
     // Traspasse no pé do lance seguinte (9.5.2.3); no último, dobra no topo.
     l.lap = last ? 0 : std::ceil(std::max({anchorageLength(p, phi, true), 15 * phi, 0.20}) * 20 - 1e-6) / 20;
     l.barLength = l.length() + (last ? 12 * phi : l.lap);
     l.mass = l.bars() * l.barLength * barMass(phi);
     const double hook = std::max(10 * l.phiStirrup, 0.07);
-    const double closed = 2 * (l.b - 2 * p.cover + l.h - 2 * p.cover) + 2 * hook;
-    l.stirrupLength = closed;
+    const auto loop = [&](double a_, double b_) {
+        const double x = a_ - 2 * p.cover, y = b_ - 2 * p.cover;
+        l.loops.push_back({x, y, 2 * (x + y) + 2 * hook});
+    };
+    l.loops.clear();
+    if (l.shape == ColumnShape::Circle) {
+        const double d = l.b - 2 * p.cover;
+        l.loops.push_back({d, 0, std::numbers::pi * d + 2 * hook});
+    } else if (l.shape == ColumnShape::Angle) {
+        loop(l.t, l.h), loop(l.b, l.t);
+    } else {
+        loop(l.b, l.h);
+    }
+    double closed = 0;
+    for (const auto& one : l.loops) closed += one.length;
     l.tieCount = {inB, inH};
-    l.tieLength = {l.h - 2 * p.cover + 2 * hook, l.b - 2 * p.cover + 2 * hook};
+    const double acrossB = l.shape == ColumnShape::Angle ? l.t : l.h, acrossH = l.shape == ColumnShape::Angle ? l.t : l.b;
+    l.tieLength = {acrossB - 2 * p.cover + 2 * hook, acrossH - 2 * p.cover + 2 * hook};
     const double ties = inB * l.tieLength[0] + inH * l.tieLength[1];
     l.stirrupMass = l.stirrups * (closed + ties) * barMass(l.phiStirrup);
 }
 
 // Tira os casos que outro cobre: mesmo lugar, quase a mesma normal e momentos
-// iguais ou maiores. Com muitas combinações sobram poucos.
-void prune(std::vector<ColumnCase>& cases) {
+// iguais ou maiores. Com muitas combinações sobram poucos. No L, sem simetria, só saem os
+// praticamente iguais.
+void prune(std::vector<ColumnCase>& cases, bool symmetric) {
+    const auto size = [](const ColumnCase& c) { return std::abs(c.mh) + std::abs(c.mb); };
     std::stable_sort(cases.begin(), cases.end(),
-                     [](const ColumnCase& a, const ColumnCase& b) { return a.mh + a.mb > b.mh + b.mb; });
+                     [&](const ColumnCase& a, const ColumnCase& b) { return size(a) > size(b); });
     std::vector<ColumnCase> kept;
     for (const auto& c : cases) {
         const bool covered = std::any_of(kept.begin(), kept.end(), [&](const ColumnCase& k) {
-            return k.name == c.name && std::abs(k.n - c.n) <= 0.005 * std::max(std::abs(k.n), 1000.0) &&
-                   c.mh <= k.mh * 1.001 + 1 && c.mb <= k.mb * 1.001 + 1;
+            if (k.name != c.name || k.strip != c.strip) return false;
+            if (!symmetric) {
+                const double near = 0.002 * size(k) + 1;
+                return std::abs(k.n - c.n) <= 0.002 * std::abs(k.n) + 10 && std::abs(k.mh - c.mh) <= near &&
+                       std::abs(k.mb - c.mb) <= near;
+            }
+            return std::abs(k.n - c.n) <= 0.005 * std::max(std::abs(k.n), 1000.0) && c.mh <= k.mh * 1.001 + 1 &&
+                   c.mb <= k.mb * 1.001 + 1;
         });
         if (!covered) kept.push_back(c);
     }
     cases = std::move(kept);
 }
 
-// Ordem de apresentação: base, topo e meio.
+// Ordem de apresentação: base, topo, meio, mínimo e faixa.
 void sortCases(std::vector<ColumnCase>& cases) {
-    const auto place = [](const std::string& name) { return name == "base" ? 0 : name == "topo" ? 1 : 2; };
+    const auto place = [](const std::string& name) {
+        return name == "base" ? 0 : name == "topo" ? 1 : name == "meio" ? 2 : name == "mínimo" ? 3 : 4;
+    };
     std::stable_sort(cases.begin(), cases.end(),
                      [&](const ColumnCase& a, const ColumnCase& b) { return place(a.name) < place(b.name); });
 }
@@ -222,10 +301,25 @@ void govern(Lance& l) {
 // Maior razão entre os casos; para de calcular no primeiro que reprova, se pedido.
 double check(const Params& p, Lance& l, bool stopEarly) {
     const Section2d section = sectionOf(l, p.cover);
+    Section2d strip;
+    std::vector<std::pair<double, std::vector<std::array<double, 2>>>> contours;  // do L, por normal
     double worst = 0;
     for (std::size_t i = 0; i < l.cases.size(); ++i) {
         auto& c = l.cases[i];
-        c.ratio = symmetricRatio(p, section, c.n, c.mh, c.mb);
+        if (l.shape == ColumnShape::Circle) {
+            c.ratio = roundRatio(p, section, c.n, c.mh);
+        } else if (l.shape == ColumnShape::Angle) {
+            const std::vector<std::array<double, 2>>* contour = nullptr;
+            for (const auto& [n, known] : contours)
+                if (std::abs(n - c.n) < 1) contour = &known;
+            if (!contour) contour = &contours.emplace_back(c.n, interaction(p, section, c.n)).second;
+            c.ratio = contourRatio(*contour, c.mh, c.mb);
+        } else if (c.strip > 0) {
+            if (strip.outline.empty()) strip = sectionOf(l, p.cover, c.strip);
+            c.ratio = symmetricRatio(p, strip, c.n, c.mh, c.mb);
+        } else {
+            c.ratio = symmetricRatio(p, section, c.n, c.mh, c.mb);
+        }
         worst = std::max(worst, c.ratio);
         if (stopEarly && worst > 1 + 1e-6) {
             // O caso que reprovou vai para a frente: costuma reprovar também o
@@ -240,7 +334,7 @@ double check(const Params& p, Lance& l, bool stopEarly) {
 
 // O arranjo mais leve que passa, com uma bitola. Devolve falso com o motivo.
 bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool last, std::string& reason) {
-    const double smallest = std::min(l.b, l.h);
+    const double smallest = l.smallest();
     if (phi < 0.010 - kTolerance) {
         reason = "em pilar, a barra deve ter pelo menos 10 mm";
         return false;
@@ -251,11 +345,15 @@ bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool 
     }
     const double stirrup = stirrupFor(p, phi);
     const auto all = arrangements(p, l, phi, stirrup, fixedB, fixedH);
+    if (all.empty() && (fixedB || fixedH)) {
+        reason = "o número de barras escolhido não serve a esta seção; volte para Automático";
+        return false;
+    }
     if (all.empty()) {
         reason = "as barras não cabem na seção com os espaçamentos da norma";
         return false;
     }
-    const double most = 0.04 * l.b * l.h;
+    const double most = 0.04 * l.area;
     Lance trial = l;
     const Arrangement* last_ = nullptr;
     for (const auto& a : all) {
@@ -324,18 +422,25 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         return out;
     }
     for (const auto& c : cases) out.combinations.push_back(c.name);
-    bool slender = false, reduced = false;
+    bool slender = false, reduced = false, walls = false, angles = false;
     for (std::size_t n = 0; n < spans.size(); ++n) {
         Lance l;
         l.elements = spans[n];
         const auto& section = m.sections().at(m.elements().at(l.elements.front()).section);
         l.b = section.dimensions.front();
-        l.h = section.shape == "square" ? l.b : section.dimensions.at(1);
+        l.h = section.shape == "rectangle" ? section.dimensions.at(1) : l.b;
+        if (section.shape == "circle") l.shape = ColumnShape::Circle;
+        if (section.shape == "l") {
+            l.shape = ColumnShape::Angle, angles = true;
+            l.h = section.dimensions[0], l.b = section.dimensions[1], l.t = section.dimensions[2];
+        }
+        const auto shape = sections::compute(section.shape, section.dimensions);
+        l.area = shape->area;
         l.z0 = zOf(m, bottomNode(l.elements.front()));
         l.z1 = zOf(m, topNode(l.elements.back()));
         l.cantilever = freeTop && spans.size() == 1;
         l.le = l.cantilever ? 2 * l.length() : l.length();
-        const double smallest = std::min(l.b, l.h), largest = std::max(l.b, l.h);
+        const double smallest = l.smallest(), largest = std::max(l.b, l.h);
         const std::string where = spans.size() > 1 ? "Lance " + std::to_string(n + 1) + ": " : std::string();
         if (smallest < 0.14 - kTolerance) {
             out.errors.push_back(where + "menor lado com " + fixed(smallest * 100, 1) +
@@ -343,20 +448,48 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
             return out;
         }
         if (smallest < 0.19 - kTolerance) l.gammaN = 1.95 - 0.05 * smallest * 100, reduced = true;
-        if (l.b * l.h < 0.036 - 1e-9)
+        if (l.area < 0.036 - 1e-9)
             out.failures.push_back(where + "a seção tem menos de 360 cm², o mínimo da norma.");
-        if (largest > 5 * smallest + kTolerance)
-            out.failures.push_back(where + "um lado passa de 5 vezes o outro (pilar-parede), não coberto.");
+        if (largest > 5 * smallest + kTolerance) {
+            if (l.shape == ColumnShape::Angle)
+                out.failures.push_back(where + "uma aba passa de 5 vezes a espessura (pilar-parede composto), não "
+                                               "coberto. Aumente a espessura ou lance paredes separadas.");
+            else l.wall = walls = true;
+        }
+        // Raio de giração como lado de um retângulo equivalente. No L vale a menor inércia, a do
+        // eixo inclinado, nas duas direções.
+        std::array<double, 2> slenderSide{l.h, l.b};
+        if (l.shape == ColumnShape::Circle) slenderSide.fill(l.b / 4 * std::sqrt(12.0));
+        if (l.shape == ColumnShape::Angle) {
+            const auto s = angleSection(l.b, l.h, l.t);
+            const double z0 = s.outline[0][0], y0 = s.outline[0][1];
+            const double product = l.t * l.h * (z0 + l.t / 2) * (y0 + l.h / 2) +
+                                   (l.b - l.t) * l.t * (z0 + (l.b + l.t) / 2) * (y0 + l.t / 2);
+            const double mean = (shape->inertia + shape->inertiaWeak) / 2, half = (shape->inertia - shape->inertiaWeak) / 2;
+            slenderSide.fill(std::sqrt(12 * (mean - std::hypot(half, product)) / l.area));
+        }
+        const bool symmetric = l.shape != ColumnShape::Angle;
 
         // Esforços de cálculo, uma combinação de cada vez.
-        const double fc = fcd(p), ac = l.b * l.h;
+        const double fc = fcd(p), ac = l.area;
         double slenderest = 0;
         for (std::size_t k = 0; k < cases.size(); ++k) {
             const int index = static_cast<int>(k);
             const double factor = cases[k].factor * l.gammaN;
             const Efforts e = effortsOf(m, *cases[k].results, l.elements, sample);
-            const Point bottom = e.bottom, top = e.top, middle = e.middle;
-            const double alongH = e.mh, alongB = e.mb;
+            Point bottom = e.bottom, top = e.top, middle = e.middle;
+            double alongH = e.mh, alongB = e.mb;
+            if (l.shape == ColumnShape::Circle) {
+                // Vale o momento resultante, medido na direção do maior dos dois das pontas.
+                const Point& main = std::hypot(bottom.mh, bottom.mb) >= std::hypot(top.mh, top.mb) ? bottom : top;
+                const double size = std::hypot(main.mh, main.mb), uh = size > 0 ? main.mh / size : 1,
+                             ub = size > 0 ? main.mb / size : 0;
+                for (Point* q : {&bottom, &top, &middle}) {
+                    const double whole = std::hypot(q->mh, q->mb);
+                    q->mh = q->mh * uh + q->mb * ub < 0 ? -whole : whole, q->mb = 0;
+                }
+                alongH = e.resultant, alongB = 0;
+            }
             LanceEfforts own;
             own.nBase = -bottom.n * factor, own.nTop = -top.n * factor;
             own.nMax = std::max(0.0, -e.nMin * factor);
@@ -371,43 +504,103 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
                 d.base = std::abs(mBase), d.top = std::abs(mTop);
                 d.minimum = own.nMax * (0.015 + 0.03 * d.side);
                 d.alphaB = alphaB(mBase, mTop, mMiddle, along, d.minimum, l.cantilever);
-                d.lambda = l.le * std::sqrt(12.0) / d.side;
+                d.slender = slenderSide[static_cast<std::size_t>(axis)];
+                d.lambda = l.le * std::sqrt(12.0) / d.slender;
                 const double e1 = own.nMax > 1 ? std::max(d.base, d.top) / own.nMax : 0;
                 d.lambda1 = std::clamp((25 + 12.5 * e1 / d.side) / d.alphaB, 35.0, 90.0);
                 if (d.lambda > d.lambda1 + 1e-9 && own.nMax > 1) {
-                    const double curvature = 0.005 / (d.side * std::max(nu + 0.5, 1.0));
+                    const double curvature = 0.005 / (std::min(d.side, l.shape == ColumnShape::Angle ? d.slender : d.side) *
+                                                      std::max(nu + 0.5, 1.0));
                     d.second = own.nMax * l.le * l.le / 10 * curvature;
                     slender = true;
                 }
                 if (own.nMax > 0.1 * ac * fc) slenderest = std::max(slenderest, d.lambda);
             }
-            // Casos: nas pontas, o mínimo vale em uma direção de cada vez; no meio
-            // entra a 2ª ordem.
+            // Casos. Nas pontas valem os momentos das pontas; no meio, a parcela deles que chega lá
+            // (αb) somada à 2ª ordem. O mínimo entra em uma direção de cada vez, e a envoltória
+            // mínima (11.3.3.4.3) cobre as direções inclinadas.
             const auto& H = own.direction[0];
             const auto& B = own.direction[1];
-            const auto end = [&](const char* name, double force, double mh, double mb) {
-                const double compression = std::max(force, 0.0);
-                const double minH = compression * (0.015 + 0.03 * H.side),
-                             minB = compression * (0.015 + 0.03 * B.side);
-                l.cases.push_back({name, force, std::max(mh, minH), mb, 0, index});
-                l.cases.push_back({name, force, mh, std::max(mb, minB), 0, index});
+            const auto least = [](double force, const ColumnDirection& d) {
+                return std::max(force, 0.0) * (0.015 + 0.03 * d.side);
             };
-            end("base", own.nBase, H.base, B.base);
-            end("topo", own.nTop, H.top, B.top);
+            // No L o sentido importa: o momento guarda o sinal e, se for menor que o mínimo, a
+            // excentricidade mínima vai para os dois lados.
+            const auto ways = [&](double real, double minimum) {
+                if (symmetric) return std::vector<double>{1};
+                if (std::abs(real) >= minimum) return std::vector<double>{real < 0 ? -1.0 : 1.0};
+                return std::vector<double>{1, -1};
+            };
+            const auto sign = [&](double real) { return symmetric || real >= 0 ? 1.0 : -1.0; };
+            const auto end = [&](const char* name, double force, double mh, double mb) {
+                const double minH = least(force, H), minB = least(force, B);
+                for (double w : ways(mh, minH))
+                    l.cases.push_back({name, force, w * std::max(std::abs(mh), minH), sign(mb) * std::abs(mb), 0, index});
+                if (l.shape == ColumnShape::Circle) return;
+                for (double w : ways(mb, minB))
+                    l.cases.push_back({name, force, sign(mh) * std::abs(mh), w * std::max(std::abs(mb), minB), 0, index});
+            };
+            const double baseH = bottom.mh * factor, baseB = bottom.mb * factor, topH = top.mh * factor, topB = top.mb * factor;
+            end("base", own.nBase, baseH, baseB);
+            end("topo", own.nTop, topH, topB);
             // A 2ª ordem entra na direção do momento mínimo do caso e nas que têm
             // momento de 1ª ordem de verdade.
             const auto middleMoment = [&](const ColumnDirection& d, bool minimum, double along) {
-                double first = std::max(d.base, d.top);
-                if (minimum) first = std::max(first, d.minimum);
-                else if (first <= 0.1 * d.minimum && along <= 0.1 * d.minimum) return first;
-                const double inside = std::max(d.alphaB * first, along);
-                return std::max(inside + d.second, first);
+                const double first = std::max(d.base, d.top);
+                if (!minimum && first <= 0.1 * d.minimum && along <= 0.1 * d.minimum) return first;
+                double inside = std::max(d.alphaB * first, along);
+                if (minimum) inside = std::max(inside, d.minimum);
+                // Em balanço o efeito de 2ª ordem é todo na base, com o momento de lá.
+                return l.cantilever ? std::max(inside + d.second, first) : inside + d.second;
             };
             const double inH = alongH * factor > 1.05 * std::max(H.base, H.top) ? alongH * factor : 0;
             const double inB = alongB * factor > 1.05 * std::max(B.base, B.top) ? alongB * factor : 0;
             const double nMid = std::max(own.nMax, 0.0);
-            l.cases.push_back({"meio", nMid, middleMoment(H, true, inH), middleMoment(B, false, inB), 0, index});
-            l.cases.push_back({"meio", nMid, middleMoment(H, false, inH), middleMoment(B, true, inB), 0, index});
+            const double mainH = std::abs(baseH) >= std::abs(topH) ? baseH : topH,
+                         mainB = std::abs(baseB) >= std::abs(topB) ? baseB : topB;
+            for (double w : ways(H.alphaB * mainH, H.minimum))
+                l.cases.push_back({"meio", nMid, w * middleMoment(H, true, inH), sign(mainB) * middleMoment(B, false, inB), 0, index});
+            if (l.shape != ColumnShape::Circle) {
+                for (double w : ways(B.alphaB * mainB, B.minimum))
+                    l.cases.push_back({"meio", nMid, sign(mainH) * middleMoment(H, false, inH), w * middleMoment(B, true, inB), 0, index});
+                const double half = std::numbers::sqrt2 / 2;
+                const double minH = half * (H.minimum + H.second), minB = half * (B.minimum + B.second);
+                for (double u : symmetric ? std::vector<double>{1} : std::vector<double>{1, -1})
+                    for (double w : symmetric ? std::vector<double>{1} : std::vector<double>{1, -1})
+                        l.cases.push_back({"mínimo", nMid, u * minH, w * minB, 0, index});
+            }
+            if (l.wall) {
+                // Efeito localizado de 2ª ordem (15.9): dispensado com a parede presa nas lajes em
+                // cima e embaixo e λi < 35; senão, faixas de até 3 vezes a espessura e 1 m, cada uma
+                // com a maior tensão normal do seu trecho, como pilares isolados.
+                const bool tall = l.h > l.b;
+                const double thick = std::min(l.b, l.h), length = std::max(l.b, l.h);
+                const double lambda = l.le * std::sqrt(12.0) / thick;
+                if (lambda >= 35 || l.cantilever) {
+                    l.strips = static_cast<int>(std::ceil(length / std::min(3 * thick, 1.0) - 1e-6));
+                    const double width = length / l.strips, share = 1.0 / l.strips;
+                    const double strong = std::max({tall ? H.base : B.base, tall ? H.top : B.top, tall ? inH : inB});
+                    const double mBase = (tall ? baseB : baseH) * share, mTop = (tall ? topB : topH) * share;
+                    const double mMid = (tall ? middle.mb : middle.mh) * factor * share,
+                                 mAlong = (tall ? alongB : alongH) * factor * share;
+                    for (int i = 0; i < l.strips; ++i) {
+                        const double edge = length / 2 - i * width;
+                        const double n = (nMid / ac + strong * edge * 12 / (thick * length * length * length)) * width * thick;
+                        if (n <= 0) break;
+                        ColumnDirection d;
+                        d.side = thick, d.base = std::abs(mBase), d.top = std::abs(mTop);
+                        d.minimum = n * (0.015 + 0.03 * thick);
+                        d.alphaB = alphaB(mBase, mTop, mMid, mAlong, d.minimum, l.cantilever);
+                        const double first = std::max(d.base, d.top);
+                        d.lambda1 = std::clamp((25 + 12.5 * first / n / thick) / d.alphaB, 35.0, 90.0);
+                        if (lambda > d.lambda1 + 1e-9)
+                            d.second = n * l.le * l.le / 10 * 0.005 / (thick * std::max(n / (width * thick * fc) + 0.5, 1.0));
+                        const double along = mAlong > 1.05 * first ? mAlong : 0;
+                        const double moment = std::max(first, middleMoment(d, true, along));
+                        l.cases.push_back({"faixa", n, tall ? 0 : moment, tall ? moment : 0, 0, index, width});
+                    }
+                }
+            }
             l.nMax = std::max(l.nMax, own.nMax);
             l.efforts.push_back(own);
         }
@@ -419,7 +612,7 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         if (slenderest > 90)
             out.failures.push_back(where + "esbeltez λ = " + fixed(slenderest, 0) +
                                    " acima de 90: o método aproximado não vale; aumente a seção.");
-        if (cases.size() > 1) prune(l.cases);
+        if (cases.size() > 1 || l.wall) prune(l.cases, symmetric);
         govern(l);
         l.minimumArea = std::max(0.15 * l.nMax / fyd(p), 0.004 * ac);
         out.lances.push_back(std::move(l));
@@ -459,14 +652,14 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         if (!done[n]) {
             // Mostra o maior arranjo que cabe, para dar a medida do que falta.
             Lance& l = chosen[n];
-            const double phi = p.phiBottom > 0 ? p.phiBottom : std::min(0.025, std::floor(std::min(l.b, l.h) / 8 * 1000) / 1000);
+            const double phi = p.phiBottom > 0 ? p.phiBottom : std::min(0.025, std::floor(l.smallest() / 8 * 1000) / 1000);
             double diameter = 0.010;
             for (double d : barDiameters())
                 if (d <= phi + kTolerance) diameter = std::max(diameter, d);
             const auto all = arrangements(p, l, diameter, stirrupFor(p, diameter), detail.barsB, detail.barsH);
             const Arrangement* largest = nullptr;
             for (const auto& a : all)
-                if (a.area <= 0.04 * l.b * l.h + 1e-9) largest = &a;
+                if (a.area <= 0.04 * l.area + 1e-9) largest = &a;
             if (largest) {
                 dress(p, l, *largest, diameter, n + 1 == chosen.size());
                 l.worst = check(p, l, false);
@@ -490,6 +683,17 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     out.notes.push_back("Pilar-padrão com curvatura aproximada (NBR 6118, 15.8.3.3.2), comprimento de flambagem "
                         "igual à distância entre os pavimentos (em balanço, o dobro). A Emenda 1:2026 não foi "
                         "incorporada.");
+    out.notes.push_back("Os momentos das pontas valem nas pontas; no meio do lance vale αb vezes o maior deles, nunca "
+                        "abaixo do momento mínimo, mais a 2ª ordem local. A envoltória mínima (11.3.3.4.3) também é "
+                        "verificada fora dos eixos.");
+    if (walls)
+        out.notes.push_back("Pilar-parede (um lado maior que 5 vezes o outro): além do pilar inteiro, cada faixa vertical "
+                            "é verificada como pilar isolado quando λi ≥ 35 (15.9.3), e o aço transversal tem pelo menos "
+                            "25% do longitudinal por metro de face (18.5). Supõe a parede presa nas lajes em cima e embaixo.");
+    if (angles)
+        out.notes.push_back("Pilar em L: flexão oblíqua com o sinal dos momentos e esbeltez pela menor inércia da seção. "
+                            "O pórtico usa os eixos das abas e ignora o produto de "
+                            "inércia.");
     if (slender) out.notes.push_back("Há lance esbelto (λ > λ1): o momento de 2ª ordem local foi somado.");
     if (reduced)
         out.notes.push_back("Menor lado abaixo de 19 cm: esforços majorados por γn = 1,95 − 0,05·b (13.2.3).");
@@ -547,10 +751,79 @@ std::vector<SteelBar> columnBars(double b, double h, double cover, double phiSti
     return out;
 }
 
-Section2d sectionOf(const Lance& l, double cover) {
-    Section2d out = rectangleSection(l.b, l.h);
-    out.bars = columnBars(l.b, l.h, cover, l.phiStirrup, l.phi, l.barsB, l.barsH);
+std::vector<SteelBar> barsOf(const Lance& l, double cover) {
+    if (!l.bars()) return {};
+    if (l.shape == ColumnShape::Rectangle) return columnBars(l.b, l.h, cover, l.phiStirrup, l.phi, l.barsB, l.barsH);
+    std::vector<SteelBar> out;
+    const double edge = cover + l.phiStirrup + l.phi / 2, area = barArea(l.phi);
+    if (l.shape == ColumnShape::Circle) {
+        for (int i = 0; i < l.barsB; ++i) {
+            const double a = 2 * std::numbers::pi * i / l.barsB;
+            out.push_back({(l.b / 2 - edge) * std::sin(a), (l.b / 2 - edge) * std::cos(a), area});
+        }
+        return out;
+    }
+    const auto corner = angleSection(l.b, l.h, l.t).outline.front();
+    const auto add = [&](double z, double y) { out.push_back({corner[0] + z, corner[1] + y, area}); };
+    for (double across : {edge, l.t - edge}) {
+        add(across, edge), add(across, l.t - edge);
+        for (int i = 1; i <= l.barsH - 2; ++i) add(across, l.t - edge + (l.h - l.t) * i / (l.barsH - 2));
+        for (int i = 1; i <= l.barsB - 2; ++i) add(l.t - edge + (l.b - l.t) * i / (l.barsB - 2), across);
+    }
     return out;
+}
+
+std::vector<std::array<std::array<double, 2>, 2>> tiesOf(const Lance& l, double cover) {
+    std::vector<std::array<std::array<double, 2>, 2>> out;
+    if (!l.bars() || l.shape == ColumnShape::Circle) return out;
+    const double edge = cover + l.phiStirrup + l.phi / 2, inset = cover + l.phiStirrup / 2;
+    const bool angle = l.shape == ColumnShape::Angle;
+    const std::array<double, 2> corner = angle ? angleSection(l.b, l.h, l.t).outline.front()
+                                               : std::array<double, 2>{-l.b / 2, -l.h / 2};
+    const auto side = [&](double whole, double across, int count, bool along) {
+        // Cantos do estribo entre os quais ficam as barras.
+        const double from = angle ? l.t - edge : edge, free = whole - edge - from;
+        for (int i = 1; i + 1 < count; ++i) {
+            if (!needsTie(free, l.phiStirrup, count, i)) continue;
+            const double x = from + free * i / (count - 1);
+            if (along) out.push_back({{{corner[0] + x, corner[1] + inset}, {corner[0] + x, corner[1] + across - inset}}});
+            else out.push_back({{{corner[0] + inset, corner[1] + x}, {corner[0] + across - inset, corner[1] + x}}});
+        }
+    };
+    side(l.b, angle ? l.t : l.h, l.barsB - (angle ? 1 : 0), true);
+    side(l.h, angle ? l.t : l.b, l.barsH - (angle ? 1 : 0), false);
+    return out;
+}
+
+Section2d sectionOf(const Lance& l, double cover, double strip) {
+    Section2d out = l.shape == ColumnShape::Circle  ? circleSection(l.b)
+                    : l.shape == ColumnShape::Angle ? angleSection(l.b, l.h, l.t)
+                                                    : rectangleSection(l.b, l.h);
+    if (!(strip > 0)) {
+        out.bars = barsOf(l, cover);
+        return out;
+    }
+    // Faixa: a parte do aço das duas faces grandes que cabe a ela, uniforme.
+    const bool tall = l.h > l.b;
+    const double thick = std::min(l.b, l.h), length = std::max(l.b, l.h);
+    const double at = thick / 2 - cover - l.phiStirrup - l.phi / 2;
+    const double face = std::max(l.barsB, l.barsH) * barArea(l.phi) * strip / length;
+    out = tall ? rectangleSection(thick, strip) : rectangleSection(strip, thick);
+    for (double way : {-1.0, 1.0})
+        for (double along : {-strip / 4, strip / 4})
+            out.bars.push_back(tall ? SteelBar{way * at, along, face / 2} : SteelBar{along, way * at, face / 2});
+    return out;
+}
+
+std::string sizeText(const Lance& l) {
+    const auto cm = [](double v) { return fixed(v * 100, std::abs(v * 100 - std::round(v * 100)) < 1e-6 ? 0 : 1); };
+    if (l.shape == ColumnShape::Circle) return "D " + cm(l.b);
+    if (l.shape == ColumnShape::Angle) return "L " + cm(l.b) + " × " + cm(l.h) + " × " + cm(l.t);
+    return cm(l.b) + " × " + cm(l.h);
+}
+
+bool columnShape(const std::string& shape) {
+    return shape == "rectangle" || shape == "square" || shape == "circle" || shape == "l";
 }
 
 std::vector<ElementId> columnThrough(const StructuralModel& m, ElementId element) {
@@ -563,8 +836,7 @@ std::vector<ElementId> columnThrough(const StructuralModel& m, ElementId element
             if (!touches || !m.vertical(id) || m.detailOf(id) || !e.section ||
                 std::count(out.begin(), out.end(), id))
                 continue;
-            const auto& shape = m.sections().at(e.section).shape;
-            if (shape == "rectangle" || shape == "square") out.push_back(id);
+            if (columnShape(m.sections().at(e.section).shape)) out.push_back(id);
         }
     }
     return out;
@@ -595,8 +867,11 @@ std::string checkColumn(const StructuralModel& m, std::vector<ElementId>& elemen
         }
         if (!e.section) return "Defina a seção das barras antes de detalhar.";
         const auto& s = m.sections().at(e.section);
-        if (s.shape != "rectangle" && s.shape != "square")
-            return "O detalhamento de pilar exige seção Retangular ou Quadrada, com as medidas.";
+        if (!columnShape(s.shape))
+            return "O detalhamento de pilar exige seção Retangular, Quadrada, Circular ou L, com as medidas.";
+        if (s.shape == "l" && upward(m, elements[i]) != upward(m, elements.front()))
+            return "As barras do pilar em L foram desenhadas em sentidos opostos, e a aba muda de lado: desenhe todas "
+                   "de baixo para cima.";
         if (!sections::compute(s.shape, s.dimensions)) return "A seção está sem as medidas.";
     }
     return {};

@@ -87,6 +87,27 @@ Section2d rectangleSection(double b, double h) {
     return s;
 }
 
+Section2d circleSection(double diameter) {
+    Section2d s;
+    constexpr int kSides = 64;
+    for (int i = 0; i < kSides; ++i) {
+        const double a = 2 * std::numbers::pi * i / kSides;
+        s.outline.push_back({diameter / 2 * std::cos(a), diameter / 2 * std::sin(a)});
+    }
+    s.diameter = diameter;
+    return s;
+}
+
+Section2d angleSection(double b, double h, double t) {
+    Section2d s;
+    const double area = t * h + (b - t) * t;
+    const double cz = (t * h * t / 2 + (b - t) * t * (b + t) / 2) / area, cy = (t * h * h / 2 + (b - t) * t * t / 2) / area;
+    for (const Point& p : {Point{0, 0}, Point{b, 0}, Point{b, t}, Point{t, t}, Point{t, h}, Point{0, h}})
+        s.outline.push_back({p[0] - cz, p[1] - cy});
+    s.narrowing = true;
+    return s;
+}
+
 namespace {
 // O que só depende do ângulo, calculado uma vez para toda a busca da linha neutra.
 struct Direction {
@@ -97,6 +118,36 @@ Direction directionOf(const Section2d& section, double angle) {
     Direction out{std::sin(angle), std::cos(angle), {}};
     out.e = extentOf(section, out.nz, out.ny);
     return out;
+}
+
+// Compressão do concreto numa seção circular: parábola até 2‰, constante até 3,5‰.
+double parabola(double strain) {
+    if (strain <= 0) return 0;
+    if (strain >= kPlateau) return 1;
+    const double rest = 1 - strain / kPlateau;
+    return 1 - rest * rest;
+}
+
+template <class Strain>
+void addCircle(Resultant& out, double diameter, double stress, const Direction& way, Strain strain) {
+    constexpr int kSlices = 48;
+    static const auto slices = [] {
+        std::array<std::array<double, 2>, kSlices> table{};
+        for (int i = 0; i < kSlices; ++i) {
+            const double a = std::numbers::pi * (i + 0.5) / kSlices;
+            table[static_cast<std::size_t>(i)] = {std::cos(a), std::sin(a)};
+        }
+        return table;
+    }();
+    const double r = diameter / 2, weight = 2 * r * r * std::numbers::pi / kSlices;
+    double n = 0, m = 0;
+    for (const auto& [c, s] : slices) {
+        const double part = parabola(strain(r * (1 - c)));
+        if (part <= 0) break;  // da borda comprimida para dentro
+        const double force = stress * part * weight * s * s;
+        n += force, m += force * r * c;
+    }
+    out.n += n, out.mz += m * way.ny, out.my += m * way.nz;
 }
 
 Resultant resultantIn(const Params& p, const Section2d& section, const Direction& way, double depth) {
@@ -111,16 +162,43 @@ Resultant resultantIn(const Params& p, const Section2d& section, const Direction
         const double pivot = (1 - kPlateau / kUltimate) * height;
         return kPlateau * (x - from) / (x - pivot);
     };
-    // Largura que diminui em direção à borda comprimida: 0,9 da tensão.
-    const bool tilted = std::abs(nz * ny) > 0.01;
-    const double stress = blockStress(p) * (tilted ? 0.9 : 1.0);
+    // Com a linha neutra paralela a um lado do retângulo vale o bloco. Onde a largura diminui em
+    // direção à borda comprimida o bloco seria só uma aproximação (0,9 da tensão), e a compressão
+    // é integrada pelo diagrama parábola-retângulo.
+    const bool round = section.diameter > 0, curved = round || section.narrowing || std::abs(nz * ny) > 0.01;
+    const double stress = blockStress(p);
     const double block = std::min(kBlock * x, height);
-    const Area concrete = clippedArea(section.outline, nz, ny, e.top - block);
-    Resultant out{stress * concrete.a, stress * concrete.y, stress * concrete.z};
+    Resultant out;
+    if (round) {
+        addCircle(out, section.diameter, stress, way, strain);
+    } else if (curved) {
+        // ∫σ dA = σcd ∫ A(ε ≥ u·2‰) · 2(1 − u) du, com u de 0 a 1. A área é a seção inteira até a
+        // deformação da borda menos comprimida e zero acima da maior: Gauss só entre as duas.
+        constexpr std::array<double, 5> at{0.0469100770306680, 0.2307653449471584, 0.5, 0.7692346550528416, 0.9530899229693320};
+        constexpr std::array<double, 5> weights{0.1184634425280945, 0.2393143352496832, 0.2844444444444444, 0.2393143352496832,
+                                                0.1184634425280945};
+        // A deformação é linear com a distância à borda comprimida.
+        const double first = strain(0), last = strain(height), slope = (first - last) / height;
+        const double low = std::clamp(last / kPlateau, 0.0, 1.0), high = std::clamp(first / kPlateau, 0.0, 1.0);
+        const auto add = [&](const Area& part, double force) {
+            out.n += force * part.a, out.mz += force * part.y, out.my += force * part.z;
+        };
+        if (low > 0) add(areaOf(section.outline), stress * parabola(last));
+        for (std::size_t i = 0; i < at.size() && high > low; ++i) {
+            const double u = low + (high - low) * at[i], reach = (first - u * kPlateau) / slope;
+            add(clippedArea(section.outline, nz, ny, e.top - std::min(reach, height)),
+                stress * weights[i] * (high - low) * 2 * (1 - u));
+        }
+    } else {
+        const Area concrete = clippedArea(section.outline, nz, ny, e.top - block);
+        out = {stress * concrete.a, stress * concrete.y, stress * concrete.z};
+    }
     for (const auto& bar : section.bars) {
         const double from = e.top - (nz * bar.z + ny * bar.y);
         double sigma = steelStress(p, strain(from));
-        if (from < block) sigma -= stress;  // o concreto que a barra ocupa
+        // O concreto que a barra ocupa.
+        if (curved) sigma -= stress * parabola(strain(from));
+        else if (from < block) sigma -= stress;
         const double force = bar.area * sigma;
         out.n += force, out.mz += force * bar.y, out.my += force * bar.z;
     }
@@ -135,7 +213,8 @@ Resultant resultant(const Params& p, const Section2d& section, double angle, dou
 std::array<double, 2> axialLimits(const Params& p, const Section2d& section) {
     double area = 0;
     for (const auto& bar : section.bars) area += bar.area;
-    const double concrete = areaOf(section.outline).a;
+    const double d = section.diameter;
+    const double concrete = d > 0 ? std::numbers::pi * d * d / 4 : areaOf(section.outline).a;
     return {blockStress(p) * (concrete - area) + area * steelStress(p, kPlateau), -area * fyd(p)};
 }
 
@@ -270,5 +349,21 @@ double symmetricRatio(const Params& p, const Section2d& section, double n, doubl
     }
     const double resisted = std::hypot(r.mz, r.my);
     return resisted > 0 ? std::min(demand / resisted, kBeyond) : kBeyond;
+}
+
+double roundRatio(const Params& p, const Section2d& section, double n, double moment) {
+    const auto limit = axialLimits(p, section);
+    if (n >= limit[0] || n <= limit[1]) return kBeyond;
+    moment = std::abs(moment);
+    if (moment < 1) return std::max(n / limit[0], n / limit[1]);
+    // A pior posição do anel: uma barra na borda comprimida ou o meio entre duas.
+    const double step = std::numbers::pi / static_cast<double>(std::max<std::size_t>(section.bars.size(), 1));
+    double least = 1e30;
+    for (double angle : {0.0, step}) {
+        const Direction way = directionOf(section, angle);
+        const Resultant r = resultantIn(p, section, way, depthFor(p, section, way, n));
+        least = std::min(least, std::hypot(r.mz, r.my));
+    }
+    return least > 0 ? std::min(moment / least, kBeyond) : kBeyond;
 }
 }

@@ -247,8 +247,8 @@ void LibraryDialog::recompute() {
     QString note = p ? tr("A e I calculados das medidas, para flexão no plano vertical.")
                      : QString::fromStdString(error);
     if (shapeId() == "l")
-        note += tr("\nAtenção: a cantoneira não é simétrica. O cálculo supõe que ela está travada "
-                   "para fletir só no plano vertical.");
+        note += tr("\nAtenção: o L não é simétrico. O pórtico usa os eixos das abas e ignora a inclinação "
+                   "dos eixos principais; o detalhamento do pilar em L considera os momentos nas duas direções.");
     else if (shapeId() == "i" || shapeId() == "h" || shapeId() == "u")
         note += tr("\nSem os raios de concordância: perfis laminados de catálogo diferem um pouco.");
     result_->setText(note);

@@ -16,7 +16,7 @@ const std::vector<Shape>& shapes() {
         {"i", "Perfil I", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"h", "Perfil H", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"u", "Perfil U (alma vertical)", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
-        {"l", "Perfil L (cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
+        {"l", "L (pilar ou cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
         {"t", "T (mesa em cima)", {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
         {"t_inverted", "T invertido (mesa embaixo)",
          {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},

@@ -1,4 +1,4 @@
-SIGMA 0.32.0
+SIGMA 0.33.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -590,18 +590,35 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
 
 DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   Selecione um pilar (uma barra basta: vem inteiro, da base ao topo) com seção
-  retangular ou quadrada, 14 cm ou mais, e tecle D.
+  retangular, quadrada, circular ou em L, 14 cm ou mais, e tecle D. Há seções prontas de
+  cada tipo em Propriedades > Seções. O giro da seção fica no painel da direita.
   - O pilar é dividido em lances entre os pavimentos; cada lance tem a sua
     armadura, estribos, ganchos suplementares e traspasse.
   - Esforços: flexo-compressão reta e oblíqua com momento mínimo e 2ª ordem
     local (pilar-padrão com curvatura aproximada, NBR 6118, 15.8.3.3.2).
     Comprimento de flambagem: a distância entre pavimentos (em balanço, o
     dobro). Vale até λ = 90.
+  - Casos verificados: nas pontas, o momento de lá, nunca abaixo do mínimo numa direção;
+    no meio, αb vezes o maior momento das pontas, também nunca abaixo do mínimo, mais a 2ª
+    ordem; e a envoltória mínima fora dos eixos ("mínimo", 11.3.3.4.3). Até a 0.32.0 o meio
+    levava o momento inteiro da ponta e a envoltória só era vista nos eixos: pilares com
+    momentos de sinais trocados ficaram mais leves, e os quadrados com carga centrada, um
+    pouco mais armados. Refaça a conferência dos projetos antigos.
+  - Circular: vale o momento resultante; no mínimo 6 barras em anel e estribo circular.
+  - Em L (medidas: aba vertical, aba horizontal, espessura): o sentido dos momentos conta,
+    porque a seção não é simétrica; a esbeltez usa a menor inércia. Um estribo por aba. O nó
+    fica no centro de gravidade do L, e não no eixo das abas: a viga que chega pela aba
+    entra descentrada no desenho.
+  - Pilar-parede (um lado maior que 5 vezes o outro): além do pilar inteiro, faixas verticais
+    de até 3 vezes a espessura (e 1 m) são verificadas como pilares isolados, com a maior
+    tensão de cada trecho, quando λi ≥ 35 (15.9.3). Aço transversal de pelo menos 25% do
+    longitudinal por metro de face. Supõe a parede presa nas lajes em cima e embaixo.
   - As opções de bitola e de barras por face ficam à esquerda; a automática
     escolhe a mais leve que passa em cada lance.
   - A tabela mostra cada lance; embaixo, a seção, o diagrama de interação
     N × M e os casos verificados.
-  Não faz: seção circular ou em L, arranques, fogo, fck acima de
+  Não faz: L com aba maior que 5 vezes a espessura (parede composta, como poço de elevador),
+  barras concentradas nas pontas da parede, arranques, fogo, fck acima de
   50 MPa. Os efeitos globais de 2ª ordem vêm do cálculo da estrutura: com
   γz > 1,1, use a análise P-Delta.
 
@@ -731,12 +748,13 @@ ESCADAS E ELEVADORES (tecla U)
   - Cargas (do FABRICANTE): máquina e quadro; cabina, contrapeso e cabos; passageiros.
     As que se movem são multiplicadas pelo coeficiente de impacto (valor inicial 2; se
     as reações do fabricante já o incluem, use 1). Ficam no meio das vigas escolhidas.
-  - Não faz: paredes de concreto do poço (pilar-parede), cargas no fundo do poço nem a
+  - Não faz: paredes de concreto do poço (parede composta em U), cargas no fundo do poço nem a
     fundação dele. Se o equipamento se apoia todo no fundo, deixe as cargas em zero.
 
 SAPATAS (tecla B)
   Sapata isolada, retangular, de altura constante e centrada num pilar vertical de
-  seção Retangular ou Quadrada, no nó do apoio. O nó é o topo da sapata.
+  seção Retangular, Quadrada ou Circular (entra o quadrado de mesma área), no nó do apoio.
+  Sob pilar em L ainda não. O nó é o topo da sapata.
   - Informe a TENSÃO ADMISSÍVEL do solo (kPa): vem da sondagem e do projeto
     geotécnico. O valor inicial, 200 kPa, é só um exemplo.
   - "Criar em todos os apoios livres" (ou nos selecionados antes de abrir) calcula
@@ -784,7 +802,8 @@ SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)
   - Sapatas: no máximo 1 a 4 tamanhos; cada tipo fica com as medidas da maior do grupo.
   - "Aplicar as marcadas" troca, recalcula e diz se alguma deixou de atender, porque
     seções novas mudam os esforços. Se disser, sugira de novo. Um Ctrl+Z desfaz tudo.
-  Só concreto C20 a C50, de seção retangular ou quadrada. A sugestão não olha
+  Só concreto C20 a C50, de seção retangular ou quadrada: pilares circulares e em L ficam
+  de fora da sugestão e são detalhados um a um (D). A sugestão não olha
   arquitetura, vento no topo nem γz: confira os Resultados depois de aplicar.
 
 O QUE O DETALHAMENTO FAZ E NÃO FAZ

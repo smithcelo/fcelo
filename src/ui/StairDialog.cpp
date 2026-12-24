@@ -438,7 +438,7 @@ QWidget* StairDialog::elevatorPage() {
         if (!ids.isEmpty()) document_->removeStairs(ids);
     });
     auto* hint = new QLabel(tr("O poço é um vão sem laje do piso escolhido para baixo, e as cargas do equipamento ficam no meio das vigas "
-                               "desse piso. Os valores são os do fabricante. Paredes de concreto do poço (pilar-parede) não são "
+                               "desse piso. Os valores são os do fabricante. Paredes de concreto do poço (em U) não são "
                                "calculadas."));
     hint->setWordWrap(true);
     all->addWidget(hint);

@@ -30,7 +30,7 @@ QString usualAdvice(const QString& problem, Target target) {
         return "Aumente os lados da sapata (Sapatas > Redimensionar).";
     }
     if (target == Target::Slabs || target == Target::Stairs) return "Aumente a espessura.";
-    if (has("pilar-parede")) return "Deixe o lado maior em até 5 vezes o menor: pilar-parede ainda não é calculado.";
+    if (has("pilar-parede")) return "Deixe cada aba do L em até 5 vezes a espessura, ou lance paredes separadas.";
     if (has("360 cm")) return "Aumente a seção do pilar.";
     if (has("torção")) return "Se a torção for só de compatibilidade, reduza-a (botão no detalhamento); senão, aumente a largura.";
     if (has("cortante") || has("estribo")) return "Use estribos de bitola maior ou aumente a largura.";

@@ -72,6 +72,14 @@ void dimension(Drawing& d, Point a, Point b, const std::string& text, double sid
 // Estribo fechado, com os dois ganchos num canto e os lados escritos.
 Drawing stirrupShape(double a, double b, const std::string& text) {
     Drawing d;
+    if (!(b > 0)) {  // circular, de diâmetro a
+        const double r = cm(a) * kZoom / 2;
+        d.circles.push_back({Layer::Stirrup, {r, r}, r, false});
+        for (double turn : {0.75, 0.9}) d.line(Layer::Stirrup, {r, 2 * r}, {r + mm(3) * std::cos(-turn * 1.9), 2 * r + mm(3) * std::sin(-turn * 1.9)});
+        write(d, {r, 2 * r + mm(1)}, "Ø " + centimetres(a), kSmall, Align::Center, 0, Layer::Dimension);
+        write(d, {0, -mm(4)}, text, kSmall);
+        return d;
+    }
     const double w = cm(a) * kZoom, h = cm(b) * kZoom, hook = std::min({mm(3), w / 2, h / 2});
     d.rectangle(Layer::Stirrup, 0, 0, w, h);
     d.line(Layer::Stirrup, {0, h}, {hook, h - 0.6 * hook});
@@ -460,7 +468,7 @@ Drawing beamBlock(const SheetData& data, const Group& group) {
 
 bool sameLance(const concrete::Lance& a, const concrete::Lance& b) {
     const auto near = [](double x, double y) { return std::abs(x - y) < 1e-6; };
-    return near(a.b, b.b) && near(a.h, b.h) && near(a.length(), b.length()) && a.barsB == b.barsB && a.barsH == b.barsH &&
+    return a.shape == b.shape && near(a.t, b.t) && near(a.b, b.b) && near(a.h, b.h) && near(a.length(), b.length()) && a.barsB == b.barsB && a.barsH == b.barsH &&
            near(a.phi, b.phi) && near(a.phiStirrup, b.phiStirrup) && near(a.spacing, b.spacing) && near(a.lap, b.lap) &&
            near(a.barLength, b.barLength);
 }
@@ -489,25 +497,45 @@ Drawing lanceBlock(const SheetData& data, const Group& group, std::size_t first,
     // Corte, com a largura b na horizontal.
     Drawing cut;
     const double b = cm(l.b) * kZoom, h = cm(l.h) * kZoom, edge = cm(d.cover + l.phiStirrup / 2) * kZoom;
-    cut.rectangle(Layer::Concrete, 0, 0, b, h);
-    cut.rectangle(Layer::Stirrup, edge, edge, b - edge, h - edge);
-    for (const auto& bar : concrete::columnBars(l.b, l.h, d.cover, l.phiStirrup, l.phi, l.barsB, l.barsH))
-        cut.circles.push_back({Layer::Steel, {b / 2 + cm(bar.z) * kZoom, h / 2 + cm(bar.y) * kZoom}, std::max(cm(l.phi) * kZoom / 2, mm(0.4)), true});
+    // Origem da seção (centro de gravidade) no desenho.
+    double z0 = b / 2, y0 = h / 2;
+    const auto at = [&](double z, double y) { return Point{z0 + cm(z) * kZoom, y0 + cm(y) * kZoom}; };
+    if (l.shape == concrete::ColumnShape::Circle) {
+        cut.circles.push_back({Layer::Concrete, {b / 2, b / 2}, b / 2, false});
+        cut.circles.push_back({Layer::Stirrup, {b / 2, b / 2}, b / 2 - edge, false});
+    } else if (l.shape == concrete::ColumnShape::Angle) {
+        const auto whole = concrete::sectionOf(l, d.cover);
+        z0 = -cm(whole.outline.front()[0]) * kZoom, y0 = -cm(whole.outline.front()[1]) * kZoom;
+        Path outer{Layer::Concrete, {}, true, false};
+        for (const auto& corner : whole.outline) outer.points.push_back(at(corner[0], corner[1]));
+        cut.paths.push_back(std::move(outer));
+        const double t = cm(l.t) * kZoom;
+        cut.rectangle(Layer::Stirrup, edge, edge, t - edge, h - edge);
+        cut.rectangle(Layer::Stirrup, edge, edge, b - edge, t - edge);
+    } else {
+        cut.rectangle(Layer::Concrete, 0, 0, b, h);
+        cut.rectangle(Layer::Stirrup, edge, edge, b - edge, h - edge);
+    }
+    for (const auto& tie : concrete::tiesOf(l, d.cover)) cut.line(Layer::Stirrup, at(tie[0][0], tie[0][1]), at(tie[1][0], tie[1][1]));
+    for (const auto& bar : concrete::barsOf(l, d.cover))
+        cut.circles.push_back({Layer::Steel, at(bar.z, bar.y), std::max(cm(l.phi) * kZoom / 2, mm(0.4)), true});
     dimension(cut, {0, -mm(4)}, {b, -mm(4)}, centimetres(l.b), -1);
     dimension(cut, {-mm(4), 0}, {-mm(4), h}, centimetres(l.h));
     write(cut, {b / 2, -mm(12)}, std::to_string(l.bars()) + " " + phi(l.phi), kSmall, Align::Center);
     double x = side + mm(21), base = mm(14);
     out.add(cut, {x, base});
     x += std::max(b, mm(12)) + mm(14);
+    double top = base;  // os estribos lado a lado e os ganchos em cima
+    const double left = x;
     for (const Piece* p : pieces[BarUse::Stirrup]) {
         const Drawing shape = stirrupShape(p->side0, p->side1, label(*p));
         out.add(shape, {x, base});
-        double y = base + shape.bounds().y1 + mm(9);
-        for (const Piece* tie : pieces[BarUse::Tie]) {
-            const Drawing hook = tieShape(tie->straight, label(*tie));
-            out.add(hook, {x, y});
-            y += mm(14);
-        }
+        x += shape.bounds().x1 + mm(8);
+        top = std::max(top, base + shape.bounds().y1);
+    }
+    for (const Piece* tie : pieces[BarUse::Tie]) {
+        out.add(tieShape(tie->straight, label(*tie)), {left, top + mm(9)});
+        top += mm(14);
     }
     const Box box = out.bounds();
     double y = box.y1 + mm(4);
@@ -532,7 +560,8 @@ void outline(const model::StructuralModel& m, double z, Drawing& d) {
         const auto& s = found->second;
         // Na planta interessa a largura; nas seções T, a alma.
         b = s.shape == "t" || s.shape == "t_inverted" ? s.dimensions.at(2) : s.dimensions[0];
-        h = s.shape == "rectangle" ? s.dimensions.at(1) : s.dimensions[0];
+        h = s.shape == "rectangle" || s.shape == "l" ? s.dimensions.at(1) : s.dimensions[0];
+        if (s.shape == "l") std::swap(b, h);  // medidas do L: altura, largura, espessura
         return true;
     };
     for (const auto& [id, e] : m.elements()) {
@@ -545,6 +574,19 @@ void outline(const model::StructuralModel& m, double z, Drawing& d) {
                 d.line(Layer::Concrete, {cm(a.x + side * width * nx), cm(a.y + side * width * ny)}, {cm(b.x + side * width * nx), cm(b.y + side * width * ny)});
         } else if (m.vertical(id) && std::abs(std::max(a.z, b.z) - z) < 1e-4) {
             const auto axis = solver::localAxes(m, id).y;  // direção da altura h
+            const auto& section = m.sections().at(e.section);
+            if (section.shape == "circle") {
+                d.circles.push_back({Layer::Concrete, {cm(a.x), cm(a.y)}, cm(width / 2), false});
+                continue;
+            }
+            if (section.shape == "l") {
+                const auto across = solver::localAxes(m, id).z;
+                Path path{Layer::Concrete, {}, true, false};
+                for (const auto& p : concrete::angleSection(section.dimensions[1], section.dimensions[0], section.dimensions[2]).outline)
+                    path.points.push_back({cm(a.x + across.x * p[0] + axis.x * p[1]), cm(a.y + across.y * p[0] + axis.y * p[1])});
+                d.paths.push_back(std::move(path));
+                continue;
+            }
             const double ux = axis.x * height / 2, uy = axis.y * height / 2, vx = -axis.y * width / 2, vy = axis.x * width / 2;
             d.paths.push_back({Layer::Concrete,
                                {{cm(a.x - ux - vx), cm(a.y - uy - vy)}, {cm(a.x + ux - vx), cm(a.y + uy - vy)},
@@ -1035,7 +1077,7 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  const auto& d = data.columns->at(id);
                  key << tenth(d.cover) << ' ' << m.details().at(id).params.fck;
                  for (const auto& l : d.lances)
-                     key << " l" << tenth(l.z0) << ' ' << tenth(l.b) << ' ' << tenth(l.h) << ' ' << l.barsB << ' ' << l.barsH << ' '
+                     key << " l" << tenth(l.z0) << ' ' << tenth(l.b) << ' ' << tenth(l.h) << ' ' << static_cast<int>(l.shape) << ' ' << tenth(l.t) << ' ' << l.barsB << ' ' << l.barsH << ' '
                          << tenth(l.spacing) << ' ' << tenth(l.lap);
              })) {
             const auto& lances = data.columns->at(group.ids.front()).lances;

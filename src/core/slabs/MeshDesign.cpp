@@ -97,7 +97,9 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             if (std::abs(a.z - b.z) > 1e-6) {
                 pillar = true;
                 const auto section = m.sections().find(e.section);
-                if (section != m.sections().end() && section->second.dimensions.size() >= 2 && section->second.shape == "rectangle")
+                if (section != m.sections().end() && section->second.shape == "circle" && !section->second.dimensions.empty())
+                    s.side = std::max(s.side, section->second.dimensions[0]);
+                else if (section != m.sections().end() && section->second.dimensions.size() >= 2 && section->second.shape == "rectangle")
                     s.side = std::max(s.side, std::min(section->second.dimensions[0], section->second.dimensions[1]));
             } else {
                 (std::abs(a.y - b.y) < 1e-6 ? alongX : alongY) = true;

@@ -3,6 +3,8 @@
 #include "ui/ColumnDialog.h"
 #include "ui/ColumnViews.h"
 #include "ui/MainWindow.h"
+#include "ui/Report.h"
+#include "ui/SheetExport.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -173,4 +175,52 @@ TEST(ColumnUi, PlaneFrameColumnAlsoDetails) {
     ASSERT_NE(dialog, nullptr);
     ASSERT_EQ(dialog->design().lances.size(), 1u);
     shot(dialog, "pilar2d");
+}
+
+TEST(ColumnUi, CircularAngleAndWallAreDrawnListedAndFollowTheSection) {
+    struct Kind {
+        const char *shape, *name;
+        std::vector<double> dimensions;
+        const char *text, *stirrup;
+    };
+    for (const Kind& kind : {Kind{"circle", "circular", {0.40}, "D 40", "Ø 34"}, Kind{"l", "em L", {0.50, 0.60, 0.20}, "L 60 × 50 × 20", "44"},
+                             Kind{"rectangle", "parede", {0.20, 1.50}, "20 × 150", "144"}}) {
+        Screen s;
+        ASSERT_TRUE(s.doc().putSection({0, kind.name, 0, 0, "cm2", "cm4", kind.shape, kind.dimensions, "cm"}));
+        s.bar({0, 0, 0}, {0, 0, 3}, s.doc().model().sections().rbegin()->first);
+        ASSERT_TRUE(s.doc().setSupport({1}, model::kFixed3d));
+        model::Load load{0, model::LoadType::PointForce, -300e3};
+        auto next = s.doc().model();
+        load.direction = model::LoadDirection::Y;
+        ASSERT_FALSE(next.addLoadOnNode(load, 2));
+        load.value = 15e3, load.direction = model::LoadDirection::X;
+        ASSERT_FALSE(next.addLoadOnNode(load, 2));
+        load.value = 8e3, load.direction = model::LoadDirection::Depth;
+        ASSERT_FALSE(next.addLoadOnNode(load, 2));
+        s.doc().restore(next);
+        ASSERT_TRUE(s.doc().analyze());
+        s.doc().select({}, {1});
+        auto* dialog = s.open();
+        ASSERT_NE(dialog, nullptr) << kind.name;
+        ASSERT_TRUE(dialog->design().ok()) << kind.name << (dialog->design().failures.empty() ? "" : dialog->design().failures.front());
+        const auto& lance = dialog->design().lances.front();
+        EXPECT_EQ(dialog->findChild<ColumnSectionDrawing*>("columnSection")->barsShown(), lance.bars());
+        EXPECT_GE(dialog->findChild<InteractionDrawing*>("columnInteraction")->demandPoints(), 1);
+        EXPECT_TRUE(dialog->findChild<QTextEdit*>("columnReport")->toPlainText().contains(QString::fromUtf8(kind.text))) << kind.name;
+        // As opções de barras seguem a seção.
+        auto *facesB = dialog->findChild<QComboBox*>("columnBarsB"), *facesH = dialog->findChild<QComboBox*>("columnBarsH");
+        const bool round = std::string(kind.shape) == "circle";
+        EXPECT_EQ(facesH->isVisible(), !round);
+        EXPECT_EQ(facesB->itemText(1), round ? "6" : std::string(kind.shape) == "l" ? "3" : "2");
+        EXPECT_EQ(facesH->findText("40") >= 0, lance.wall);
+        shot(dialog, round ? "pilar_circular" : lance.wall ? "pilar_parede" : "pilar_L");
+        dialog->findChild<QPushButton*>("columnSave")->click();
+        ASSERT_EQ(s.doc().model().details().size(), 1u);
+        EXPECT_TRUE(reportHtml(s.doc(), {}, 700).contains(QString::fromUtf8(kind.text)));
+        const auto sheets = sheetsOf(s.doc());
+        bool drawn = false;
+        for (const auto& sheet : sheets)
+            for (const auto& text : sheet.drawing.texts) drawn = drawn || text.text == kind.stirrup;
+        EXPECT_TRUE(drawn) << kind.name;
+    }
 }

@@ -43,6 +43,14 @@ inline std::vector<Section> presetSections() {
     for (int side : {20, 25, 30, 35, 40, 45, 50, 60})
         out.push_back({0, "Quadrada " + std::to_string(side) + "x" + std::to_string(side) + " cm", 0, 0, "cm2", "cm4",
                        "square", {side / 100.0}, "cm"});
+    for (int d : {25, 30, 35, 40, 50, 60})
+        out.push_back({0, "Circular D " + std::to_string(d) + " cm", 0, 0, "cm2", "cm4", "circle", {d / 100.0}, "cm"});
+    for (const auto& [leg, t] : std::vector<std::pair<int, int>>{{40, 15}, {50, 20}, {60, 20}})
+        out.push_back({0, "Pilar em L " + std::to_string(leg) + "x" + std::to_string(leg) + "x" + std::to_string(t) + " cm", 0,
+                       0, "cm2", "cm4", "l", {leg / 100.0, leg / 100.0, t / 100.0}, "cm"});
+    for (const auto& [b, h] : std::vector<std::pair<int, int>>{{20, 120}, {20, 150}, {25, 180}, {20, 200}})
+        out.push_back({0, "Parede " + std::to_string(b) + "x" + std::to_string(h) + " cm", 0, 0, "cm2", "cm4", "rectangle",
+                       {b / 100.0, h / 100.0}, "cm"});
     return out;
 }
 }

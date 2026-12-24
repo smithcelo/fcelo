@@ -150,7 +150,7 @@ Stiffnesses buildMembers(const StructuralModel& m, const SpatialSettings& settin
         out.notes.push_back("O material \"" + m.materials().at(id).name +
                             "\" não informa o coeficiente de Poisson: foi usado 0,2 para a torção.");
     if (!angle.empty())
-        out.notes.push_back("Cantoneira (" + m.elementNames({angle.begin(), angle.end()}) +
+        out.notes.push_back("Seção em L (" + m.elementNames({angle.begin(), angle.end()}) +
                             "): o cálculo usa os eixos das abas e ignora o produto de inércia.");
     return out;
 }

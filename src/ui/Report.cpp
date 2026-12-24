@@ -196,7 +196,7 @@ QString columnSections(const Document& doc) {
         for (const auto& l : d.lances) {
             ++index;
             out += row({QString::number(index), num(l.z0, 2) + " a " + num(l.z1, 2),
-                        num(l.b * 100, 0) + " × " + num(l.h * 100, 0), num(l.le, 2),
+                        QString::fromStdString(concrete::sizeText(l)), num(l.le, 2),
                         num(l.direction[0].lambda, 0) + " / " + num(l.direction[1].lambda, 0), kilo(l.nMax, 0),
                         l.bars() ? QString("%1 φ%2").arg(l.bars()).arg(trimmed(l.phi * 1000)) : QString("—"),
                         l.bars() ? QString("φ%1 c/ %2 cm").arg(trimmed(l.phiStirrup * 1000), num(l.spacing * 100, 1))
