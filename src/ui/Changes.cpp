@@ -1,0 +1,123 @@
+#include "ui/Changes.h"
+
+#include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QScreen>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+
+namespace viga::ui {
+namespace {
+QString number(double v, int digits) { return QString::number(v, 'f', digits).replace('.', ','); }
+QString bar(double diameter) { return QString::fromUtf8("φ") + number(diameter * 1000, std::abs(diameter * 1e4 - std::round(diameter * 1e3) * 10) < 1e-3 ? 0 : 1); }
+}
+
+std::vector<Change> changesOf(const Document& document) {
+    using Level = Change::Level;
+    const auto& m = document.model();
+    std::vector<Change> out;
+    const auto add = [&](Level level, int id, const QString& what, const QString& why) {
+        out.push_back({level, id, QString::fromStdString(m.elementNames(m.details().at(id).elements)), what, why});
+    };
+    for (const auto& [id, d] : document.columnDesigns()) {
+        if (!m.details().count(id) || !d.errors.empty()) continue;
+        QStringList taller;
+        for (std::size_t i = 0; i < d.lances.size(); ++i) {
+            const auto& l = d.lances[i];
+            if (std::count_if(d.lances.begin(), d.lances.end(), [&](const auto& o) { return o.storey == l.storey; }) > 1)
+                taller << QObject::tr("lance %1: %2 m").arg(i + 1).arg(number(l.le, 2));
+        }
+        if (!taller.isEmpty())
+            add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Comprimento de flambagem maior (%1).").arg(taller.join("; ")),
+                QObject::tr("A seção muda no meio do andar. Antes cada trecho era calculado como se fosse travado na mudança; agora vale o andar inteiro."));
+        if (!d.lances.empty() && d.lances.back().cantilever && d.lances.back().storey > 0)
+            add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Último lance em balanço: comprimento de flambagem de %1 m.").arg(number(d.lances.back().le, 2)),
+                QObject::tr("O topo não tem viga nem apoio que o segure. Antes o lance era calculado como preso em cima e embaixo."));
+        int starters = 0, stops = 0, cranks = 0;
+        for (const auto& t : d.transitions) starters += t.starters, stops += t.count(concrete::BarFate::Stop), cranks += t.count(concrete::BarFate::Crank);
+        if (starters)
+            add(Level::Safety, id, QObject::tr("%1 arranque(s) entre lances.").arg(starters),
+                QObject::tr("O lance de cima tem mais aço que o que chega de baixo. Antes a emenda no pé dele ficava com menos barras que o necessário."));
+        if (stops || cranks)
+            add(Level::Steel, id, QObject::tr("%1 barra(s) param com gancho e %2 desviam na passagem entre lances.").arg(stops).arg(cranks),
+                QObject::tr("Antes todas subiam retas para o lance seguinte, mesmo sem caber na seção de cima."));
+    }
+    for (const auto& [id, d] : document.designs()) {
+        if (!m.details().count(id) || !d.errors.empty()) continue;
+        for (const auto& a : d.anchors) {
+            const QString where = QObject::tr("%1 (x = %2 m)").arg(QString::fromStdString(m.elementNames({a.element})), number(a.x, 2));
+            if (!a.ok)
+                add(Level::Fails, id, QObject::tr("%1 não ancora em %2: pede %3 cm e há %4 cm.").arg(bar(a.diameter), where, number(std::ceil(a.needed * 100 - 1e-6), 0), number(a.available * 100, 0)),
+                    QObject::tr("A ancoragem agora é conferida com a largura real do apoio. Antes era só um aviso para você conferir."));
+            else if (a.hairpins || a.longBend)
+                add(Level::Steel, id, (a.hairpins ? QObject::tr("Grampos em %1.") : QObject::tr("Dobra comprida (35φ) em %1.")).arg(where),
+                    QObject::tr("O gancho comum não cabe na largura do apoio."));
+        }
+        int layers = 1;
+        bool corner = false;
+        for (const auto& b : d.bars) {
+            if (b.face == concrete::Face::Top && b.layer == 1 && !b.hanger && d.phiHanger > 0) corner = true;
+            if (b.face == concrete::Face::Bottom || b.face == concrete::Face::Top) layers = std::max(layers, b.layer);
+        }
+        QStringList what, why;
+        if (d.phiBottom2 > 0 || d.phiTop2 > 0) what << QObject::tr("duas bitolas"), why << QObject::tr("a mistura poupa aço ou uma camada");
+        if (layers > 1) what << QObject::tr("2ª camada nas pernas do estribo"), why << QObject::tr("a barra precisa de onde ser amarrada, e o vibrador, de vão para passar");
+        if (corner) what << QObject::tr("negativas nos cantos do estribo, emendadas com o porta-estribo"), why << QObject::tr("as barras mais grossas ficam onde o estribo as segura");
+        if (std::any_of(d.holders.begin(), d.holders.end(), [](const auto& s) { return s.kind != concrete::SupportKind::Point; }))
+            what << QObject::tr("barras até a face de fora dos apoios das pontas"), why << QObject::tr("o comprimento real, antes contado só até o eixo");
+        if (what.isEmpty()) continue;
+        what[0][0] = what[0][0].toUpper(), why[0][0] = why[0][0].toUpper();
+        add(Level::Steel, id, what.join("; ") + ".", why.join("; ") + ".");
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Change& a, const Change& b) { return a.level < b.level; });
+    return out;
+}
+
+ChangesDialog::ChangesDialog(const Document& document, QWidget* parent) : QDialog(parent) {
+    setObjectName("changesDialog");
+    setAttribute(Qt::WA_DeleteOnClose);
+    setWindowTitle(tr("O que a versão 0.36.0 mudou neste projeto"));
+    QSize size(980, 560);
+    if (const auto* display = screen()) size = size.boundedTo(display->availableGeometry().size() - QSize(40, 60));
+    resize(size);
+    const auto list = changesOf(document);
+    count_ = static_cast<int>(list.size());
+    int fails = 0, safety = 0;
+    for (const auto& c : list) fails += c.level == Change::Level::Fails, safety += c.level == Change::Level::Safety;
+    auto* text = new QLabel(tr("Este projeto foi gravado com regras de armação anteriores e acabou de ser recalculado com as de agora. "
+                               "<b>%1 item(ns) deixaram de passar</b>, %2 mudaram por correção a favor da segurança e %3 só na armação. "
+                               "Nada do que você desenhou foi alterado. Depois de salvar, este aviso não aparece mais; a lista continua em "
+                               "Analisar > O que mudou na 0.36.0.").arg(fails).arg(safety).arg(count_ - fails - safety));
+    text->setWordWrap(true);
+    text->setObjectName("changesSummary");
+    auto* tree = new QTreeWidget;
+    tree->setObjectName("changesList");
+    tree->setHeaderLabels({tr("Tipo"), tr("Peça"), tr("O que mudou"), tr("Por quê")});
+    tree->setRootIsDecorated(false);
+    tree->setWordWrap(true);
+    tree->setAlternatingRowColors(true);
+    tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tree->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tree->header()->setSectionResizeMode(3, QHeaderView::Stretch);
+    tree->setColumnWidth(1, 150);
+    for (const auto& c : list) {
+        const QString level = c.level == Change::Level::Fails ? tr("Não passa") : c.level == Change::Level::Safety ? tr("Segurança") : tr("Armação");
+        auto* row = new QTreeWidgetItem(tree, {level, c.piece, c.what, c.why});
+        row->setData(0, Qt::UserRole, c.detail);
+        row->setForeground(0, c.level == Change::Level::Fails ? QColor(200, 30, 30) : c.level == Change::Level::Safety ? QColor(170, 105, 0) : QColor(30, 95, 200));
+        for (int k = 0; k < 4; ++k) row->setTextAlignment(k, Qt::AlignLeft | Qt::AlignTop), row->setToolTip(k, row->text(k));
+    }
+    connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) { emit goTo(item->data(0, Qt::UserRole).toInt()); });
+    auto* buttons = new QDialogButtonBox;
+    buttons->addButton(tr("Fechar"), QDialogButtonBox::RejectRole);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(text);
+    layout->addWidget(tree, 1);
+    layout->addWidget(buttons);
+}
+}
