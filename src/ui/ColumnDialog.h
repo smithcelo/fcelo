@@ -40,6 +40,8 @@ private:
     bool stored_ = false;
     int lance_ = 0;
     QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_;
+    QComboBox* align_[2]{};
+    QPushButton* passages_;
     QComboBox *phi_, *stirrup_, *barsB_, *barsH_;
     QTableWidget *lances_, *options_;
     ColumnSectionDrawing* section_;

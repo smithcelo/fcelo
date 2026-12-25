@@ -269,7 +269,7 @@ StructuralModel Study::build(const State& s) const {
         if (const int section = sizing::sectionFor(m, s.shapes[i])) m.assign(own.elements, std::nullopt, section);
         auto detail = m.details().at(own.id);
         // As bitolas escolhidas à mão eram para a outra seção.
-        detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = 0;
+        detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = detail.params.phiBottom2 = detail.params.phiTop2 = 0;
         detail.barsB = detail.barsH = 0;
         m.setDetail(detail);
     }
@@ -491,7 +491,7 @@ void Study::tryShapes(const State& now, const std::vector<sizing::Prices>& price
             auto detail = m.details().at(item.member.detail.id);
             const bool swap = !same(s, current) || (kept(now, index) && item.member.mixed && !item.pinned);
             if (swap) {
-                detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = 0;
+                detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = detail.params.phiBottom2 = detail.params.phiTop2 = 0;
                 detail.barsB = detail.barsH = 0;
                 m.assign(elements, std::nullopt, sections.at(key));
             }

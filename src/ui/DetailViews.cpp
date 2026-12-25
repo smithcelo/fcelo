@@ -70,14 +70,15 @@ void BeamElevation::setCursorX(double x) {
 }
 
 double BeamElevation::screenX(double x) const {
-    return kMargin + x / std::max(design_.length, 1e-9) * (width() - 2 * kMargin);
+    const double from = design_.first(), to = std::max(design_.last(), from + 1e-9);  // as barras entram nos apoios das pontas
+    return kMargin + (x - from) / (to - from) * (width() - 2 * kMargin);
 }
 
 QPointF BeamElevation::pointFor(double x) const { return {screenX(x), beamTop_ + 20}; }
 
 void BeamElevation::mousePressEvent(QMouseEvent* event) {
     if (design_.length <= 0) return;
-    const double x = (event->position().x() - kMargin) / (width() - 2 * kMargin) * design_.length;
+    const double x = design_.first() + (event->position().x() - kMargin) / (width() - 2 * kMargin) * (design_.last() - design_.first());
     setCursorX(std::round(x * 100) / 100);
     emit picked(x_);
 }
@@ -147,7 +148,7 @@ void BeamElevation::paintEvent(QPaintEvent*) {
     p.setPen(QPen(Qt::black, 1.2));
     p.drawRect(body);
     for (const auto& zone : design_.zones) {
-        const double scale = (width() - 2 * kMargin) / design_.length;
+        const double scale = screenX(1) - screenX(0);
         // Com a viga pequena na tela, os estribos ficam espaçados demais para ler.
         const double step = std::max(zone.spacing, 4 / scale);
         p.setPen(QPen(kStirrup, 0.8));
@@ -179,7 +180,19 @@ void BeamElevation::paintEvent(QPaintEvent*) {
     }
     p.setPen(QPen(Qt::black, 1.5));
     p.setBrush(Qt::white);
-    for (double support : design_.supports) {
+    for (std::size_t k = 0; k < design_.supports.size(); ++k) {
+        const double support = design_.supports[k];
+        if (k < design_.holders.size() && design_.holders[k].kind != concrete::SupportKind::Point) {
+            // Pilar ou viga de apoio, com a largura real.
+            const auto& holder = design_.holders[k];
+            const double a = screenX(support - holder.before), b = screenX(support + holder.after);
+            const bool column = holder.kind == concrete::SupportKind::Column;
+            p.fillRect(QRectF(a, y, b - a, column ? depth + 11 : depth), QColor(200, 200, 192, 120));
+            p.setPen(QPen(Qt::black, 1, column ? Qt::SolidLine : Qt::DashLine));
+            for (double x : {a, b}) p.drawLine(QPointF(x, column ? y + depth : y), QPointF(x, y + depth + (column ? 11 : 0)));
+            p.setPen(QPen(Qt::black, 1.5));
+            continue;
+        }
         const QPointF at(screenX(support), y + depth);
         p.drawPolygon(QPolygonF{at, at + QPointF(-7, 11), at + QPointF(7, 11)});
     }

@@ -169,6 +169,18 @@ QString beamSections(const Document& doc) {
             out += "<p>Estribos φ" + trimmed(d.phiStirrup * 1000) + " mm, " + QString::number(d.legs) +
                    " ramos: " + zones.join("; ") + ".</p>";
         }
+        if (!d.anchors.empty()) {
+            out += "<p>Ancoragem nas pontas (da face do apoio à ponta do gancho):</p>" +
+                   table({"Apoio", "x (m)", "Barras", "φ (mm)", "As a ancorar (cm²)", "Precisa (cm)", "Tem (cm)", "Como"});
+            for (const auto& a : d.anchors)
+                out += row({QString::fromStdString(m.elementNames({a.element})), num(a.x, 2), a.top ? "de cima" : "de baixo", trimmed(a.diameter * 1000),
+                            num(a.steel * 1e4, 2), num(std::ceil(a.needed * 100 - 1e-6), 0), num(a.available * 100, 1),
+                            !a.ok ? QString("<b>não ancora</b>")
+                                  : a.hairpins ? QString("%1 grampo(s) φ%2, pernas de %3 cm").arg(a.hairpins).arg(trimmed(a.hairpinDiameter * 1000), num(a.hairpinLeg * 100, 0))
+                                  : a.longBend ? QString("dobra de 35φ")
+                                  : a.sheltered ? QString("gancho; 7 cm ou mais de concreto ao lado") : QString("gancho")});
+            out += "</table>";
+        }
         out += hangingsHtml(m, d) + serviceHtml(m, d);
         for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     }
@@ -204,6 +216,17 @@ QString columnSections(const Document& doc) {
                         l.bars() ? num(100 * l.worst, 0) + "%" : QString("—")});
         }
         out += "</table>";
+        if (!d.transitions.empty()) {
+            out += "<p>Passagens de um lance ao de cima:</p>" +
+                   table({"Cota (m)", "Seções (cm)", "Seguem retas", "Desviam", "Param", "Arranques", "Traspasse (cm)"});
+            for (const auto& t : d.transitions)
+                out += row({num(t.z, 2), QString::fromStdString(concrete::sizeText(d.lances.at(t.lower)) + " para " + concrete::sizeText(d.lances.at(t.lower + 1))),
+                            QString::number(t.count(concrete::BarFate::Straight)), QString::number(t.count(concrete::BarFate::Crank)),
+                            QString::number(t.count(concrete::BarFate::Stop)),
+                            t.starters ? QString("%1 φ%2, %3 cm").arg(t.starters).arg(trimmed(t.starterDiameter * 1000), num(t.starterLength() * 100, 0)) : QString("—"),
+                            num(t.lap * 100, 0)});
+            out += "</table>";
+        }
         out += "<p>Casos verificados (momentos de cálculo em kN·m):</p>" +
                table({"Lance", "Caso", "Combinação", "Nd (kN)", "Md h", "Md b", "Aproveitamento"});
         index = 0;
@@ -377,6 +400,10 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (options.jointReduction >= 1)
         criteria << QString("Ligações viga-pilar flexibilizadas nas pontas das vigas: mola de 4EI/l do pilar dividida por %1.")
                         .arg(trimmed(options.jointReduction));
+    if (options.rigidJoints)
+        criteria << "Largura dos pilares no cálculo: trechos rígidos nos nós (NBR 6118, 14.6.2.1) e armadura das vigas com o momento na face do pilar.";
+    if (std::any_of(m.details().begin(), m.details().end(), [](const auto& d) { return d.second.alignB || d.second.alignH; }))
+        criteria << "Pilares com face alinhada onde a seção muda: o desvio entre os eixos entra no pórtico.";
     if (spatial && !m.slabs().empty())
         criteria << (options.diaphragm ? "Lajes consideradas como diafragma rígido no plano de cada piso."
                                        : "Lajes sem efeito de diafragma: só levam carga às vigas.");

@@ -3,7 +3,9 @@
 #include "core/concrete/Formulas.h"
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
+#include "core/drawing/Nodes.h"
 #include "ui/ColumnViews.h"
+#include "ui/NodeDialog.h"
 #include "ui/Scroll.h"
 
 #include <QComboBox>
@@ -135,6 +137,37 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     fill(barsB_, round ? 6 : angle ? 3 : 2, round ? 24 : wide > 5 * tall ? 40 : 12);
     fill(barsH_, angle ? 3 : 2, tall > 5 * wide ? 40 : 12);
     if (round) form->setRowVisible(barsH_, false);
+    // Onde a seção muda ao longo do pilar: centralizada ou com uma face no mesmo prumo.
+    bool stepped = false;
+    for (int id : draft_.elements) {
+        const auto& other = model.sections().at(model.elements().at(id).section);
+        stepped = stepped || other.dimensions != section.dimensions;
+        if (other.shape == "l") stepped = false;
+    }
+    const auto axes = solver::localAxes(model, draft_.elements.front());
+    for (int k = 0; k < 2; ++k) {
+        const auto way = k ? axes.y : axes.z;
+        const auto side = [&](int sign) {
+            const double x = way.x * sign, y = way.y * sign;
+            if (model.spatial() && std::abs(x) > 0.99) return x > 0 ? tr("Face do lado +X alinhada") : tr("Face do lado −X alinhada");
+            if (model.spatial() && std::abs(y) > 0.99) return y > 0 ? tr("Face do lado +Y alinhada") : tr("Face do lado −Y alinhada");
+            return k ? (sign > 0 ? tr("Face de cima do corte alinhada") : tr("Face de baixo do corte alinhada"))
+                     : (sign > 0 ? tr("Face direita do corte alinhada") : tr("Face esquerda do corte alinhada"));
+        };
+        auto* box = align_[k] = new QComboBox;
+        box->setObjectName(k ? "columnAlignH" : "columnAlignB");
+        box->addItem(tr("Centralizada"), 0);
+        for (int sign : {-1, 1}) box->addItem(side(sign), sign);
+        box->setCurrentIndex(std::max(0, box->findData(k ? draft_.alignH : draft_.alignB)));
+        box->setToolTip(tr("Como a seção de cima fica sobre a de baixo onde ela muda. Com uma face alinhada, os eixos se afastam e "
+                           "o cálculo passa a ter o momento desse desvio."));
+        form->addRow(k ? tr("Mudança de h") : tr("Mudança de b"), box);
+        form->setRowVisible(box, stepped);
+        connect(box, &QComboBox::currentIndexChanged, this, [this, box, k] {
+            (k ? draft_.alignH : draft_.alignB) = box->currentData().toInt();
+            recompute();
+        });
+    }
     // Um número gravado para outra seção não serve mais: volta a ser automático.
     if (barsB_->findData(static_cast<double>(draft_.barsB)) < 0) draft_.barsB = 0;
     if (round || barsH_->findData(static_cast<double>(draft_.barsH)) < 0) draft_.barsH = 0;
@@ -209,12 +242,27 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
     remove_ = new QPushButton(tr("Remover detalhamento"));
     remove_->setObjectName("columnRemove");
     auto* close = new QPushButton(tr("Fechar"));
-    for (auto* button : {saveButton, remove_, close}) button->setAutoDefault(false);
+    passages_ = new QPushButton(tr("Passagens..."));
+    passages_->setObjectName("columnPassages");
+    passages_->setToolTip(tr("O que cada barra faz onde a seção ou a armadura muda: segue, desvia, para com gancho ou entra como arranque."));
+    connect(passages_, &QPushButton::clicked, this, [this] {
+        QStringList names;
+        for (const auto& t : design_.transitions)
+            names << tr("Cota %1 m: %2 → %3").arg(decimal(t.z, 2), QString::fromStdString(concrete::sizeText(design_.lances.at(t.lower))),
+                                                  QString::fromStdString(concrete::sizeText(design_.lances.at(t.lower + 1))));
+        if (names.isEmpty()) return;
+        auto* dialog = new NodeDialog(tr("Passagens do pilar"), names, [design = design_](int index) {
+            return drawing::transitionDrawing(design, design.transitions.at(static_cast<std::size_t>(index)));
+        }, this);
+        dialog->open();
+    });
+    for (auto* button : {passages_, saveButton, remove_, close}) button->setAutoDefault(false);
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(remove_, &QPushButton::clicked, this, [this] { remove(); });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(status_, 1);
+    buttons->addWidget(passages_);
     buttons->addWidget(saveButton);
     buttons->addWidget(remove_);
     buttons->addWidget(close);
@@ -278,6 +326,7 @@ void ColumnDialog::recompute() {
                          kilo(l.nMax, 0), l.bars() ? share(l.worst) : QString("—")});
     }
     remove_->setEnabled(stored_);
+    passages_->setEnabled(!design_.transitions.empty());
     showLance(std::clamp(lance_, 0, std::max(0, count - 1)));
 
     QStringList problems;
@@ -289,6 +338,10 @@ void ColumnDialog::recompute() {
     else
         status_->setText("<b style='color:#c81e1e'>" + tr("Não atende: ") + "</b>" +
                          problems.join(" ").toHtmlEscaped());
+    const int id = document_->model().detailOf(draft_.elements.front());
+    const auto now = id ? document_->model().details().at(id) : concrete::BeamDetail{};
+    if (now.alignB != draft_.alignB || now.alignH != draft_.alignH)
+        status_->setText(status_->text() + " " + tr("O momento do desvio entre os eixos entra quando você salvar: a estrutura é recalculada."));
 }
 
 void ColumnDialog::showLance(int index) {
@@ -372,6 +425,15 @@ void ColumnDialog::showReport() {
         html += "</table><p><i>" + tr("Momentos de cálculo em kN·m.") +
                 (listed < cases.size() ? tr(" Os %1 casos mais solicitados de %2.").arg(listed).arg(cases.size()) : QString()) +
                 "</i></p>";
+        if (const auto* t = design_.transitionAbove(static_cast<std::size_t>(lance_))) {
+            QStringList what;
+            if (const int n = t->count(concrete::BarFate::Straight)) what << tr("%1 seguem retas (traspasse %2 cm)").arg(n).arg(decimal(t->lap * 100, 0));
+            if (const int n = t->count(concrete::BarFate::Crank)) what << tr("%1 desviam").arg(n);
+            if (const int n = t->count(concrete::BarFate::Stop)) what << tr("%1 param com gancho").arg(n);
+            if (t->starters) what << tr("%1 arranques %2 de %3 cm").arg(t->starters).arg(phi(t->starterDiameter), decimal(t->starterLength() * 100, 0));
+            html += "<p>" + tr("No topo deste lance, das %1 barras: %2.").arg(l.bars()).arg(what.join("; ")) +
+                    (l.closeSpacing > 0 ? tr(" Estribos c/ %1 cm junto à passagem.").arg(decimal(l.closeSpacing * 100, 0)) : QString()) + "</p>";
+        }
         html += "<p>" +
                 tr("Pilar todo: barras %1 kg, estribos %2 kg, total %3 kg (sem perdas).")
                     .arg(decimal(design_.steelMass, 1), decimal(design_.stirrupMass, 1),

@@ -1,7 +1,10 @@
 #include "core/drawing/Sheets.h"
+#include "core/drawing/Nodes.h"
+#include "core/drawing/Pen.h"
 
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Formulas.h"
+#include "core/solver/Joints.h"
 #include "core/solver/Spatial.h"
 
 #include <algorithm>
@@ -10,34 +13,13 @@
 
 namespace viga::drawing {
 namespace {
+using namespace pen;
 using concrete::BarUse;
 using concrete::Owner;
 using concrete::Piece;
 
-constexpr double kPaper = 5;    // unidades por milímetro de papel (1:50, em cm)
-constexpr double kZoom = 2;     // cortes em 1:25
-constexpr double mm(double paper) { return paper * kPaper; }
-constexpr double kSmall = mm(2.0), kNormal = mm(2.5), kTitle = mm(3.5);
-constexpr double cm(double metres) { return metres * 100; }
-
-std::string decimal(double v, int places) {
-    std::ostringstream out;
-    out.setf(std::ios::fixed);
-    out.precision(places);
-    out << (std::abs(v) < 0.5 * std::pow(10, -places) ? 0.0 : v);
-    std::string text = out.str();
-    std::replace(text.begin(), text.end(), '.', ',');
-    return text;
-}
-std::string plain(double v) {
-    std::string text = decimal(v, 1);
-    if (text.size() > 2 && text.ends_with(",0")) text.resize(text.size() - 2);
-    return text;
-}
-std::string centimetres(double metres) { return plain(std::round(metres * 1000) / 10); }
 // O corte é arredondado para cima, como no plano de corte.
 std::string cutLength(double metres) { return std::to_string(static_cast<int>(std::ceil(metres * 100 - 1e-6))); }
-std::string phi(double diameter) { return "φ" + plain(diameter * 1000); }
 std::string label(const Piece& p) {
     return "N" + std::to_string(p.number) + " " + std::to_string(p.quantity) + " " + phi(p.diameter) + " C=" + cutLength(p.length);
 }
@@ -51,22 +33,6 @@ std::string spaced(const Piece& p) {
     else if (p.use == BarUse::SlabBracing) out += " (nervuras de travamento)";
     else if (p.spacing > 0) out += " c/" + centimetres(p.spacing);
     return out + " C=" + cutLength(p.length);
-}
-
-void write(Drawing& d, Point at, const std::string& text, double height = kNormal, Align align = Align::Left,
-           double angle = 0, Layer layer = Layer::Text) {
-    d.texts.push_back({layer, at, height, text, align, angle});
-}
-
-// Cota horizontal ou vertical: linha com traços nas pontas e o valor real escrito.
-void dimension(Drawing& d, Point a, Point b, const std::string& text, double side = 1) {
-    d.line(Layer::Dimension, a, b);
-    const double tick = mm(1);
-    for (const Point& p : {a, b}) d.line(Layer::Dimension, {p.x - tick, p.y - tick}, {p.x + tick, p.y + tick});
-    const bool vertical = std::abs(a.x - b.x) < std::abs(a.y - b.y);
-    const Point middle{(a.x + b.x) / 2, (a.y + b.y) / 2};
-    if (vertical) write(d, {middle.x - (side > 0 ? mm(0.8) : -mm(2.8)), middle.y}, text, kSmall, Align::Center, 90, Layer::Dimension);
-    else write(d, {middle.x, middle.y + (side > 0 ? mm(0.8) : -mm(2.8))}, text, kSmall, Align::Center, 0, Layer::Dimension);
 }
 
 // Estribo fechado, com os dois ganchos num canto e os lados escritos.
@@ -158,7 +124,7 @@ public:
     // Na menor folha em que tudo cabe; se nem na A1, em várias A1.
     void compose(std::vector<Sheet>& out) {
         if (blocks_.empty()) return;
-        tables();
+        if (!rows_.empty()) tables();
         for (const auto& [width, height] : {std::pair{420.0, 297.0}, std::pair{594.0, 420.0}, std::pair{841.0, 594.0}})
             if (place(mm(width), mm(height), width > 800, out)) return;
     }
@@ -395,8 +361,21 @@ Drawing beamBlock(const SheetData& data, const Group& group, const concrete::Des
         const double y = d.flangeTop ? h - cm(d.flangeThickness) : cm(d.flangeThickness);
         out.line(Layer::Concrete, {0, y}, {L, y});
     }
-    for (double x : d.supports) {
-        const double s = cm(x), t = mm(3);
+    for (std::size_t k = 0; k < d.supports.size(); ++k) {
+        const double s = cm(d.supports[k]), t = mm(3);
+        if (k < d.holders.size() && d.holders[k].kind != concrete::SupportKind::Point) {
+            // O pilar ou a viga que segura, com a largura real.
+            const auto& holder = d.holders[k];
+            const double x0 = s - cm(holder.before), x1 = s + cm(holder.after);
+            if (holder.kind == concrete::SupportKind::Column) {
+                const double low = -mm(3), high = h + mm(3);
+                for (double x : {x0, x1}) out.line(Layer::Concrete, {x, low}, {x, high}, true);
+            } else {
+                const double top = h + cm(params.drop - holder.drop);
+                out.paths.push_back({Layer::Concrete, {{x0, top - cm(holder.height)}, {x1, top - cm(holder.height)}, {x1, top}, {x0, top}}, true, true});
+            }
+            continue;
+        }
         out.paths.push_back({Layer::Axis, {{s, 0}, {s - 0.7 * t, -t}, {s + 0.7 * t, -t}}, true, false});
     }
     const double cover = cm(params.cover);
@@ -425,6 +404,10 @@ Drawing beamBlock(const SheetData& data, const Group& group, const concrete::Des
     bars(rows[BarUse::Bottom], below, -mm(7), 1);
     bars(rows[BarUse::Skin], below, -mm(7), 0);
     bars(rows[BarUse::Flange], below, -mm(7), 0);
+    for (const Piece* p : rows[BarUse::Hairpin]) {
+        write(out, {0, below}, label(*p) + ": grampo(s) no apoio extremo, pernas de " + centimetres(p->hook0), kSmall);
+        below -= mm(4.5);
+    }
     if (flange) write(out, {0, below}, spaced(*flange) + ": transversais da mesa, retas com ganchos", kSmall);
 
     // Cortes onde o momento é maior para cada lado.
@@ -468,7 +451,8 @@ bool sameLance(const concrete::Lance& a, const concrete::Lance& b) {
     const auto near = [](double x, double y) { return std::abs(x - y) < 1e-6; };
     return a.shape == b.shape && near(a.t, b.t) && near(a.b, b.b) && near(a.h, b.h) && near(a.length(), b.length()) && a.barsB == b.barsB && a.barsH == b.barsH &&
            near(a.phi, b.phi) && near(a.phiStirrup, b.phiStirrup) && near(a.spacing, b.spacing) && near(a.lap, b.lap) &&
-           near(a.barLength, b.barLength);
+           near(a.barLength, b.barLength) && near(a.closeBase, b.closeBase) && near(a.closeTop, b.closeTop) && a.groups.size() == b.groups.size() &&
+           std::equal(a.groups.begin(), a.groups.end(), b.groups.begin(), [&](const auto& x, const auto& y) { return x.fate == y.fate && x.count == y.count && near(x.length(), y.length()); });
 }
 
 Drawing lanceBlock(const SheetData& data, const Group& group, std::size_t first, std::size_t last) {
@@ -482,16 +466,32 @@ Drawing lanceBlock(const SheetData& data, const Group& group, std::size_t first,
     // Elevação pela maior face.
     const double side = cm(std::max(l.b, l.h)), H = cm(l.length()), inset = cm(d.cover + l.phiStirrup + l.phi / 2), cover = cm(d.cover);
     out.rectangle(Layer::Concrete, 0, 0, side, H);
-    for (double y = cm(l.spacing) / 2; y < H; y += cm(l.spacing)) out.line(Layer::Stirrup, {cover, y}, {side - cover, y});
+    for (double y = cm(l.closeBase > 0 ? l.closeSpacing : l.spacing) / 2; y < H;) {
+        out.line(Layer::Stirrup, {cover, y}, {side - cover, y});
+        y += cm(y < cm(l.closeBase) || y > H - cm(l.closeTop) ? l.closeSpacing : l.spacing);
+    }
+    // As barras que param no piso aparecem com gancho; as que seguem, com o traspasse.
+    const bool goes = std::any_of(l.groups.begin(), l.groups.end(), [](const auto& g) { return g.fate == concrete::BarFate::Straight || g.fate == concrete::BarFate::Crank; });
+    const bool stops = std::any_of(l.groups.begin(), l.groups.end(), [](const auto& g) { return g.fate == concrete::BarFate::Stop || g.fate == concrete::BarFate::End; });
     for (double x : {inset, side - inset}) {
-        Path bar{Layer::Steel, {{x, 0}, {x, l.lap > 0 ? H + cm(l.lap) : H - cover}}, false, false};
-        if (!(l.lap > 0)) bar.points.push_back({x < side / 2 ? x + mm(3) : x - mm(3), H - cover});
+        const bool up = goes && (!stops || x < side / 2);
+        Path bar{Layer::Steel, {{x, 0}, {x, up ? H + cm(l.lap) : H - cover}}, false, false};
+        if (!up) bar.points.push_back({x < side / 2 ? x + mm(3) : x - mm(3), H - cover});
         out.paths.push_back(std::move(bar));
     }
     dimension(out, {-mm(4), 0}, {-mm(4), H}, plain(H));
-    if (l.lap > 0) dimension(out, {-mm(4), H}, {-mm(4), H + cm(l.lap)}, centimetres(l.lap));
-    write(out, {side + mm(4), H / 2}, phi(l.phiStirrup) + " c/" + centimetres(l.spacing), kSmall, Align::Center, 90);
-    for (const Piece* p : pieces[BarUse::Main]) write(out, {side + mm(8.5), H / 2}, label(*p, data.stock), kSmall, Align::Center, 90);
+    if (goes && l.lap > 0) dimension(out, {-mm(4), H}, {-mm(4), H + cm(l.lap)}, centimetres(l.lap));
+    std::string ties = phi(l.phiStirrup) + " c/" + centimetres(l.spacing);
+    if (l.closeBase + l.closeTop > 0)
+        ties += ", c/" + centimetres(l.closeSpacing) + (l.closeBase > 0 ? " no pé (" + centimetres(l.closeBase) + ")" : "") + (l.closeTop > 0 ? " no topo (" + centimetres(l.closeTop) + ")" : "");
+    write(out, {side + mm(4), H / 2}, ties, kSmall, Align::Center, 90);
+    double column = side + mm(8.5);
+    for (const BarUse use : {BarUse::Main, BarUse::Starter})
+        for (const Piece* p : pieces[use]) {
+            const std::string what = use == BarUse::Starter ? " (arranques)" : p->offset > 0 ? " (desviam)" : stops && goes && p->hook1 > 0 ? " (param)" : "";
+            write(out, {column, H / 2}, label(*p, data.stock) + what, kSmall, Align::Center, 90);
+            column += mm(4);
+        }
     // Corte, com a largura b na horizontal.
     Drawing cut;
     const double b = cm(l.b) * kZoom, h = cm(l.h) * kZoom, edge = cm(d.cover + l.phiStirrup / 2) * kZoom;
@@ -520,7 +520,7 @@ Drawing lanceBlock(const SheetData& data, const Group& group, std::size_t first,
     dimension(cut, {0, -mm(4)}, {b, -mm(4)}, centimetres(l.b), -1);
     dimension(cut, {-mm(4), 0}, {-mm(4), h}, centimetres(l.h));
     write(cut, {b / 2, -mm(12)}, std::to_string(l.bars()) + " " + phi(l.phi), kSmall, Align::Center);
-    double x = side + mm(21), base = mm(14);
+    double x = column + mm(8.5), base = mm(14);
     out.add(cut, {x, base});
     x += std::max(b, mm(12)) + mm(14);
     double top = base;  // os estribos lado a lado e os ganchos em cima
@@ -562,8 +562,11 @@ void outline(const model::StructuralModel& m, double z, Drawing& d) {
         if (s.shape == "l") std::swap(b, h);  // medidas do L: altura, largura, espessura
         return true;
     };
+    const auto shifts = solver::columnShifts(m);
     for (const auto& [id, e] : m.elements()) {
-        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        auto a = m.point3d(e.start), b = m.point3d(e.end);
+        if (const auto found = shifts.find(id); found != shifts.end())
+            for (auto* p : {&a, &b}) p->x += found->second[0], p->y += found->second[1];
         double width = 0, height = 0;
         if (!size(id, width, height)) continue;
         if (m.level(id) && std::abs(a.z - z) < 1e-4) {
@@ -1165,6 +1168,8 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  for (const auto& z : d.zones) key << " z" << tenth(z.x0) << ' ' << tenth(z.x1) << ' ' << tenth(z.spacing);
                  for (const auto& h : d.hangings) key << " h" << tenth(h.x) << ' ' << h.count;
                  for (double x : d.supports) key << " s" << tenth(x);
+                 for (const auto& s : d.holders) key << " a" << static_cast<int>(s.kind) << ' ' << tenth(s.before) << ' ' << tenth(s.after) << ' ' << tenth(s.height) << ' ' << tenth(s.drop);
+                 key << ' ' << tenth(p.drop);
              })) {
             kind.block(beamBlock(data, group, data.beams->at(group.ids.front()), m.details().at(group.ids.front()).params));
             kind.list(group);
@@ -1178,7 +1183,8 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  key << tenth(d.cover) << ' ' << m.details().at(id).params.fck;
                  for (const auto& l : d.lances)
                      key << " l" << tenth(l.z0) << ' ' << tenth(l.b) << ' ' << tenth(l.h) << ' ' << static_cast<int>(l.shape) << ' ' << tenth(l.t) << ' ' << l.barsB << ' ' << l.barsH << ' '
-                         << tenth(l.spacing) << ' ' << tenth(l.lap);
+                         << tenth(l.spacing) << ' ' << tenth(l.lap) << ' ' << tenth(l.closeBase) << ' ' << tenth(l.closeTop);
+                 key << " f" << d.alignB << d.alignH;
              })) {
             const auto& lances = data.columns->at(group.ids.front()).lances;
             for (std::size_t first = 0; first < lances.size();) {
@@ -1187,7 +1193,49 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                 kind.block(lanceBlock(data, group, first, last));
                 first = last + 1;
             }
+            for (const auto& t : data.columns->at(group.ids.front()).transitions) {
+                Drawing block = transitionDrawing(data.columns->at(group.ids.front()), t);
+                const Box box = block.bounds();
+                double y = box.y1 + mm(4);
+                const auto lines = wrap(group.names, 50);
+                for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+                kind.block(std::move(block));
+            }
             kind.list(group);
+        }
+        kind.compose(out);
+    }
+    {
+        // Os nós em que a viga termina: é onde as barras precisam caber. Iguais saem uma vez.
+        Kind kind(data, "DETALHES DOS NÓS");
+        const NodeData nodes{data.model, data.beams, data.columns};
+        std::map<std::string, std::pair<Drawing, std::vector<std::string>>> unique;
+        std::vector<std::string> order;
+        for (const auto& [id, d] : *data.beams) {
+            if (!d.ok() || !m.details().count(id)) continue;
+            for (std::size_t k = 0; k < d.holders.size(); ++k) {
+                const auto& s = d.holders[k];
+                if (s.kind == concrete::SupportKind::Point || (s.x > 1e-6 && s.x < d.length - 1e-6)) continue;
+                Drawing block = nodeDrawing(nodes, id, k);
+                const std::string name = nodeName(nodes, id, k);
+                std::ostringstream key;
+                for (const auto& p : block.paths)
+                    for (const auto& q : p.points) key << std::lround(q.x) << ' ' << std::lround(q.y) << ' ';
+                for (const auto& t : block.texts)
+                    if (t.text.starts_with('N') || t.text.starts_with("Em")) key << t.text;
+                std::erase_if(block.texts, [&](const Text& t) { return t.text == name; });
+                const auto [at, fresh] = unique.try_emplace(key.str());
+                if (fresh) at->second.first = std::move(block), order.push_back(at->first);
+                at->second.second.push_back(name);
+            }
+        }
+        for (const auto& key : order) {
+            auto& [block, names] = unique.at(key);
+            const Box box = block.bounds();
+            double y = box.y1 + mm(3);
+            const auto lines = wrap(names, 40);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+            kind.block(std::move(block));
         }
         kind.compose(out);
     }

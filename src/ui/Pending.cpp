@@ -1,5 +1,6 @@
 #include "ui/Pending.h"
 
+#include "core/concrete/Node.h"
 #include "core/materials/Material.h"
 
 #include <QHBoxLayout>
@@ -133,6 +134,11 @@ std::vector<Pending> pendingItems(const Document& document) {
     };
     for (const auto& [id, d] : document.columnDesigns()) failed(barNames(barsOf(id)), d.errors, d.failures, Target::Bars, barsOf(id));
     for (const auto& [id, d] : document.designs()) failed(barNames(barsOf(id)), d.errors, d.failures, Target::Bars, barsOf(id));
+    for (const auto& node : concrete::checkNodes(m, document.designs(), document.columnDesigns()))
+        if (!node.passes) {
+            const auto [problem, advice] = splitAdvice(text(node.problem));
+            add(Level::Attention, barNames(barsOf(node.beam)), problem, advice, Target::Bars, barsOf(node.beam));
+        }
     const auto isConcrete = [&](int element) {
         const auto material = m.materials().find(m.elements().at(element).material);
         return material != m.materials().end() && model::looksConcrete(material->second);

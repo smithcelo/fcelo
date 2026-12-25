@@ -3,6 +3,8 @@
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
+#include "core/concrete/Supports.h"
+#include "core/solver/Joints.h"
 #include "core/solver/Spatial.h"
 
 #include <algorithm>
@@ -163,6 +165,15 @@ Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
     return out;
 }
 
+namespace {
+// Pilar com face alinhada: a seção sai do prumo dos nós.
+Point3 shiftOf(const model::StructuralModel& m, model::ElementId id) {
+    const auto all = solver::columnShifts(m);
+    const auto found = all.find(id);
+    return found == all.end() ? Point3{} : Point3{found->second[0], found->second[1], 0};
+}
+}
+
 Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
     Solid out;
     out.item = {m.level(id) ? SolidKind::Beam : SolidKind::Column, id};
@@ -177,7 +188,10 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
         double top = 0;
         for (const auto& loop : shape.loops)
             for (const Point& p : loop) top = std::max(top, axes.z.z * p.first + axes.y.z * p.second);
-        a.z -= top, b.z -= top;
+        const double drop = concrete::beamDrop(m, id);
+        a.z -= top + drop, b.z -= top + drop;
+    } else {
+        a = a + shiftOf(m, id), b = b + shiftOf(m, id);
     }
     extrude(out, shape, a, b, axes.y, axes.z);
     return out;
@@ -191,7 +205,7 @@ Solid columnCut(const model::StructuralModel& m, model::ElementId id, double z) 
     const Point3 a = m.point3d(e.start), b = m.point3d(e.end);
     if (shape.empty() || std::abs(b.z - a.z) < 1e-9) return out;
     const auto axes = solver::localAxes(m, id);
-    const Point3 at = a + (b - a) * ((z - a.z) / (b.z - a.z));
+    const Point3 at = a + (b - a) * ((z - a.z) / (b.z - a.z)) + shiftOf(m, id);
     extrude(out, shape, at, at + Point3{0, 0, 0.02}, axes.y, axes.z);
     return out;
 }

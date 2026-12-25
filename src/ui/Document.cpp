@@ -261,7 +261,7 @@ std::vector<sizing::Member> Document::trySections(bool columns, const QSet<int>&
         // As bitolas escolhidas à mão valem para a seção de agora; nas outras, o programa escolhe.
         auto detail = member.detail;
         if (job.trial) {
-            detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = 0;
+            detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = detail.params.phiBottom2 = detail.params.phiTop2 = 0;
             detail.barsB = detail.barsH = 0;
         }
         const auto changed = job.trial ? sizing::withShape(m, detail.elements, trial.shape) : m;
@@ -306,7 +306,7 @@ bool Document::applySections(const std::vector<std::pair<concrete::BeamDetail, s
         auto own = wanted;
         if (!own.id && !detail) continue;
         // A bitola fixada antes pode não servir à nova seção: volta a ser automática.
-        own.params.phiBottom = own.params.phiTop = own.params.phiStirrup = 0;
+        own.params.phiBottom = own.params.phiTop = own.params.phiStirrup = own.params.phiBottom2 = own.params.phiTop2 = 0;
         own.barsB = own.barsH = 0;
         if (const auto error = next.setDetail(own)) return refuse(*error);
     }
@@ -370,6 +370,14 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
         const auto old = before.details().find(id), current = now.find(id);
         return old == before.details().end() || current == now.end() || !(old->second == current->second);
     };
+    // Face alinhada de pilar muda os esforços de todos; viga rebaixada, as que cruzam com ela.
+    const auto levels = [](const auto& details) {
+        std::map<int, std::tuple<int, int, double>> out;
+        for (const auto& [id, d] : details)
+            if (d.alignB || d.alignH || d.params.drop != 0) out[id] = {d.alignB, d.alignH, d.params.drop};
+        return out;
+    };
+    if (levels(before.details()) != levels(now)) beams.clear(), columns.clear();
     std::erase_if(beams, [&](const auto& item) { return changed(item.first); });
     std::erase_if(columns, [&](const auto& item) { return changed(item.first); });
     analyzeKeeping(std::move(beams), std::move(columns));
@@ -550,6 +558,15 @@ void Document::setSlabMesh(bool on) {
     if (options.slabMesh == on) return;
     const bool had = solved();
     options.slabMesh = on;
+    setAnalysisOptions(options);
+    if (had) analyze();
+}
+
+void Document::setRigidJoints(bool on) {
+    auto options = project_.analysis;
+    if (options.rigidJoints == on) return;
+    const bool had = solved();
+    options.rigidJoints = on;
     setAnalysisOptions(options);
     if (had) analyze();
 }
@@ -1892,6 +1909,7 @@ bool Document::save(const QString& path) {
     }
     path_ = path;
     settingsModified_ = false;
+    project_.rules = persistence::kDetailingRules;
     undo_.setClean();
     emit changed();
     return true;

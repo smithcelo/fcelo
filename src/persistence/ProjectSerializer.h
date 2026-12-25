@@ -30,6 +30,10 @@ inline constexpr int kFormatMajorRibs = 10;
 inline constexpr int kFormatMajorWalls = 11;
 // Com sapata de divisa ou associada, ou bloco sobre estacas:
 inline constexpr int kFormatMajorFoundations = 12;
+// Largura dos pilares no cálculo, pilar com face alinhada, viga rebaixada e duas bitolas escolhidas.
+inline constexpr int kFormatMajorJoints = 13;
+// Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
+inline constexpr int kDetailingRules = 36;
 
 struct Project {
     model::StructuralModel model;
@@ -37,6 +41,7 @@ struct Project {
     solver::Options analysis;
     actions::WindSettings wind;  // os últimos dados usados no cálculo do vento
     concrete::Purchase purchase;  // barra comercial e preços informados
+    int rules = kDetailingRules;  // as do arquivo aberto
     // JSON lido do arquivo: preserva campos que esta versão não conhece.
     nlohmann::ordered_json source = nlohmann::ordered_json::object();
 };

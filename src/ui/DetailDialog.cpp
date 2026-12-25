@@ -1,9 +1,11 @@
 #include "ui/DetailDialog.h"
 
+#include "core/drawing/Nodes.h"
 #include "core/solver/Joints.h"
 #include "core/units/Number.h"
 #include "ui/ActionDialogs.h"
 #include "ui/DetailViews.h"
+#include "ui/NodeDialog.h"
 #include "ui/ResultsText.h"
 #include "ui/Scroll.h"
 
@@ -23,6 +25,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace viga::ui {
 namespace {
@@ -85,6 +88,13 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     field(gammaS_, "detailGammaS", tr("γs (aço)"), p.gammaS);
     field(aggregate_, "detailAggregate", tr("Agregado máximo (mm)"), units::toMilli(p.aggregate));
 
+    field(vibrator_, "detailVibrator", tr("Vibrador (mm)"), units::toMilli(p.vibrator));
+    vibrator_->setToolTip(tr("Diâmetro da agulha. Entre as barras de cima sobra ao menos um vão para ela passar; quando não "
+                             "sobra, o programa vai para a 2ª camada. 0 = não verificar."));
+    field(drop_, "detailDrop", tr("Topo abaixo do piso (cm)"), p.drop * 100);
+    drop_->setToolTip(tr("Viga rebaixada (positivo) ou invertida (negativo). Entra nos estribos de suspensão das vigas que "
+                         "se cruzam e nos desenhos; o cálculo dos esforços não muda."));
+
     // Como cortar as barras e os estribos.
     const auto choice = [&](QComboBox*& box, const char* name, const QString& label, const QStringList& items,
                             bool concrete::Params::* target) {
@@ -102,6 +112,19 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
            &concrete::Params::straightBars);
     choice(spacing_, "detailStirrups", tr("Estribos"), {tr("Por trecho"), tr("Espaçamento único")},
            &concrete::Params::uniformStirrups);
+    choice(mixed_, "detailMixed", tr("Duas bitolas"), {tr("Não misturar"), tr("Quando compensar")}, &concrete::Params::mixed);
+    mixed_->setToolTip(tr("No máximo duas bitolas vizinhas por face, com a mais grossa nos cantos do estribo. O programa só "
+                          "mistura se poupar 5% do aço longitudinal da viga ou uma camada."));
+    for (int face = 0; face < 2; ++face) {
+        auto* box = second_[face] = new QComboBox;
+        box->setObjectName(face ? "detailSecondTop" : "detailSecondBottom");
+        box->setToolTip(tr("Escolha antes a bitola principal na tabela ao lado; aqui aparecem as vizinhas."));
+        form->addRow(face ? tr("2ª bitola em cima") : tr("2ª bitola embaixo"), box);
+        connect(box, &QComboBox::activated, this, [this, box, face](int) {
+            (face ? draft_.params.phiTop2 : draft_.params.phiBottom2) = box->currentData().toDouble();
+            recompute();
+        });
+    }
     QComboBox* doubled = nullptr;
     choice(doubled, "detailDouble", tr("Armadura dupla"), {tr("Não usar"), tr("Se precisar")},
            &concrete::Params::doubleSteel);
@@ -147,7 +170,7 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
 
     auto* tabs = new QTabWidget;
     const auto table = [&](QTableWidget*& out, const char* name, const QString& title, const QStringList& head,
-                           double concrete::Params::* target) {
+                           double concrete::Params::* target, double concrete::Params::* second) {
         out = new QTableWidget(0, head.size());
         out->setObjectName(name);
         out->setHorizontalHeaderLabels(head);
@@ -159,17 +182,18 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
         out->horizontalHeader()->setMinimumSectionSize(40);
         out->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
         tabs->addTab(out, title);
-        connect(out, &QTableWidget::cellClicked, this, [this, out, target](int row, int) {
+        connect(out, &QTableWidget::cellClicked, this, [this, out, target, second](int row, int) {
             draft_.params.*target = out->item(row, 0)->data(Qt::UserRole).toDouble();
+            if (second) draft_.params.*second = out->item(row, 0)->data(Qt::UserRole + 1).toDouble();
             recompute();
         });
     };
     table(bottom_, "optionsBottom", tr("Baixo"), {tr("Bitola"), tr("Barras"), tr("Cam."), tr("kg")},
-          &concrete::Params::phiBottom);
+          &concrete::Params::phiBottom, &concrete::Params::phiBottom2);
     table(top_, "optionsTop", tr("Cima"), {tr("Bitola"), tr("Barras"), tr("Cam."), tr("kg")},
-          &concrete::Params::phiTop);
+          &concrete::Params::phiTop, &concrete::Params::phiTop2);
     table(stirrups_, "optionsStirrup", tr("Estribos"), {tr("Bitola"), tr("Esp. (cm)"), tr("Aço (kg)")},
-          &concrete::Params::phiStirrup);
+          &concrete::Params::phiStirrup, nullptr);
 
     auto* left = new QWidget;
     auto* leftLayout = new QVBoxLayout(left);
@@ -220,13 +244,18 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
     torsion_->setToolTip(tr("Confere se a torção é só de compatibilidade e, se for, reduz a rigidez e recalcula."));
     connect(torsion_, &QPushButton::clicked, this,
             [this] { offerTorsionReduction(document_, this, [this] { recompute(); }); });
-    for (auto* button : {torsion_, saveButton, remove_, close}) button->setAutoDefault(false);
+    nodes_ = new QPushButton(tr("Nós..."));
+    nodes_->setObjectName("detailNodes");
+    nodes_->setToolTip(tr("Desenho de cada apoio da viga, em corte e em planta: ancoragem, ganchos e as barras do pilar."));
+    connect(nodes_, &QPushButton::clicked, this, [this] { showNodes(); });
+    for (auto* button : {torsion_, nodes_, saveButton, remove_, close}) button->setAutoDefault(false);
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(remove_, &QPushButton::clicked, this, [this] { remove(); });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(status_, 1);
     buttons->addWidget(torsion_);
+    buttons->addWidget(nodes_);
     buttons->addWidget(saveButton);
     buttons->addWidget(remove_);
     buttons->addWidget(close);
@@ -250,7 +279,8 @@ void DetailDialog::readParams() {
         {fck_, &concrete::Params::fck, 1e6},       {fyk_, &concrete::Params::fyk, 1e6},
         {cover_, &concrete::Params::cover, 1e-2},  {gammaF_, &concrete::Params::gammaF, 1},
         {gammaC_, &concrete::Params::gammaC, 1},   {gammaS_, &concrete::Params::gammaS, 1},
-        {aggregate_, &concrete::Params::aggregate, 1e-3}, {camber_, &concrete::Params::camber, 1e-2}};
+        {aggregate_, &concrete::Params::aggregate, 1e-3}, {camber_, &concrete::Params::camber, 1e-2},
+        {vibrator_, &concrete::Params::vibrator, 1e-3},   {drop_, &concrete::Params::drop, 1e-2}};
     for (const auto& [edit, member, factor] : fields) {
         // Texto não alterado mantém o valor exato; texto inválido vira zero e é recusado.
         if (edit->text() == plain(next.*member / factor)) continue;
@@ -264,9 +294,13 @@ void DetailDialog::readParams() {
 void DetailDialog::recompute() {
     if (!document_->solved()) return;
     design_ = document_->designFor(draft_);
-    fillOptions(bottom_, design_.bottomOptions, draft_.params.phiBottom, design_.phiBottom, false);
-    fillOptions(top_, design_.topOptions, draft_.params.phiTop, design_.phiTop, false);
-    fillOptions(stirrups_, design_.stirrupOptions, draft_.params.phiStirrup, design_.phiStirrup, true);
+    const auto& p = draft_.params;
+    fillOptions(bottom_, design_.bottomOptions, {p.phiBottom, p.phiBottom2}, {design_.phiBottom, design_.phiBottom2}, false);
+    fillOptions(top_, design_.topOptions, {p.phiTop, p.phiTop2}, {design_.phiTop, design_.phiTop2}, false);
+    fillOptions(stirrups_, design_.stirrupOptions, {p.phiStirrup, 0}, {design_.phiStirrup, 0}, true);
+    fillSeconds();
+    nodes_->setEnabled(std::any_of(design_.holders.begin(), design_.holders.end(),
+                                   [](const auto& s) { return s.kind != concrete::SupportKind::Point; }));
     elevation_->setDesign(design_);
     section_->setDesign(design_, elevation_->cursorX());
     remove_->setEnabled(stored_);
@@ -275,30 +309,83 @@ void DetailDialog::recompute() {
     showReport();
 }
 
-void DetailDialog::fillOptions(QTableWidget* table, const std::vector<concrete::Option>& options, double chosen,
-                               double used, bool stirrups) {
+void DetailDialog::fillSeconds() {
+    const auto& all = concrete::barDiameters();
+    for (int face = 0; face < 2; ++face) {
+        QComboBox* box = second_[face];
+        const double main = face ? draft_.params.phiTop : draft_.params.phiBottom;
+        double& second = face ? draft_.params.phiTop2 : draft_.params.phiBottom2;
+        box->clear();
+        box->addItem(main > 0 ? tr("Nenhuma") : tr("Automática"), 0.0);
+        const auto at = std::find_if(all.begin(), all.end(), [&](double d) { return std::abs(d - main) < 1e-9; });
+        if (at != all.end())
+            for (std::ptrdiff_t step : {-1, 1}) {
+                const auto i = at - all.begin() + step;
+                if (i >= 0 && i < static_cast<std::ptrdiff_t>(all.size())) box->addItem(phi(all[static_cast<std::size_t>(i)]) + " mm", all[static_cast<std::size_t>(i)]);
+            }
+        box->setEnabled(main > 0);
+        for (int i = 0; i < box->count(); ++i)
+            if (std::abs(box->itemData(i).toDouble() - second) < 1e-9) box->setCurrentIndex(i);
+    }
+}
+
+void DetailDialog::showNodes() {
+    // O rascunho entra no lugar do que está gravado.
+    auto model = std::make_shared<model::StructuralModel>(document_->model());
+    if (model->setDetail(draft_)) return;
+    const int id = model->detailOf(draft_.elements.front());
+    auto beams = std::make_shared<std::map<int, concrete::Design>>(document_->designs());
+    (*beams)[id] = design_;
+    const drawing::NodeData data{model.get(), beams.get(), &document_->columnDesigns()};
+    QStringList names;
+    std::vector<std::size_t> which;
+    for (std::size_t i = 0; i < design_.holders.size(); ++i) {
+        const auto& s = design_.holders[i];
+        if (s.kind == concrete::SupportKind::Point) continue;
+        names << QString::fromStdString(model->elementNames({s.element})) + tr(", em x = %1 m").arg(decimal(s.x, 2));
+        which.push_back(i);
+    }
+    if (names.isEmpty()) return;
+    auto* dialog = new NodeDialog(tr("Nós da viga"), names, [model, beams, data, which, id](int index) {
+        return drawing::nodeDrawing(data, id, which.at(static_cast<std::size_t>(index)));
+    }, this);
+    dialog->open();
+}
+
+void DetailDialog::fillOptions(QTableWidget* table, const std::vector<concrete::Option>& options, Pair chosen, Pair used,
+                               bool stirrups) {
     table->setRowCount(0);
-    const auto row = [&](double value, const QStringList& cells, bool feasible, const QString& tip) {
+    const auto both = [](Pair pair) {
+        if (!(pair.second > 0)) return phi(pair.first);
+        return phi(std::max(pair.first, pair.second)) + " + " + phi(std::min(pair.first, pair.second)).mid(1);
+    };
+    const auto same = [](Pair a, Pair b) {
+        const auto sorted = [](Pair q) { return q.first < q.second ? Pair{q.second, q.first} : q; };
+        return std::abs(sorted(a).first - sorted(b).first) < 1e-9 && std::abs(sorted(a).second - sorted(b).second) < 1e-9;
+    };
+    const auto row = [&](Pair value, const QStringList& cells, bool feasible, const QString& tip) {
         const int r = table->rowCount();
         table->insertRow(r);
         for (int c = 0; c < table->columnCount(); ++c) {
             auto* item = new QTableWidgetItem(c < cells.size() ? cells[c] : QString());
-            item->setData(Qt::UserRole, value);
+            item->setData(Qt::UserRole, value.first);
+            item->setData(Qt::UserRole + 1, value.second);
             item->setToolTip(tip);
             if (!feasible) item->setForeground(QColor(150, 150, 150));
             table->setItem(r, c, item);
         }
-        if (value == chosen) table->selectRow(r);
+        if (same(value, chosen)) table->selectRow(r);
     };
-    row(0, {chosen == 0 && used > 0 ? tr("Auto (%1)").arg(phi(used)) : tr("Auto")}, true,
+    row({0, 0}, {chosen.first == 0 && used.first > 0 ? tr("Auto (%1)").arg(both(used)) : tr("Auto")}, true,
         tr("O programa escolhe a opção com menos aço, evitando muitas barras."));
     for (const auto& o : options) {
-        const QString name = phi(o.diameter);
+        const Pair pair{o.diameter, o.thin};
+        const QString name = both(pair);
         const QString why = QString::fromStdString(o.reason);
-        if (!o.feasible) row(o.diameter, {name, tr("não")}, false, why);
-        else if (stirrups) row(o.diameter, {name, decimal(o.spacing * 100, 1), decimal(o.mass, 1)}, true, QString());
+        if (!o.feasible) row(pair, {name, tr("não")}, false, why);
+        else if (stirrups) row(pair, {name, decimal(o.spacing * 100, 1), decimal(o.mass, 1)}, true, QString());
         else
-            row(o.diameter, {name, QString::number(o.bars), QString::number(o.layers), decimal(o.mass, 1)}, true,
+            row(pair, {name, QString::number(o.bars), QString::number(o.layers), decimal(o.mass, 1)}, true,
                 tr("%1 cm² no ponto mais armado").arg(decimal(o.area * 1e4, 2)));
     }
 }
@@ -377,6 +464,16 @@ void DetailDialog::showReport() {
                        "espaçamento %2 kg.")
                         .arg(decimal(staggered, 1), decimal(straight, 1)) +
                     "</p>";
+    }
+    for (const auto& a : design_.anchors) {
+        const QString where = a.support == concrete::SupportKind::Beam ? tr("viga") : tr("pilar");
+        html += "<p>" + tr("Ancoragem no %1 %2 (x = %3 m), barras de %4: %5 pede %6 cm da face à ponta do gancho e tem %7 cm%8.")
+                            .arg(where, QString::fromStdString(document_->model().elementNames({a.element})), decimal(a.x, 2),
+                                 a.top ? tr("cima") : tr("baixo"), phi(a.diameter), decimal(std::ceil(a.needed * 100 - 1e-6), 0),
+                                 decimal(a.available * 100, 0) + (a.longBend ? tr(", com dobra de 35φ") : QString()),
+                                 a.hairpins ? tr("; %1 grampo(s) %2 completam").arg(a.hairpins).arg(phi(a.hairpinDiameter))
+                                 : a.ok     ? QString()
+                                            : tr(" — <b>não ancora</b>")) + "</p>";
     }
     html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
                         .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),

@@ -30,8 +30,12 @@ public:
 private:
     void recompute();
     void readParams();
-    void fillOptions(QTableWidget* table, const std::vector<concrete::Option>& options, double chosen,
-                     double used, bool stirrups);
+    // Cada par é a bitola e a segunda, 0 se não há.
+    using Pair = std::pair<double, double>;
+    void fillOptions(QTableWidget* table, const std::vector<concrete::Option>& options, Pair chosen, Pair used,
+                     bool stirrups);
+    void fillSeconds();
+    void showNodes();
     void showReport();
     void save();
     void remove();
@@ -40,13 +44,13 @@ private:
     concrete::BeamDetail draft_;
     concrete::Design design_;
     bool stored_ = false;
-    QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_, *camber_;
-    QComboBox *bars_, *spacing_;
+    QLineEdit *fck_, *fyk_, *cover_, *gammaF_, *gammaC_, *gammaS_, *aggregate_, *camber_, *vibrator_, *drop_;
+    QComboBox *bars_, *spacing_, *mixed_ = nullptr, *second_[2]{};
     QTableWidget *bottom_, *top_, *stirrups_;
     BeamElevation* elevation_;
     SectionDrawing* section_;
     QTextEdit* report_;
     QLabel* status_;
-    QPushButton *remove_, *torsion_;
+    QPushButton *remove_, *torsion_, *nodes_;
 };
 }

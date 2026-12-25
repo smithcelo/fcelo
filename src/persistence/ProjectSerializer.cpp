@@ -51,9 +51,10 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFoundations)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorJoints)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
+        p.rules = j.value("detailingRules", 0);
         const auto& settings = j.at("settings");
         p.snap.enabled = settings.at("snapEnabled");
         p.snap.spacing = settings.at("gridSpacing");
@@ -78,6 +79,7 @@ Project fromJson(const std::string& text) {
             p.analysis.gammaF = a.value("gammaF", 1.4);
             p.analysis.diaphragm = a.value("diaphragm", false);
             p.analysis.slabMesh = a.value("slabMesh", false);
+            p.analysis.rigidJoints = a.value("rigidJoints", false);
             p.analysis.slabEdgeSteel = a.value("slabEdgeSteel", false);
             if (a.contains("combinations")) {
                 const auto& c = a.at("combinations");
@@ -304,12 +306,20 @@ Project fromJson(const std::string& text) {
             params.crackLimit = d.value("crackLimit", params.crackLimit);
             params.camber = d.value("camber", 0.0);
             params.doubleSteel = d.value("doubleSteel", true);
+            params.mixed = d.value("mixed", true);
+            params.phiBottom2 = d.value("phiBottom2", 0.0), params.phiTop2 = d.value("phiTop2", 0.0);
+            params.vibrator = d.value("vibrator", params.vibrator), params.drop = d.value("drop", 0.0);
+            if (!(params.phiBottom2 >= 0) || !(params.phiTop2 >= 0) || !(params.vibrator >= 0 && params.vibrator <= 0.1) ||
+                !(std::abs(params.drop) <= 2))
+                throw std::runtime_error("Detalhamento com valor inválido.");
             if (!(params.camber >= 0 && params.camber <= 0.2)) throw std::runtime_error("Contraflecha inválida.");
             if (!(params.crackLimit >= 0 && params.crackLimit <= 0.001))
                 throw std::runtime_error("Detalhamento com valor inválido.");
             detail.column = d.value("column", false);
             detail.barsB = d.value("barsB", 0);
             detail.barsH = d.value("barsH", 0);
+            detail.alignB = d.value("alignB", 0), detail.alignH = d.value("alignH", 0);
+            if (std::abs(detail.alignB) > 1 || std::abs(detail.alignH) > 1) throw std::runtime_error("Detalhamento com valor inválido.");
             if (detail.barsB < 0 || detail.barsB > 40 || detail.barsH < 0 || detail.barsH > 40)
                 throw std::runtime_error("Detalhamento com valor inválido.");
             if (!p.model.insertDetail(detail)) throw std::runtime_error("Detalhamento inválido ou repetido.");
@@ -328,6 +338,7 @@ Project fromJson(const std::string& text) {
 std::string toJson(const Project& p) {
     Json j = p.source;
     j["format"] = "analise-de-vigas";
+    j["detailingRules"] = kDetailingRules;
     // Só projetos com profundidade passam ao formato 4; os planos continuam abrindo em versões anteriores.
     bool outOfPlane = false;
     for (const auto& [node, s] : p.model.supports()) outOfPlane = outOfPlane || s.outOfPlane();
@@ -345,7 +356,13 @@ std::string toJson(const Project& p) {
                                    [](const auto& d) { return d.second.barsB > 12 || d.second.barsH > 12; });
     const bool linked = std::any_of(p.model.footings().begin(), p.model.footings().end(),
                                     [](const auto& f) { return f.second.kind != model::FootingKind::Isolated; });
-    const int major = linked       ? kFormatMajorFoundations
+    const bool joints = p.analysis.rigidJoints ||
+                        std::any_of(p.model.details().begin(), p.model.details().end(), [](const auto& item) {
+                            const auto& d = item.second;
+                            return d.alignB || d.alignH || d.params.drop != 0 || d.params.phiBottom2 > 0 || d.params.phiTop2 > 0;
+                        });
+    const int major = joints       ? kFormatMajorJoints
+                      : linked     ? kFormatMajorFoundations
                       : walls      ? kFormatMajorWalls
                       : ribbed     ? kFormatMajorRibs
                       : meshed     ? kFormatMajorMesh
@@ -355,7 +372,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -384,6 +401,7 @@ std::string toJson(const Project& p) {
     analysis["diaphragm"] = p.analysis.diaphragm;
     if (p.analysis.slabEdgeSteel || analysis.contains("slabEdgeSteel")) analysis["slabEdgeSteel"] = p.analysis.slabEdgeSteel;
     if (p.analysis.slabMesh || analysis.contains("slabMesh")) analysis["slabMesh"] = p.analysis.slabMesh;
+    if (p.analysis.rigidJoints || analysis.contains("rigidJoints")) analysis["rigidJoints"] = p.analysis.rigidJoints;
     for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
     // Só quando há o que lembrar: projetos sem vento não ganham o campo.
     if (p.wind != actions::WindSettings{} || j["settings"].contains("wind"))
@@ -506,6 +524,15 @@ std::string toJson(const Project& p) {
                            {"camber", d.params.camber}, {"doubleSteel", d.params.doubleSteel}});
     for (auto& item : details) {
         const auto& d = p.model.details().at(item.at("id").get<int>());
+        // Só o que saiu do padrão: assim uma versão anterior continua abrindo o arquivo.
+        const concrete::Params usual;
+        if (d.params.mixed != usual.mixed) item["mixed"] = d.params.mixed;
+        if (d.params.phiBottom2 > 0) item["phiBottom2"] = d.params.phiBottom2;
+        if (d.params.phiTop2 > 0) item["phiTop2"] = d.params.phiTop2;
+        if (d.params.vibrator != usual.vibrator) item["vibrator"] = d.params.vibrator;
+        if (d.params.drop != 0) item["drop"] = d.params.drop;
+        if (d.alignB) item["alignB"] = d.alignB;
+        if (d.alignH) item["alignH"] = d.alignH;
         if (!d.column) continue;
         item["column"] = true;
         item["barsB"] = d.barsB;

@@ -114,6 +114,9 @@ private:
     QCheckBox* weightBox_ = nullptr;
     QAction* diaphragmAction_ = nullptr;
     QAction* meshAction_ = nullptr;
+    QAction* widthAction_ = nullptr;
+    QString warned_;  // projeto cujas mudanças de armação já foram mostradas
+    void showChanges();
     QComboBox* spacingBox_ = nullptr;
     // Opções da ferramenta ativa.
     PropertiesPanel* panel_ = nullptr;

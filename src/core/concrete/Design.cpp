@@ -175,8 +175,8 @@ double checkCombined(const Params& p, const Geometry& g, const std::vector<Sampl
 }
 
 double score(const Option& o) {
-    // Menos aço, penalizando muitas barras e mais camadas.
-    return o.mass * (1 + 0.03 * std::max(0, o.bars - 4) + 0.05 * (o.layers - 1));
+    // Menos aço, penalizando muitas barras e mais camadas: a terceira só quando não há outro jeito.
+    return o.mass * (1 + 0.03 * std::max(0, o.bars - 4) + (o.layers == 2 ? 0.06 : o.layers > 2 ? 0.30 : 0.0));
 }
 
 struct Stirrups {

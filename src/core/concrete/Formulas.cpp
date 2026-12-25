@@ -22,6 +22,8 @@ std::string paramError(const Params& p) {
     if (!(p.gammaF >= 1) || !(p.gammaC >= 1) || !(p.gammaS >= 1) || !(p.gammaF <= 3) || !(p.gammaC <= 3) ||
         !(p.gammaS <= 3))
         return "Os coeficientes de segurança devem estar entre 1 e 3.";
+    if (!(p.vibrator >= 0 && p.vibrator <= 0.1)) return "A agulha do vibrador deve ter até 100 mm (0 = não verificar).";
+    if (!(p.drop >= -2 && p.drop <= 2)) return "O topo da viga deve ficar a no máximo 2 m do piso.";
     if (!(p.aggregate >= 0.005 && p.aggregate <= 0.05)) return "Diâmetro do agregado inválido.";
     return {};
 }

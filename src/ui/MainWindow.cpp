@@ -3,6 +3,7 @@
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
+#include "ui/Changes.h"
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
@@ -55,6 +56,7 @@
 #include <QTabWidget>
 #include <QTextBrowser>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolBar>
 
 // Fora do namespace: exigência do Q_INIT_RESOURCE em biblioteca estática.
@@ -614,6 +616,19 @@ void MainWindow::buildActions() {
         if (document_->solved()) showPlot(plot);
     });
     analyzeMenu->addAction(meshAction_);
+    widthAction_ = action(tr("Largura dos pilares nas vigas"), "actionColumnWidth", {}, [] {});
+    widthAction_->setCheckable(true);
+    widthAction_->setToolTip(tr("O encontro de viga e pilar vira um trecho rígido (NBR 6118, 14.6.2.1) e a armadura de cima das "
+                                "vigas é calculada com o momento na face do pilar, não no eixo dele."));
+    connect(widthAction_, &QAction::triggered, this, [this](bool on) {
+        const Plot plot = currentPlot();
+        document_->setRigidJoints(on);
+        if (document_->solved()) showPlot(plot);
+    });
+    analyzeMenu->addAction(widthAction_);
+    auto* changes = action(tr("O que mudou na 0.36.0..."), "actionChanges", {}, [this] { showChanges(); });
+    changes->setToolTip(tr("As peças detalhadas em que as regras de armação desta versão mudam o resultado, e por quê."));
+    analyzeMenu->addAction(changes);
     syncAnalysis();
 
     auto* plots = new QActionGroup(this);
@@ -1004,6 +1019,7 @@ void MainWindow::syncAnalysis() {
     }
     if (diaphragmAction_) diaphragmAction_->setChecked(document_->analysisOptions().diaphragm);
     if (meshAction_) meshAction_->setChecked(document_->analysisOptions().slabMesh);
+    if (widthAction_) widthAction_->setChecked(document_->analysisOptions().rigidJoints);
     if (deflectionEdit_) {
         const double ratio = document_->analysisOptions().deflectionRatio;
         deflectionEdit_->setText(ratio > 0 ? QString::number(ratio, 'g', 6).replace('.', ',') : QString());
@@ -1421,7 +1437,26 @@ void MainWindow::updateShown() {
     shownBox_->setCurrentIndex(std::max(0, shownBox_->findData(document_->shownCombination())));
 }
 
+void MainWindow::showChanges() {
+    if (!document_->solved() && !document_->analyze()) return;
+    auto* dialog = new ChangesDialog(*document_, this);
+    connect(dialog, &ChangesDialog::goTo, this, [this](int detail) {
+        const auto found = document_->model().details().find(detail);
+        if (found == document_->model().details().end()) return;
+        document_->select({}, QSet<int>(found->second.elements.begin(), found->second.elements.end()));
+    });
+    dialog->show();
+}
+
 void MainWindow::showResults() {
+    // Projeto de regras anteriores: na primeira vez que é calculado, diz o que mudou.
+    if (document_->solved() && document_->project().rules < persistence::kDetailingRules && !document_->model().details().empty() &&
+        warned_ != document_->filePath()) {
+        warned_ = document_->filePath();
+        QTimer::singleShot(0, this, [this] {
+            if (document_->solved() && !changesOf(*document_).empty()) showChanges();
+        });
+    }
     updateShown();
     updateModes();
     // Sem resultados não há diagrama.

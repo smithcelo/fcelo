@@ -9,6 +9,7 @@ constexpr double kEps = 1e-12;
 constexpr double kLap = 0.20;       // traspasse construtivo do porta-estribo (m)
 constexpr double kShortGap = 1.0;   // vão entre negativas que não compensa porta-estribo à parte (m)
 constexpr double kBreak = 0.30;     // idem, nas demais barras (m)
+constexpr int kStages = 3;          // comprimentos diferentes, além das barras corridas
 constexpr double kShelter = 0.07;   // concreto ao lado do gancho (NBR 6118, 18.3.2.4.1)
 constexpr double kLongLeg = 35, kLongRadius = 8.5;  // em φ: dobra com pino de 15φ
 
@@ -287,6 +288,17 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
         return regions;
     };
 
+    // Os pares que não correm a viga toda param em no máximo três comprimentos: cada um usa o do
+    // primeiro do seu grupo, que é o maior.
+    const auto leader = [&](int unit, int running) {
+        const int rest = units - running;
+        if (rest <= kStages) return unit;
+        const int stage = (unit - running - 1) * kStages / rest;
+        int first = unit;
+        while (first - 1 > running && (first - running - 2) * kStages / rest == stage) --first;
+        return first;
+    };
+
     std::vector<int> need(samples.size(), 0);
     if (bottom) {
         // Barras que seguem até as pontas: pelo menos 1/3 da armadura do vão e o necessário para
@@ -310,29 +322,28 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
             a.steel = std::max({tie + bending, middle * (-end.low <= 0.5 * span ? 1.0 / 3 : 0.25)});
             a.available = end.inner + end.outer - p.cover;
             a.sheltered = end.lateral >= kShelter - 1e-9 && bending <= 0;
-            wanted = std::max(wanted, a.steel);
         }
         int continuous = std::max(unitsFor(wanted), pattern.count.front() < 2 && units > 1 ? 2 : 1);
         if (p.straightBars) continuous = units;
-        const auto check = [&](int k) {
-            bool all = true;
-            for (std::size_t side = 0; side < 2; ++side) {
-                if (!checked[side]) continue;
-                EndAnchor& a = anchors[side];
-                a.reaching = reachOf(k), a.diameter = thickest(k);
-                const double shortest = std::max(bendRadius(a.diameter) + 5.5 * a.diameter, 0.06);
-                const double hooked = 0.7 * anchorageLength(p, a.diameter, true) * std::min(1.0, a.steel / a.reaching);
-                a.needed = a.sheltered ? shortest : std::max(shortest, hooked);
-                a.ok = a.available >= a.needed - 1e-9;
-                all = all && a.ok;
-            }
-            return all;
+        const auto check = [&](std::size_t side, int k) {
+            EndAnchor& a = anchors[side];
+            a.reaching = reachOf(k), a.diameter = thickest(k);
+            const double shortest = std::max(bendRadius(a.diameter) + 5.5 * a.diameter, 0.06);
+            const double hooked = 0.7 * anchorageLength(p, a.diameter, true) * std::min(1.0, a.steel / a.reaching);
+            a.needed = a.sheltered ? shortest : std::max(shortest, hooked);
+            return a.ok = a.available >= a.needed - 1e-9;
         };
-        // Não coube o gancho: mais barras até o apoio repartem a força e encurtam a ancoragem.
-        int enough = continuous;
-        while (enough <= units && !check(enough)) ++enough;
-        if (enough <= units) continuous = enough;
-        else check(continuous);
+        // Quantos pares chegam a cada ponta. Se o gancho não couber, mais barras até lá repartem a
+        // força e encurtam a ancoragem.
+        std::array<int, 2> arrive{continuous, continuous};
+        for (std::size_t side = 0; side < 2; ++side) {
+            if (!checked[side]) continue;
+            const int least = std::max(continuous, unitsFor(anchors[side].steel));
+            int k = least;
+            while (k <= units && !check(side, k)) ++k;
+            if (k > units) check(side, k = least);
+            arrive[side] = k;
+        }
         for (std::size_t side = 0; side < 2; ++side) {
             EndAnchor& a = anchors[side];
             if (!checked[side]) continue;
@@ -357,8 +368,13 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
             out.anchors.push_back(a);
         }
         for (int unit = 0; unit < continuous; ++unit) place(unit, whole);
-        for (int unit = continuous + 1; unit <= units; ++unit)
-            for (const auto& r : regionsOf(unit, need)) place(unit - 1, r);
+        for (int unit = continuous + 1; unit <= units; ++unit) {
+            auto regions = regionsOf(leader(unit, continuous), need);
+            if (regions.empty()) continue;
+            if (unit <= arrive[0]) regions.front().end0 = true;
+            if (unit <= arrive[1]) regions.back().end1 = true;
+            for (const auto& r : regions) place(unit - 1, r);
+        }
     } else {
         // Em cima, as grossas ficam nos cantos do estribo sobre os apoios; entre elas, porta-estribos.
         const bool asked = largest > hangers + kEps;
@@ -392,7 +408,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
                     place(unit - 1, whole);
                     continue;
                 }
-                for (const auto& r : regionsOf(unit, need)) place(unit - 1, r);
+                for (const auto& r : regionsOf(leader(unit, 1), need)) place(unit - 1, r);
             }
             // Porta-estribos entre as negativas. Onde o pouco de tração que sobra é deles, a
             // emenda é por traspasse de verdade; senão, só o construtivo.
