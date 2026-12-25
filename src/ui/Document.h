@@ -314,8 +314,10 @@ private:
     bool refuse(const std::string& reason);
     template <class R> std::vector<concrete::LoadCase<R>> designCases() const;
     template <class R> concrete::ServiceLoads<R> serviceLoads() const;
+    // Se as barras não passam entre as do pilar, procura outro arranjo que passe.
+    concrete::Design fitted(const concrete::BeamDetail& detail) const;
     concrete::Design designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail,
-                                double stretch = 1) const;
+                                double stretch = 1, std::array<int, 2> most = {}) const;
     concrete::ColumnDesign columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const;
     void mergeBeamDeflections();  // a flecha das vigas detalhadas passa a ser a do detalhamento
     // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não

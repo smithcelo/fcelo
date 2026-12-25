@@ -28,6 +28,7 @@ struct BarSpace {
     double bw = 0, cover = 0, stirrup = 0, aggregate = 0.019;
     double passage = 0;   // vão livre para o vibrador
     double outstand = 0;  // barras também na mesa: quanto ela passa da alma de cada lado
+    int most = 0;         // barras por camada na alma, no máximo; 0 = quantas couberem
     double clear(double diameter) const;     // entre barras de uma camada
     double between(double diameter) const;   // entre camadas
 };

@@ -134,7 +134,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
     // Quando a mesa está do lado armado, as barras podem se espalhar por ela.
     const bool spread = p.flangeBars && g.flanged() && bottom != g.flangeTop;
     const BarSpace space{g.bw, p.cover, c.phiStirrup, p.aggregate, bottom ? 0 : p.vibrator,
-                         spread ? (g.beff - g.bw) / 2 : 0};
+                         spread ? (g.beff - g.bw) / 2 : 0, c.most[bottom ? 0 : 1]};
     if (barsInRow(space, phi) < 2) {
         out.option.reason = "não cabem duas barras na largura";
         return out;

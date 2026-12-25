@@ -168,6 +168,7 @@ struct Design {
     std::vector<Crossing> crossings;
     // Altura útil perdida em x pelas barras de cima: vale do cruzamento até o meio de cada vão.
     double sinkAt(double x) const;
+    std::array<int, 2> most{};          // limite de barras por camada usado; 0 = livre
     double hairpinMass = 0;             // kg, já em steelMass
     // Onde a armadura começa e termina: passa do eixo do apoio extremo de largura conhecida.
     double first() const;
@@ -208,11 +209,14 @@ struct Design {
 std::string checkBeam(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
 // Com várias combinações, cada ponto é dimensionado para a pior delas.
-// Sem service, a flecha e as fissuras não são verificadas.
+// Sem service, a flecha e as fissuras não são verificadas. most: barras por camada, no máximo,
+// embaixo e em cima (0 = quantas couberem), para passarem entre as do pilar.
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results>& service = {});
+              const BeamDetail& detail, const ServiceLoads<solver::Results>& service = {},
+              std::array<int, 2> most = {});
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service = {});
+              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service = {},
+              std::array<int, 2> most = {});
 // Um só conjunto de esforços característicos, multiplicado pelo γf do detalhamento.
 Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
 Design design(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);

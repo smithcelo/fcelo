@@ -140,6 +140,15 @@ std::vector<Pending> pendingItems(const Document& document) {
             const auto [problem, advice] = splitAdvice(text(node.problem));
             add(Level::Attention, barNames(barsOf(node.beam)), problem, advice, Target::Bars, barsOf(node.beam));
         }
+    for (const auto& [id, d] : document.designs()) {
+        if (!m.details().count(id)) continue;
+        for (const auto& j : concrete::jointShears(m, m.details().at(id), d))
+            if (!j.ok())
+                add(Level::Attention, barNames(barsOf(id)),
+                    QString("Cortante no nó com o pilar %1: %2 kN, acima de %3 kN (critério do ACI 318; a NBR 6118 não traz um).")
+                        .arg(text(m.elementNames({j.column})), number(j.force / 1000, 0), number(j.resistance / 1000, 0)),
+                    "Aumente o pilar ou a altura da viga, ou use concreto mais resistente.", Target::Bars, barsOf(id));
+    }
     const auto isConcrete = [&](int element) {
         const auto material = m.materials().find(m.elements().at(element).material);
         return material != m.materials().end() && model::looksConcrete(material->second);

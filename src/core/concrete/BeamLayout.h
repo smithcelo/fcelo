@@ -89,6 +89,7 @@ struct Context {
     std::array<std::vector<double>, 2> moments;
     // Altura útil perdida pelas barras de cima em cada estação; vazio se não há cruzamento.
     std::vector<double> sink;
+    std::array<int, 2> most{};  // barras por camada, no máximo, embaixo e em cima; 0 = livre
 };
 
 // Uma face (inferior ou superior) armada com uma ou duas bitolas.

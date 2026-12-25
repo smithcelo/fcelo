@@ -107,7 +107,7 @@ double BarSpace::between(double diameter) const { return std::max({0.02, diamete
 
 int barsInRow(const BarSpace& space, double diameter) {
     int n = 1;
-    while (n < 40 && !rowOf(space, std::vector<double>(static_cast<std::size_t>(n) + 1, diameter)).bars.empty()) ++n;
+    while (n < (space.most > 0 ? space.most : 40) && !rowOf(space, std::vector<double>(static_cast<std::size_t>(n) + 1, diameter)).bars.empty()) ++n;
     return n;
 }
 
@@ -142,7 +142,7 @@ std::vector<BarPattern> patternsOf(const BarSpace& space, double diameter, int n
 std::vector<BarPattern> mixedPatterns(const BarSpace& space, double thick, double thin) {
     std::vector<BarPattern> out;
     // Grossas nos cantos e finas entre elas.
-    for (int inside = 1; inside < 40; ++inside) {
+    for (int inside = 1; inside < (space.most > 0 ? space.most - 1 : 40); ++inside) {
         std::vector<double> diameters{thick, thick};
         diameters.insert(diameters.end(), static_cast<std::size_t>(inside), thin);
         const Row row = rowOf(space, diameters);

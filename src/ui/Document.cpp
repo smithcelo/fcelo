@@ -1,5 +1,7 @@
 #include "ui/Document.h"
 
+#include "core/concrete/Node.h"
+
 #include "core/materials/Material.h"
 
 #include "core/materials/Presets.h"
@@ -199,7 +201,8 @@ concrete::ColumnDesign Document::columnWith(const model::StructuralModel& m, con
     return none;
 }
 
-concrete::Design Document::designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch) const {
+concrete::Design Document::designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch,
+                                      std::array<int, 2> most) const {
     concrete::Design none;
     if (const auto blocked = designBlocked(); !blocked.empty()) {
         none.errors.push_back(blocked);
@@ -210,16 +213,16 @@ concrete::Design Document::designWith(const model::StructuralModel& m, const con
         return loads;
     };
     if (combined_ && results_) 
-        return concrete::design(m, designCases<solver::Results>(), detail, service(serviceLoads<solver::Results>()));
+        return concrete::design(m, designCases<solver::Results>(), detail, service(serviceLoads<solver::Results>()), most);
     if (combined_ && spatial_) 
-        return concrete::design(m, designCases<solver::Results3d>(), detail, service(serviceLoads<solver::Results3d>()));
+        return concrete::design(m, designCases<solver::Results3d>(), detail, service(serviceLoads<solver::Results3d>()), most);
     // Um conjunto só, com o γf do detalhamento.
     if (results_)
         return concrete::design(m, {{&*results_, detail.params.gammaF, {}}}, detail,
-                                service(serviceLoads<solver::Results>()));
+                                service(serviceLoads<solver::Results>()), most);
     if (spatial_)
         return concrete::design(m, {{&*spatial_, detail.params.gammaF, {}}}, detail,
-                                service(serviceLoads<solver::Results3d>()));
+                                service(serviceLoads<solver::Results3d>()), most);
     none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
     return none;
 }
@@ -229,7 +232,36 @@ concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) c
 }
 
 concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
-    return designWith(project_.model, detail);
+    return fitted(detail);
+}
+
+concrete::Design Document::fitted(const concrete::BeamDetail& detail) const {
+    const auto& m = project_.model;
+    const concrete::Design free = designWith(m, detail);
+    if (!free.ok() || columns_.empty()) return free;
+    const auto tight = [&](const concrete::Design& d) -> std::optional<concrete::NodeCheck> {
+        for (const auto& check : concrete::checkNodes(m, detail, d, columns_))
+            if (!check.passes) return check;
+        return std::nullopt;
+    };
+    std::array<int, 2> most{};
+    auto problem = tight(free);
+    for (int pass = 0; problem && pass < 4; ++pass) {
+        const auto face = static_cast<std::size_t>(problem->face == concrete::Face::Top ? 1 : 0);
+        // Com menos de duas não há canto de estribo; e o limite só aperta.
+        const int room = most[face] > 0 ? std::min(problem->room, most[face] - 1) : problem->room;
+        if (room < 2) break;
+        most[face] = room;
+        concrete::Design other = designWith(m, detail, 1, most);
+        // Só vale se a viga continua atendendo e o aço não dispara; senão, fica o aviso.
+        if (!other.ok() || other.steelMass > 1.25 * free.steelMass) break;
+        problem = tight(other);
+        if (!problem) {
+            other.notes.push_back("Barras por camada limitadas para passarem entre as do pilar.");
+            return other;
+        }
+    }
+    return free;
 }
 
 std::vector<sizing::Member> Document::trySections(bool columns, const QSet<int>& bars, bool keepWidth,
@@ -372,14 +404,32 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
         return old == before.details().end() || current == now.end() || !(old->second == current->second);
     };
     // Face alinhada de pilar muda os esforços de todos; viga rebaixada, as que cruzam com ela.
+    // A bitola de cima escolhida à mão, a altura útil das que passam por baixo dela.
     const auto levels = [](const auto& details) {
-        std::map<int, std::tuple<int, int, double>> out;
-        for (const auto& [id, d] : details)
-            if (d.alignB || d.alignH || d.params.drop != 0) out[id] = {d.alignB, d.alignH, d.params.drop};
+        std::map<int, std::tuple<int, int, double, double>> out;
+        for (const auto& [id, d] : details) {
+            const double over = d.column ? 0 : std::max(d.params.phiTop, d.params.phiTop2);
+            if (d.alignB || d.alignH || d.params.drop != 0 || over > 0) out[id] = {d.alignB, d.alignH, d.params.drop, over};
+        }
         return out;
     };
     if (levels(before.details()) != levels(now)) beams.clear(), columns.clear();
     std::erase_if(beams, [&](const auto& item) { return changed(item.first); });
+    // Barras de pilar que mudaram: as vigas que chegam nele são refeitas.
+    for (const auto& [id, detail] : before.details())
+        if (detail.column && changed(id))
+            std::erase_if(beams, [&, &bars = detail.elements](const auto& item) {
+                return std::any_of(item.second.holders.begin(), item.second.holders.end(), [&](const auto& s) {
+                    return std::find(bars.begin(), bars.end(), s.element) != bars.end();
+                });
+            });
+    for (const auto& [id, detail] : now)
+        if (detail.column && changed(id))
+            std::erase_if(beams, [&, &bars = detail.elements](const auto& item) {
+                return std::any_of(item.second.holders.begin(), item.second.holders.end(), [&](const auto& s) {
+                    return std::find(bars.begin(), bars.end(), s.element) != bars.end();
+                });
+            });
     std::erase_if(columns, [&](const auto& item) { return changed(item.first); });
     analyzeKeeping(std::move(beams), std::move(columns));
 }
@@ -406,24 +456,25 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     if (solved()) {
         // Cada viga e cada pilar é independente: um núcleo para cada parte. Os lugares
         // são criados antes, e cada tarefa só escreve nos seus.
-        std::vector<std::function<void()>> jobs;
-        for (const auto& [id, detail] : project_.model.details()) {
-            const auto* what = &detail;
-            if (designs_.count(id) || columns_.count(id)) continue;
-            if (detail.column)
-                jobs.emplace_back([this, what, place = &columns_[id]] { *place = columnFor(*what); });
-            else
-                jobs.emplace_back([this, what, place = &designs_[id]] { *place = designFor(*what); });
+        // Primeiro os pilares: as barras das vigas precisam passar entre as deles.
+        for (const bool column : {true, false}) {
+            std::vector<std::function<void()>> jobs;
+            for (const auto& [id, detail] : project_.model.details()) {
+                const auto* what = &detail;
+                if (detail.column != column || designs_.count(id) || columns_.count(id)) continue;
+                if (column) jobs.emplace_back([this, what, place = &columns_[id]] { *place = columnFor(*what); });
+                else jobs.emplace_back([this, what, place = &designs_[id]] { *place = designFor(*what); });
+            }
+            const std::size_t workers =
+                std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size());
+            std::atomic<std::size_t> next{0};
+            std::vector<std::future<void>> running;
+            for (std::size_t w = 0; w < workers; ++w)
+                running.push_back(std::async(std::launch::async, [&] {
+                    for (std::size_t i = next++; i < jobs.size(); i = next++) jobs[i]();
+                }));
+            for (auto& r : running) r.get();
         }
-        const std::size_t workers =
-            std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size());
-        std::atomic<std::size_t> next{0};
-        std::vector<std::future<void>> running;
-        for (std::size_t w = 0; w < workers; ++w)
-            running.push_back(std::async(std::launch::async, [&] {
-                for (std::size_t i = next++; i < jobs.size(); i = next++) jobs[i]();
-            }));
-        for (auto& r : running) r.get();
         mergeBeamDeflections();
     }
     emit resultsChanged();

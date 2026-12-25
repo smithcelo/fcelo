@@ -389,6 +389,7 @@ namespace {
 struct BeamInput {
     std::array<End, 2> ends;
     std::vector<Crossing> crossings;
+    std::array<int, 2> most{};
     std::vector<BeamSupport> at;   // iguais a supports, com a peça que segura
     std::vector<Sample> samples;
     std::vector<double> starts;    // x do início de cada elemento
@@ -733,6 +734,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     }
     if (!out.crossings.empty())
         for (const auto& s : samples) context.sink.push_back(out.sinkAt(s.x));
+    context.most = out.most = in.most;
     Layout faces[2];
     std::vector<std::string> refused;
     const auto arrange = [&] {
@@ -1324,7 +1326,7 @@ std::vector<Hanging> hangingsOf(const StructuralModel& m, const Design& beam, co
 // Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
 template <class R, class Sampler, class Holds>
 Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
-                  const ServiceLoads<R>& service, Sampler sample, Holds holds) {
+                  const ServiceLoads<R>& service, Sampler sample, Holds holds, std::array<int, 2> most) {
     Design out;
     out.elements.assign(detail.elements.begin(), detail.elements.end());
     if (auto error = checkBeam(m, out.elements); !error.empty()) {
@@ -1336,6 +1338,7 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
         return out;
     }
     BeamInput in;
+    in.most = most;
     std::vector<std::size_t> firsts;  // primeira amostra de cada elemento
     for (ElementId id : out.elements) {
         in.starts.push_back(in.length);
@@ -1403,6 +1406,11 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
             end.lateral = support.side - webOf(m, id) / 2 + detail.params.cover + 0.005;
             end.height = support.height;
         }
+        // O que a viga entrega ao nó: a diferença entre os momentos dos dois lados, na pior combinação.
+        const Sample* before = i > 0 ? &in.samples[i < firsts.size() ? firsts[i] - 1 : in.samples.size() - 1] : nullptr;
+        const Sample* after = i < firsts.size() ? &in.samples[firsts[i]] : nullptr;
+        for (std::size_t c = 0; c < cases.size(); ++c)
+            support.swing = std::max(support.swing, std::abs((before ? before->cases[c].m : 0) - (after ? after->cases[c].m : 0)));
         in.at.push_back(support);
     }
     if (std::any_of(cases.begin(), cases.end(), [](const auto& c) { return c.results->rigidJoints; })) faceMoments(in);
@@ -1462,17 +1470,17 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results>& service) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results>& service, std::array<int, 2> most) {
     return designFrom(
         m, cases, detail, service,
         [](const solver::Piece& piece, double s) {
             return Acting{piece.moment(s), piece.shear(s), piece.axial(s)};
         },
-        solver::holds);
+        solver::holds, most);
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service, std::array<int, 2> most) {
     using solver::Effort;
     return designFrom(
         m, cases, detail, service,
@@ -1480,7 +1488,7 @@ Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Resul
             return Acting{piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
                           piece.at(Effort::Torsion, s), piece.at(Effort::MomentY, s)};
         },
-        solver::holdsInSpace);
+        solver::holdsInSpace, most);
 }
 
 Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {

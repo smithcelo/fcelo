@@ -21,6 +21,7 @@ struct BeamSupport {
     double height = 0;       // altura da viga que segura; 0 em pilar
     double drop = 0;         // topo dela abaixo do piso
     bool through = false;    // do outro lado continua outra viga, no mesmo alinhamento
+    double swing = 0;        // momento de cálculo que a viga passa ao nó (N·m)
     bool below = false;      // há pilar embaixo do nó
     double width() const { return before + after; }
 };
