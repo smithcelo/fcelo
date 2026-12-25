@@ -570,7 +570,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 }
             c.result = checkPunching(in);
             c.studs = studPlaces(in, c.result);
-            c.critical = contourPath(in, 2 * in.d);
+            c.critical = contourPath(in, 2 * in.d, c.result.open);
             if (c.result.studs.layers) c.outer = contourPath(in, c.result.studs.reach() + 2 * in.d);
             in.inside = {};  // aponta para a malha, que não dura tanto quanto o projeto
             d->studMass += c.result.studs.mass();

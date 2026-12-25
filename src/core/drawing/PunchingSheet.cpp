@@ -5,7 +5,7 @@
 namespace viga::drawing {
 using namespace pen;
 
-Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<concrete::Piece>& pieces, const std::string& name) {
+Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<concrete::Piece>& pieces, const std::string& name, bool raft) {
     Drawing out;
     constexpr double k = kZoom * 100;
     const auto& in = c.input;
@@ -36,19 +36,22 @@ Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<
     dimension(out, {low[0] * k - mm(3), low[1] * k}, {low[0] * k - mm(3), high[1] * k}, centimetres(high[1] - low[1]));
     Box plan = out.bounds();
     // --- corte, embaixo da planta
-    const double top = plan.y0 - mm(16), bottom = top - in.h * k;
+    const double top = plan.y0 - mm(raft ? 26 : 16), bottom = top - in.h * k;
+    const double base = raft ? top : bottom, away = raft ? 1 : -1;  // a face do pilar, e para onde ele vai
     const double x0 = std::min(plan.x0, low[0] * k - mm(12)), x1 = std::max(plan.x1, high[0] * k + mm(12));
     const double left = r.freeSides[0] ? low[0] * k : x0, right = r.freeSides[1] ? high[0] * k : x1;
-    out.line(Layer::Concrete, {left, top}, {right, top});
-    out.line(Layer::Concrete, {left, bottom}, {low[0] * k, bottom}), out.line(Layer::Concrete, {high[0] * k, bottom}, {right, bottom});
-    for (double x : {low[0] * k, high[0] * k}) out.line(Layer::Concrete, {x, bottom}, {x, bottom - mm(10)});
-    broken(out, {low[0] * k, bottom - mm(10)}, {high[0] * k, bottom - mm(10)});
+    const double flat = raft ? bottom : top;
+    out.line(Layer::Concrete, {left, flat}, {right, flat});
+    out.line(Layer::Concrete, {left, base}, {low[0] * k, base}), out.line(Layer::Concrete, {high[0] * k, base}, {right, base});
+    for (double x : {low[0] * k, high[0] * k}) out.line(Layer::Concrete, {x, base}, {x, base + away * mm(10)});
+    broken(out, {low[0] * k, base + away * mm(10)}, {high[0] * k, base + away * mm(10)});
     if (r.freeSides[0]) out.line(Layer::Concrete, {left, bottom}, {left, top});
     else broken(out, {left, bottom}, {left, top});
     if (r.freeSides[1]) out.line(Layer::Concrete, {right, bottom}, {right, top});
     else broken(out, {right, bottom}, {right, top});
     const double cover = in.cover * k;
-    out.line(Layer::Steel, {left + cover, top - cover - mm(0.4)}, {right - cover, top - cover - mm(0.4)});
+    const double pulled = raft ? bottom + cover + mm(0.4) : top - cover - mm(0.4);
+    out.line(Layer::Steel, {left + cover, pulled}, {right - cover, pulled});
     const auto& s = r.studs;
     for (int layer = 0; layer < s.layers; ++layer)
         for (const int side : {0, 1}) {
@@ -59,14 +62,14 @@ Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<
         }
     if (s.layers) {
         const std::size_t side = r.freeSides[1] ? 0 : 1;
-        const double sign = side ? 1 : -1, face = (side ? high[0] : low[0]) * k, y = top + mm(3);
+        const double sign = side ? 1 : -1, face = (side ? high[0] : low[0]) * k, y = raft ? top + mm(12) : top + mm(3);
         dimension(out, {face, y}, {face + sign * s.first * k, y}, centimetres(s.first));
         dimension(out, {face + sign * s.first * k, y + mm(4)}, {face + sign * s.reach() * k, y + mm(4)},
                   std::to_string(s.layers - 1) + "×" + centimetres(s.spacing));
     }
     dimension(out, {x0 - mm(4), bottom}, {x0 - mm(4), top}, centimetres(in.h));
     // Barras contra o colapso progressivo.
-    double y = bottom - mm(15);
+    double y = bottom - mm(raft ? 5 : 15);
     for (const auto& bar : pieces) {
         if (bar.use != concrete::BarUse::SlabIntegrity || bar.owner != concrete::Owner::Slab || bar.id != slab) continue;
         const double cx = (bar.x0 + bar.x1) / 2 - c.x, cy = (bar.y0 + bar.y1) / 2 - c.y;
@@ -85,7 +88,7 @@ Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<
     else
         write(out, {x0, y}, "Sem conectores: o concreto resiste à punção sozinho.", kSmall);
     y -= mm(4);
-    write(out, {x0, y}, "Tracejado azul: contorno C' (2d)" + std::string(s.layers ? "; cinza: C''" : ""), kSmall);
+    write(out, {x0, y}, "Tracejado azul: contorno " + (r.nearer > 0 ? "a " + centimetres(r.nearer) + " cm" : std::string("C' (2d)")) + std::string(s.layers ? "; cinza: C''" : ""), kSmall);
     write(out, {x0, plan.y1 + mm(8)}, "Força de cálculo " + plain(std::round(r.force / 1e3)) + " kN; τSd " + decimal(r.tau / 1e6, 2) + ", τRd1 " + decimal(r.plain / 1e6, 2) + " MPa" +
                                           (s.layers ? "; com conectores " + decimal(r.tauStuds / 1e6, 2) : std::string()), kSmall);
     write(out, {x0, plan.y1 + mm(13)}, "Punção: " + name, kTitle);

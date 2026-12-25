@@ -25,7 +25,18 @@ std::vector<std::array<NodeId, 2>> groundSpans(const model::StructuralModel& m, 
         for (const auto& [id, e] : m.elements())
             if (between(m.point3d(e.start), m.point3d(e.end))) return true;
         for (const auto& [id, f] : m.footings())
-            if (f.partner && m.nodes().count(f.partner) && m.nodes().count(f.node) && between(m.point3d(f.node), m.point3d(f.partner)))
+            if (f.elastic()) {
+                // Entre pilares da mesma sapata corrida ou do mesmo radier não há o que ligar.
+                std::vector<NodeId> own{f.node};
+                own.insert(own.end(), f.others.begin(), f.others.end());
+                const auto held = [&](const model::Point3& p) {
+                    return std::any_of(own.begin(), own.end(), [&](NodeId n) {
+                        const auto q = m.nodes().count(n) ? m.point3d(n) : model::Point3{1e9, 0, 0};
+                        return std::hypot(q.x - p.x, q.y - p.y) < 0.02 && std::abs(q.z - p.z) < 1e-4;
+                    });
+                };
+                if (held(a) && held(b)) return true;
+            } else if (f.partner && m.nodes().count(f.partner) && m.nodes().count(f.node) && between(m.point3d(f.node), m.point3d(f.partner)))
                 return true;
         return false;
     };
@@ -55,8 +66,10 @@ void shareSliding(const model::StructuralModel& m, std::map<int, FootingDesign>&
     };
     for (const auto& [id, e] : m.elements())
         if (m.level(id)) parent[root(e.start)] = root(e.end);
-    for (const auto& [id, f] : m.footings())
+    for (const auto& [id, f] : m.footings()) {
         if (f.partner) parent[root(f.node)] = root(f.partner);
+        for (NodeId other : f.others) parent[root(f.node)] = root(other);
+    }
     std::map<NodeId, std::vector<int>> groups;
     for (const auto& [id, d] : designs)
         if (d.errors.empty() && m.footings().at(id).friction > 0 && d.kind != model::FootingKind::PileCap) groups[root(d.node)].push_back(id);
@@ -76,7 +89,7 @@ void shareSliding(const model::StructuralModel& m, std::map<int, FootingDesign>&
             if (std::hypot(x, y) > 1) least = std::min(least, held / std::hypot(x, y));
         }
         std::string names;
-        for (int id : ids) names += (names.empty() ? "S" : ", S") + std::to_string(id);
+        for (int id : ids) names += (names.empty() ? "" : ", ") + nameOf(m.footings().at(id));
         for (int id : ids) {
             auto& d = designs.at(id);
             std::erase(d.failures, d.slidingFailure);

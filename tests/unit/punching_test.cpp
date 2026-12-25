@@ -115,3 +115,44 @@ TEST(Punching, StudsCoverTheStressUntilTheSlabCanDoWithoutThem) {
     // O limite publicado pelo TQS para laje de 19 cm.
     EXPECT_NEAR(studStrength(0.19) / kMpa, 327, 0.5);
 }
+
+TEST(Punching, OverhangLeadsFromTheEdgeToTheInnerColumn) {
+    // Quanto mais laje além do pilar de borda, menor a tensão, até a do pilar interno.
+    PunchingInput in;
+    in.column.hull = {{-0.2, -0.2}, {0.2, -0.2}, {0.2, 0.2}, {-0.2, 0.2}};
+    in.h = 0.50, in.d = 0.45, in.fck = 30e6, in.rho = 0.004;
+    in.cases = {{"C", 800e3, {20e3, 0}, 0}};
+    double last = 1e300;
+    for (const double beyond : {0.0, 0.2, 0.5, 0.7, 0.85, 2.0, 6.0}) {
+        in.inside = [beyond](double x, double) { return x >= -0.2 - beyond; };
+        const auto r = checkPunching(in);
+        EXPECT_LE(r.tau, last * (1 + 1e-6)) << beyond;
+        last = r.tau;
+        // Contorno aberto: dois trechos retos do pilar à borda, o lado do pilar e dois quartos de círculo.
+        if (r.open) {
+            EXPECT_NEAR(r.critical.length, 2 * (0.4 + beyond) + 0.4 + 2 * std::numbers::pi * 0.45, 0.02) << beyond;
+        }
+EXPECT_EQ(r.open, beyond > 0.6 && beyond < 0.9) << beyond;  // com 0,5 m o contorno da norma ainda dá menos
+    }
+    in.inside = {};
+    EXPECT_NEAR(checkPunching(in).tau, last, 1e-6 * last);
+}
+
+TEST(Punching, SoilInsideTheContourRelievesARaft) {
+    // Força menos a pressão dentro do contorno; perto do pilar o concreto resiste 2d/a vezes mais.
+    PunchingInput in;
+    in.column.hull = {{-0.2, -0.2}, {0.2, -0.2}, {0.2, 0.2}, {-0.2, 0.2}};
+    in.h = 0.50, in.d = 0.45, in.fck = 30e6, in.rho = 0.004;
+    in.cases = {{"C", 1500e3, {}, 0}};
+    const auto plain = checkPunching(in);
+    in.cases[0].relief = 150e3;
+    const auto held = checkPunching(in);
+    double worst = 0;
+    for (double a = 0.5 * 0.45; a <= 0.901; a += 0.25 * 0.45) {
+        const double area = 0.16 + 4 * 0.4 * a + std::numbers::pi * a * a, u = 1.6 + 2 * std::numbers::pi * a;
+        worst = std::max(worst, (1500e3 - 150e3 * area) / (u * 0.45) * a / 0.9);
+    }
+    EXPECT_NEAR(held.tau, worst, 0.01 * worst);
+    EXPECT_LT(held.tau, plain.tau);
+    EXPECT_DOUBLE_EQ(held.tauFace, plain.tauFace);  // na face do pilar não há alívio
+}

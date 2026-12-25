@@ -10,5 +10,6 @@
 // C' e C'', corte com os conectores e as barras contra o colapso progressivo.
 namespace viga::drawing {
 // pieces: a relação de aço, de onde vem o número das barras que atravessam o pilar.
-Drawing punchingDrawing(const slabs::SlabColumn& column, int slab, const std::vector<concrete::Piece>& pieces, const std::string& name);
+// raft: o pilar está em cima da laje, que é tracionada embaixo.
+Drawing punchingDrawing(const slabs::SlabColumn& column, int slab, const std::vector<concrete::Piece>& pieces, const std::string& name, bool raft = false);
 }

@@ -315,8 +315,7 @@ Location locationPlan(const SheetData& data) {
         }
         if (any) {
             const auto own = std::find_if(plans.begin(), plans.end(), [&](const auto& item) {
-                const auto& g = m.footings().at(item.first);
-                return g.node == f.node || (g.kind == model::FootingKind::Combined && g.partner == f.node);
+                return m.footings().at(item.first).serves(f.node);
             });
             if (own == plans.end()) {
                 row.insert(row.end(), {"—", "—", "—", "—"});

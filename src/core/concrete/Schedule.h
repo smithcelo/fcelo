@@ -16,7 +16,7 @@ namespace viga::concrete {
 
 enum class Owner { Beam, Column, Slab, Footing, Stair };
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, Hairpin, Starter, SlabBottomX, SlabBottomY, SlabTop,
-                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, FootingX, FootingY, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
+                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, FootingX, FootingY, RaftBottom, RaftTop, RaftBottomExtra, RaftTopExtra, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
                     StairTop, StairDistribution };
 
 struct Piece {
@@ -40,7 +40,8 @@ struct Piece {
     int edge = -1;          // lado da laje, nas barras de cima
     double spacing = 0;     // lajes e sapatas
     int perRib = 0;         // lajes treliçadas e nervuradas: barras em cada nervura; spacing é entre elas
-    // Lajes por malha: a faixa em planta que as barras ocupam (m) e a direção delas.
+    // Lajes por malha e radiers: a faixa em planta que as barras ocupam (m, no radier a partir do nó) e a
+    // direção delas.
     bool placed = false, alongX = true;
     double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     bool stirrup() const { return use == BarUse::Stirrup || use == BarUse::Tie; }
@@ -61,4 +62,6 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
 int splicesOf(double length, double lap, double stock);
 // Só as de uma escada.
 std::vector<Piece> stairPieces(const stairs::StairDesign& design);
+// Só as de uma fundação.
+std::vector<Piece> footingPieces(const model::StructuralModel& m, const foundations::FootingDesign& design);
 }

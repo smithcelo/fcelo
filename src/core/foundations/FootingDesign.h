@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
+#include "core/foundations/RaftDesign.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
 #include "core/results/Results3d.h"
@@ -12,7 +13,8 @@
 #include <vector>
 
 // Fundações: sapatas isoladas, de divisa e associadas (tensões no solo e área comprimida pela
-// NBR 6122:2019, concreto pela NBR 6118:2023, 22.6) e blocos sobre estacas (bielas de Blévot).
+// NBR 6122:2019, concreto pela NBR 6118:2023, 22.6), blocos sobre estacas (bielas de Blévot), e
+// sapatas corridas e radiers sobre base elástica (Elastic.h).
 // Unidades SI.
 namespace viga::foundations {
 
@@ -41,6 +43,12 @@ struct Loads {
     // O outro pilar da sapata associada ou o interno da viga de equilíbrio, nos mesmos casos.
     std::vector<Case> partnerSoil, partnerUltimate;
     double partnerStarter = 0;
+    // Os outros pilares da sapata corrida ou do radier, na ordem de Footing::others.
+    struct Other {
+        std::vector<Case> soil, ultimate;
+        double starter = 0;
+    };
+    std::vector<Other> others;
     // Casos a mais, com o alívio ou o acréscimo de uma viga de equilíbrio que chega aqui.
     std::vector<Case> extraSoil, extraUltimate;
 };
@@ -138,6 +146,15 @@ struct FootingDesign {
     double depth = 0, leastDepth = 0, mostDepth = 0;  // d e os limites pelas bielas de 45° a 55°
     double strutColumn = 0, strutPile = 0, limitColumn = 0, limitPile = 0;  // Pa
     double tie = 0, tieSteel = 0;                  // força e As por lado (ou na faixa)
+    // Sapata corrida e radier: coeficiente de reação usado (estimado, se não foi informado) e o pior
+    // par de pilares: diferença de recalque e distância.
+    double subgrade = 0;
+    bool guessed = false;
+    std::array<model::ElementId, 2> pair{};
+    double difference = 0, apart = 0;
+    std::vector<double> sunk;                      // o maior recalque em cada pilar, na ordem de Layout
+    std::vector<std::array<double, 3>> profile;    // corrida: posição a partir do nó, maior tensão e recalque
+    std::optional<RaftDesign> raft;
     std::vector<CapBar> bars;
 };
 
@@ -154,6 +171,14 @@ struct Layout {
     // Viga de equilíbrio ou de rigidez: do começo ao fim, no sentido do outro pilar.
     bool beam = false, alongX = true;
     double sign = 1, distance = 0, from = 0, to = 0;
+    // Sapata corrida e radier: todos os pilares, com o do nó primeiro.
+    struct Pillar {
+        model::NodeId node = 0;
+        model::ElementId column = 0;
+        double x = 0, y = 0, ap = 0, bp = 0;
+        bool round = false;
+    };
+    std::vector<Pillar> pillars;
 };
 Layout layoutOf(const model::StructuralModel& m, const model::Footing& f);
 
@@ -184,7 +209,7 @@ std::optional<model::Footing> sizeFooting(const model::StructuralModel& m, model
                                           const Loads& loads, std::string* error = nullptr);
 // Sapatas que se sobrepõem a esta, em planta.
 std::vector<int> overlapping(const model::StructuralModel& m, const model::Footing& footing);
-// "S3" nas sapatas, "B3" nos blocos sobre estacas.
+// "S3" nas sapatas, "B3" nos blocos sobre estacas, "R3" nos radiers.
 std::string nameOf(const model::Footing& f);
 // O apoio de pilar mais próximo, alinhado com o nó, andando em X (alongX) ou Y no sentido sign.
 model::NodeId alignedColumn(const model::StructuralModel& m, model::NodeId node, bool alongX, int sign);

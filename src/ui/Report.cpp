@@ -804,7 +804,7 @@ QString resultsCsv(const Document& doc) {
               "Situação", "Recalque (mm)"});
         for (const auto& [id, d] : doc.footingDesigns()) {
             const auto& f = m.footings().at(id);
-            if (f.kind == model::FootingKind::PileCap) continue;
+            if (f.kind == model::FootingKind::PileCap || f.kind == model::FootingKind::Raft) continue;
             for (int k = 0; k < 2; ++k) {
                 const auto& bars = d.steel[static_cast<std::size_t>(k)];
                 line({QString::fromStdString(foundations::nameOf(f)), d.column ? name(m, d.column) : QString(), num(f.a * 100, 0),
@@ -812,7 +812,42 @@ QString resultsCsv(const Document& doc) {
                       k ? "Y" : "X", num(bars.md / 1000, 2), num(bars.required * 1e4, 2), QString::number(bars.bars),
                       trimmed(bars.diameter * 1000), num(bars.spacing * 100, 1), num(bars.length, 2),
                       num(bars.mass, 2), d.ok() ? "atende" : "não atende",
-                      d.settlements.empty() ? QString() : num(d.settlement * 1000, 2)});
+                      d.settlements.empty() && !f.elastic() ? QString() : num(d.settlement * 1000, 2)});
+            }
+        }
+    }
+
+    if (std::any_of(m.footings().begin(), m.footings().end(), [](const auto& f) { return f.second.kind == model::FootingKind::Raft; })) {
+        title("RADIERS");
+        line({"Radier", "Lado X (cm)", "Lado Y (cm)", "h (cm)", "Tensão (kPa)", "Admissível (kPa)", "Face", "Direção", "Md (kN.m/m)", "As (cm2/m)", "Barras",
+              "Bitola (mm)", "Espaçamento (cm)", "Comprimento (m)", "Reforços", "Massa com reforços (kg)", "Situação", "Recalque (mm)"});
+        for (const auto& [id, d] : doc.footingDesigns()) {
+            const auto& f = m.footings().at(id);
+            if (!d.raft) continue;
+            for (std::size_t face = 0; face < 2; ++face)
+                for (std::size_t way = 0; way < 2; ++way) {
+                    const auto& mesh = d.raft->mesh[face][way];
+                    int extra = 0;
+                    double mass = mesh.mass;
+                    for (const auto& p : d.raft->patches)
+                        if (p.face == static_cast<int>(face) && p.way == static_cast<int>(way)) extra += p.bars, mass += p.mass;
+                    line({QString::fromStdString(foundations::nameOf(f)), num(f.a * 100, 0), num(f.b * 100, 0), num(f.h * 100, 0), num(d.peak / 1000, 1), num(f.soil / 1000, 1),
+                          face ? "em cima" : "embaixo", way ? "Y" : "X", num(mesh.md / 1000, 2), num(mesh.required * 1e4, 2), QString::number(mesh.bars), trimmed(mesh.diameter * 1000),
+                          num(mesh.spacing * 100, 1), num(mesh.length(), 2), QString::number(extra), num(mass, 2), d.ok() ? "atende" : "não atende", num(d.settlement * 1000, 2)});
+                }
+        }
+        title("PUNÇÃO NOS RADIERS");
+        line({"Radier", "Pilar", "Posição", "FSd (kN)", "d (cm)", "rho (%)", "tSd C (MPa)", "tRd2 (MPa)", "tSd C' (MPa)", "tRd1 (MPa)", "Conectores", "Recalque (mm)", "Situação"});
+        for (const auto& [id, d] : doc.footingDesigns()) {
+            if (!d.raft) continue;
+            const auto& f = m.footings().at(id);
+            const auto plan = foundations::layoutOf(m, f);
+            for (std::size_t i = 0; i < d.raft->columns.size(); ++i) {
+                const auto& r = d.raft->columns[i].result;
+                const char* where[] = {"interno", "borda", "canto"};
+                line({QString::fromStdString(foundations::nameOf(f)), name(m, plan.pillars[i].column), where[static_cast<int>(r.place)], num(r.force / 1000, 1), num(r.d * 100, 1),
+                      num(r.rho * 100, 2), num(r.tauFace / 1e6, 2), num(r.limitFace / 1e6, 2), num(r.tau / 1e6, 2), num(r.plain / 1e6, 2), QString::number(r.studs.count()),
+                      num(d.sunk[i] * 1000, 2), r.failures.empty() ? "atende" : "não atende"});
             }
         }
     }

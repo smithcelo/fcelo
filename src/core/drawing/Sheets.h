@@ -28,6 +28,11 @@ struct SheetData {
 };
 
 std::vector<Sheet> reinforcementSheets(const SheetData& data);
+// Plantas do radier em 1:50, uma por face e, onde há reforços, uma por direção; depois, os cortes nos
+// pilares diferentes e a punção dos que levam conectores.
+std::vector<Drawing> raftDrawings(const model::StructuralModel& m, const foundations::FootingDesign& design, const std::vector<concrete::Piece>& pieces);
+// Planta (1:50) e corte transversal (1:25) da sapata corrida; a viga sai à parte.
+Drawing stripDrawing(const model::StructuralModel& m, const foundations::FootingDesign& design, const std::vector<concrete::Piece>& pieces);
 // Planta, cortes e barras de uma escada, nas mesmas unidades das pranchas.
 Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<concrete::Piece>& pieces, double stock);
 }

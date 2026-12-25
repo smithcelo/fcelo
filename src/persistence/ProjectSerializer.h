@@ -32,6 +32,8 @@ inline constexpr int kFormatMajorWalls = 11;
 inline constexpr int kFormatMajorFoundations = 12;
 // Largura dos pilares no cálculo, pilar com face alinhada, viga rebaixada e duas bitolas escolhidas.
 inline constexpr int kFormatMajorJoints = 13;
+// Sapata corrida e radier.
+inline constexpr int kFormatMajorRafts = 14;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 37;
 

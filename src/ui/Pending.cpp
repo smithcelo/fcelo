@@ -175,6 +175,7 @@ std::vector<Pending> pendingItems(const Document& document) {
     for (const auto& [id, f] : m.footings()) {
         founded.insert(f.node);
         if (f.kind == model::FootingKind::Combined) founded.insert(f.partner);
+        for (int other : f.others) founded.insert(other);
     }
 
     // O que ainda não foi feito.

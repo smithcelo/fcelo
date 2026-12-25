@@ -262,7 +262,7 @@ void PropertiesPanel::refresh() {
         const auto every = [&](auto test) { return std::all_of(ids.begin(), ids.end(), [&](int id) { return test(m.footings().at(id)); }); };
         const bool caps = every([](const auto& f) { return f.kind == FootingKind::PileCap; });
         const bool shallow = every([](const auto& f) { return f.kind != FootingKind::PileCap; });
-        const bool girders = every([](const auto& f) { return f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined; });
+        const bool girders = every([](const auto& f) { return f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined || f.kind == FootingKind::Strip; });
         if (shallow) {
             row("footingPanelA", tr("Lado em X (cm)"), &model::Footing::a, 1e-2);
             row("footingPanelB", tr("Lado em Y (cm)"), &model::Footing::b, 1e-2);
@@ -279,7 +279,7 @@ void PropertiesPanel::refresh() {
         }
         row("footingPanelDepth", tr("Profundidade da base (cm)"), &model::Footing::depth, 1e-2);
         if (shallow) row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
-        if (every([](const auto& f) { return f.kind == FootingKind::Isolated; }))
+        if (every([](const auto& f) { return f.kind == FootingKind::Isolated || f.elastic(); }))
             row("footingPanelSubgrade", tr("Reação do solo kv (kN/m³)"), &model::Footing::subgrade, 1e3);
         QSet<int> materials, groups;
         for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
@@ -293,7 +293,7 @@ void PropertiesPanel::refresh() {
                 form->addRow(tr("Estaca mais carregada (kN)"), value(number(std::round(d.pilePeak / 1000)), "footingPanelPeak"));
             else if (d.errors.empty())
                 form->addRow(tr("Tensão no solo (kPa)"), value(number(std::round(d.peak / 1000)), "footingPanelPeak"));
-            if (!d.settlements.empty())
+            if (!d.settlements.empty() || (d.errors.empty() && d.settlement > 0))
                 form->addRow(tr("Recalque (mm)"), value(number(std::round(d.settlement * 1e4) / 10), "footingPanelSettlement"));
             auto* state = value(!d.errors.empty()     ? QString::fromStdString(d.errors.front())
                                 : !d.failures.empty() ? QString::fromStdString(d.failures.front())
@@ -301,7 +301,7 @@ void PropertiesPanel::refresh() {
             state->setWordWrap(true);
             form->addRow(tr("Situação"), state);
         }
-        auto* open = new QPushButton(tr("Abrir sapatas (B)"));
+        auto* open = new QPushButton(tr("Abrir fundações (B)"));
         open->setObjectName("footingPanelOpen");
         connect(open, &QPushButton::clicked, this, [this] { emit footingsRequested(); });
         form->addRow(open);

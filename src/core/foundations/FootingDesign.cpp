@@ -4,6 +4,8 @@
 #include "core/foundations/Linked.h"
 #include "core/foundations/Parts.h"
 #include "core/foundations/PileCap.h"
+#include "core/foundations/Raft.h"
+#include "core/foundations/Strip.h"
 #include "core/materials/Material.h"
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
@@ -95,7 +97,9 @@ std::array<double, 6> reactionAt(const solver::Results3d& r, NodeId node) {
     return {};
 }
 
-std::string nameOf(const Footing& f) { return (f.kind == FootingKind::PileCap ? "B" : "S") + std::to_string(f.id); }
+std::string nameOf(const Footing& f) {
+    return (f.kind == FootingKind::PileCap ? "B" : f.kind == FootingKind::Raft ? "R" : "S") + std::to_string(f.id);
+}
 
 NodeId alignedColumn(const StructuralModel& m, NodeId node, bool alongX, int sign) {
     if (!m.nodes().count(node)) return 0;
@@ -130,7 +134,7 @@ std::vector<NodeId> freeNodes(const StructuralModel& m) {
     std::vector<NodeId> out;
     for (const auto& [node, support] : m.supports()) {
         const bool taken = std::any_of(m.footings().begin(), m.footings().end(), [node = node](const auto& f) {
-            return f.second.node == node || (f.second.kind == FootingKind::Combined && f.second.partner == node);
+            return f.second.serves(node);
         });
         if (!taken && checkNode(m, node).empty()) out.push_back(node);
     }
@@ -163,6 +167,8 @@ std::vector<int> overlapping(const StructuralModel& m, const Footing& footing) {
 
 FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Loads& loads) {
     if (f.kind == FootingKind::PileCap) return designCap(m, f, loads);
+    if (f.kind == FootingKind::Strip) return designStrip(m, f, loads);
+    if (f.kind == FootingKind::Raft) return designRaft(m, f, loads);
     if (f.kind != FootingKind::Isolated) return designLinked(m, f, loads);
     FootingDesign out;
     out.id = f.id;
@@ -372,6 +378,8 @@ std::optional<Footing> sizeFooting(const StructuralModel& m, Footing f, const Lo
         return std::nullopt;
     };
     if (f.kind == FootingKind::PileCap) return sizeCap(m, f, loads, error);
+    if (f.kind == FootingKind::Strip) return sizeStrip(m, f, loads, error);
+    if (f.kind == FootingKind::Raft) return sizeRaft(m, f, loads, error);
     if (f.kind != FootingKind::Isolated) return sizeLinked(m, f, loads, error);
     Column column;
     if (const auto reason = columnAt(m, f.node, column); !reason.empty()) return fail(reason);

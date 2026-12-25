@@ -539,6 +539,12 @@ int StructuralModel::footingAt(NodeId node) const {
     return 0;
 }
 
+int StructuralModel::footingUnder(NodeId node) const {
+    for (const auto& [id, f] : footings_)
+        if (f.serves(node)) return id;
+    return 0;
+}
+
 std::map<NodeId, SoilSpring> StructuralModel::soilSprings() const {
     std::map<NodeId, SoilSpring> out;
     for (const auto& [id, f] : footings_)
@@ -554,7 +560,8 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     if (!materials_.count(f.material)) return "Escolha o concreto da sapata.";
     if (f.group && !groups_.count(f.group)) return "Grupo inexistente.";
     for (double side : {f.a, f.b})
-        if (!(side >= 0.3 && side <= 20)) return "Os lados da sapata devem ficar entre 30 cm e 20 m.";
+        if (!(side >= 0.3 && side <= (f.elastic() ? 150 : 20)))
+            return f.elastic() ? "Os lados devem ficar entre 30 cm e 150 m." : "Os lados da sapata devem ficar entre 30 cm e 20 m.";
     if (!(f.h >= 0.15 && f.h <= 5)) return "A altura da sapata deve ficar entre 15 cm e 5 m.";
     if (!(f.depth >= 0.15 && f.depth <= 20)) return "A profundidade da base deve ficar entre 15 cm e 20 m.";
     if (!(f.soil >= 10e3 && f.soil <= 20e6)) return "A tensão admissível do solo deve ficar entre 10 kPa e 20 MPa.";
@@ -574,6 +581,21 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     } else {
         f.partner = 0;
     }
+    if (f.elastic()) {
+        if (f.kind == FootingKind::Strip && f.others.empty()) return "A sapata corrida precisa de dois pilares ou mais.";
+        for (std::size_t i = 0; i < f.others.size(); ++i) {
+            const NodeId other = f.others[i];
+            if (!nodes_.count(other) || !supports_.count(other)) return "Todos os pilares da fundação precisam de um apoio no pé.";
+            if (other == f.node || std::count(f.others.begin(), f.others.end(), other) > 1) return "Pilar repetido na fundação.";
+        }
+        if (!(f.gap >= 0 && f.gap <= 10)) return "A borda além dos pilares deve ficar entre 0 e 10 m.";
+        if (!(std::abs(f.shift) <= 150 && std::abs(f.shiftY) <= 150)) return "O centro da fundação está longe demais do pilar.";
+        if (!(f.added >= 0 && f.added <= 1e6)) return "Carga a mais inválida.";
+        if (f.kind == FootingKind::Strip && !(f.beamWidth >= 0.12 && f.beamWidth <= 3)) return "A largura da viga deve ficar entre 12 cm e 3 m.";
+        if (f.kind == FootingKind::Strip && !(f.beamHeight >= 0.2 && f.beamHeight <= 5)) return "A altura da viga deve ficar entre 20 cm e 5 m.";
+    } else {
+        f.others.clear(), f.shiftY = 0, f.added = 0;
+    }
     // Campos dos outros tipos ficam no valor inicial, como num arquivo reaberto.
     const Footing usual;
     if (f.kind != FootingKind::PileCap) {
@@ -581,8 +603,8 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
         f.pileEmbed = usual.pileEmbed, f.pileMargin = usual.pileMargin, f.turned = usual.turned;
     }
     if (!f.partner) {
-        f.gap = usual.gap, f.atLimit = usual.atLimit, f.shift = usual.shift;
-        f.beamWidth = usual.beamWidth, f.beamHeight = usual.beamHeight;
+        if (!f.elastic()) f.gap = usual.gap, f.shift = usual.shift, f.atLimit = usual.atLimit;
+        if (f.kind != FootingKind::Strip) f.beamWidth = usual.beamWidth, f.beamHeight = usual.beamHeight;
     }
     if (f.kind == FootingKind::Combined && footingAt(f.partner)) return "O outro pilar já tem fundação própria: exclua-a antes.";
     if (f.kind == FootingKind::PileCap) {
@@ -596,6 +618,15 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     for (const auto& [id, other] : footings_)
         if (other.kind == FootingKind::Combined && other.partner == f.node && id != f.id)
             return "Este pilar já está na sapata associada S" + std::to_string(id) + ".";
+    // Um pilar descarrega numa fundação só.
+    for (const auto& [id, other] : footings_) {
+        if (id == f.id || other.node == f.node) continue;
+        if (other.elastic() && other.serves(f.node)) return "Este pilar já está na fundação S" + std::to_string(id) + ".";
+        for (NodeId node : f.others)
+            if (other.serves(node)) return "O pilar do nó N" + std::to_string(node) + " já tem fundação própria: exclua-a antes.";
+        if (f.kind == FootingKind::Combined && other.elastic() && other.serves(f.partner))
+            return "O outro pilar já tem fundação própria: exclua-a antes.";
+    }
     if (f.id && !footings_.count(f.id)) return "Sapata inexistente.";
     const int there = footingAt(f.node);
     if (!f.id) f.id = there ? there : footings_.empty() ? 1 : footings_.rbegin()->first + 1;

@@ -44,6 +44,8 @@ QString footingsHtml(const model::StructuralModel& model, const std::map<int, fo
 QString footingReportHtml(const model::StructuralModel& model, const model::Footing& footing,
                           const foundations::FootingDesign& design);
 QString footingSteelChoice(const foundations::Direction& steel);  // "11 φ12,5 c/ 19"
+// "P1, P2, P3" da sapata corrida e do radier.
+QString foundationColumns(const model::StructuralModel& m, const model::Footing& f);
 // Resumo das escadas e dos elevadores (vazio se não houver) e o cálculo detalhado de cada um.
 QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs::StairDesign>& designs,
                    const std::vector<stairs::ElevatorCheck>& elevators);

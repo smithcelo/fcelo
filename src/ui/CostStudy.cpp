@@ -440,7 +440,7 @@ StudyPoint Study::measure() {
             const auto &a = plan.outline[i], &b = plan.outline[(i + 1) % plan.outline.size()];
             around += std::hypot(a[0] - b[0], a[1] - b[1]);
         }
-        add(StudyBill::Footings, {plan.volume, d.steelMass + d.starterMass, around * f.h}, fckOfMaterial(f.material));
+        add(StudyBill::Footings, {plan.volume, d.steelMass + d.starterMass + (d.raft ? d.raft->studMass : 0), around * f.h}, fckOfMaterial(f.material));
     }
     for (std::size_t i = 0; i < doc_.stairDesigns().size(); ++i)
         if (const auto why = first(doc_.stairDesigns()[i]); !why.empty()) {
@@ -759,6 +759,7 @@ void Study::pinFor(const State& now, const StudyPoint& here) {
             const auto found = m.footings().find(std::stoi(f.key.substr(1)));
             if (found == m.footings().end()) continue;
             std::set<int> nodes{found->second.node, found->second.partner};
+            nodes.insert(found->second.others.begin(), found->second.others.end());
             bool any = false;
             for (const bool columns : {true, false}) {
                 for (std::size_t i = 0; i < items_.size() && !(any && !columns); ++i) {

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <numbers>
 #include <set>
 #include <sstream>
 
@@ -607,7 +608,7 @@ void outline(const model::StructuralModel& m, double z, Drawing& d) {
 
 // Uma barra desenhada, e a faixa em que ela se repete, com um ponto no cruzamento.
 void spread(Drawing& d, bool alongX, double at, double from, double to, double hook0, double hook1, double range0, double range1,
-            const std::string& text, double where = 0.5) {
+            const std::string& text, double where = 0.5, double share = 0.12) {
     const auto point = [&](double along, double across) { return alongX ? Point{along, across} : Point{across, along}; };
     Path bar{Layer::Steel, {}, false, false};
     const double side = mm(2) * (alongX ? -1 : 1);
@@ -615,7 +616,7 @@ void spread(Drawing& d, bool alongX, double at, double from, double to, double h
     bar.points.push_back(point(from, at)), bar.points.push_back(point(to, at));
     if (hook1 > 0) bar.points.push_back(point(to, at + side));
     d.paths.push_back(std::move(bar));
-    const double cross = from + 0.12 * (to - from);
+    const double cross = from + share * (to - from);
     d.line(Layer::Dimension, point(cross, range0), point(cross, range1));
     for (double end : {range0, range1}) d.line(Layer::Dimension, point(cross - mm(1), end), point(cross + mm(1), end));
     d.circles.push_back({Layer::Dimension, point(cross, at), mm(0.8), false});
@@ -1054,6 +1055,175 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     return out;
 }
 
+// ---------------------------------------------------------------- sapata corrida e radier
+
+// Os pilares de uma fundação, com o nome ao lado: zoom do desenho e origem no nó.
+void pillarsOf(Drawing& out, const model::StructuralModel& m, const foundations::Layout& plan, double k, bool named) {
+    for (const auto& q : plan.pillars) {
+        if (q.round) {
+            out.circles.push_back({Layer::Concrete, {q.x * k, q.y * k}, q.ap / std::sqrt(std::numbers::pi) * k, false});
+        } else {
+            out.rectangle(Layer::Concrete, (q.x - q.ap / 2) * k, (q.y - q.bp / 2) * k, (q.x + q.ap / 2) * k, (q.y + q.bp / 2) * k);
+            out.line(Layer::Concrete, {(q.x - q.ap / 2) * k, (q.y - q.bp / 2) * k}, {(q.x + q.ap / 2) * k, (q.y + q.bp / 2) * k});
+        }
+        if (named) write(out, {(q.x + q.ap / 2) * k + mm(1), (q.y + q.bp / 2) * k + mm(1)}, m.elementName(q.column), kNormal);
+    }
+}
+
+// Cotas em cadeia: da borda aos eixos dos pilares e à outra borda, e a total.
+void chain(Drawing& out, std::vector<double> marks, double from, double to, double at, bool vertical, double k, double away) {
+    std::sort(marks.begin(), marks.end());
+    std::vector<double> stops{from};
+    for (double v : marks)
+        if (v - stops.back() > 0.02) stops.push_back(v);
+    if (to - stops.back() > 0.02) stops.push_back(to);
+    const auto point = [&](double along, double across) { return vertical ? Point{across, along} : Point{along, across}; };
+    for (std::size_t i = 1; i < stops.size() && stops.size() > 2; ++i)
+        dimension(out, point(stops[i - 1] * k, at + away * mm(6)), point(stops[i] * k, at + away * mm(6)), centimetres(stops[i] - stops[i - 1]));
+    dimension(out, point(from * k, at + away * mm(12)), point(to * k, at + away * mm(12)), centimetres(to - from));
+}
+
+// Planta de uma face; way −1 junta as duas direções.
+Drawing raftPlan(const model::StructuralModel& m, const model::Footing& f, const foundations::FootingDesign& d, const foundations::Layout& plan,
+                 const std::vector<Piece>& pieces, int face, int way) {
+    Drawing out;
+    const double x0 = plan.cx - f.a / 2, x1 = plan.cx + f.a / 2, y0 = plan.cy - f.b / 2, y1 = plan.cy + f.b / 2;
+    constexpr double k = 100;
+    out.rectangle(Layer::Concrete, x0 * k, y0 * k, x1 * k, y1 * k);
+    pillarsOf(out, m, plan, k, true);
+    std::vector<double> marksX, marksY;
+    for (const auto& q : plan.pillars) marksX.push_back(q.x), marksY.push_back(q.y);
+    chain(out, marksX, x0, x1, y0 * k, false, k, -1);
+    chain(out, marksY, y0, y1, x0 * k, true, k, -1);
+    const BarUse whole = face ? BarUse::RaftTop : BarUse::RaftBottom, extra = face ? BarUse::RaftTopExtra : BarUse::RaftBottomExtra;
+    bool reinforced = false;
+    std::vector<std::array<double, 3>> drawn;  // posição e extensão das barras já desenhadas
+    for (const BarUse use : {extra, whole})  // os reforços têm menos lugares para o texto
+        for (const auto& p : pieces) {
+            if (p.use != use || (way >= 0 && p.alongX != (way == 0))) continue;
+            reinforced = reinforced || use == extra;
+            const double u0 = p.alongX ? p.x0 : p.y0, u1 = p.alongX ? p.x1 : p.y1, v0 = p.alongX ? p.y0 : p.x0, v1 = p.alongX ? p.y1 : p.x1;
+            const double from = ((u0 + u1) / 2 - p.straight / 2) * k, to = ((u0 + u1) / 2 + p.straight / 2) * k, share = use == extra ? 0.12 : 0.05;
+            // Longe dos pilares, dos nomes deles e das barras já desenhadas; sem lugar, no meio.
+            double best = (v0 + v1) / 2 * k, where = 0.5, least = 1e30;
+            for (int i = 1; i < 24; ++i)
+                for (const double along : {0.60, 0.40, 0.75, 0.25}) {
+                    const double at = (v0 + (v1 - v0) * i / 24) * k, u = from + along * (to - from);
+                    double cost = std::abs(i / 24.0 - 0.4);
+                    for (const auto& [line, a, b] : drawn)
+                        if (std::abs(line - at) < mm(5) && a < to && b > from) cost += 10;
+                    for (const auto& q : plan.pillars) {
+                        const double cu = (p.alongX ? q.x : q.y) * k, cv = (p.alongX ? q.y : q.x) * k, side = (p.alongX ? q.bp : q.ap) / 2 * k;
+                        if (cu > from - mm(3) && cu < to + mm(3) && at > cv - side - mm(1) && at < cv + side + mm(5)) cost += 5;
+                    }
+                    if (!roomFor(out, p.alongX ? Point{u, at + mm(0.8)} : Point{at - mm(0.8), u}, spaced(p), p.alongX ? 0 : 90)) cost += 20;
+                    if (cost < least - 1e-9) least = cost, best = at, where = along;
+                }
+            drawn.push_back({best, from, to});
+            spread(out, p.alongX, best, from, to, p.hook0, p.hook1, v0 * k, v1 * k, spaced(p), where, share);
+        }
+    const Box box = out.bounds();
+    double y = box.y1 + mm(4);
+    if (reinforced) write(out, {box.x0, y}, "Reforços: uma barra em cada vão da malha, na mesma camada", kSmall), y += mm(4);
+    write(out, {box.x0, y}, "h = " + centimetres(f.h) + " cm, " + fckText(d.fck) + ", cobrimento " + centimetres(f.cover) + " cm, base " + centimetres(f.depth) +
+                                " cm abaixo do terreno, tensão no solo até " + plain(f.soil / 1000) + " kPa", kSmall);
+    y += mm(5);
+    write(out, {box.x0, y}, foundations::nameOf(f) + ": ARMADURA " + (face ? "SUPERIOR" : "INFERIOR") + (way < 0 ? "" : way ? ", DIREÇÃO Y" : ", DIREÇÃO X"), kTitle);
+    return out;
+}
+
+// Corte num pilar do radier, paralelo a X: malhas, borda (se perto) e arranques.
+Drawing raftSection(const foundations::FootingDesign& d, const model::Footing& f, const foundations::Layout& plan, std::size_t index,
+                    const std::vector<Piece>& pieces, std::string* key) {
+    Drawing out;
+    constexpr double k = kZoom * 100;
+    const auto& q = plan.pillars[index];
+    const double reach = q.ap / 2 + std::max(0.90, 1.2 * f.h);
+    const double low = plan.cx - f.a / 2 - q.x, high = low + f.a;
+    const double left = std::max(low, -reach), right = std::min(high, reach);
+    const bool edge0 = low > -reach, edge1 = high < reach;
+    const auto& mesh = d.raft->mesh;
+    foundations::FootingDesign one;
+    for (const auto& s : d.starters)
+        if (s.node == q.node) {
+            one.starters.push_back(s);
+            for (auto& p : one.starters.back().places) p[0] -= q.x, p[1] -= q.y;
+        }
+    const double h = f.h * k, head = (f.h + riseOf(one)) * k;
+    out.line(Layer::Concrete, {left * k, 0}, {right * k, 0});
+    out.line(Layer::Concrete, {left * k, h}, {-q.ap / 2 * k, h}), out.line(Layer::Concrete, {q.ap / 2 * k, h}, {right * k, h});
+    for (const auto& [at, edge] : {std::pair{left, edge0}, std::pair{right, edge1}}) {
+        if (edge) out.line(Layer::Concrete, {at * k, 0}, {at * k, h});
+        else broken(out, {at * k, 0}, {at * k, h});
+    }
+    stub(out, -q.ap / 2 * k, q.ap / 2 * k, h, head);
+    for (std::size_t face = 0; face < 2; ++face) {
+        const auto &x = mesh[face][0], &y = mesh[face][1];
+        const double sign = face ? -1 : 1, at = (face ? f.h - f.cover : f.cover) * k + sign * mm(0.4);
+        Path bar{Layer::Steel, {}, false, false};
+        const double from = (left + (edge0 ? f.cover : 0)) * k, to = (right - (edge1 ? f.cover : 0)) * k;
+        if (edge0) bar.points.push_back({from, at + sign * x.hook * k});
+        bar.points.push_back({from, at}), bar.points.push_back({to, at});
+        if (edge1) bar.points.push_back({to, at + sign * x.hook * k});
+        out.paths.push_back(std::move(bar));
+        for (double t = std::ceil(left / y.spacing) * y.spacing; t < right - 0.02; t += y.spacing)
+            if (t > left + 0.02) out.circles.push_back({Layer::Steel, {t * k, at + sign * mm(0.9)}, mm(0.4), true});
+    }
+    starterSection(out, one, f.h, left, right, f.cover, [](double x) { return x * k; }, k);
+    dimension(out, {-q.ap / 2 * k, head + mm(2)}, {q.ap / 2 * k, head + mm(2)}, centimetres(q.ap));
+    dimension(out, {left * k - mm(4), 0}, {left * k - mm(4), h}, centimetres(f.h));
+    if (edge0) dimension(out, {left * k, -mm(3)}, {-q.ap / 2 * k, -mm(3)}, centimetres(-q.ap / 2 - left), -1);
+    if (edge1) dimension(out, {q.ap / 2 * k, -mm(3)}, {right * k, -mm(3)}, centimetres(right - q.ap / 2), -1);
+    double y = -mm(edge0 || edge1 ? 10 : 6);
+    // As posições dos arranques deste pilar.
+    for (const auto& s : one.starters) {
+        const auto note = [&](BarUse use, int count, double diameter, double length) {
+            for (const auto& p : pieces)
+                if (p.use == use && p.quantity == count && std::abs(p.diameter - diameter) < 1e-6 && std::abs(p.length - length) < 1e-4) {
+                    write(out, {left * k, y}, spaced(p) + (use == BarUse::Starter ? ": arranques, pé de " + centimetres(p.hook0) : ": estribos dos arranques, dentro do radier"), kSmall);
+                    y -= mm(4);
+                    return;
+                }
+        };
+        note(BarUse::Starter, s.bars, s.diameter, s.length());
+        for (const auto& loop : s.loops) note(BarUse::Stirrup, s.stirrups, s.phiStirrup, loop.length);
+    }
+    if (one.starters.empty()) write(out, {left * k, y}, "Arranques: detalhe o pilar para saírem aqui.", kSmall);
+    std::ostringstream own;
+    for (const auto& p : out.paths)
+        for (const auto& c : p.points) own << std::lround(c.x) << ' ' << std::lround(c.y) << ' ';
+    for (const auto& t : out.texts) own << t.text;
+    own << std::lround(q.bp * 1000) << q.round;
+    *key = own.str();
+    write(out, {left * k, out.bounds().y1 + mm(3)}, "Pilar " + (q.round ? "φ" + centimetres(q.ap * 2 / std::sqrt(std::numbers::pi)) : centimetres(q.ap) + " × " + centimetres(q.bp)) + " cm, corte paralelo a X", kSmall);
+    return out;
+}
+
+// Junta os desenhos iguais, com os nomes de todos no título.
+class Same {
+public:
+    void add(const std::string& key, Drawing block, const std::string& name) {
+        const auto [at, fresh] = kinds_.try_emplace(key);
+        if (fresh) at->second.first = std::move(block), order_.push_back(key);
+        at->second.second.push_back(name);
+    }
+    void finish(std::vector<Drawing>& out, const std::string& title) {
+        for (const auto& key : order_) {
+            auto& [block, names] = kinds_.at(key);
+            const Box box = block.bounds();
+            double y = box.y1 + mm(4);
+            names.front() = title + names.front();
+            const auto lines = wrap(names, 40);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+            out.push_back(std::move(block));
+        }
+    }
+
+private:
+    std::map<std::string, std::pair<Drawing, std::vector<std::string>>> kinds_;
+    std::vector<std::string> order_;
+};
+
 // ---------------------------------------------------------------- escadas
 
 // Ferro dobrado: o contorno com o comprimento de cada trecho.
@@ -1252,6 +1422,127 @@ std::vector<Group> gather(const SheetData& data, Owner owner, const Key& keyOf) 
 long tenth(double metres) { return std::lround(metres * 1000); }
 }
 
+std::vector<Drawing> raftDrawings(const model::StructuralModel& m, const foundations::FootingDesign& d, const std::vector<Piece>& pieces) {
+    std::vector<Drawing> out;
+    if (!d.raft || !d.errors.empty() || !m.footings().count(d.id)) return out;
+    const auto& f = m.footings().at(d.id);
+    const auto plan = foundations::layoutOf(m, f);
+    std::vector<Piece> own;
+    for (const auto& p : pieces)
+        if (p.owner == Owner::Footing && p.id == d.id) own.push_back(p);
+    for (int face = 0; face < 2; ++face) {
+        const bool split = std::any_of(d.raft->patches.begin(), d.raft->patches.end(), [&](const auto& p) { return p.face == face; });
+        if (!split) out.push_back(raftPlan(m, f, d, plan, own, face, -1));
+        else
+            for (int way = 0; way < 2; ++way) out.push_back(raftPlan(m, f, d, plan, own, face, way));
+    }
+    Same sections, punched;
+    for (std::size_t i = 0; i < plan.pillars.size(); ++i) {
+        const std::string name = m.elementName(plan.pillars[i].column);
+        std::string key;
+        Drawing block = raftSection(d, f, plan, i, own, &key);
+        sections.add(key, std::move(block), name);
+        if (i >= d.raft->columns.size() || !d.raft->columns[i].result.studs.layers) continue;
+        const auto& c = d.raft->columns[i];
+        slabs::SlabColumn column;
+        column.input = c.input, column.result = c.result, column.studs = c.studs, column.critical = c.critical, column.outer = c.outer;
+        block = punchingDrawing(column, 0, {}, name, true);
+        std::erase_if(block.texts, [](const Text& t) { return t.text.starts_with("Punção") || t.text.starts_with("Força"); });
+        std::ostringstream shape;
+        for (const auto& q : block.circles) shape << std::lround(q.center.x) << ' ' << std::lround(q.center.y) << ' ';
+        for (const auto& t : block.texts) shape << t.text;
+        punched.add(shape.str(), std::move(block), name);
+    }
+    sections.finish(out, foundations::nameOf(f) + ", pilares ");
+    punched.finish(out, foundations::nameOf(f) + ", punção: ");
+    return out;
+}
+
+Drawing stripDrawing(const model::StructuralModel& m, const foundations::FootingDesign& d, const std::vector<Piece>& pieces) {
+    Drawing out;
+    if (!d.errors.empty() || !m.footings().count(d.id)) return out;
+    const auto& f = m.footings().at(d.id);
+    const auto plan = foundations::layoutOf(m, f);
+    const double x0 = plan.cx - f.a / 2, x1 = plan.cx + f.a / 2, y0 = plan.cy - f.b / 2, y1 = plan.cy + f.b / 2;
+    // Corte transversal, em 1:25, com a origem no eixo da viga.
+    constexpr double z = kZoom * 100;
+    const double wide = plan.alongX ? f.b : f.a, half = wide / 2 * z, rib = f.beamWidth / 2 * z, h = f.h * z, H = f.beamHeight * z, cover = f.cover * z;
+    const auto& pillar = plan.pillars.front();
+    const double column = (plan.alongX ? pillar.bp : pillar.ap) / 2 * z;
+    const Piece *main = nullptr, *spread_ = nullptr;
+    for (const auto& p : pieces) {
+        if (p.owner != Owner::Footing || p.id != d.id || p.part == 1) continue;
+        if (p.use == BarUse::FootingX) (plan.alongX ? spread_ : main) = &p;
+        if (p.use == BarUse::FootingY) (plan.alongX ? main : spread_) = &p;
+    }
+    // Os arranques vistos de lado: as posições na direção transversal.
+    foundations::FootingDesign one;
+    for (const auto& s : d.starters)
+        if (s.node == pillar.node) {
+            one.starters.push_back(s);
+            for (auto& q : one.starters.back().places) q = plan.alongX ? std::array{q[1], q[0]} : q;
+        }
+    const double head = H + riseOf(one) * z;
+    out.paths.push_back({Layer::Concrete, {{-rib, H}, {-rib, h}, {-half, h}, {-half, 0}, {half, 0}, {half, h}, {rib, h}, {rib, H}}, false, false});
+    out.line(Layer::Concrete, {-rib, H}, {-column, H}), out.line(Layer::Concrete, {column, H}, {rib, H});
+    stub(out, -column, column, H, head);
+    if (main) {
+        const double hook = main->hook0 * z;
+        out.paths.push_back({Layer::Steel, {{-half + cover, cover + hook}, {-half + cover, cover}, {half - cover, cover}, {half - cover, cover + hook}}, false, false});
+    }
+    if (spread_)
+        for (int i = 0; i < spread_->quantity; ++i)
+            out.circles.push_back({Layer::Steel, {-half + cover + (2 * half - 2 * cover) * i / std::max(1, spread_->quantity - 1), cover + mm(0.9)}, mm(0.4), true});
+    out.paths.push_back({Layer::Stirrup, {{-rib + cover, cover + mm(1.6)}, {rib - cover, cover + mm(1.6)}, {rib - cover, H - cover}, {-rib + cover, H - cover}}, true, false});
+    starterSection(out, one, f.beamHeight, -wide / 2, wide / 2, f.cover, [](double x) { return x * z; }, z);
+    dimension(out, {-half - mm(4), 0}, {-half - mm(4), h}, centimetres(f.h));
+    dimension(out, {-half - mm(10), 0}, {-half - mm(10), H}, centimetres(f.beamHeight));
+    dimension(out, {-half, -mm(3)}, {half, -mm(3)}, centimetres(wide), -1);
+    dimension(out, {-rib, head + mm(3)}, {rib, head + mm(3)}, centimetres(f.beamWidth));
+    write(out, {0, -mm(11)}, "Corte transversal (1:25), assentamento " + centimetres(f.depth) + " cm abaixo do terreno", kSmall, Align::Center);
+    double foot = -mm(12);
+    Group group{{d.id}, {}, {}};
+    for (const auto& p : pieces)
+        if (p.owner == Owner::Footing && p.id == d.id && p.part != 1) group.pieces.push_back(p);
+    Drawing notes;
+    starterNotes(notes, group, d, foot);
+    out.add(notes, {-half, 0});
+    // Planta, em 1:50, ao lado do corte se a sapata for paralela a Y, e em cima dele se for a X.
+    Drawing top;
+    constexpr double k = 100;
+    top.rectangle(Layer::Concrete, x0 * k, y0 * k, x1 * k, y1 * k);
+    const double r = f.beamWidth / 2 * k;
+    if (plan.alongX) top.line(Layer::Concrete, {x0 * k, -r}, {x1 * k, -r}), top.line(Layer::Concrete, {x0 * k, r}, {x1 * k, r});
+    else top.line(Layer::Concrete, {-r, y0 * k}, {-r, y1 * k}), top.line(Layer::Concrete, {r, y0 * k}, {r, y1 * k});
+    pillarsOf(top, m, plan, k, true);
+    std::vector<double> marks;
+    for (const auto& q : plan.pillars) marks.push_back(plan.alongX ? q.x : q.y);
+    if (plan.alongX) chain(top, marks, x0, x1, y0 * k, false, k, -1), dimension(top, {x0 * k - mm(5), y0 * k}, {x0 * k - mm(5), y1 * k}, centimetres(f.b));
+    else chain(top, marks, y0, y1, x0 * k, true, k, -1), dimension(top, {x0 * k, y1 * k + mm(4)}, {x1 * k, y1 * k + mm(4)}, centimetres(f.a));
+    for (const Piece* p : {main, spread_}) {
+        if (!p) continue;
+        const bool alongX = p == main ? !plan.alongX : plan.alongX;
+        const double u0 = (alongX ? x0 : y0) + f.cover, u1 = (alongX ? x1 : y1) - f.cover, v0 = alongX ? y0 : x0, v1 = alongX ? y1 : x1;
+        // O texto da barra curta vai para fora da planta: não cabe nela.
+        if (p == main) {
+            const double at = v0 + 0.5 * f.beamWidth + 0.15;
+            const auto point = [&](double u, double v) { return alongX ? Point{u * k, v * k} : Point{v * k, u * k}; };
+            top.line(Layer::Steel, point(u0, at), point(u1, at));
+            const Point end = point(u1, at);
+            write(top, alongX ? Point{end.x + mm(6), end.y - mm(1)} : Point{end.x, end.y + mm(5)}, spaced(*p), kSmall, Align::Left);
+        } else {
+            spread(top, alongX, (v0 + 0.14 * (v1 - v0)) * k, u0 * k, u1 * k, p->hook0, p->hook1, v0 * k, v1 * k, spaced(*p), 0.55);
+        }
+    }
+    const Box cut = out.bounds(), own = top.bounds();
+    if (plan.alongX) out.add(top, {cut.x0 - own.x0, cut.y1 + mm(12) - own.y0});
+    else out.add(top, {cut.x1 + mm(16) - own.x0, cut.y0 - own.y0});
+    const Box box = out.bounds();
+    write(out, {box.x0, box.y1 + mm(4)}, "Viga de " + centimetres(f.beamWidth) + " × " + centimetres(f.beamHeight) + " ao lado, " + fckText(d.fck) + ", cobrimento " + centimetres(f.cover) +
+                                             " cm, tensão no solo até " + plain(f.soil / 1000) + " kPa. Planta em 1:50", kSmall);
+    return out;
+}
+
 Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<Piece>& pieces, double stock) {
     Drawing out;
     if (!design.errors.empty()) return out;
@@ -1390,9 +1681,11 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  const auto& d = data.footings->at(id);
                  key << tenth(f.a) << ' ' << tenth(f.b) << ' ' << tenth(f.h) << ' ' << tenth(f.depth) << ' ' << tenth(f.cover) << ' '
                      << tenth(d.ap) << ' ' << tenth(d.bp) << ' ' << d.fck << ' ' << f.soil;
+                 if (f.kind == model::FootingKind::Raft) key << " r" << id;  // cada um tem a sua planta
                  if (f.kind == model::FootingKind::Isolated) return;
                  const auto place = foundations::layoutOf(m, f);
                  for (const auto& q : place.outline) key << ' ' << tenth(q[0]) << ' ' << tenth(q[1]);
+                 for (const auto& q : place.pillars) key << " p" << tenth(q.x) << ' ' << tenth(q.y) << ' ' << tenth(q.ap) << ' ' << tenth(q.bp);
                  for (const auto& q : place.piles) key << " e" << tenth(q[0]) << ' ' << tenth(q[1]);
                  key << " k" << static_cast<int>(f.kind) << ' ' << tenth(f.beamWidth) << ' ' << tenth(f.beamHeight) << ' ' << tenth(place.distance)
                      << ' ' << place.alongX << place.sign << ' ' << tenth(f.pileDiameter) << ' ' << f.pileLoad;
@@ -1401,9 +1694,20 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
             Group slab = group, girder = group;
             std::erase_if(slab.pieces, [](const Piece& p) { return p.part == 1; });
             std::erase_if(girder.pieces, [](const Piece& p) { return p.part != 1; });
-            kind.block(footingBlock(data, slab));
-            kind.list(slab);
             const auto& d = data.footings->at(group.ids.front());
+            if (d.raft) {
+                for (auto& block : raftDrawings(m, d, *data.pieces)) kind.block(std::move(block));
+            } else if (d.kind == model::FootingKind::Strip) {
+                Drawing block = stripDrawing(m, d, slab.pieces);
+                const Box box = block.bounds();
+                double y = box.y1 + mm(4);
+                const auto lines = wrap(group.names, 40);
+                for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+                kind.block(std::move(block));
+            } else {
+                kind.block(footingBlock(data, slab));
+            }
+            kind.list(slab);
             if (girder.pieces.empty() || !d.beam) continue;
             for (auto& name : girder.names) name = "Viga da " + name;
             kind.block(beamBlock(data, girder, *d.beam, d.beamParams));

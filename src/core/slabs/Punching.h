@@ -27,6 +27,8 @@ struct PunchingCase {
     std::string name;
     double force = 0;                  // de cálculo, da laje para o pilar (N)
     std::array<double, 2> moment{};    // força × excentricidade em X e em Y (N·m)
+    // Radier: pressão de cálculo do solo, menos o peso da base, que já segura a força dentro do contorno.
+    double relief = 0;
 };
 
 struct PunchingInput {
@@ -36,8 +38,6 @@ struct PunchingInput {
     std::vector<PunchingCase> cases;
     std::function<bool(double, double)> inside;  // há laje neste ponto? vazio: em todo lugar
     std::vector<std::vector<Point2>> openings;   // só contam as que ficam a menos de 8d do pilar
-    // Pressão de cálculo do solo que alivia a força dentro do contorno (radier); 0 nas lajes.
-    double relief = 0;
 };
 
 // Um contorno, com o que sobra dele perto de bordas livres e aberturas.
@@ -73,9 +73,16 @@ struct PunchingResult {
     std::string worst;
     double tauFace = 0, limitFace = 0;         // C: τSd e τRd2
     double tau = 0, plain = 0;                 // C': τSd e τRd1
+    // Radier: com o alívio do solo, um contorno mais perto que 2d pode mandar. Lá o concreto resiste
+    // mais, na razão 2d/a (Eurocode 2, 6.4.4), e tau é o equivalente a 2d. 0: manda o de 2d.
+    double nearer = 0;
+    // Com laje além do pilar de borda (pelo menos d), o contorno pode ir reto até ela, com o momento em
+    // torno do centro dele (Eurocode 2, figura 6.15). Vale o que der a menor tensão.
+    bool open = false;
+    double bare = 0;                           // τSd no contorno que decide se há conectores
     double tauStuds = 0;                       // τRd3 com os conectores
     double tauOuter = 0;                       // C'': τSd, contra o mesmo τRd1
-    bool needsStuds() const { return tau > plain * (1 + 1e-9); }
+    bool needsStuds() const { return bare > plain * (1 + 1e-9); }
     StudLayout studs;                          // vazio se não precisa
     std::vector<std::string> failures;
     double worstRatio() const;                 // maior τSd/τRd já com os conectores
@@ -91,7 +98,7 @@ Contour contourAt(const PunchingInput& in, double distance);
 PunchingResult checkPunching(const PunchingInput& in);
 
 // O que conta do contorno a esta distância, em pedaços, para desenhar.
-std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance);
+std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance, bool open = false);
 // Posição dos conectores em planta, a partir do centro do pilar.
 std::vector<Point2> studPlaces(const PunchingInput& in, const PunchingResult& result);
 }

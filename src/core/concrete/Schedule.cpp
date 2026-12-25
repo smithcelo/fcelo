@@ -253,7 +253,7 @@ void starters(const foundations::FootingDesign& d, const std::string& place, Num
     }
 }
 
-void footing(const model::Footing& f, const foundations::FootingDesign& d, std::vector<Piece>& out) {
+void footing(const model::StructuralModel& m, const model::Footing& f, const foundations::FootingDesign& d, std::vector<Piece>& out) {
     Params p;
     p.fck = d.fck;
     Numbering list(out);
@@ -277,10 +277,43 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
         starters(d, "B" + std::to_string(d.id), list);
         return;
     }
+    const std::string place = foundations::nameOf(f);
+    if (d.raft) {
+        // Malhas de baixo e de cima e, depois de cada uma, os reforços dela.
+        const auto plan = foundations::layoutOf(m, f);
+        const bool upper = f.h > 0.30 + 1e-9;
+        for (std::size_t face = 0; face < 2; ++face)
+            for (std::size_t way = 0; way < 2; ++way) {
+                const auto& mesh = d.raft->mesh[face][way];
+                Piece piece;
+                piece.owner = Owner::Footing, piece.id = d.id, piece.place = place;
+                piece.use = face ? BarUse::RaftTop : BarUse::RaftBottom;
+                piece.diameter = mesh.diameter, piece.grade = steelGrade(mesh.diameter, p.fyk);
+                piece.quantity = mesh.bars, piece.length = mesh.length();
+                piece.straight = mesh.straight, piece.hook0 = piece.hook1 = mesh.hook;
+                piece.spacing = mesh.spacing, piece.lap = mesh.lap;
+                piece.placed = true, piece.alongX = way == 0;
+                piece.x0 = plan.cx - f.a / 2, piece.x1 = plan.cx + f.a / 2, piece.y0 = plan.cy - f.b / 2, piece.y1 = plan.cy + f.b / 2;
+                list.add(piece);
+                for (const auto& patch : d.raft->patches) {
+                    if (patch.face != static_cast<int>(face) || patch.way != static_cast<int>(way)) continue;
+                    piece.number = 0;
+                    piece.use = face ? BarUse::RaftTopExtra : BarUse::RaftBottomExtra;
+                    piece.diameter = patch.diameter, piece.grade = steelGrade(patch.diameter, p.fyk);
+                    piece.quantity = patch.bars, piece.length = patch.length();
+                    piece.straight = patch.straight, piece.hook0 = patch.hooks[0], piece.hook1 = patch.hooks[1];
+                    piece.spacing = patch.spacing, piece.lap = lapLength(p, patch.diameter, !(face && upper));
+                    piece.x0 = patch.x0, piece.x1 = patch.x1, piece.y0 = patch.y0, piece.y1 = patch.y1;
+                    list.add(piece);
+                }
+            }
+        starters(d, place, list);
+        return;
+    }
     for (std::size_t k = 0; k < 2; ++k) {
         const auto& s = d.steel[k];
         Piece piece;
-        piece.owner = Owner::Footing, piece.id = d.id, piece.place = "S" + std::to_string(d.id);
+        piece.owner = Owner::Footing, piece.id = d.id, piece.place = place;
         piece.use = k ? BarUse::FootingY : BarUse::FootingX;
         piece.diameter = s.diameter, piece.grade = steelGrade(s.diameter, p.fyk);
         piece.quantity = s.bars, piece.length = s.length;
@@ -290,10 +323,10 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
         piece.lap = lapLength(p, s.diameter, true);
         list.add(std::move(piece));
     }
-    starters(d, "S" + std::to_string(d.id), list);
+    starters(d, place, list);
     if (d.beam) {
         Piece base;
-        base.owner = Owner::Footing, base.id = d.id, base.place = "S" + std::to_string(d.id) + " viga";
+        base.owner = Owner::Footing, base.id = d.id, base.place = place + " viga";
         base.part = 1;  // a viga; as barras dela têm numeração própria
         beam(d.beamParams, *d.beam, base, out);
     }
@@ -343,6 +376,13 @@ double lapLength(Params p, double diameter, bool good) {
     return std::ceil(std::max({lap, 15 * diameter, 0.20}) * 20 - 1e-6) / 20;
 }
 
+std::vector<Piece> footingPieces(const model::StructuralModel& m, const foundations::FootingDesign& design) {
+    std::vector<Piece> out;
+    if (design.ok() && m.footings().count(design.id)) footing(m, m.footings().at(design.id), design, out);
+    for (auto& piece : out) piece.splices = splicesOf(piece.length, piece.lap, kStockLength);
+    return out;
+}
+
 std::vector<Piece> stairPieces(const stairs::StairDesign& design) {
     std::vector<Piece> out;
     stair(design, out);
@@ -367,7 +407,7 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
     }
     floors(m, all, out);
     for (const auto& [id, d] : footings)
-        if (d.ok() && m.footings().count(id)) footing(m.footings().at(id), d, out);
+        if (d.ok() && m.footings().count(id)) footing(m, m.footings().at(id), d, out);
     for (const auto& d : stairs)
         if (d.ok()) stair(d, out);
     for (auto& piece : out) piece.splices = splicesOf(piece.length, piece.lap, stock);

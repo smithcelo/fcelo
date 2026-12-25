@@ -19,6 +19,7 @@ void addStarters(const model::StructuralModel& m, const model::Footing& f, const
     const auto origin = m.point3d(f.node);
     std::vector<model::NodeId> nodes{f.node};
     if (f.kind == model::FootingKind::Combined) nodes.push_back(f.partner);
+    if (f.elastic()) nodes.insert(nodes.end(), f.others.begin(), f.others.end());
     for (model::NodeId node : nodes) {
         model::ElementId element = 0;
         if (!checkNode(m, node, &element).empty()) continue;

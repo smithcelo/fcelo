@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorJoints)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorRafts)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -224,7 +224,7 @@ Project fromJson(const std::string& text) {
             f.subgrade = s.value("subgrade", 0.0);
             if (p.model.groups().count(s.value("group", 0))) f.group = s.value("group", 0);
             const int kind = s.value("kind", 0);
-            if (kind < 0 || kind > 3) throw std::runtime_error("Tipo de fundação desconhecido.");
+            if (kind < 0 || kind > 5) throw std::runtime_error("Tipo de fundação desconhecido.");
             f.kind = static_cast<model::FootingKind>(kind);
             f.partner = s.value("partner", 0);
             f.gap = s.value("gap", f.gap), f.atLimit = s.value("atLimit", false), f.shift = s.value("shift", 0.0);
@@ -233,6 +233,7 @@ Project fromJson(const std::string& text) {
             f.pileLoad = s.value("pileLoad", f.pileLoad), f.pileSpacing = s.value("pileSpacing", f.pileSpacing);
             f.pileEmbed = s.value("pileEmbed", f.pileEmbed), f.pileMargin = s.value("pileMargin", f.pileMargin);
             f.turned = s.value("turned", false);
+            f.others = s.value("others", f.others), f.shiftY = s.value("shiftY", 0.0), f.added = s.value("added", 0.0);
             if (!p.model.insertFooting(f)) throw std::runtime_error("Sapata inválida ou repetida.");
         }
         for (const auto& s : j.value("slabs", Json::array())) {
@@ -356,12 +357,14 @@ std::string toJson(const Project& p) {
                                    [](const auto& d) { return d.second.barsB > 12 || d.second.barsH > 12; });
     const bool linked = std::any_of(p.model.footings().begin(), p.model.footings().end(),
                                     [](const auto& f) { return f.second.kind != model::FootingKind::Isolated; });
+    const bool rafts = std::any_of(p.model.footings().begin(), p.model.footings().end(), [](const auto& f) { return f.second.elastic(); });
     const bool joints = p.analysis.rigidJoints ||
                         std::any_of(p.model.details().begin(), p.model.details().end(), [](const auto& item) {
                             const auto& d = item.second;
                             return d.alignB || d.alignH || d.params.drop != 0 || d.params.phiBottom2 > 0 || d.params.phiTop2 > 0;
                         });
-    const int major = joints       ? kFormatMajorJoints
+    const int major = rafts        ? kFormatMajorRafts
+                      : joints     ? kFormatMajorJoints
                       : linked     ? kFormatMajorFoundations
                       : walls      ? kFormatMajorWalls
                       : ribbed     ? kFormatMajorRibs
@@ -585,6 +588,7 @@ std::string toJson(const Project& p) {
                          {"shift", f.shift}, {"beamWidth", f.beamWidth}, {"beamHeight", f.beamHeight}, {"piles", f.piles},
                          {"pileDiameter", f.pileDiameter}, {"pileLoad", f.pileLoad}, {"pileSpacing", f.pileSpacing},
                          {"pileEmbed", f.pileEmbed}, {"pileMargin", f.pileMargin}, {"turned", f.turned}});
+        if (f.elastic()) item.update({{"others", f.others}, {"shiftY", f.shiftY}, {"added", f.added}});
         j["footings"].push_back(std::move(item));
     }
     return j.dump(2) + "\n";

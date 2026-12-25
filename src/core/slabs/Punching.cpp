@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 namespace viga::slabs {
 namespace {
@@ -109,6 +110,21 @@ Edges edgesOf(const PunchingInput& in, double distance) {
     return out;
 }
 
+// Aberturas a menos de 8d do pilar.
+std::vector<const std::vector<Point2>*> nearHoles(const PunchingInput& in) {
+    std::vector<const std::vector<Point2>*> near;
+    for (const auto& hole : in.openings) {
+        double best = kFar;
+        for (std::size_t i = 0; i < hole.size(); ++i)
+            for (int k = 0; k < 10; ++k) {
+                const auto &a = hole[i], &b = hole[(i + 1) % hole.size()];
+                best = std::min(best, distanceTo(in.column, a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10));
+            }
+        if (best < 8 * in.d) near.push_back(&hole);
+    }
+    return near;
+}
+
 // O contorno com as bordas livres: reduced encurta os lados perpendiculares à borda.
 Contour measure(const PunchingInput& in, double distance, const std::array<bool, 4>& free, bool reduced, std::vector<Sample>* kept = nullptr) {
     Contour out;
@@ -121,16 +137,7 @@ Contour measure(const PunchingInput& in, double distance, const std::array<bool,
         if (free[2 * axis + 1]) to[axis] = reduced ? low[axis] + a : high[axis];
         if (from[axis] > to[axis]) from[axis] = to[axis] = (low[axis] + high[axis]) / 2;
     }
-    std::vector<const std::vector<Point2>*> near;
-    for (const auto& hole : in.openings) {
-        double best = kFar;
-        for (std::size_t i = 0; i < hole.size(); ++i)
-            for (int k = 0; k < 10; ++k) {
-                const auto &a = hole[i], &b = hole[(i + 1) % hole.size()];
-                best = std::min(best, distanceTo(in.column, a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10));
-            }
-        if (best < 8 * in.d) near.push_back(&hole);
-    }
+    const auto near = nearHoles(in);
     for (const auto& s : trace(in.column, distance)) {
         // Lado que atravessa o limite: só a parte de dentro (as amostras são curtas).
         if (s.x < from[0] - 1e-9 || s.x > to[0] + 1e-9 || s.y < from[1] - 1e-9 || s.y > to[1] + 1e-9) continue;
@@ -149,36 +156,124 @@ Contour measure(const PunchingInput& in, double distance, const std::array<bool,
     return out;
 }
 
+// O contorno que vai reto até as bordas, quando a laje passa do pilar (Eurocode 2, figura 6.15): só
+// conta como borda a que fica mais perto que ele. Módulos em torno do centro do próprio contorno.
+Contour measureOpen(const PunchingInput& in, double distance, const Edges& edges, std::vector<Sample>* kept = nullptr) {
+    Contour out;
+    out.distance = distance;
+    const auto low = in.column.low(), high = in.column.high();
+    std::array<bool, 4> cut{};
+    for (std::size_t k = 0; k < 4; ++k) cut[k] = edges.free[k] && edges.gap[k] < distance;
+    std::vector<Sample> all;
+    for (const auto& s : trace(in.column, distance)) {
+        const Point2 p{s.x, s.y};
+        bool past = false;
+        for (std::size_t k = 0; k < 4; ++k) past = past || (cut[k] && (k % 2 ? p[k / 2] > high[k / 2] : p[k / 2] < low[k / 2]));
+        if (!past) all.push_back(s);
+    }
+    constexpr int kParts = 100;
+    for (std::size_t k = 0; k < 4; ++k) {
+        if (!cut[k]) continue;
+        const std::size_t axis = k / 2, other = 1 - axis;
+        for (std::size_t side = 0; side < 2; ++side) {
+            if (cut[2 * other + side]) continue;
+            for (int i = 0; i < kParts; ++i) {
+                const double t = edges.gap[k] * (i + 0.5) / kParts;
+                Point2 p{};
+                p[axis] = k % 2 ? high[axis] + t : low[axis] - t;
+                p[other] = side ? high[other] + distance : low[other] - distance;
+                all.push_back({p[0], p[1], edges.gap[k] / kParts});
+            }
+        }
+    }
+    const auto near = nearHoles(in);
+    std::vector<Sample> held;
+    for (const auto& s : all) {
+        const bool lost = std::any_of(near.begin(), near.end(), [&](const auto* hole) { return shadowed(*hole, s.x, s.y); }) ||
+                          (in.inside && !in.inside(s.x, s.y));
+        if (lost) {
+            out.cut += s.length;
+            continue;
+        }
+        held.push_back(s);
+        out.length += s.length;
+        out.offset[0] += s.x * s.length, out.offset[1] += s.y * s.length;
+    }
+    if (out.length > 0) out.offset[0] /= out.length, out.offset[1] /= out.length;
+    for (const auto& s : held)
+        out.modulus[0] += std::abs(s.x - out.offset[0]) * s.length, out.modulus[1] += std::abs(s.y - out.offset[1]) * s.length;
+    if (kept) *kept = std::move(held);
+    return out;
+}
+
+// Área da base dentro do contorno, para o alívio do solo.
+double insideArea(const PunchingInput& in, double distance, const Edges& edges, bool open) {
+    const auto low = in.column.low(), high = in.column.high();
+    std::array<double, 2> from{-kFar, -kFar}, to{kFar, kFar};
+    for (std::size_t axis = 0; axis < 2 && !open; ++axis) {
+        const double a = std::min(1.5 * in.d, 0.5 * (high[axis] - low[axis]));
+        if (edges.free[2 * axis]) from[axis] = high[axis] - a;
+        if (edges.free[2 * axis + 1]) to[axis] = low[axis] + a;
+    }
+    constexpr int kCells = 60;
+    const double x0 = low[0] - distance, y0 = low[1] - distance, dx = (high[0] - low[0] + 2 * distance) / kCells, dy = (high[1] - low[1] + 2 * distance) / kCells;
+    int held = 0;
+    for (int i = 0; i < kCells; ++i)
+        for (int j = 0; j < kCells; ++j) {
+            const Point2 p{x0 + (i + 0.5) * dx, y0 + (j + 0.5) * dy};
+            if (p[0] < from[0] || p[0] > to[0] || p[1] < from[1] || p[1] > to[1]) continue;
+            if (distanceTo(in.column, p[0], p[1]) <= distance && (!in.inside || in.inside(p[0], p[1]))) ++held;
+        }
+    return held * dx * dy;
+}
+
+// Um contorno pronto para todos os casos: o reduzido da norma e, com laje além do pilar, o aberto.
+struct Geometry {
+    Contour reduced;  // com os módulos do contorno sem redução
+    double area = 0;
+    std::optional<Contour> open;
+    double openArea = 0;
+};
+Geometry geometryAt(const PunchingInput& in, double distance, const Edges& edges, bool allowOpen) {
+    Geometry out;
+    out.reduced = measure(in, distance, edges.free, true);
+    out.reduced.modulus = measure(in, distance, edges.free, false).modulus;
+    const bool relieved = std::any_of(in.cases.begin(), in.cases.end(), [](const auto& c) { return c.relief > 0; });
+    if (relieved && distance > 0) out.area = insideArea(in, distance, edges, false);
+    if (!allowOpen) return out;
+    out.open = measureOpen(in, distance, edges);
+    if (relieved && distance > 0) out.openArea = insideArea(in, distance, edges, true);
+    return out;
+}
+// A laje passa de cada borda livre pelo menos uma altura útil: o contorno pode ir até ela.
+bool overhangs(const PunchingInput& in, const Edges& edges) {
+    bool any = false;
+    for (std::size_t k = 0; k < 4; ++k) {
+        if (!edges.free[k]) continue;
+        if (edges.gap[k] < in.d) return false;
+        any = true;
+    }
+    return any;
+}
+
 struct Stress {
     double tau = 0, force = 0;
     std::array<double, 2> moment{}, share{};
+    bool open = false;
 };
-// Área dentro do contorno, para o alívio do solo.
-double insideArea(const PunchingColumn& column, double distance) {
-    double area = 0, around = 0;
-    const std::size_t n = column.hull.size();
-    for (std::size_t i = 0; i < n && n > 2; ++i) {
-        const auto &a = column.hull[i], &b = column.hull[(i + 1) % n];
-        area += (a[0] * b[1] - b[0] * a[1]) / 2, around += std::hypot(b[0] - a[0], b[1] - a[1]);
-    }
-    const double r = column.radius + distance;
-    return area + around * r + kPi * r * r;
-}
-
-Stress stressAt(const PunchingInput& in, const PunchingCase& c, double distance, const std::array<bool, 4>& free, Contour* kept) {
-    const Contour reduced = measure(in, distance, free, true), whole = measure(in, distance, free, false);
+Stress stressAt(const PunchingInput& in, const PunchingCase& c, const Geometry& at, const std::array<bool, 4>& free) {
     Stress out;
+    const Contour& reduced = at.reduced;
     out.force = c.force;
-    if (in.relief > 0) out.force = std::max(0.0, c.force - in.relief * insideArea(in.column, distance));
+    if (c.relief > 0) out.force = std::max(0.0, c.force - c.relief * at.area);
     const double c1 = in.column.side(0), c2 = in.column.side(1);
-    if (kept) *kept = reduced, kept->modulus = whole.modulus;
     if (!(reduced.length > 0)) {
         out.tau = kFar;
         return out;
     }
     const double base = out.force / (reduced.length * in.d);
     const auto term = [&](std::size_t axis, double moment, double share) {
-        return whole.modulus[axis] > 0 ? share * std::abs(moment) / (whole.modulus[axis] * in.d) : 0;
+        return reduced.modulus[axis] > 0 ? share * std::abs(moment) / (reduced.modulus[axis] * in.d) : 0;
     };
     const auto shareOf = [&](std::size_t axis) {
         if (in.column.round()) return 0.6;
@@ -204,10 +299,21 @@ Stress stressAt(const PunchingInput& in, const PunchingCase& c, double distance,
         const double tx = term(0, left[0], out.share[0]), ty = term(1, left[1], out.share[1]);
         out.tau = base + std::max(tx, ty);
         out.moment[tx > ty ? 1 : 0] = 0;
-        return out;
+    } else {
+        out.tau = base + term(0, left[0], out.share[0]) + term(1, left[1], out.share[1]);
     }
-    out.tau = base + term(0, left[0], out.share[0]) + term(1, left[1], out.share[1]);
-    return out;
+    if (!at.open || !(at.open->length > 0)) return out;
+    // Contorno aberto: o momento vale em torno do centro dele.
+    const Contour& o = *at.open;
+    Stress wide;
+    wide.open = true, wide.force = std::max(0.0, c.force - c.relief * at.openArea);
+    wide.share = {in.column.round() ? 0.6 : momentShare(c1, c2), in.column.round() ? 0.6 : momentShare(c2, c1)};
+    wide.tau = wide.force / (o.length * in.d);
+    for (std::size_t axis = 0; axis < 2; ++axis) {
+        wide.moment[axis] = std::abs(c.moment[axis] - wide.force * o.offset[axis]);
+        if (o.modulus[axis] > 0) wide.tau += wide.share[axis] * wide.moment[axis] / (o.modulus[axis] * in.d);
+    }
+    return wide.tau < out.tau ? wide : out;
 }
 }
 
@@ -229,7 +335,7 @@ double StudLayout::mass() const {
 
 double PunchingResult::worstRatio() const {
     const double face_ = limitFace > 0 ? tauFace / limitFace : 0;
-    if (!studs.layers) return std::max(face_, plain > 0 ? tau / plain : 0);
+    if (!studs.layers) return std::max(face_, plain > 0 ? std::max(bare, needsStuds() ? tau : 0) / plain : 0);
     return std::max({face_, tauStuds > 0 ? tau / tauStuds : 0, plain > 0 ? tauOuter / plain : 0});
 }
 
@@ -256,9 +362,18 @@ Contour contourAt(const PunchingInput& in, double distance) {
     return out;
 }
 
-std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance) {
+std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance, bool open) {
     std::vector<Sample> kept;
-    measure(in, distance, edgesOf(in, std::max(2 * in.d, distance)).free, true, &kept);
+    if (open) {
+        // Pedaços soltos: o meio e as pernas até a borda.
+        measureOpen(in, distance, edgesOf(in, 2 * in.d), &kept);
+        std::sort(kept.begin(), kept.end(), [&, middle = std::array{(in.column.low()[0] + in.column.high()[0]) / 2, (in.column.low()[1] + in.column.high()[1]) / 2}](
+                                                const Sample& a, const Sample& b) {
+            return std::atan2(a.y - middle[1], a.x - middle[0]) < std::atan2(b.y - middle[1], b.x - middle[0]);
+        });
+    } else {
+        measure(in, distance, edgesOf(in, std::max(2 * in.d, distance)).free, true, &kept);
+    }
     std::vector<std::vector<Point2>> out;
     const auto apart = [](const Sample& a, const Sample& b) { return std::hypot(a.x - b.x, a.y - b.y) > 2 * (a.length + b.length); };
     for (std::size_t i = 0; i < kept.size(); ++i) {
@@ -278,33 +393,47 @@ PunchingResult checkPunching(const PunchingInput& in) {
     const double fcd = in.fck / 1.4;
     out.limitFace = 0.27 * (1 - in.fck / 250e6) * fcd;
     out.plain = plainPunching(in.fck, in.d, in.rho);
-    const auto worstAt = [&](double distance, const std::array<bool, 4>& free, Contour* kept, bool record) {
+    const Edges near = edgesOf(in, 2 * in.d);
+    bool open = overhangs(in, near);
+    const auto worstAt = [&](double distance, Contour* kept, bool record) {
         double worst = -1;
+        const Geometry at = geometryAt(in, distance, near, open);
         for (const auto& c : in.cases) {
-            Contour contour;
-            const Stress s = stressAt(in, c, distance, free, &contour);
+            const Stress s = stressAt(in, c, at, near.free);
             if (s.tau <= worst) continue;
             worst = s.tau;
-            if (kept) *kept = contour;
-            if (record) out.force = s.force, out.moment = s.moment, out.share = s.share, out.worst = c.name;
+            if (kept) *kept = s.open ? *at.open : at.reduced;
+            if (record) out.force = s.force, out.moment = s.moment, out.share = s.share, out.worst = c.name, out.open = s.open;
         }
         return std::max(worst, 0.0);
     };
-    const Edges near = edgesOf(in, 2 * in.d);
     out.freeSides = near.free;
     const bool alongX = near.free[0] || near.free[1], alongY = near.free[2] || near.free[3];
     out.place = alongX && alongY ? ColumnPlace::Corner : alongX || alongY ? ColumnPlace::Edge : ColumnPlace::Inner;
-    out.tauFace = worstAt(0, near.free, &out.face, false);
-    out.tau = worstAt(2 * in.d, near.free, &out.critical, true);
+    const bool relieved = std::any_of(in.cases.begin(), in.cases.end(), [](const auto& c) { return c.relief > 0; });
+    const auto measureAll = [&] {
+        out.nearer = 0;
+        out.tauFace = worstAt(0, &out.face, false);
+        out.tau = worstAt(2 * in.d, &out.critical, true);
+        if (!relieved) return;
+        for (double a = 0.5 * in.d; a < 1.9 * in.d; a += 0.25 * in.d) {
+            const double same = worstAt(a, nullptr, false) * a / (2 * in.d);
+            if (same > out.tau) worstAt(a, nullptr, true), out.tau = same, out.nearer = a;
+        }
+    };
+    measureAll();
+    out.bare = out.tau;
+    // Os conectores seguem o contorno reduzido da norma.
+    if (open && out.needsStuds()) open = false, measureAll();
     // Borda um pouco além de 2d: o contorno que vai reto até ela pode ser menor que o fechado.
     const Edges far = edgesOf(in, 8 * in.d);
     for (std::size_t k = 0; k < 4; ++k) {
         if (near.free[k] || !far.free[k]) continue;
         const std::size_t axis = k / 2;
-        const double open = 2 * (in.column.side(static_cast<int>(axis)) + far.gap[k]) + in.column.side(static_cast<int>(1 - axis)) + 2 * kPi * in.d;
-        if (out.place != ColumnPlace::Inner || open >= out.critical.length || !(out.critical.length > 0)) continue;
-        out.tau *= out.critical.length / open;
-        out.critical.length = open;
+        const double wide = 2 * (in.column.side(static_cast<int>(axis)) + far.gap[k]) + in.column.side(static_cast<int>(1 - axis)) + 2 * kPi * in.d;
+        if (out.place != ColumnPlace::Inner || wide >= out.critical.length || !(out.critical.length > 0)) continue;
+        out.tau *= out.critical.length / wide;
+        out.critical.length = wide, out.bare = out.tau;
     }
     if (out.tauFace > out.limitFace * (1 + 1e-9))
         out.failures.push_back("esmaga junto ao pilar: aumente a espessura, o pilar ou o fck");
@@ -323,8 +452,7 @@ PunchingResult checkPunching(const PunchingInput& in) {
     s.required = std::max(0.0, out.tau - own) * out.critical.length * s.spacing / (1.5 * s.fywd);
     constexpr int kMostLayers = 12;
     for (s.layers = 3; s.layers <= kMostLayers; ++s.layers) {
-        const Edges around = edgesOf(in, 2 * in.d);
-        out.tauOuter = worstAt(s.reach() + 2 * in.d, around.free, &out.outer, false);
+        out.tauOuter = worstAt(s.reach() + 2 * in.d, &out.outer, false);
         if (out.tauOuter <= out.plain * (1 + 1e-9)) break;
     }
     if (s.layers > kMostLayers) {

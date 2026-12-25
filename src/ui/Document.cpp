@@ -908,6 +908,13 @@ foundations::Loads Document::footingLoads(const model::StructuralModel& m, const
         return footingLoads(node, column);
     };
     auto out = of(f.node);
+    if (f.elastic()) {
+        for (int node : f.others) {
+            auto other = of(node);
+            out.others.push_back({std::move(other.soil), std::move(other.ultimate), other.starter});
+        }
+        return out;
+    }
     if (f.kind == FootingKind::Boundary || f.kind == FootingKind::Combined) {
         auto other = of(f.partner);
         // Viga de equilíbrio que chega a um pilar da associada: o alívio é desprezado; o acréscimo, não.
@@ -963,7 +970,40 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes,
     std::vector<int> places;
     const bool limitX = limitSide < 2;
     const int inward = limitSide % 2 ? -1 : 1;  // para dentro do terreno
-    if (data.kind == FootingKind::Combined) {
+    // Sapata corrida e radier: os outros pilares de cada fundação, pelo nó que a identifica.
+    std::map<int, std::vector<int>> shared;
+    if (data.elastic()) {
+        const auto& m = project_.model;
+        std::vector<int> all;
+        for (const auto& [node, support] : m.supports())
+            if (nodes.isEmpty() ? foundations::checkNode(m, node).empty() : nodes.contains(node)) all.push_back(node);
+        const bool strip = data.kind == FootingKind::Strip, alongX = limitSide == 0;
+        // Uma por cota e, na corrida, por alinhamento.
+        const auto place = [&](int node) {
+            const auto p = m.point3d(node);
+            const auto round = [](double v) { return std::lround(v * 50); };
+            return std::array<long, 2>{round(p.z), strip ? round(alongX ? p.y : p.x) : 0};
+        };
+        std::map<std::array<long, 2>, std::vector<int>> lines;
+        for (int node : all) lines[place(node)].push_back(node);
+        for (auto& [key, line] : lines) {
+            std::sort(line.begin(), line.end(), [&](int a, int b) {
+                const auto p = m.point3d(a), q = m.point3d(b);
+                return std::abs(p.y - q.y) > 0.011 ? p.y < q.y : p.x < q.x;
+            });
+            if (strip && line.size() < 2) {
+                if (!nodes.isEmpty()) emit message(tr("N%1 ficou de fora: não há outro pilar escolhido no mesmo alinhamento.").arg(line.front()));
+                continue;
+            }
+            places.push_back(line.front());
+            shared[line.front()].assign(line.begin() + 1, line.end());
+        }
+        if (places.empty()) {
+            refuse(strip ? "A sapata corrida precisa de dois ou mais pilares alinhados na direção escolhida."
+                         : "Não há apoio de pilar para o radier.");
+            return 0;
+        }
+    } else if (data.kind == FootingKind::Combined) {
         places = {data.node};
     } else if (data.kind == FootingKind::Boundary && nodes.isEmpty()) {
         // Os pilares a menos de 50 cm do mais próximo da divisa.
@@ -1008,6 +1048,20 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes,
     for (int node : places) {
         auto footing = data;
         footing.id = 0, footing.node = node, footing.material = material;
+        if (const auto found = shared.find(node); found != shared.end()) {
+            footing.others = found->second;
+            // Os pilares só podem ter esta fundação.
+            for (int id = next.footingUnder(node); id && next.footings().at(id).node != node; id = next.footingUnder(node)) {
+                replaced << QString::fromStdString(foundations::nameOf(next.footings().at(id)));
+                next.removeFooting(id);
+            }
+            for (int other : footing.others)
+                while (const int id = next.footingUnder(other)) {
+                    if (next.footings().at(id).node == node) break;
+                    replaced << QString::fromStdString(foundations::nameOf(next.footings().at(id)));
+                    next.removeFooting(id);
+                }
+        }
         if (const int old = next.footingAt(node)) footing.group = next.footings().at(old).group;
         std::string why = foundations::checkNode(next, node);
         if (why.empty() && footing.kind == FootingKind::Boundary && !footing.partner) {
@@ -1036,7 +1090,7 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes,
         undo_.endMacro();
     }
     if (created) emit message(tr("%1 fundação(ões) dimensionada(s).").arg(created));
-    if (created && !replaced.isEmpty()) emit message(tr("A sapata associada tomou o lugar de %1.").arg(replaced.join(", ")));
+    if (created && !replaced.isEmpty()) emit message(tr("A fundação nova tomou o lugar de %1.").arg(replaced.join(", ")));
     for (const auto& text : refused) emit message(tr("Fundação não criada. %1").arg(text));
     return created;
 }

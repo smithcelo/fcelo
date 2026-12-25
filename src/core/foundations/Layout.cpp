@@ -90,6 +90,37 @@ Layout layoutOf(const model::StructuralModel& m, const Footing& f) {
         out.area = areaOf(out.outline), out.volume = out.area * f.h;
         return out;
     }
+    if (f.elastic()) {
+        const auto origin = m.nodes().count(f.node) ? m.point3d(f.node) : model::Point3{};
+        std::vector<model::NodeId> nodes{f.node};
+        nodes.insert(nodes.end(), f.others.begin(), f.others.end());
+        bool lineX = true, lineY = true;
+        for (model::NodeId node : nodes) {
+            Column own;
+            if (!out.error.empty()) break;
+            if (const auto why = columnAt(m, node, own); !why.empty()) {
+                out.error = "No pilar do nó N" + std::to_string(node) + ": " + why;
+                break;
+            }
+            const auto at = m.point3d(node);
+            if (std::abs(at.z - origin.z) > 1e-4) out.error = "Os apoios precisam estar na mesma cota.";
+            lineX = lineX && std::abs(at.y - origin.y) < 0.011, lineY = lineY && std::abs(at.x - origin.x) < 0.011;
+            out.pillars.push_back({node, own.id, at.x - origin.x, at.y - origin.y, own.ap, own.bp, own.round});
+        }
+        out.cx = f.shift, out.cy = f.shiftY;
+        out.volume = f.a * f.b * f.h;
+        if (f.kind == FootingKind::Strip) {
+            if (out.error.empty() && lineX == lineY) out.error = "Os pilares da sapata corrida precisam estar alinhados em X ou em Y.";
+            out.beam = true, out.alongX = lineX, out.height = f.beamHeight;
+            (out.alongX ? out.cy : out.cx) = 0;
+            const double length = out.alongX ? f.a : f.b, centre = out.alongX ? out.cx : out.cy;
+            out.from = centre - length / 2, out.to = centre + length / 2;
+            out.volume += f.beamWidth * std::max(0.0, f.beamHeight - f.h) * length;
+        }
+        out.outline = box(out.cx - f.a / 2, out.cy - f.b / 2, out.cx + f.a / 2, out.cy + f.b / 2);
+        out.area = f.a * f.b;
+        return out;
+    }
     if (f.kind != FootingKind::Isolated) {
         out.beam = true, out.height = f.beamHeight;
         Column other;

@@ -156,6 +156,7 @@ public:
     std::map<NodeId, SoilSpring> soilSprings() const;
     bool insertFooting(const Footing& footing);  // ao abrir arquivos
     int footingAt(NodeId node) const;            // 0 = sem sapata
+    int footingUnder(NodeId node) const;         // conta também os outros pilares de uma fundação comum
     // Support vazio remove o apoio.
     std::optional<std::string> setSupport(NodeId node, Support support);
     std::optional<std::string> setHinge(NodeId node, bool hinge);
