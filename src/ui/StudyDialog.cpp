@@ -47,7 +47,10 @@ QString change(double before, double after) {
 }
 QString size(const sizing::Shape& s) { return plain(std::round(s.b * 1000) / 10) + " × " + plain(std::round(s.h * 1000) / 10); }
 QString before(const StudyChange& c) { return (c.varied ? "varia, " : "") + size(c.before); }
-bool changed(const StudyChange& c) { return std::abs(c.before.b - c.after.b) > 1e-6 || std::abs(c.before.h - c.after.h) > 1e-6; }
+bool changed(const StudyChange& c) { return c.alters(); }
+QString after(const StudyChange& c) {
+    return c.upper.b > 0 ? QString("%1; %2 acima de %3 m").arg(size(c.after), size(c.upper), number(c.above, 2)) : size(c.after);
+}
 QString cell(const QString& text, const char* align = "right") { return QString("<td align=\"%1\">%2</td>").arg(align, text); }
 
 QString headlineOf(const StudyResult& r) {
@@ -115,7 +118,7 @@ std::vector<QStringList> amountRows(const StudyResult& r) {
     if (r.before.drift > 0) out.push_back({"Deslocamento do vento / limite", number(100 * r.before.drift) + "%", number(100 * r.after.drift) + "%", ""});
     for (const auto& s : r.slabs)
         if (std::abs(s.before - s.after) > 1e-6)
-            out.push_back({QString("Espessura de %1 laje(s)").arg(s.count), number(100 * s.before, 0) + " cm", number(100 * s.after, 0) + " cm", change(s.before, s.after)});
+            out.push_back({QString(s.joist ? "Altura de %1 laje(s) treliçada(s)" : "Espessura de %1 laje(s)").arg(s.count), number(100 * s.before, 0) + " cm", number(100 * s.after, 0) + " cm", change(s.before, s.after)});
     if (r.classBefore != r.classAfter) out.push_back({"Concreto da estrutura", QString("C%1").arg(r.classBefore), QString("C%1").arg(r.classAfter), ""});
     out.push_back({"Verificações que não atendem", QString::number(r.before.failing.size()), QString::number(r.after.failing.size()), ""});
     return out;
@@ -129,7 +132,7 @@ std::vector<QStringList> scenarioRows(const StudyResult& r) {
 std::vector<QStringList> pieceRows(const StudyResult& r) {
     std::vector<QStringList> out;
     for (const auto& c : r.changes)
-        out.push_back({QString::fromStdString(c.name), before(c), size(c.after), reais(c.costBefore), reais(c.costAfter),
+        out.push_back({QString::fromStdString(c.name), before(c), after(c), reais(c.costBefore), reais(c.costAfter),
                        change(c.costBefore, c.costAfter), c.column ? number(100 * c.usage) + "%" : "—"});
     return out;
 }
@@ -214,7 +217,7 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     };
     beams_ = box(tr("Vigas"), "studyBeams", settings_.beams);
     columns_ = box(tr("Pilares"), "studyColumns", settings_.columns);
-    slabs_ = box(tr("Espessura das lajes maciças"), "studySlabs", settings_.slabs && !m.slabs().empty());
+    slabs_ = box(tr("Altura das lajes maciças e treliçadas"), "studySlabs", settings_.slabs && !m.slabs().empty());
     slabs_->setEnabled(!m.slabs().empty());
     footings_ = box(tr("Fundações acompanham"), "studyFootings", settings_.footings && !m.footings().empty());
     footings_->setEnabled(!m.footings().empty());
@@ -222,6 +225,8 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     beamWidth_ = box(tr("Manter a largura das vigas"), "studyBeamWidth", settings_.keepBeamWidth);
     beamWidth_->setToolTip(tr("A largura costuma vir da parede ou da arquitetura."));
     columnWidth_ = box(tr("Manter a largura dos pilares"), "studyColumnWidth", settings_.keepColumnWidth);
+    stepped_ = box(tr("Pilares menores nos andares de cima"), "studyStepColumns", settings_.stepColumns);
+    stepped_->setToolTip(tr("Depois da busca principal, testa seções menores a partir de cada piso, já com arranques e emendas."));
     double tallest = 0;
     int fck = 0;
     for (const bool column : {false, true})
@@ -239,11 +244,12 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     step_ = edit("studyStep", plain(settings_.classStep), tr("Quanto o m³ encarece a cada 5 MPa de fck. No SINAPI de 10/2026 fica perto de R$ 20."));
     steel_ = edit("studySteel", plain(settings_.prices.steel), tr("Cortado, dobrado e montado."));
     form_ = edit("studyForm", plain(settings_.prices.form), tr("Por m² de superfície, já com o reaproveitamento."));
+    filler_ = edit("studyFiller", plain(settings_.filler), tr("Enchimento das lajes treliçadas, por m³. É só um valor de partida: troque pelo da sua obra."));
     minutes_ = edit("studyMinutes", plain(settings_.refineSeconds / 60), tr("Tempo máximo da busca fina, que testa trocas uma a uma depois da busca principal. 0 desliga."));
 
     auto* what = new QGroupBox(tr("O que pode mudar"));
     auto* whatLayout = new QVBoxLayout(what);
-    for (auto* w : {beams_, columns_, slabs_, footings_, beamWidth_, columnWidth_}) whatLayout->addWidget(w);
+    for (auto* w : {beams_, columns_, slabs_, footings_, beamWidth_, columnWidth_, stepped_}) whatLayout->addWidget(w);
     auto* limits = new QGroupBox(tr("Limites"));
     auto* limitsLayout = new QFormLayout(limits);
     limitsLayout->addRow(tr("Altura máx. das vigas (cm)"), maxBeam_);
@@ -256,6 +262,7 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     pricesLayout->addRow(tr("Cada +5 MPa (m³)"), step_);
     pricesLayout->addRow(tr("Aço (kg)"), steel_);
     pricesLayout->addRow(tr("Fôrma (m²)"), form_);
+    pricesLayout->addRow(tr("Enchimento (m³)"), filler_);
     auto* grades = new QGroupBox(tr("Testar também o concreto"));
     auto* gradesLayout = new QGridLayout(grades);
     int place = 0;
@@ -418,7 +425,7 @@ bool StudyDialog::readSettings() {
     };
     auto& s = settings_;
     if (!read(concrete_, s.prices.concrete, 1, 0, 1e5) || !read(step_, s.classStep, 1, 0, 1e4) || !read(steel_, s.prices.steel, 1, 0, 1e4) ||
-        !read(form_, s.prices.form, 1, 0, 1e4) || !read(minSlab_, s.minSlab, 0.01, 7, 40) || !read(minutes_, s.refineSeconds, 60, 0, 600))
+        !read(form_, s.prices.form, 1, 0, 1e4) || !read(filler_, s.filler, 1, 0, 1e4) || !read(minSlab_, s.minSlab, 0.01, 7, 40) || !read(minutes_, s.refineSeconds, 60, 0, 600))
         return false;
     s.maxBeam = 0;
     if (!maxBeam_->text().trimmed().isEmpty() && !read(maxBeam_, s.maxBeam, 0.01, 25, 200)) return false;
@@ -432,6 +439,7 @@ bool StudyDialog::readSettings() {
         return false;
     }
     s.keepBeamWidth = beamWidth_->isChecked(), s.keepColumnWidth = columnWidth_->isChecked();
+    s.stepColumns = stepped_->isChecked();
     s.beamTypes = beamTypes_->currentData().toInt(), s.columnTypes = columnTypes_->currentData().toInt();
     s.classes.clear();
     for (const auto* b : classes_)

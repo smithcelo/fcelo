@@ -63,8 +63,15 @@ std::vector<Shape> candidates(bool column, double width, double tallest) {
     return out;
 }
 
+// Mudança de seção de um pilar: da barra "from" (de baixo para cima) em diante.
+struct Step {
+    int from = 0;  // 0 = não muda
+    Shape shape;
+    bool operator==(const Step&) const = default;
+};
 struct State {
     std::vector<Shape> shapes;    // por peça; zero = a do projeto, trecho a trecho
+    std::vector<Step> steps;      // por peça
     std::vector<double> slabs;    // por grupo
     int fck = 0;                  // MPa; 0 = o do projeto
     bool operator==(const State&) const = default;
@@ -109,6 +116,7 @@ private:
         std::map<Key, Tried> table;          // com os esforços do último cálculo
     };
     struct Group {
+        bool joist = false;
         double thickness = 0;
         std::vector<int> slabs;
         std::vector<double> options;
@@ -154,6 +162,9 @@ private:
     std::vector<double> chooseSlabs(const State& now, bool all);
     std::vector<Shape> pick(const State& now, Reach reach);
     State slender(const State& from, double share) const;
+    // Afina os pilares nos andares de cima, partindo da melhor solução de seção única.
+    void stagger(State& best, StudyPoint& point);
+    std::vector<std::pair<double, Step>> stepsFor(const State& now, std::size_t index, StructuralModel& m) const;
     void pinFor(const State& now, const StudyPoint& here);
     // Troca tudo de uma vez pela melhor escolha, recalcula e repete até as seções pararem de mudar.
     // near: o ponto de partida já é bom, e a primeira rodada olha só as promissoras.
@@ -234,19 +245,29 @@ bool Study::prepare() {
     if (!outside.empty()) outside_.push_back(base_.elementNames(outside));
     if (set_.slabs)
         for (const auto& [id, slab] : base_.slabs()) {
-            if (slab.kind != model::SlabKind::Solid) continue;
+            const bool joist = slab.kind == model::SlabKind::Joist;
+            if (slab.kind != model::SlabKind::Solid && !(joist && set_.joists)) continue;
             // Mesmo grupo: a mesma espessura e as mesmas cargas de hoje.
             auto found = std::find_if(groups_.begin(), groups_.end(), [&, &slab = slab](const Group& g) {
                 const auto& o = base_.slabs().at(g.slabs.front());
-                return std::abs(o.thickness - slab.thickness) < 1e-6 && o.finishes == slab.finishes && o.live == slab.live;
+                return g.joist == joist && (!joist || o.ribs == slab.ribs) && std::abs(o.thickness - slab.thickness) < 1e-6 && o.finishes == slab.finishes && o.live == slab.live;
             });
             if (found == groups_.end()) {
-                groups_.push_back({slab.thickness, {}, {}});
+                groups_.push_back({joist, slab.thickness, {}, {}, {}});
                 found = groups_.end() - 1;
             }
             found->slabs.push_back(id);
         }
     for (auto& g : groups_) {
+        if (g.joist) {
+            // As alturas de enchimento de catálogo, mais a capa que a laje tem.
+            const double topping = base_.slabs().at(g.slabs.front()).ribs.topping;
+            for (double fill : {0.08, 0.12, 0.16, 0.20, 0.25, 0.30}) g.options.push_back(std::round((fill + topping) * 1000) / 1000);
+            if (std::none_of(g.options.begin(), g.options.end(), [&](double h) { return std::abs(h - g.thickness) < 1e-6; }))
+                g.options.push_back(g.thickness);
+            std::sort(g.options.begin(), g.options.end());
+            continue;
+        }
         const int from = static_cast<int>(std::lround(std::min(set_.minSlab, g.thickness) * 100));
         const int to = std::max(20, static_cast<int>(std::lround(g.thickness * 100)));
         for (int h = std::max(7, from); h <= to; ++h) g.options.push_back(h / 100.0);
@@ -261,12 +282,16 @@ bool Study::prepare() {
 StructuralModel Study::build(const State& s) const {
     StructuralModel m = base_;
     for (std::size_t i = 0; i < items_.size(); ++i) {
-        if (kept(s, i)) continue;
+        const Step& step = s.steps[i];
+        if (kept(s, i) && step.from == 0) continue;
         const auto& own = items_[i].member.detail;
+        const Shape low = shapeOf(s, i);
+        const auto wanted = [&](std::size_t k) { return step.from > 0 && static_cast<int>(k) >= step.from ? step.shape : low; };
         bool changes = false;
-        for (int bar : own.elements) changes = changes || !sizing::hasShape(m, bar, s.shapes[i]);
+        for (std::size_t k = 0; k < own.elements.size(); ++k) changes = changes || !sizing::hasShape(m, own.elements[k], wanted(k));
         if (!changes) continue;
-        if (const int section = sizing::sectionFor(m, s.shapes[i])) m.assign(own.elements, std::nullopt, section);
+        for (std::size_t k = 0; k < own.elements.size(); ++k)
+            if (const int section = sizing::sectionFor(m, wanted(k))) m.assign({own.elements[k]}, std::nullopt, section);
         auto detail = m.details().at(own.id);
         // As bitolas escolhidas à mão eram para a outra seção.
         detail.params.phiBottom = detail.params.phiTop = detail.params.phiStirrup = detail.params.phiBottom2 = detail.params.phiTop2 = 0;
@@ -278,6 +303,7 @@ StructuralModel Study::build(const State& s) const {
             auto slab = m.slabs().at(id);
             if (std::abs(slab.thickness - s.slabs[g]) < 1e-9) continue;
             slab.thickness = s.slabs[g];
+            if (groups_[g].joist) slab.ribs.truss.clear();  // a treliça acompanha a altura
             m.putSlab(slab);
         }
     if (s.fck > 0) {
@@ -401,6 +427,9 @@ StudyPoint Study::measure() {
         const double area = shape->area();
         add(StudyBill::Slabs, {slabs::slabVolumes(slab, *shape).concrete, d.steelMass + d.ribs.trussMass,
                                slab.kind == model::SlabKind::Joist ? 0 : area}, fckOfMaterial(slab.material));
+        // O enchimento faz as vezes da fôrma: entra na mesma conta.
+        if (slab.kind == model::SlabKind::Joist)
+            out.bill.money[StudyBill::Slabs][2] += slabs::slabVolumes(slab, *shape).filler * set_.filler;
     }
     for (const auto& [id, d] : doc_.footingDesigns()) {
         const auto& f = m.footings().at(id);
@@ -638,6 +667,7 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
         for (int id : groups_[g].slabs) {
             auto slab = copy.slabs().at(id);
             slab.thickness = h;
+            if (groups_[g].joist && std::abs(h - groups_[g].thickness) > 1e-6) slab.ribs.truss.clear();
             copy.putSlab(slab);
         }
         return copy;
@@ -654,8 +684,9 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
             if (!shape) continue;
             const auto material = copy.materials().find(slab.material);
             const double fck = material == copy.materials().end() ? 25 : material->second.strengthCompression / 1e6;
-            const auto money = moneyOf({slabs::slabVolumes(slab, *shape).concrete, d.steelMass + d.ribs.trussMass, 0}, fck, set_.prices);
-            out.second += money[0] + money[1];
+            const auto volumes = slabs::slabVolumes(slab, *shape);
+            const auto money = moneyOf({volumes.concrete, d.steelMass + d.ribs.trussMass, 0}, fck, set_.prices);
+            out.second += money[0] + money[1] + (slab.kind == model::SlabKind::Joist ? volumes.filler * set_.filler : 0);
         }
         return out;
     };
@@ -663,7 +694,7 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
         std::vector<double> options;
         for (double h : groups_[g].options)
             // Depois da primeira busca completa, só as vizinhas.
-            if (!groups_[g].banned.count(static_cast<int>(std::lround(h * 1000))) && (all || std::abs(h - now.slabs[g]) < 0.0101))
+            if (!groups_[g].banned.count(static_cast<int>(std::lround(h * 1000))) && (all || std::abs(h - now.slabs[g]) < (groups_[g].joist ? 0.0501 : 0.0101)))
                 options.push_back(h);
         std::sort(options.begin(), options.end());
         std::vector<Value> values(options.size());
@@ -816,13 +847,23 @@ std::vector<Study::Move> Study::moves(const State& now) {
         return found == item.table.end() ? std::optional<double>() : costOf(item, now, s, found->second.steel, set_.prices);
     };
     // Lajes: 1 cm para cada lado.
-    for (std::size_t g = 0; g < groups_.size(); ++g)
+    for (std::size_t g = 0; g < groups_.size(); ++g) {
+        if (groups_[g].joist) {
+            // Treliçadas: a altura de catálogo logo abaixo e a logo acima.
+            const auto& o = groups_[g].options;
+            const auto at = std::find_if(o.begin(), o.end(), [&](double v) { return std::abs(v - now.slabs[g]) < 1e-6; });
+            if (at == o.end()) continue;
+            if (at != o.begin()) out.push_back({{}, static_cast<int>(g), *std::prev(at), -1e9});
+            if (std::next(at) != o.end()) out.push_back({{}, static_cast<int>(g), *std::next(at), -1e9});
+            continue;
+        }
         for (double step : {-0.01, 0.01}) {
             const double h = std::round((now.slabs[g] + step) * 1000) / 1000;
             const auto& o = groups_[g].options;
             if (std::none_of(o.begin(), o.end(), [&](double v) { return std::abs(v - h) < 1e-6; })) continue;
             out.push_back({{}, static_cast<int>(g), h, -1e9});
         }
+    }
     // Todas as peças de uma mesma seção, juntas.
     std::map<std::pair<bool, Key>, std::vector<std::size_t>> kinds;
     for (std::size_t i = 0; i < items_.size(); ++i)
@@ -946,7 +987,143 @@ bool Study::refine(State& best, StudyPoint& point) {
     }
 }
 
-void Study::review(const State& best, StudyResult& out) {
+// As mudanças de seção de um pilar que custam menos que a seção única, com os esforços do último
+// cálculo, da melhor para a pior. O detalhamento já traz arranques, emendas e barras que param.
+std::vector<std::pair<double, Step>> Study::stepsFor(const State& now, std::size_t index, StructuralModel& m) const {
+    std::vector<std::pair<double, Step>> out;
+    const Item& item = items_[index];
+    const auto& bars = item.member.detail.elements;
+    const Shape low = shapeOf(now, index);
+    const auto foot = [&](int bar) {
+        const auto& e = m.elements().at(bar);
+        return m.point3d(e.start).z < m.point3d(e.end).z ? e.start : e.end;
+    };
+    // Só onde chega viga; em prédio alto, em três alturas.
+    std::vector<int> cuts;
+    for (std::size_t k = 1; k < bars.size(); ++k) {
+        const auto around = m.elementsOf(foot(bars[k]));
+        if (std::any_of(around.begin(), around.end(), [&](int id) { return m.level(id); })) cuts.push_back(static_cast<int>(k));
+    }
+    if (cuts.size() > 4) {
+        const auto n = cuts.size();
+        cuts = {cuts[n / 4], cuts[n / 2], cuts[3 * n / 4]};
+    }
+    std::set<Key> used;
+    for (std::size_t i = 0; i < items_.size(); ++i)
+        if (items_[i].column) used.insert(keyOf(shapeOf(now, i)));
+    std::vector<Shape> uppers;
+    for (const auto& s : candidates(true, set_.keepColumnWidth ? low.b : 0, 0)) {
+        if (s.b > low.b + 1e-6 || s.h > low.h + 1e-6 || same(s, low)) continue;
+        if (set_.columnTypes > 0 && !used.count(keyOf(s)) && static_cast<int>(used.size()) >= set_.columnTypes) continue;
+        uppers.push_back(s);
+    }
+    const auto costOfParts = [&](int from, const Shape& up, double steel) {
+        double sum = 0;
+        for (std::size_t k = 0; k < bars.size(); ++k) {
+            const Shape& s = from > 0 && static_cast<int>(k) >= from ? up : low;
+            sizing::Member part;
+            part.length = m.length(bars[k]);
+            const auto money = moneyOf(sizing::consumption(part, s, true, 0), fckOf(item, now), set_.prices);
+            sum += money[0] + money[2];
+        }
+        return sum + steel * set_.prices.steel;
+    };
+    const auto lowSection = sizing::sectionFor(m, low);
+    std::vector<int> was;
+    for (int bar : bars) was.push_back(m.elements().at(bar).section);
+    auto detail = m.details().at(item.member.detail.id);
+    detail.params.phiBottom = detail.params.phiStirrup = 0;
+    detail.barsB = detail.barsH = 0;
+    const auto designed = [&](int from, const Shape& up) -> std::optional<double> {
+        const int section = from > 0 ? sizing::sectionFor(m, up) : lowSection;
+        for (std::size_t k = 0; k < bars.size(); ++k)
+            m.assign({bars[k]}, std::nullopt, from > 0 && static_cast<int>(k) >= from ? section : lowSection);
+        const auto d = doc_.tryColumn(m, detail);
+        for (std::size_t k = 0; k < bars.size(); ++k) m.assign({bars[k]}, std::nullopt, was[k]);
+        if (!d.ok()) return std::nullopt;
+        return costOfParts(from, up, d.steelMass + d.stirrupMass);
+    };
+    const auto whole = designed(0, low);
+    if (!whole) return out;
+    for (int from : cuts) {
+        auto order = uppers;
+        std::sort(order.begin(), order.end(), [&](const Shape& a, const Shape& b) { return costOfParts(from, a, 0) < costOfParts(from, b, 0); });
+        // As mais baratas que passam: depois de três, as maiores só pesam mais.
+        int passed = 0;
+        for (const auto& up : order) {
+            if (passed >= 3 || costOfParts(from, up, 0) >= *whole) break;
+            const auto cost = designed(from, up);
+            if (!cost) continue;
+            ++passed;
+            if (*cost < *whole * (1 - 1e-6)) out.push_back({*cost - *whole, Step{from, up}});
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    if (out.size() > 4) out.resize(4);
+    return out;
+}
+
+void Study::stagger(State& best, StudyPoint& point) {
+    if (!set_.columns || !set_.stepColumns) return;
+    const auto start = std::chrono::steady_clock::now();
+    // Tempo próprio, além do da busca fina: poucas voltas bastam.
+    const double limit = std::max(20.0, 0.5 * set_.refineSeconds);
+    const auto late = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > limit; };
+    for (int round = 1; round <= 3 && !late(); ++round) {
+        if (!tell("Pilares menores nos andares de cima, rodada " + std::to_string(round), &point)) return;
+        evaluate(best);
+        std::vector<std::size_t> who;
+        for (std::size_t i = 0; i < items_.size(); ++i)
+            if (items_[i].column && !items_[i].fixed && best.steps[i].from == 0 && items_[i].member.detail.elements.size() > 1 &&
+                !(kept(best, i) && items_[i].member.mixed))
+                who.push_back(i);
+        std::vector<std::vector<std::pair<double, Step>>> found(who.size());
+        std::atomic<std::size_t> next{0};
+        std::vector<std::future<void>> running;
+        const std::size_t workers = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), std::max<std::size_t>(who.size(), 1));
+        for (std::size_t w = 0; w < workers; ++w)
+            running.push_back(std::async(std::launch::async, [&] {
+                StructuralModel m = doc_.model();
+                for (std::size_t k = next++; k < who.size(); k = next++) found[k] = stepsFor(best, who[k], m);
+            }));
+        for (auto& r : running) r.get();
+        trials_ += static_cast<int>(who.size());
+        std::vector<std::size_t> order;
+        for (std::size_t k = 0; k < who.size(); ++k)
+            if (!found[k].empty()) order.push_back(k);
+        std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return found[a].front().first < found[b].front().first; });
+        if (order.empty()) return;
+        bool gained = false;
+        const auto attempt = [&](const State& s) {
+            const auto here = evaluate(s);
+            if (!(meritOf(here) < meritOf(point))) return false;
+            best = s, point = here;
+            return gained = true;
+        };
+        // Todos de uma vez; se algo reprovar, metade, e assim por diante; por fim, um a um.
+        bool grouped = false;
+        for (std::size_t many = order.size(); many > 1 && !grouped && !late(); many /= 2) {
+            State s = best;
+            for (std::size_t k = 0; k < many; ++k) s.steps[who[order[k]]] = found[order[k]].front().second;
+            grouped = attempt(s);
+            if (!tell({}, &point)) return;
+        }
+        if (!grouped)
+            for (std::size_t k : order)
+                for (const auto& [saving, step] : found[k]) {
+                    if (late() || !tell({}, &point)) return;
+                    State s = best;
+                    s.steps[who[k]] = step;
+                    if (attempt(s)) break;
+                }
+        if (!gained) return;
+    }
+}
+
+void Study::review(const State& solution, StudyResult& out) {
+    // Preços e número de seções comparam as peças com uma seção só.
+    State best = solution;
+    best.steps.assign(items_.size(), {});
     evaluate(best);
     for (auto& item : items_) item.table.clear(), item.release();
     const auto& p = set_.prices;
@@ -1001,13 +1178,14 @@ StudyResult Study::run() {
     StudyResult out;
     tell("Preparando", nullptr);
     if (!prepare()) {
-        out.error = "Não há vigas ou pilares de concreto nem lajes maciças para estudar.";
+        out.error = "Não há vigas ou pilares de concreto nem lajes para estudar.";
         return out;
     }
     out.original = original_;
     out.outside = outside_;
     State first;
     first.shapes.assign(items_.size(), {});
+    first.steps.assign(items_.size(), {});
     for (const auto& g : groups_) first.slabs.push_back(g.thickness);
 
     // Como está hoje, com as fundações de hoje.
@@ -1088,6 +1266,7 @@ StudyResult Study::run() {
         if (stop_) break;
     }
     if (!stop_) out.local = refine(best, point);
+    if (!stop_) stagger(best, point);
     out.stopped = stop_;
     stop_ = false;
     progress_ = out.stopped ? StudyProgress{} : progress_;
@@ -1115,11 +1294,15 @@ StudyResult Study::run() {
         c.column = item.column, c.varied = item.member.mixed && kept(best, i);
         c.before = item.member.current, c.after = shapeOf(best, i);
         if (item.member.mixed && !kept(best, i)) c.varied = true;
+        if (const Step& step = best.steps[i]; step.from > 0) {
+            const auto& e = original_.elements().at(item.member.detail.elements[static_cast<std::size_t>(step.from)]);
+            c.upper = step.shape, c.above = std::min(original_.point3d(e.start).z, original_.point3d(e.end).z);
+        }
         c.costBefore = costBefore[i], c.costAfter = costAfter[i], c.usage = usage[i];
         out.changes.push_back(c);
     }
     for (std::size_t g = 0; g < groups_.size(); ++g)
-        out.slabs.push_back({groups_[g].thickness, best.slabs[g], static_cast<int>(groups_[g].slabs.size())});
+        out.slabs.push_back({groups_[g].thickness, best.slabs[g], static_cast<int>(groups_[g].slabs.size()), groups_[g].joist});
     // O que o número não diz sozinho.
     const auto note = [&](const std::string& text) { out.notes.push_back(text); };
     const auto actions = solver::actionsIn(original_);
@@ -1135,7 +1318,7 @@ StudyResult Study::run() {
     if (std::any_of(out.after.failing.begin(), out.after.failing.end(), [](const auto& f) { return f.text.find("Torção") != std::string::npos; }))
         note("Há vigas que não passam por torção em nenhuma altura testada. Se ela for só de compatibilidade, use antes Analisar > "
              "Reduzir a torção de compatibilidade; senão, libere a largura das vigas.");
-    if (std::any_of(out.slabs.begin(), out.slabs.end(), [&](const auto& s) { return s.after < s.before - 1e-6 && std::abs(s.after - set_.minSlab) < 1e-6; }))
+    if (std::any_of(out.slabs.begin(), out.slabs.end(), [&](const auto& s) { return !s.joist && s.after < s.before - 1e-6 && std::abs(s.after - set_.minSlab) < 1e-6; }))
         note("Há lajes na espessura mínima pedida (" + std::to_string(static_cast<int>(std::lround(set_.minSlab * 100))) +
              " cm): o limite, e não o cálculo, decidiu. Laje fina também pesa no ruído e na vibração, que não entram aqui.");
     if (doc_.analysisOptions().type == solver::AnalysisType::Linear && out.after.gammaZ > 1.09 && out.after.gammaZ < 1.1 + 1e-9)
@@ -1143,8 +1326,14 @@ StudyResult Study::run() {
              "limite passa a 1,30, e o estudo pode achar pilares menores.");
     if (set_.maxBeam > 0 && std::any_of(out.changes.begin(), out.changes.end(), [&](const auto& c) { return !c.column && c.after.h > set_.maxBeam - 1e-6; }))
         note("Há vigas na altura máxima pedida: com mais altura o custo pode cair.");
-    if (std::any_of(base_.slabs().begin(), base_.slabs().end(), [](const auto& s) { return s.second.ribbed(); }))
-        note("As lajes treliçadas e nervuradas ficam como estão; o preço do enchimento não entra.");
+    if (std::any_of(base_.slabs().begin(), base_.slabs().end(), [](const auto& s) { return s.second.kind == model::SlabKind::Joist; }))
+        note("Lajes treliçadas: alturas de catálogo (enchimento de 8 a 30 cm mais a capa), com o enchimento no preço informado. A fôrma e o "
+             "escoramento delas não entram.");
+    if (std::any_of(base_.slabs().begin(), base_.slabs().end(), [](const auto& s) { return s.second.ribbed() && s.second.kind != model::SlabKind::Joist; }))
+        note("As lajes nervuradas moldadas na obra ficam como estão.");
+    if (std::any_of(best.steps.begin(), best.steps.end(), [](const Step& s) { return s.from > 0; }))
+        note("Há pilares com seção menor nos andares de cima, centralizados. Para alinhar uma face, escolha no detalhamento: o momento do desvio "
+             "entra no cálculo e a peça precisa ser conferida de novo. Os preços e a curva de seções abaixo comparam pilares de seção única.");
     if (set_.footings && !original_.footings().empty())
         note("As fundações acompanham as cargas novas. Escavação, reaterro e estacas não entram no custo.");
     note("O custo não inclui as emendas do aço, as perdas de corte, o escoramento nem a mão de obra à parte.");

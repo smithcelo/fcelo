@@ -1,5 +1,7 @@
 // Otimização de custo do prédio inteiro (0.35.0).
 #include "core/materials/Presets.h"
+#include "core/slabs/Ribs.h"
+#include "core/slabs/SlabDesign.h"
 #include "ui/CostStudy.h"
 #include "ui/MainWindow.h"
 #include "ui/StudyDialog.h"
@@ -19,6 +21,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 
 using namespace viga::ui;
 namespace model = viga::model;
@@ -37,7 +40,7 @@ int concrete(model::StructuralModel& m, const char* name) {
 }
 
 // Prédio de dois vãos por um, dois pisos, com lajes maciças de 12 cm: seções folgadas.
-void building(Document& d, bool footings = false, double slabThickness = 0.12) {
+void building(Document& d, bool footings = false, double slabThickness = 0.12, int floors = 2, bool joist = false) {
     auto next = d.model();
     const int c25 = concrete(next, "C25");
     const int beam = sizing::sectionFor(next, {0.15, 0.60}), column = sizing::sectionFor(next, {0.30, 0.60});
@@ -53,7 +56,7 @@ void building(Document& d, bool footings = false, double slabThickness = 0.12) {
         EXPECT_FALSE(next.addElement(a, b, &id));
         EXPECT_FALSE(next.assign({id}, c25, section));
     };
-    for (int k = 0; k < 2; ++k)
+    for (int k = 0; k < floors; ++k)
         for (int j = 0; j < 2; ++j)
             for (int i = 0; i < 3; ++i) {
                 const int low = node(i, j, k), high = node(i, j, k + 1);
@@ -62,7 +65,7 @@ void building(Document& d, bool footings = false, double slabThickness = 0.12) {
                     EXPECT_FALSE(next.setSupport(low, model::kFixed3d));
                 }
             }
-    for (int k = 1; k <= 2; ++k) {
+    for (int k = 1; k <= floors; ++k) {
         for (int j = 0; j < 2; ++j)
             for (int i = 0; i < 2; ++i) {
                 const int a = node(i, j, k), b = node(i + 1, j, k);
@@ -77,6 +80,7 @@ void building(Document& d, bool footings = false, double slabThickness = 0.12) {
     d.restore(next);
     model::Slab slab;
     slab.material = c25, slab.thickness = slabThickness, slab.live = 2e3;
+    if (joist) slab.kind = model::SlabKind::Joist, slab.ribs.spacing = 0.49, slab.ribs.width = 0.10;
     ASSERT_TRUE(d.createSlabs(slab));
     if (footings) {
         model::Footing f;
@@ -227,6 +231,91 @@ TEST(CostStudy, BuildingGetsCheaperAndStillPasses) {
     for (std::size_t i = 1; i < r.history.size(); ++i) EXPECT_LE(r.history[i], r.history[i - 1] + 1e-6);
     // Sem vento, o estudo avisa.
     EXPECT_TRUE(std::any_of(r.notes.begin(), r.notes.end(), [](const auto& n) { return n.find("sem vento") != std::string::npos; }));
+}
+
+// Pilares menores nos andares de cima: só ficam se o prédio inteiro, recalculado com as emendas e
+// os arranques, sair mais barato e passar.
+TEST(CostStudy, ThinnerColumnsUpstairsPayOff) {
+    Document d;
+    building(d, false, 0.12, 6);
+    auto heavy = d.model();
+    for (const auto& [id, slab] : d.model().slabs()) {
+        auto own = slab;
+        own.live = 6e3;
+        heavy.putSlab(own);
+    }
+    d.restore(heavy);
+    auto set = quick();
+    set.slabs = set.beams = false;
+    set.stepColumns = false;
+    const auto same = studyCost(d.project(), set);
+    ASSERT_TRUE(same.error.empty()) << same.error;
+    for (const auto& c : same.changes) EXPECT_EQ(c.upper.b, 0);
+    set.stepColumns = true;
+    const auto r = studyCost(d.project(), set);
+    ASSERT_TRUE(r.after.ok()) << r.after.failing.front().text;
+    EXPECT_LT(r.after.bill.total(), same.after.bill.total());
+    int stepped = 0;
+    Document other;
+    other.adopt(d.project());
+    other.restore(r.model);
+    ASSERT_TRUE(other.analyze());
+    for (const auto& c : r.changes) {
+        if (!(c.upper.b > 0)) continue;
+        ++stepped;
+        EXPECT_LE(c.upper.b, c.after.b + 1e-9);
+        EXPECT_LE(c.upper.h, c.after.h + 1e-9);
+        EXPECT_LT(c.upper.b * c.upper.h, c.after.b * c.after.h);
+        EXPECT_NEAR(c.above / 3.0, std::round(c.above / 3.0), 1e-9);  // muda num piso
+    }
+    EXPECT_GT(stepped, 0);
+    double steel = 0;
+    for (const auto& [id, x] : other.columnDesigns()) {
+        EXPECT_TRUE(x.ok()) << id;
+        steel += x.steelMass + x.stirrupMass;
+    }
+    EXPECT_NEAR(steel, r.after.bill.use[StudyBill::Columns].steel, 0.01);
+    std::cout << "[ estudo ] uma seção R$ " << same.after.bill.total() << ", afinando R$ " << r.after.bill.total() << ", " << stepped
+              << " pilares, " << same.seconds << " s e " << r.seconds << " s\n";
+}
+
+// Altura das treliçadas: só alturas de catálogo, e a escolhida custa o mesmo ou menos que todas as outras.
+TEST(CostStudy, TrussedSlabHeightIsTheCheapestOfTheCatalogue) {
+    Document d;
+    building(d, false, 0.24, 2, true);
+    auto set = quick();
+    set.beams = set.columns = false;
+    const auto r = studyCost(d.project(), set);
+    ASSERT_TRUE(r.error.empty()) << r.error;
+    ASSERT_EQ(r.slabs.size(), 1u);
+    EXPECT_TRUE(r.slabs[0].joist);
+    ASSERT_TRUE(r.after.ok()) << r.after.failing.front().text;
+    EXPECT_LT(r.slabs[0].after, 0.24);
+    double best = 1e30, chosen = 0;
+    for (double h : {0.12, 0.16, 0.20, 0.24, 0.29, 0.34}) {
+        Document other;
+        building(other, false, h, 2, true);
+        ASSERT_TRUE(other.analyze());
+        double steel = 0;
+        bool ok = true;
+        for (const auto& x : other.slabDesigns()) ok = ok && x.ok(), steel += x.steelMass + x.ribs.trussMass;
+        for (const auto& [id, x] : other.designs()) ok = ok && x.ok(), steel += x.steelMass + x.stirrupMass;
+        for (const auto& [id, x] : other.columnDesigns()) ok = ok && x.ok(), steel += x.steelMass + x.stirrupMass;
+        double filler = 0, area = 0;
+        for (const auto& [id, slab] : other.model().slabs()) {
+            const auto shape = viga::slabs::region(other.model(), slab);
+            const auto v = viga::slabs::slabVolumes(slab, *shape);
+            filler += v.filler, area += v.concrete;
+        }
+        double fixed = 0;  // vigas e pilares não mudam de concreto nem de fôrma
+        const double cost = fixed + area * 600 + steel * 12 + filler * set.filler;
+        if (ok) best = std::min(best, cost);
+        if (std::abs(h - r.slabs[0].after) < 1e-6) {
+            chosen = cost;
+            EXPECT_TRUE(ok);
+        }
+    }
+    EXPECT_LT(chosen, best * 1.005);
 }
 
 TEST(CostStudy, RespectsTheLimitsGiven) {

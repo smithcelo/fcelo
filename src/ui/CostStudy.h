@@ -3,6 +3,7 @@
 #include "persistence/ProjectSerializer.h"
 
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <string>
@@ -15,9 +16,12 @@ namespace viga::ui {
 
 struct StudySettings {
     sizing::Prices prices;     // concreto: preço do C25
+    double filler = 300;       // R$/m³ do enchimento das treliçadas (valor de partida)
     double classStep = 20;     // R$/m³ a mais a cada 5 MPa
     bool beams = true, columns = true, slabs = true, footings = true;
     bool keepBeamWidth = true, keepColumnWidth = false;
+    bool stepColumns = true;   // pilares menores nos andares de cima
+    bool joists = true;        // altura das lajes treliçadas
     double maxBeam = 0;        // maior altura de viga (m); 0 = até 1 m
     double minSlab = 0.10;     // menor espessura de laje maciça (m)
     int beamTypes = 0, columnTypes = 0;  // no máximo tantas seções diferentes; 0 = livre
@@ -52,6 +56,12 @@ struct StudyChange {
     std::string name;
     bool column = false, varied = false;  // varied: antes mudava de seção ao longo da altura
     sizing::Shape before, after;
+    // Na solução, a seção muda na cota "above" (m) para "upper"; upper.b = 0: uma só.
+    sizing::Shape upper;
+    double above = 0;
+    bool alters() const {
+        return std::abs(before.b - after.b) > 1e-6 || std::abs(before.h - after.h) > 1e-6 || upper.b > 0;
+    }
     double costBefore = 0, costAfter = 0;
     double usage = 0;
 };
@@ -63,7 +73,7 @@ struct StudyResult {
     StudyPoint before, after;
     model::StructuralModel original, model;  // de onde partiu e a solução
     std::vector<StudyChange> changes;        // todas as peças, mudem ou não
-    struct Slabs { double before = 0, after = 0; int count = 0; };
+    struct Slabs { double before = 0, after = 0; int count = 0; bool joist = false; };
     std::vector<Slabs> slabs;                // por grupo de espessura
     int classBefore = 0, classAfter = 0;     // fck das vigas (MPa)
     struct Class { int fck = 0; StudyPoint point; };

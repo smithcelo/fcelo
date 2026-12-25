@@ -59,8 +59,8 @@ private:
     std::future<StudyResult> future_;
     std::shared_ptr<Shared> shared_;
     QTimer* timer_;
-    QCheckBox *beams_, *columns_, *slabs_, *footings_, *beamWidth_, *columnWidth_;
-    QLineEdit *concrete_, *step_, *steel_, *form_, *maxBeam_, *minSlab_, *minutes_;
+    QCheckBox *beams_, *columns_, *slabs_, *footings_, *beamWidth_, *columnWidth_, *stepped_;
+    QLineEdit *concrete_, *step_, *steel_, *form_, *filler_, *maxBeam_, *minSlab_, *minutes_;
     QComboBox *beamTypes_, *columnTypes_;
     std::vector<QCheckBox*> classes_;
     QWidget* choices_;
