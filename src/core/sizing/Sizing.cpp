@@ -180,7 +180,6 @@ std::vector<int> choose(const std::vector<Member>& members, const Prices& prices
     for (std::size_t i : solvable)
         for (const auto& t : members[i].trials)
             if (t.ok && std::find(shapes.begin(), shapes.end(), t.shape) == shapes.end()) shapes.push_back(t.shape);
-    constexpr double kNever = std::numeric_limits<double>::infinity();
     const std::size_t n = solvable.size(), kinds = shapes.size();
     std::vector<std::vector<double>> cost(kinds, std::vector<double>(n, kNever));
     std::vector<std::vector<int>> trial(kinds, std::vector<int>(n, -1));
@@ -225,8 +224,15 @@ std::vector<int> choose(const std::vector<Member>& members, const Prices& prices
     return out;
 }
 
+namespace {
+constexpr double kNever = std::numeric_limits<double>::infinity();
+struct Two {
+    std::size_t first = 0;
+    double best = kNever, next = kNever;
+};
+}
+
 std::vector<Few> fewTypes(const std::vector<Member>& members, const Prices& prices) {
-    constexpr double kNever = std::numeric_limits<double>::infinity();
     std::vector<std::size_t> who;
     std::vector<Shape> shapes;
     for (std::size_t i = 0; i < members.size(); ++i) {
@@ -253,10 +259,6 @@ std::vector<Few> fewTypes(const std::vector<Member>& members, const Prices& pric
     std::vector<std::size_t> kinds(shapes.size());
     for (std::size_t k = 0; k < kinds.size(); ++k) kinds[k] = k;
     // Para cada peça, a mais barata do conjunto e a segunda.
-    struct Two {
-        std::size_t first = 0;
-        double best = kNever, next = kNever;
-    };
     const auto twoOf = [&](const std::vector<std::size_t>& set) {
         std::vector<Two> out(n);
         for (std::size_t k : set)
