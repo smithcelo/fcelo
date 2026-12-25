@@ -1,5 +1,6 @@
 // 0.36.0 na tela: bitolas misturadas, nós, pilares que mudam de seção, largura dos pilares e a lista do
 // que mudou em projetos antigos.
+#include "core/concrete/Node.h"
 #include "core/drawing/Sheets.h"
 #include "persistence/ProjectSerializer.h"
 #include "ui/Changes.h"
@@ -297,4 +298,29 @@ TEST(NodeUi, LongTextsInTheListsAreShownWhole) {
         }
     }
     shot(dialog, "o-que-mudou");
+}
+
+TEST(NodeUi, BeamBarsAreRearrangedToPassBetweenTheColumnBars) {
+    // Muitas barras finas por camada na viga, e pilar com barra no meio da face.
+    Screen s;
+    ASSERT_TRUE(s.doc().analyze());
+    int fitted = 0;
+    for (int bars : {2, 3, 4}) {
+        for (const auto& [id, d] : std::map(s.doc().model().details())) {
+            if (!d.column) continue;
+            auto next = d;
+            next.barsB = bars, next.barsH = bars;
+            ASSERT_TRUE(s.doc().setDetail(next));
+        }
+        ASSERT_TRUE(s.doc().solved());
+        for (const auto& [id, d] : s.doc().designs()) {
+            const auto& detail = s.doc().model().details().at(id);
+            const bool limited = d.most[0] > 0 || d.most[1] > 0;
+            fitted += limited;
+            for (const auto& check : concrete::checkNodes(s.doc().model(), detail, d, s.doc().columnDesigns()))
+                if (limited) EXPECT_TRUE(check.passes) << check.problem;
+            if (limited) EXPECT_TRUE(d.ok());
+        }
+    }
+    EXPECT_GT(fitted, 0);
 }

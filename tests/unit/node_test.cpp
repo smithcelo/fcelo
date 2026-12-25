@@ -764,3 +764,89 @@ TEST(JointsFile, NewChoicesAreSavedAndOldFilesKeepTheirMeaning) {
         EXPECT_TRUE(d.params.mixed);
     }
 }
+
+// ---------------------------------------------------------------- 0.37.0: cruzamento e nó
+
+TEST(BeamCrossing, OnlyTheLessLoadedBeamLosesDepth) {
+    // Duas vigas em cruz sobre um pilar; a que corre em X tem o dobro da carga.
+    const auto cross = [](double loadX, double loadY, double dropY = 0) {
+        Frame f;
+        f.bar({0, 0, 0}, {0, 0, 3}, 0.40, 0.40), f.fix(0, 0, 0);
+        for (double s : {-1.0, 1.0}) {
+            f.bar({5 * s, 0, 0}, {5 * s, 0, 3}, 0.40, 0.40), f.fix(5 * s, 0, 0);
+            f.bar({0, 5 * s, 0}, {0, 5 * s, 3}, 0.40, 0.40), f.fix(0, 5 * s, 0);
+        }
+        const std::vector<ElementId> x{f.bar({-5, 0, 3}, {0, 0, 3}, 0.20, 0.50), f.bar({0, 0, 3}, {5, 0, 3}, 0.20, 0.50)};
+        const std::vector<ElementId> y{f.bar({0, -5, 3}, {0, 0, 3}, 0.20, 0.50), f.bar({0, 0, 3}, {0, 5, 3}, 0.20, 0.50)};
+        for (ElementId id : x) f.spread(id, loadX);
+        for (ElementId id : y) f.spread(id, loadY);
+        BeamDetail a{0, x, {}}, b{0, y, {}};
+        b.params.drop = dropY;
+        EXPECT_FALSE(f.m.setDetail(a));
+        EXPECT_FALSE(f.m.setDetail(b));
+        const auto r = solver::analyze(f.m).spatial;
+        EXPECT_TRUE(r);
+        return std::pair{design(f.m, *r, f.m.details().at(f.m.detailOf(x[0]))), design(f.m, *r, f.m.details().at(f.m.detailOf(y[0])))};
+    };
+    const auto [heavy, light] = cross(40e3, 20e3);
+    EXPECT_TRUE(heavy.crossings.empty());
+    ASSERT_EQ(light.crossings.size(), 1u);
+    EXPECT_NEAR(light.crossings[0].x, 5, 1e-9);
+    const double loss = light.crossings[0].loss;
+    EXPECT_GE(loss, 0.0125);
+    EXPECT_NEAR(light.sinkAt(5), loss, 1e-12);
+    EXPECT_NEAR(light.sinkAt(0.5), 0, 1e-12);  // mais perto do pilar da ponta, sem cruzamento
+    ASSERT_TRUE(light.ok());
+    // O aço pedido no cruzamento é o da altura menor, e o momento resistente também.
+    const auto& s = light.at(5);
+    const double steel = requiredSteel(Params{}, 0.20, light.dTop - loss, -s.mdMin);
+    EXPECT_NEAR(s.requiredTop, std::max(steel, 0.0015 * 0.10), 1e-8);
+    EXPECT_LE(s.momentRatio(), 1 + 1e-6);
+    // Cargas iguais: só uma das duas desce. Topos afastados: nenhuma.
+    const auto [one, two] = cross(30e3, 30e3);
+    EXPECT_EQ(one.crossings.size() + two.crossings.size(), 1u);
+    const auto [upper, lower] = cross(40e3, 20e3, 0.10);
+    EXPECT_TRUE(upper.crossings.empty());
+    EXPECT_TRUE(lower.crossings.empty());
+}
+
+TEST(BarPatterns, ALimitPerLayerIsKept) {
+    BarSpace s = space(0.30);
+    ASSERT_GT(barsInRow(s, 0.0125), 4);
+    s.most = 3;
+    EXPECT_EQ(barsInRow(s, 0.0125), 3);
+    for (int n = 2; n <= 8; ++n)
+        for (const auto& p : patternsOf(s, 0.0125, n))
+            for (int count : layersOf(p)) EXPECT_LE(count, 3);
+    for (const auto& p : mixedPatterns(s, 0.016, 0.0125))
+        for (int count : layersOf(p)) EXPECT_LE(count, 3);
+}
+
+TEST(JointShearCheck, MatchesTheHandCalculation) {
+    // Nó de cobertura: viga de 20 cm num pilar de 40 × 40 que para ali. γ = 12, Aj = 40 × 40 cm:
+    // 0,75 · 12 · 0,083 · √25 · 0,16 = 597,6 kN.
+    const auto joint = [](bool above, bool sides) {
+        Frame f;
+        f.bar({0, 0, 0}, {0, 0, 3}, 0.40, 0.40), f.fix(0, 0, 0);
+        f.bar({6, 0, 0}, {6, 0, 3}, 0.40, 0.40), f.fix(6, 0, 0);
+        if (above) f.bar({0, 0, 3}, {0, 0, 6}, 0.40, 0.40);
+        if (sides)
+            for (double s : {-4.0, 4.0}) f.bar({0, 0, 3}, {0, s, 3}, 0.30, 0.50), f.fix(0, s, 3);
+        const ElementId beam = f.bar({0, 0, 3}, {6, 0, 3}, 0.20, 0.50);
+        f.spread(beam, 30e3);
+        const auto r = solver::analyze(f.m).spatial;
+        EXPECT_TRUE(r);
+        const BeamDetail detail{0, {beam}, {}};
+        const Design d = design(f.m, *r, detail);
+        const auto all = jointShears(f.m, detail, d);
+        EXPECT_EQ(all.size(), 2u);
+        EXPECT_NEAR(all[0].force, -d.stations.front().mdMin / (0.9 * std::min(d.d, d.dTop)), 1);
+        return all[0];
+    };
+    const auto roof = joint(false, false);
+    EXPECT_NEAR(roof.factor, 12, 1e-9);
+    EXPECT_NEAR(roof.area, 0.16, 1e-9);
+    EXPECT_NEAR(roof.resistance, 597.6e3, 10);
+    EXPECT_NEAR(joint(true, false).factor, 15, 1e-9);
+    EXPECT_NEAR(joint(true, true).factor, 20, 1e-9);  // vigas dos dois lados com 30 cm ou mais dos 40
+}
