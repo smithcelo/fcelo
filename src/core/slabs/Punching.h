@@ -76,7 +76,7 @@ struct PunchingResult {
     // Radier: com o alívio do solo, um contorno mais perto que 2d pode mandar. Lá o concreto resiste
     // mais, na razão 2d/a (Eurocode 2, 6.4.4), e tau é o equivalente a 2d. 0: manda o de 2d.
     double nearer = 0;
-    // Com laje além do pilar de borda (pelo menos d), o contorno pode ir reto até ela, com o momento em
+    // Com laje além do pilar de borda (pelo menos d/2), o contorno pode ir reto até ela, com o momento em
     // torno do centro dele (Eurocode 2, figura 6.15). Vale o que der a menor tensão.
     bool open = false;
     double bare = 0;                           // τSd no contorno que decide se há conectores

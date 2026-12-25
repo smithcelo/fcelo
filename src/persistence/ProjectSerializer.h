@@ -35,7 +35,7 @@ inline constexpr int kFormatMajorJoints = 13;
 // Sapata corrida e radier.
 inline constexpr int kFormatMajorRafts = 14;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
-inline constexpr int kDetailingRules = 37;
+inline constexpr int kDetailingRules = 38;
 
 struct Project {
     model::StructuralModel model;

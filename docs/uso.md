@@ -1,4 +1,4 @@
-SIGMA 0.37.0
+SIGMA 0.38.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -320,7 +320,7 @@ ARQUIVOS
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).
-  Projeto gravado antes da 0.37.0: ao calcular, uma janela lista as peças em que as regras de
+  Projeto gravado antes da 0.38.0: ao calcular, uma janela lista as peças em que as regras de
   armação mudaram, e por quê (também em Analisar > O que mudou na armação). Nada do desenho muda.
   Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
   anteriores à 0.21.0 não os abrem.
@@ -703,7 +703,7 @@ LAJES TRELIÇADAS E NERVURADAS (tecla L, campo "Tipo")
   - O quantitativo lista a treliça em metros e o enchimento em m³, com preço próprio.
   - Vista 3D com seção real (W): as nervuras aparecem por baixo.
   Não faz: escoramento e fase de montagem, estribos na nervura, vigota protendida, furos na
-  capa e punção. As diagonais da treliça não contam no cortante. Confira os itens 13.2.4.2 e
+  capa e apoio direto no pilar. As diagonais da treliça não contam no cortante. Confira os itens 13.2.4.2 e
   14.7.7 da NBR 6118 e a NBR 14859 na norma.
 
 LAJES MACIÇAS (tecla L)
@@ -763,8 +763,29 @@ LAJES DE CONTORNO LIVRE E CÁLCULO POR MALHA
     (NBR 6118, 13.2.4.1), com 10 cm no mínimo. Confira o item na norma.
   - Flecha: a da laje, com as vigas sem descer; limite l/250, com l igual ao dobro da maior
     distância até um apoio (num balanço, o dobro dele).
-  Não faz: lados inclinados ou curvos, laje apoiada direto no pilar (aparece como erro: a
-  punção não é calculada), carga concentrada ou parede sobre a laje.
+  Não faz: lados inclinados ou curvos, carga concentrada ou parede sobre a laje.
+
+LAJE LISA: APOIADA DIRETO NO PILAR
+  Uma laje maciça que toca o topo de um pilar sem viga se apoia nele. Vale para o piso inteiro sem
+  vigas ou só para alguns pilares.
+  - Na janela das lajes (L), "Criar laje lisa sobre os pilares" faz uma laje por piso, da borda de
+    um lado à do outro. "Borda além do eixo" diz quanto ela passa dos pilares de fora; vazio, vai
+    até a face deles. Mínimo de 16 cm (NBR 6118, 13.2.4.1).
+  - Momentos: malha, com as barras de cima em três faixas por direção (pilar mais 3d de cada lado, resto da faixa
+    do pilar e faixa do meio). Se a faixa do pilar passa de x/d = 0,45, o que sobra vai para a
+    vizinha.
+  - Punção (NBR 6118, 19.5): tensões no contorno do pilar e a 2d dele, com o momento que o pilar
+    passa. Pilares de borda e de canto têm o contorno reduzido; aberturas a menos de 8d descontam
+    o trecho delas. Com laje além do pilar de borda (d/2 ou mais), também vale o contorno que vai reto até
+    ela, como no Eurocode 2.
+  - Onde o concreto não basta, entram conectores tipo pino em linhas em volta do pilar, até o
+    contorno dispensá-los. Eles saem no quantitativo por unidade, fora da lista de corte.
+  - Barras de baixo atravessam cada pilar, para a laje não cair se a punção falhar (colapso
+    progressivo): fyd·As ≥ 1,5·FSd.
+  - Pranchas: barras de cima separadas por direção e um detalhe de punção para cada tipo de pilar.
+  A laje passa a prender o pilar no piso, no cálculo da flambagem dele. Ela NÃO trava o prédio contra
+  o vento: para isso contam só as vigas e os pilares.
+  Não faz: capitel, laje treliçada ou nervurada direto no pilar, pilar que nasce na laje.
 
 ESCADAS E ELEVADORES (tecla U)
   Escada de laje maciça, armada no sentido do lance, com degraus retos: reta (com ou
@@ -807,9 +828,9 @@ ESCADAS E ELEVADORES (tecla U)
     fundação dele. Se o equipamento se apoia todo no fundo, deixe as cargas em zero.
 
 FUNDAÇÕES (tecla B)
-  No campo "Tipo": sapata isolada, sapata de divisa, sapata associada ou bloco sobre
-  estacas. As sapatas chamam-se S1, S2...; os blocos, B3, B4... Todas usam as reações das
-  mesmas combinações. Um pilar só pode ter uma fundação.
+  No campo "Tipo": sapata isolada, de divisa, associada ou corrida, bloco sobre estacas ou
+  radier. As sapatas chamam-se S1, S2...; os blocos, B3, B4...; os radiers, R1. Todas usam as
+  reações das mesmas combinações. Um pilar só pode ter uma fundação.
 
 SAPATA ISOLADA
   Retangular, de altura constante e centrada num pilar vertical de
@@ -849,8 +870,7 @@ SAPATA ISOLADA
   dele, da mesma bitola, na mesma posição. Ela desce até a armadura de baixo, com um pé de 90° só
   para apoiar, e sobe o traspasse. Vão também os estribos de dentro da fundação, iguais aos do
   pilar. Entram na lista de aço, no plano de corte e na prancha; as medidas da fundação não mudam.
-  Não faz: sapata flexível ou corrida, capacidade de carga do solo, lençol freático,
-  adensamento ao longo do tempo e influência de uma sapata na outra. Copiar um trecho não
+  Não faz: capacidade de carga do solo, lençol freático, adensamento ao longo do tempo e influência de uma sapata na outra. Copiar um trecho não
   leva as fundações.
 
 SAPATA DE DIVISA
@@ -872,6 +892,35 @@ SAPATA ASSOCIADA
   - "O primeiro pilar está na divisa": a sapata não passa dele. Se ele for o mais carregado, a
     retangular não alcança o outro pilar, e o caminho é a viga de equilíbrio.
   Nas duas, o recalque não é calculado (apoio que não cede).
+
+SAPATA CORRIDA E RADIER
+  Sapata corrida: uma base comprida sob dois ou mais pilares alinhados em X ou em Y, com viga de
+  rigidez. Sem apoio selecionado, sai uma para cada linha de pilares na direção escolhida.
+  Radier: uma laje no solo sob todos os pilares (ou só os selecionados; pode ser um só). A
+  fundação nova toma o lugar das que esses pilares já tinham.
+  - Solo como molas (Winkler): a tensão em cada ponto é kv vezes o recalque, e onde a base
+    subiria a mola some. Informe kv, do relatório geotécnico. Sem ele, o programa usa
+    120·σadm e avisa: momentos e recalques dependem muito desse número.
+  - "Borda além dos pilares" é a mínima. Ela cresce se o solo ou a punção pedirem, a menos que
+    você marque "Não passar dessa borda".
+  - "Carga no radier" (kN/m²) é o piso e o uso do térreo apoiados nele. "Parede no eixo" (kN/m)
+    fica sobre a viga da corrida.
+  - Resultado: maior tensão, recalque de cada pilar e o diferencial entre eles. Na janela, um mapa
+    de tensões e um de recalques (radier) ou as curvas ao longo da sapata (corrida). A aba "Armadura"
+    mostra os mesmos desenhos das pranchas; a roda do mouse amplia.
+  Armadura do radier: malha embaixo e em cima, de ponta a ponta, com as pontas dobradas fechando a
+  borda. Onde ela não basta, entra uma barra a mais em cada vão. Mínimos de 0,67·ρmín nas malhas e
+  ρmín sob os pilares. Momentos na média de uma faixa de 3h.
+  Punção do radier: como na laje lisa, com o alívio da pressão do solo dentro do contorno (menos o
+  peso do radier). Com o alívio, contornos mais perto que 2d também são verificados, com a resistência aumentada em
+  2d/a (Eurocode 2, 6.4.4). O programa escolhe bordas, espessura e aço de menor custo sem conectores.
+  Se você digitar uma espessura menor, eles aparecem.
+  Armadura da corrida: aba em balanço a partir da viga e a viga dimensionada como as outras.
+  Arranques: a altura da base precisa ancorar as barras do pilar. Onde o concreto do pilar leva a força
+  sozinho, bastam 0,8 do comprimento básico.
+  Não faz: parede sem pilares, vigas ou alvenaria sobre o radier, radier em L, nervurado ou com espessura
+  variável, estacas sob o radier, protensão, torção da viga da corrida e fissuração. O recalque não
+  volta para o cálculo do prédio: os apoios continuam sem ceder.
 
 BLOCO SOBRE ESTACAS
   De 1 a 5 estacas iguais, pelo método das bielas de Blévot.

@@ -526,21 +526,15 @@ FootingDesign design(const StructuralModel& m, const Footing& f, const Loads& lo
         out.failures.push_back("Cortante de lado a lado de " + fixed(raft.shear / 1000, 0) + " kN/m, acima de VRd1 (" + fixed(raft.shearLimit / 1000, 0) +
                                " kN/m): aumente a espessura.");
 
-    double starter = loads.starter;
-    bool waiting = !(loads.starter > 0);
-    for (const auto& other : loads.others) starter = std::max(starter, other.starter), waiting = waiting || !(other.starter > 0);
-    if (waiting) {
-        starter = std::max(starter, 0.0125);
-        out.notes.push_back("Há pilar ainda não detalhado: a espessura foi conferida para arranques de 12,5 mm ou mais.");
-    }
-    out.starter = starter;
-    out.anchorage = concrete::anchorageLength(p, starter, true);
+    bool waiting = false;
+    out.anchorage = startersNeed(m, plan, loads, p, &out.starter, &waiting);
+    if (waiting) out.notes.push_back("Há pilar ainda não detalhado: a espessura foi conferida para arranques de 12,5 mm.");
     out.reach = raft.d[1] - 0.008;
     if (out.reach < out.anchorage - 1e-6)
-        out.failures.push_back("Espessura insuficiente para ancorar os arranques de " + fixed(starter * 1000, 1) + " mm: a altura útil precisa de " +
+        out.failures.push_back("Espessura insuficiente para ancorar os arranques de " + fixed(out.starter * 1000, 1) + " mm: a altura útil precisa de " +
                                cm(out.anchorage) + ".");
     else if (out.reach < out.anchorage + kStep)
-        out.notes.push_back("A espessura está no limite da ancoragem dos arranques de " + fixed(starter * 1000, 1) +
+        out.notes.push_back("A espessura está no limite da ancoragem dos arranques de " + fixed(out.starter * 1000, 1) +
                             " mm: com barras mais finas nos pilares, ela pode ser menor.");
     std::string near;
     for (int id : overlapping(m, f)) near += (near.empty() ? "" : ", ") + nameOf(m.footings().at(id));
@@ -572,8 +566,7 @@ std::optional<Footing> sizeRaft(const StructuralModel& m, Footing f, const Loads
     p.fck = material->second.strengthCompression;
     if (p.fck < 20e6 - 1 || p.fck > concrete::kMaxFck + 1) return fail("Escolha um concreto de C20 a C50 para o radier.");
     if (!(f.soil > 0)) return fail("Informe a tensão admissível do solo.");
-    double starter = std::max(loads.starter, 0.0125);
-    for (const auto& other : loads.others) starter = std::max(starter, other.starter);
+    if (loads.soil.empty() || loads.others.size() + 1 != plan.pillars.size()) return fail("Sem resultados: calcule a estrutura (F5).");
     const double depth = f.depth;
     // Borda além da face dos pilares: esquerda, direita, frente e fundos.
     std::array<double, 4> margin;
@@ -591,7 +584,7 @@ std::optional<Footing> sizeRaft(const StructuralModel& m, Footing f, const Loads
         side(0, f.a, f.shift), side(1, f.b, f.shiftY);
         f.depth = std::max(depth, f.h);
     };
-    f.h = std::max(0.20, upTo(concrete::anchorageLength(p, starter, true) + f.cover + 0.032));
+    f.h = std::max(0.20, upTo(startersNeed(m, plan, loads, p, nullptr, nullptr) + f.cover + 0.032));
     const auto grown = [&](const FootingDesign& d) {
         // Cresce para o lado mais comprimido; com a tensão média já alta, para todos.
         const auto& raft = *d.raft;
@@ -600,9 +593,11 @@ std::optional<Footing> sizeRaft(const StructuralModel& m, Footing f, const Loads
         const double x = raft.xs[top % raft.xs.size()] - f.shift, y = raft.ys[top / raft.xs.size()] - f.shiftY;
         std::array<bool, 4> sides{x < -0.3 * f.a, x > 0.3 * f.a, y < -0.3 * f.b, y > 0.3 * f.b};
         const bool all = mean > 0.8 * f.soil;
+        // Longe da admissível, cresce mais de uma vez.
+        const double wider = std::clamp(std::round((d.peak / f.soil - 1) * std::min(f.a, f.b) / 8 / kStep) * kStep, 0.10, 0.60);
         bool any = false;
         for (std::size_t k = 0; k < 4; ++k)
-            if ((all || sides[k]) && margin[k] < 6) margin[k] += mean > f.soil ? 0.20 : 0.10, any = true;
+            if ((all || sides[k]) && margin[k] < 6) margin[k] += wider, any = true;
         return any;
     };
     // Quanto falta de espessura: a maior relação entre solicitação e resistência.
@@ -649,24 +644,25 @@ std::optional<Footing> sizeRaft(const StructuralModel& m, Footing f, const Loads
     const auto cost = [](const FootingDesign& d) { return 60 * d.volume + d.steelMass; };
     const double thinnest = f.h;
     std::optional<Footing> best;
-    double cheapest = std::numeric_limits<double>::max();
+    double cheapest = std::numeric_limits<double>::max(), start = thinnest;
     // Bordas maiores dão mais contorno aos pilares de borda e de canto, e mais espessura troca por aço.
     for (double wider = 0; wider <= (f.atLimit ? 0.0 : 1.5); wider += 0.25) {
         margin.fill(f.gap + wider);
-        auto found = settle(thinnest);
+        f.h = thinnest, place();
+        if (60 * f.a * f.b * thinnest >= cheapest) break;  // já custa mais só de concreto
+        auto found = settle(start);
         if (!found) {
             if (error && !error->empty()) return std::nullopt;
             continue;
         }
-        const bool better = cost(*found) < cheapest;
-        if (better) cheapest = cost(*found), best = f;
+        if (cost(*found) < cheapest) cheapest = cost(*found), best = f;
+        start = std::max(thinnest, f.h - 0.15);  // com mais borda, a espessura cai pouco
         for (int more = 0; more < 4; ++more) {
             f.h += kStep, place();
             found = design(m, f, loads, false);
             if (shortage(*found) > 1 + 1e-9 || found->peak > f.soil * (1 + 1e-6) || cost(*found) >= cheapest) break;
             cheapest = cost(*found), best = f;
         }
-        if (!better && wider > 0) break;
     }
     if (!best) return fail("Nenhum radier de até 3 m de espessura atende: reveja a tensão admissível, os pilares ou o fck.");
     return best;

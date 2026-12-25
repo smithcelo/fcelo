@@ -1,5 +1,6 @@
 #include "ui/Changes.h"
 
+#include "core/slabs/Slabs.h"
 #include "ui/WrapRows.h"
 
 #include <QDialogButtonBox>
@@ -11,6 +12,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace viga::ui {
 namespace {
@@ -26,6 +28,7 @@ std::vector<Change> changesOf(const Document& document, int rules) {
         out.push_back({level, id, QString::fromStdString(m.elementNames(m.details().at(id).elements)), what, why});
     };
     for (const auto& [id, d] : document.designs()) {
+        if (rules >= 37) break;
         if (!m.details().count(id) || !d.errors.empty()) continue;
         if (!d.crossings.empty()) {
             QStringList where;
@@ -36,6 +39,21 @@ std::vector<Change> changesOf(const Document& document, int rules) {
         }
         if (d.most[0] || d.most[1])
             add(Level::Steel, id, QObject::tr("Menos barras por camada."), QObject::tr("O arranjo anterior não passava entre as barras do pilar."));
+    }
+    for (const auto& [id, d] : document.columnDesigns()) {
+        if (rules >= 38) break;
+        if (!m.details().count(id) || !d.errors.empty()) continue;
+        // Pisos em que só a laje, sem viga, segura o pilar.
+        std::set<long> held;
+        for (int bar : m.details().at(id).elements)
+            for (int node : {m.elements().at(bar).start, m.elements().at(bar).end}) {
+                const auto around = m.elementsOf(node);
+                const bool beam = std::any_of(around.begin(), around.end(), [&](int other) { return m.level(other); });
+                if (!beam && !m.supports().count(node) && slabs::touchesSlab(m, node)) held.insert(std::lround(m.point3d(node).z * 100));
+            }
+        if (!held.empty())
+            add(Level::Steel, id, QObject::tr("Preso pela laje em %1 piso(s) sem viga: o comprimento de flambagem passou a ser o do andar.").arg(held.size()),
+                QObject::tr("A laje segura o topo e o pé do pilar no plano do piso. Antes só vigas e apoios contavam."));
     }
     for (const auto& [id, d] : document.columnDesigns()) {
         if (rules >= 36) break;

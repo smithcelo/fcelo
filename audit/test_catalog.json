@@ -6340,6 +6340,276 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-LAJ-015-01",
+      "name": "Pilar interno: exemplo de Melges",
+      "objective": "Pilar interno: exemplo de Melges",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.InnerColumnMatchesThePublishedExample",
+      "criterion": "Perímetro, Wp, K, τSd e conectores iguais aos do exemplo da EESC-USP",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-02",
+      "name": "Pilar de borda: exemplo de Melges",
+      "objective": "Pilar de borda: exemplo de Melges",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.EdgeColumnMatchesThePublishedExample",
+      "criterion": "Contorno reduzido, e* e τSd iguais aos do exemplo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-03",
+      "name": "Pilar de canto: exemplo de Melges",
+      "objective": "Pilar de canto: exemplo de Melges",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.CornerColumnMatchesThePublishedExample",
+      "criterion": "Contorno reduzido, e* e τSd iguais aos do exemplo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-04",
+      "name": "Pilar circular e aberturas",
+      "objective": "Pilar circular e aberturas",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.RoundColumnAndOpeningsFollowTheGeometry",
+      "criterion": "Wp = (D + 4d)² e o trecho atrás da abertura descontado",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-05",
+      "name": "Linhas de conectores",
+      "objective": "Linhas de conectores",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.StudsCoverTheStressUntilTheSlabCanDoWithoutThem",
+      "criterion": "Três linhas ou mais, espaçamentos no limite e a última dispensando armadura",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-06",
+      "name": "Laje além do pilar de borda",
+      "objective": "Laje além do pilar de borda",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.OverhangLeadsFromTheEdgeToTheInnerColumn",
+      "criterion": "A tensão cai aos poucos até a do pilar interno, sem saltos para cima",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-015-07",
+      "name": "Alívio do solo no radier",
+      "objective": "Alívio do solo no radier",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-015",
+      "gtest": "Punching.SoilInsideTheContourRelievesARaft",
+      "criterion": "Força menos a pressão dentro do contorno, no pior contorno até 2d, igual à conta à mão",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-016-01",
+      "name": "Painel interno",
+      "objective": "Painel interno",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-016",
+      "gtest": "FlatSlab.InnerPanelMatchesTimoshenko",
+      "criterion": "Flecha e momento no centro iguais aos coeficientes de Timoshenko em 3%",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-016-02",
+      "name": "Equilíbrio num vão",
+      "objective": "Equilíbrio num vão",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-016",
+      "gtest": "FlatSlab.MomentsAcrossABayAddUpToStatics",
+      "criterion": "Momentos positivos e negativos somam q·ℓ²/8 na largura toda",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-016-03",
+      "name": "Piso completo",
+      "objective": "Piso completo",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-016",
+      "gtest": "FlatSlab.FloorIsDesignedWithPunchingAndCollapseBars",
+      "criterion": "Barras de cima, punção e fyd·As ≥ 1,5·FSd em cada pilar",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-016-04",
+      "name": "Espessura mínima",
+      "objective": "Espessura mínima",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-016",
+      "gtest": "FlatSlab.ThinSlabsAreRefusedAndTheReasonIsSaid",
+      "criterion": "Menos de 16 cm não passa, e o motivo aparece",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-LAJ-016-05",
+      "name": "Da janela às pranchas",
+      "objective": "Da janela às pranchas",
+      "type": "interface",
+      "featureId": "LAJ-016",
+      "gtest": "FlatSlabUi.IsCreatedOverTheColumnsAndReachesEveryOutput",
+      "criterion": "Uma laje por piso, com punção no texto, na planilha, no memorial, na lista de aço e nas pranchas; pilar com o comprimento do andar; lista do que mudou",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-010-01",
+      "name": "Viga finita com carga no meio",
+      "objective": "Viga finita com carga no meio",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-010",
+      "gtest": "Elastic.BeamMatchesHetenyi",
+      "criterion": "Recalque e momento iguais às fórmulas de Hetényi em 1%",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-010-02",
+      "name": "Placa grande com carga interna",
+      "objective": "Placa grande com carga interna",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-010",
+      "gtest": "Elastic.LargePlateMatchesHertz",
+      "criterion": "Recalque de Hertz em 1% e momento de Westergaard em 4%",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-010-03",
+      "name": "Placa rígida que descola",
+      "objective": "Placa rígida que descola",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-010",
+      "gtest": "Elastic.StiffPlateFollowsTheRigidBaseEvenWhenItLifts",
+      "criterion": "Tensão e área comprimida iguais às da sapata rígida; tomba quando a resultante sai da base",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-01",
+      "name": "Radier muito rígido",
+      "objective": "Radier muito rígido",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-011",
+      "gtest": "Raft.StiffRaftGivesTheStressOfARigidBase",
+      "criterion": "Resultante, tensões e recalques iguais aos da base rígida",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-02",
+      "name": "Equilíbrio numa seção",
+      "objective": "Equilíbrio numa seção",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-011",
+      "gtest": "Raft.MomentsAcrossASectionAddUpToStatics",
+      "criterion": "A soma dos momentos da placa é a das forças de um lado",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-03",
+      "name": "Armadura em todos os pontos",
+      "objective": "Armadura em todos os pontos",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-011",
+      "gtest": "Raft.BarsCoverTheEnvelopeEverywhere",
+      "criterion": "Malha mais reforços cobrem a envoltória em cada nó, e a lista de aço pesa o mesmo que o cálculo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-04",
+      "name": "Espessura e conectores",
+      "objective": "Espessura e conectores",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-011",
+      "gtest": "Raft.SizingAvoidsStudsAndAThinnerRaftGetsThem",
+      "criterion": "O automático dispensa conectores; com menos espessura eles entram; a borda travada é respeitada",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-05",
+      "name": "Carga no radier",
+      "objective": "Carga no radier",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-011",
+      "gtest": "Raft.LoadsOnTheRaftGoStraightToTheSoil",
+      "criterion": "Soma na tensão e não muda os momentos",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-06",
+      "name": "Arquivo 14.0 e um pilar por fundação",
+      "objective": "Arquivo 14.0 e um pilar por fundação",
+      "type": "integracao",
+      "featureId": "FUN-011",
+      "gtest": "Raft.FileKeepsTheColumnsAndEachColumnHasOneFoundation",
+      "criterion": "Salvar e abrir devolve o mesmo radier, e um pilar dele não aceita outra fundação",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-011-07",
+      "name": "Da janela às pranchas",
+      "objective": "Da janela às pranchas",
+      "type": "interface",
+      "featureId": "FUN-011",
+      "gtest": "RaftUi.RaftIsCreatedUnderEveryColumnAndReachesEveryOutput",
+      "criterion": "Toma o lugar das sapatas e aparece no texto, nos mapas, na planilha, no quantitativo, no 3D, na locação e nas pranchas; Ctrl+Z desfaz",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-012-01",
+      "name": "Viga muito rígida",
+      "objective": "Viga muito rígida",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-012",
+      "gtest": "Strip.StiffStripFollowsStatics",
+      "criterion": "Tensão, momentos na viga e na aba iguais aos da estática; a parede vai direto para o solo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-012-02",
+      "name": "Pilares desiguais com momento",
+      "objective": "Pilares desiguais com momento",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-012",
+      "gtest": "Strip.SizedStripHoldsUnequalColumnsAndSideMoments",
+      "criterion": "As medidas escolhidas atendem, e uma base estreita diz por que não",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-FUN-012-03",
+      "name": "Uma por linha de pilares",
+      "objective": "Uma por linha de pilares",
+      "type": "interface",
+      "featureId": "FUN-012",
+      "gtest": "RaftUi.StripIsCreatedForEachLineOfColumns",
+      "criterion": "Duas em X ou três em Y, com viga, recalque e prancha",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-VAL-029-01",
+      "name": "Abrir o exemplo e conferir a laje lisa",
+      "objective": "Abrir o exemplo e conferir a laje lisa",
+      "type": "manual",
+      "featureId": "VAL-029",
+      "gtest": null,
+      "criterion": "Lajes (L): a planta mostra os pilares coloridos pela punção; a prancha tem o detalhe dos conectores",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-VAL-029-02",
+      "name": "Criar um radier e uma sapata corrida",
+      "objective": "Criar um radier e uma sapata corrida",
+      "type": "manual",
+      "featureId": "VAL-029",
+      "gtest": null,
+      "criterion": "Fundações (B): escolher o tipo, informar a tensão do solo e criar; mapas, armadura e situação aparecem",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
     }
   ]
 }

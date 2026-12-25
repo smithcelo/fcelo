@@ -341,14 +341,9 @@ FootingDesign design(const StructuralModel& m, const Footing& f, const Loads& lo
     if (out.tau > out.tauLimit * (1 + 1e-6))
         out.failures.push_back("Compressão diagonal junto ao pilar: " + fixed(out.tau / 1e6, 2) + " MPa, acima de " + fixed(out.tauLimit / 1e6, 2) +
                                " MPa. Aumente a altura da viga.");
-    out.starter = loads.starter;
-    bool waiting = !(loads.starter > 0);
-    for (const auto& q : loads.others) out.starter = std::max(out.starter, q.starter), waiting = waiting || !(q.starter > 0);
-    if (waiting) {
-        out.starter = std::max(out.starter, 0.0125);
-        out.notes.push_back("Há pilar ainda não detalhado: a altura foi conferida para arranques de 12,5 mm ou mais.");
-    }
-    out.anchorage = concrete::anchorageLength(p, out.starter, true), out.reach = deep;
+    bool waiting = false;
+    out.anchorage = startersNeed(m, plan, loads, p, &out.starter, &waiting), out.reach = deep;
+    if (waiting) out.notes.push_back("Há pilar ainda não detalhado: a altura foi conferida para arranques de 12,5 mm.");
     if (deep < out.anchorage - 1e-6)
         out.failures.push_back("Altura insuficiente para ancorar os arranques de " + fixed(out.starter * 1000, 1) + " mm: a altura útil precisa de " +
                                cm(out.anchorage) + ".");
@@ -412,9 +407,8 @@ std::optional<Footing> sizeStrip(const StructuralModel& m, Footing f, const Load
     if (p.fck < 20e6 - 1 || p.fck > concrete::kMaxFck + 1) return fail("Escolha um concreto de C20 a C50 para a sapata.");
     if (!(f.soil > 0)) return fail("Informe a tensão admissível do solo.");
     if (loads.soil.empty() || loads.others.size() + 1 != plan.pillars.size()) return fail("Sem resultados: calcule a estrutura (F5).");
-    double starter = std::max(loads.starter, 0.0125), wide = 0, first = 1e300, last = -1e300;
+    double wide = 0, first = 1e300, last = -1e300;
     std::vector<double> at;
-    for (const auto& other : loads.others) starter = std::max(starter, other.starter);
     for (const auto& q : plan.pillars) {
         const double t = plan.alongX ? q.x : q.y, half = (plan.alongX ? q.ap : q.bp) / 2;
         wide = std::max(wide, plan.alongX ? q.bp : q.ap);
@@ -424,7 +418,7 @@ std::optional<Footing> sizeStrip(const StructuralModel& m, Footing f, const Load
     double span = 0;
     for (std::size_t i = 1; i < at.size(); ++i) span = std::max(span, at[i] - at[i - 1]);
     f.beamWidth = std::max(0.20, upTo(wide + 0.05));
-    const double low = std::max({0.40, upTo(concrete::anchorageLength(p, starter, true) + f.cover + 0.02), upTo(span / 12)});
+    const double low = std::max({0.40, upTo(startersNeed(m, plan, loads, p, nullptr, nullptr) + f.cover + 0.02), upTo(span / 12)});
     const double depth = f.depth;
     auto& along = plan.alongX ? f.a : f.b;
     auto& across = plan.alongX ? f.b : f.a;
@@ -459,19 +453,33 @@ std::optional<Footing> sizeStrip(const StructuralModel& m, Footing f, const Load
             for (across = std::max(0.60, upTo(f.beamWidth)); across <= 8; across += kStep) {
                 f.beamHeight = low;
                 if (!rests()) continue;
-                if (f.a * f.b * f.h >= cheapest) break;
-                // Mais altura só se a viga ou a diagonal comprimida pedirem.
+                if (60 * f.a * f.b * f.h >= cheapest) break;
+                // Mais altura se a viga ou a diagonal comprimida pedirem, e enquanto ela trocar aço por
+                // menos do que custa: um metro cúbico de concreto vale mais ou menos 60 kg de aço.
                 bool good = false;
-                for (; f.beamHeight <= 2.5; f.beamHeight += kStep) {
+                double last = std::numeric_limits<double>::max();
+                for (int more = 0; f.beamHeight <= 2.5 && more < 6; f.beamHeight += kStep) {
                     f.depth = std::max(depth, f.beamHeight);
                     const auto d = design(m, f, loads, false);
                     if (!d.errors.empty()) break;
                     if (ribFails(d)) continue;
-                    good = d.peak <= f.soil * (1 + 1e-6) && d.share >= 2.0 / 3 - 1e-6;
-                    break;
+                    if (d.peak > f.soil * (1 + 1e-6) || d.share < 2.0 / 3 - 1e-6) break;
+                    good = true, ++more;
+                    const double cost = 60 * d.volume + d.steelMass;
+                    if (cost >= last) break;
+                    last = cost;
+                    if (cost < cheapest) cheapest = cost, best = f;
                 }
                 if (!good) continue;
-                if (const double volume = layoutOf(m, f).volume; volume < cheapest) cheapest = volume, best = f;
+                // A viga mais alta espalha melhor: com ela, talvez caiba uma base mais estreita.
+                while (best && across - kStep >= std::max(0.60, f.beamWidth) - 1e-9) {
+                    f.beamHeight = best->beamHeight, across -= kStep;
+                    f.h = std::max(0.30, upTo((across - f.beamWidth) / 3)), f.depth = std::max(depth, f.beamHeight);
+                    const auto d = design(m, f, loads, false);
+                    const double cost = 60 * d.volume + d.steelMass;
+                    if (!d.errors.empty() || ribFails(d) || d.peak > f.soil * (1 + 1e-6) || d.share < 2.0 / 3 - 1e-6 || cost >= cheapest) break;
+                    cheapest = cost, best = f;
+                }
                 break;
             }
         }

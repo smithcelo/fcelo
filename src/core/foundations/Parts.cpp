@@ -100,6 +100,32 @@ void chooseBars(Direction& s, double phi, double length, double across, double c
 }
 
 
+double startersNeed(const StructuralModel& m, const Layout& plan, const Loads& loads, const concrete::Params& p, double* starter, bool* waiting) {
+    double need = 0, thickest = 0;
+    bool missing = false;
+    for (std::size_t q = 0; q < plan.pillars.size(); ++q) {
+        const auto& pillar = plan.pillars[q];
+        const auto& cases = q ? loads.others[q - 1].ultimate : loads.ultimate;
+        double phi = q ? loads.others[q - 1].starter : loads.starter;
+        if (!(phi > 0)) phi = 0.0125, missing = true;
+        thickest = std::max(thickest, phi);
+        const auto material = m.materials().find(m.elements().at(pillar.column).material);
+        const double fck = material == m.materials().end() ? 0 : material->second.strengthCompression;
+        // Área comprimida centrada na resultante, com 0,85·fcd.
+        const bool plain = fck >= 20e6 - 1 && std::all_of(cases.begin(), cases.end(), [&](const Case& c) {
+            const double n = c.reaction[2];
+            if (!(n > 0)) return false;
+            const double a = pillar.ap - 2 * std::abs(c.reaction[4]) / n, b = pillar.bp - 2 * std::abs(c.reaction[3]) / n;
+            return a > 0 && b > 0 && a * b * 0.85 * std::min(fck, concrete::kMaxFck) / 1.4 >= n;
+        });
+        const double whole = concrete::anchorageLength(p, phi, true);
+        need = std::max(need, plain ? std::max({0.8 * whole, 10 * phi, 0.10}) : whole);
+    }
+    if (starter) *starter = thickest;
+    if (waiting) *waiting = missing;
+    return need;
+}
+
 std::string columnAt(const StructuralModel& m, NodeId node, Column& out) {
     if (!m.nodes().count(node)) return "O nó da sapata não existe mais.";
     if (!m.supports().count(node)) return "A sapata precisa de um apoio no nó.";

@@ -39,12 +39,15 @@ Nós terminados (altura útil no cruzamento das barras de cima, barras que cabem
 cortante no nó), estudo de custo com pilares menores nos andares de cima e com a altura das lajes
 treliçadas, arranques dos pilares nas fundações e planta de locação (0.37.0).
 
-Próxima etapa sugerida, ainda não combinada: laje apoiada direto no pilar (punção), sapata corrida e
-radier.
+Laje lisa (apoiada direto no pilar) com punção, conectores e barras contra o colapso progressivo,
+sapata corrida e radier sobre base elástica (0.38.0).
+
+Próxima etapa sugerida, ainda não combinada: o recalque do radier e da sapata corrida voltando para o
+cálculo do prédio (interação solo-estrutura) e a laje lisa ajudando contra o vento, como pórtico
+equivalente.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
-sismo, punção, estacas em si, sapata corrida e radier, pilar-parede composto e lajes com lados
-inclinados, ou apoiadas direto em pilares.
+sismo, capitéis, estacas em si, pilar-parede composto e lajes com lados inclinados.
 
 - **A, vigas:** diagramas de deslocamentos e rotações, flechas máximas, cargas
   variáveis e trapezoidais, materiais predefinidos,

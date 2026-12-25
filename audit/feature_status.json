@@ -3611,6 +3611,111 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LAJ-015",
+      "name": "Punção em lajes sem vigas e radiers",
+      "description": "Tensões nos contornos do pilar, a 2d e além dos conectores (NBR 6118, 19.5), com bordas, cantos, aberturas, laje além do pilar e alívio do solo.",
+      "category": "Lajes",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-015-01",
+        "T-LAJ-015-02",
+        "T-LAJ-015-03",
+        "T-LAJ-015-04",
+        "T-LAJ-015-05",
+        "T-LAJ-015-06",
+        "T-LAJ-015-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-016",
+      "name": "Laje lisa: apoiada direto no pilar",
+      "description": "Malha com faixas sobre os pilares, redistribuição, punção, barras contra o colapso progressivo e pilar preso pela laje.",
+      "category": "Lajes",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-016-01",
+        "T-LAJ-016-02",
+        "T-LAJ-016-03",
+        "T-LAJ-016-04",
+        "T-LAJ-016-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-010",
+      "name": "Vigas e placas sobre base elástica",
+      "description": "Solo de Winkler que não traciona, para a sapata corrida e o radier.",
+      "category": "Fundações",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-010-01",
+        "T-FUN-010-02",
+        "T-FUN-010-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-011",
+      "name": "Radier",
+      "description": "Laje no solo sob um ou mais pilares: tensão, recalques, malhas, reforços, punção e cortante, com bordas e espessura escolhidas pelo custo.",
+      "category": "Fundações",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-011-01",
+        "T-FUN-011-02",
+        "T-FUN-011-03",
+        "T-FUN-011-04",
+        "T-FUN-011-05",
+        "T-FUN-011-06",
+        "T-FUN-011-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-012",
+      "name": "Sapata corrida",
+      "description": "Base comprida sob pilares alinhados, com viga de rigidez sobre base elástica e abas rígidas.",
+      "category": "Fundações",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-012-01",
+        "T-FUN-012-02",
+        "T-FUN-012-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-029",
+      "name": "Teste da 0.38.0 pelo usuário",
+      "description": "Laje lisa, sapata corrida e radier no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.38.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-029-01",
+        "T-VAL-029-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -1,6 +1,7 @@
 // Lajes na tela: criar nos vãos, ver o cálculo, alterar, excluir, desfazer,
 // copiar o pavimento e conferir resultados e quantitativo.
 #include "ui/MainWindow.h"
+#include "ui/Changes.h"
 #include "ui/Report.h"
 #include "ui/SheetExport.h"
 #include "ui/SlabDialog.h"
@@ -211,6 +212,15 @@ TEST(FlatSlabUi, IsCreatedOverTheColumnsAndReachesEveryOutput) {
         EXPECT_FALSE(l.cantilever);
     }
     EXPECT_TRUE(design.ok()) << design.failures.front();
+    // Num projeto gravado antes da 0.38.0, isso aparece na lista do que mudou.
+    ASSERT_TRUE(s.doc().setDetail(detail));
+    ASSERT_TRUE(s.doc().analyze());
+    const auto changes = changesOf(s.doc(), 37);
+    ASSERT_EQ(changes.size(), 1u);
+    EXPECT_TRUE(changes.front().what.contains("Preso pela laje em 2 piso(s)"));
+    EXPECT_TRUE(changesOf(s.doc(), 38).empty());
+    s.doc().undoStack()->undo();
+    ASSERT_TRUE(s.doc().analyze());
     // Pranchas, lista de aço, planilha e memorial.
     std::set<std::string> texts;
     for (const auto& sheet : sheetsOf(s.doc())) {

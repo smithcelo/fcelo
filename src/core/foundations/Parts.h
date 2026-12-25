@@ -34,5 +34,10 @@ struct Column {
     double ap = 0, bp = 0;
     bool round = false;
 };
+// Altura que os arranques de todos os pilares pedem na sapata corrida e no radier. Onde o concreto do
+// pilar leva sozinho a força do pé em todas as combinações, a armadura é só a mínima, e a ancoragem
+// cai para 0,8·lb: a NBR 6118 (9.4.2.5) permite até 0,3·lb, e a UFPR recomenda 0,8 em sapatas e blocos.
+// starter: a maior bitola, 12,5 mm se algum pilar não está detalhado (waiting).
+double startersNeed(const model::StructuralModel& m, const Layout& plan, const Loads& loads, const concrete::Params& p, double* starter, bool* waiting);
 std::string columnAt(const model::StructuralModel& m, model::NodeId node, Column& out);
 }

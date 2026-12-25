@@ -173,3 +173,36 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
   https://pantheon.ufrj.br/bitstream/11422/8118/3/apostila%2016%20DTC%20funda%c3%a7%c3%b5es.pdf.
 - Preço de partida do enchimento das treliçadas (R$ 300/m³): estimativa, sem fonte conferida. Troque
   pelo da obra.
+
+## Laje lisa e punção (0.38.0)
+
+- Melges, EESC-USP (1995): https://producaocientifica.eesc.usp.br/producao/1995ME_JoseLuizPinheiroMelges.pdf.
+  Os três exemplos (pilar interno, de borda e de canto) estão nos testes: perímetros, Wp, K, e* e τSd.
+- Cartaxo, UnB (2023), fórmulas da NBR 6118:2023 (ξ ≤ 2 e ρ ≤ 2%):
+  https://repositorio.unb.br/bitstream/10482/48748/1/AparecidaEvangelistaCartaxo_DISSERT.pdf.
+- Zigoski, UFSC, contorno reduzido u*, espaçamentos dos conectores e fywd:
+  https://repositorio.ufsc.br/bitstream/handle/123456789/171512/TCC%20-%20Gabriela%20Ullmann%20Zigoski.pdf.
+  Manual do TQS, tensão nos conectores conforme a espessura: https://docs.tqs.com.br/Docs/PrintAllReport/3600?language=pt-BR.
+- Aberturas a menos de 8d: https://alexandresouza.eng.br/pdf/trabalho-03.pdf.
+- Colapso progressivo, fyd·As ≥ 1,5·FSd com γf = 1,2: Felipe, EESC-USP (2017),
+  https://producaocientifica.eesc.usp.br/producao/2017ME_TulioRaunyrCandidoFelipe.pdf.
+- Espessura mínima de 16 cm: https://engenharia360.com/espessuras-minimas-das-lajes-macicas/, que cita o 13.2.4.1.
+- Momentos no painel interno: Timoshenko (0,00581 na flecha e 0,0331 no momento), nos testes.
+- Contorno aberto até a borda, com laje além do pilar: Eurocode 2, figura 6.15. A NBR 6118 só mostra o pilar
+  rente à borda.
+
+## Sapata corrida e radier (0.38.0)
+
+- Viga sobre base elástica: fórmulas fechadas de Hetényi para a viga finita com carga no meio, nos testes.
+  Apostila com o método: https://www.mae.ust.hk/~meqpsun/Notes/CHAPTER4.pdf.
+- Placa sobre base elástica: Hertz e Westergaard, w = P/(8·√(k·D)) e momento sob a carga interna, nos testes.
+- Radiers por placa sobre molas em trabalhos brasileiros: https://core.ac.uk/download/295398365.pdf e
+  https://periodicos.ifs.edu.br/periodicos/REC/article/download/268/190.
+- Punção com a reação do solo descontada, menos o peso da base, e contornos a menos de 2d: Eurocode 2, 6.4.4 (2), em
+  https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001409. Não achei regra equivalente na
+  NBR 6118; o desconto é prática corrente.
+- Arranques comprimidos em sapatas, mínimo de 0,8·lb em vez de 0,3·lb: Marino, UFPR, capítulo 7,
+  https://estruturas.ufpr.br/wp-content/uploads/2016/08/ApostilaCA-vMK_cap7.pdf.
+- kv = 120·σadm quando não é informado: Bowles, como nas sapatas isoladas.
+- Escolhas do programa, sem regra de norma: média dos momentos em 3h, até 0,8% de armadura sob o pilar para
+  dispensar conectores, e 1 m³ de concreto valendo 60 kg de aço na escolha da espessura.

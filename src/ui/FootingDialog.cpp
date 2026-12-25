@@ -9,6 +9,7 @@
 #include "ui/ResultsText.h"
 #include "ui/Scroll.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -32,6 +33,11 @@ namespace {
 QString decimal(double value, int places) { return QString::number(value, 'f', places).replace('.', ','); }
 QString plain(double value) { return QString::fromStdString(units::formatDecimal(value)); }
 QString centimetres(double v) { return plain(std::round(v * 1000) / 10); }
+// Um radier grande leva alguns segundos.
+struct Waiting {
+    Waiting() { QApplication::setOverrideCursor(Qt::WaitCursor); }
+    ~Waiting() { QApplication::restoreOverrideCursor(); }
+};
 const QColor kLine(60, 65, 75), kSteel(30, 90, 190), kConcrete(232, 232, 226), kSoil(214, 196, 168);
 
 // Cota horizontal ou vertical com o texto no meio.
@@ -586,6 +592,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
                               model::Footing data;
                               if (!readForm(data, false)) return;
                               const auto before = document_->model().footings();
+                              const Waiting busy;
                               const int made = document_->createFootings(data, nodes_, data.kind == model::FootingKind::Strip ? way_->currentIndex() : limitSide_->currentIndex());
                               refresh();
                               if (!made) status_->setText(tr("Nenhuma fundação criada: veja o motivo na aba Mensagens."));
@@ -604,6 +611,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         model::Footing data;
         if (!readForm(data, false)) return;
         auto* undo = document_->undoStack();
+        const Waiting busy;
         undo->beginMacro(tr("Dimensionar sapatas"));
         const bool ok = document_->changeFootings(ids, [&](model::Footing& f) {
             const auto old = f;

@@ -209,13 +209,24 @@ Contour measureOpen(const PunchingInput& in, double distance, const Edges& edges
 // Área da base dentro do contorno, para o alívio do solo.
 double insideArea(const PunchingInput& in, double distance, const Edges& edges, bool open) {
     const auto low = in.column.low(), high = in.column.high();
+    if (std::none_of(edges.free.begin(), edges.free.end(), [](bool free) { return free; })) {
+        // Contorno inteiro: a área do pilar, a faixa em volta e os cantos.
+        double area = 0, around = 0;
+        const std::size_t n = in.column.hull.size();
+        for (std::size_t i = 0; i < n && n > 2; ++i) {
+            const auto &a = in.column.hull[i], &b = in.column.hull[(i + 1) % n];
+            area += (a[0] * b[1] - b[0] * a[1]) / 2, around += std::hypot(b[0] - a[0], b[1] - a[1]);
+        }
+        const double r = in.column.radius + distance;
+        return area + around * r + kPi * r * r;
+    }
     std::array<double, 2> from{-kFar, -kFar}, to{kFar, kFar};
     for (std::size_t axis = 0; axis < 2 && !open; ++axis) {
         const double a = std::min(1.5 * in.d, 0.5 * (high[axis] - low[axis]));
         if (edges.free[2 * axis]) from[axis] = high[axis] - a;
         if (edges.free[2 * axis + 1]) to[axis] = low[axis] + a;
     }
-    constexpr int kCells = 60;
+    constexpr int kCells = 40;
     const double x0 = low[0] - distance, y0 = low[1] - distance, dx = (high[0] - low[0] + 2 * distance) / kCells, dy = (high[1] - low[1] + 2 * distance) / kCells;
     int held = 0;
     for (int i = 0; i < kCells; ++i)
@@ -245,12 +256,12 @@ Geometry geometryAt(const PunchingInput& in, double distance, const Edges& edges
     if (relieved && distance > 0) out.openArea = insideArea(in, distance, edges, true);
     return out;
 }
-// A laje passa de cada borda livre pelo menos uma altura útil: o contorno pode ir até ela.
+// A laje passa de cada borda livre pelo menos meia altura útil: o contorno pode ir até ela.
 bool overhangs(const PunchingInput& in, const Edges& edges) {
     bool any = false;
     for (std::size_t k = 0; k < 4; ++k) {
         if (!edges.free[k]) continue;
-        if (edges.gap[k] < in.d) return false;
+        if (edges.gap[k] < 0.5 * in.d) return false;
         any = true;
     }
     return any;
@@ -394,10 +405,11 @@ PunchingResult checkPunching(const PunchingInput& in) {
     out.limitFace = 0.27 * (1 - in.fck / 250e6) * fcd;
     out.plain = plainPunching(in.fck, in.d, in.rho);
     const Edges near = edgesOf(in, 2 * in.d);
-    bool open = overhangs(in, near);
+    const bool beyond = overhangs(in, near);  // na face do pilar, o perímetro inteiro trabalha
+    bool open = beyond;
     const auto worstAt = [&](double distance, Contour* kept, bool record) {
         double worst = -1;
-        const Geometry at = geometryAt(in, distance, near, open);
+        const Geometry at = geometryAt(in, distance, near, open || (beyond && !(distance > 0)));
         for (const auto& c : in.cases) {
             const Stress s = stressAt(in, c, at, near.free);
             if (s.tau <= worst) continue;

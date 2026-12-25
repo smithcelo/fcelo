@@ -177,3 +177,13 @@ Só passa a 13.0 o projeto que usa uma destas escolhas; os outros continuam no f
   (largura b) e no eixo y (altura h) da barra de baixo.
 - `detailingRules` (raiz): regras de armação com que o arquivo foi gravado; 36 na 0.36.0 e 37 a partir da
   0.37.0. Sem o campo, ou com número menor, o programa mostra a lista do que mudou depois do primeiro cálculo.
+  38 na 0.38.0: pilar preso só pela laje.
+
+## Sapata corrida e radier (14.0)
+
+Só passa a 14.0 o projeto que tem uma das duas.
+
+- `footings[]`: `kind` 4 = corrida e 5 = radier; `others` (nós dos outros pilares, em ordem), `shift` e
+  `shiftY` (m, do nó ao centro da base, em X e em Y), `added` (carga permanente a mais: N/m² no radier e
+  N/m no eixo da corrida). `gap` é a borda mínima além dos pilares e, com `atLimit`, também a máxima.
+  `beamWidth` e `beamHeight` só na corrida.
