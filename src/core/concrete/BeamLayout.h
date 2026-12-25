@@ -87,6 +87,8 @@ struct Context {
     std::array<End, 2> ends;
     // Diagramas de momento já deslocados, embaixo e em cima: iguais para todas as bitolas.
     std::array<std::vector<double>, 2> moments;
+    // Altura útil perdida pelas barras de cima em cada estação; vazio se não há cruzamento.
+    std::vector<double> sink;
 };
 
 // Uma face (inferior ou superior) armada com uma ou duas bitolas.

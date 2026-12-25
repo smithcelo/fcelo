@@ -134,6 +134,14 @@ struct EndAnchor {
     double hairpinDiameter = 0, hairpinLeg = 0, hairpinLength = 0;
 };
 
+// Cruzamento com outra viga no mesmo nível: as barras de cima desta passam por baixo das da outra e
+// perdem altura útil.
+struct Crossing {
+    double x = 0;
+    model::ElementId over = 0;  // a barra da viga que passa por cima
+    double loss = 0;            // a bitola considerada para ela (m)
+};
+
 struct Design {
     std::vector<std::string> errors;    // impedem o detalhamento
     std::vector<std::string> failures;  // detalhado, mas não passa
@@ -157,6 +165,9 @@ struct Design {
     std::vector<double> supports;       // x de cada apoio
     std::vector<BeamSupport> holders;   // o que segura a viga em cada um deles
     std::vector<EndAnchor> anchors;
+    std::vector<Crossing> crossings;
+    // Altura útil perdida em x pelas barras de cima: vale do cruzamento até o meio de cada vão.
+    double sinkAt(double x) const;
     double hairpinMass = 0;             // kg, já em steelMass
     // Onde a armadura começa e termina: passa do eixo do apoio extremo de largura conhecida.
     double first() const;

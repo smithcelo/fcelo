@@ -48,6 +48,7 @@ public:
     // Negativo se a seção não aguenta.
     double at(std::size_t i, double d, double* squeezed = nullptr) const {
         const Params& p = c_.p;
+        if (!bottom_ && !c_.sink.empty()) d -= c_.sink[i];
         double moment = moments()[i], tension = 0, lateral = 0, out = 0;
         bool bothFaces = false;  // tração com pequena excentricidade
         if (c_.combined) {
@@ -434,7 +435,8 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
             if (!end.known || end.through || -end.low <= c.noise) continue;
             EndAnchor a;
             a.x = side ? length : 0, a.top = true, a.support = end.kind, a.element = end.element;
-            a.steel = std::max(0.0, demand.steel(-end.low, out.d));
+            const double sink = c.sink.empty() ? 0 : side ? c.sink.back() : c.sink.front();
+            a.steel = std::max(0.0, demand.steel(-end.low, out.d - sink));
             a.available = end.inner + end.outer - p.cover;
             for (const auto& bar : out.bars)
                 if (side ? bar.hook1 : bar.hook0) a.reaching += barArea(bar.diameter), a.diameter = std::max(a.diameter, bar.diameter);
