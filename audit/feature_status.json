@@ -3499,10 +3499,11 @@
       "description": "O arquivo guarda as escolhas novas e, em projeto antigo, o programa lista o que mudou e por quê.",
       "category": "Persistência",
       "introducedIn": "0.36.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-PRJ-001-01",
-        "T-PRJ-001-02"
+        "T-PRJ-001-02",
+        "T-PRJ-001-03"
       ],
       "lastRun": "2026-12-25T04:36:27Z",
       "testedCommit": "cb31fa3e184c6d4d6da86f1dda668093d8cff15f",

@@ -1,4 +1,5 @@
 #include "ui/Pending.h"
+#include "ui/WrapRows.h"
 
 #include "core/concrete/Node.h"
 #include "core/materials/Material.h"
@@ -193,13 +194,13 @@ PendingPanel::PendingPanel(Document* document, QWidget* parent) : QWidget(parent
     list_->setObjectName("pendingList");
     list_->setHeaderLabels({tr("Situação"), tr("Peça"), tr("O que houve"), tr("O que fazer")});
     list_->setRootIsDecorated(false);
-    list_->setWordWrap(true);
     list_->setAlternatingRowColors(true);
     list_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     list_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
     list_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
     list_->header()->setSectionResizeMode(3, QHeaderView::Stretch);
     list_->setColumnWidth(1, 150);
+    wrapRows(list_);
     summary_ = new QLabel;
     summary_->setObjectName("pendingSummary");
     summary_->setWordWrap(true);
@@ -254,6 +255,7 @@ void PendingPanel::refresh() {
                                                           : QColor(30, 95, 200));
         for (int c = 0; c < 4; ++c) row->setTextAlignment(c, Qt::AlignLeft | Qt::AlignTop), row->setToolTip(c, row->text(c));
     }
+    fitRows(list_);
     const int others = count() - fails;
     if (document_->model().elements().empty()) summary_->setText(tr("Ainda não há estrutura."));
     else if (items_.empty())

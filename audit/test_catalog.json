@@ -6230,6 +6230,16 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PRJ-001-03",
+      "name": "Textos longos nas listas",
+      "objective": "Textos longos nas listas",
+      "type": "interface",
+      "featureId": "PRJ-001",
+      "gtest": "NodeUi.LongTextsInTheListsAreShownWhole",
+      "criterion": "A linha cresce até caber o texto, em janela larga e estreita",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
     }
   ]
 }

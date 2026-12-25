@@ -275,3 +275,26 @@ TEST(NodeUi, SheetsAndReportBringNodesAndPassages) {
     EXPECT_TRUE(report.contains("Ancoragem nas pontas"));
     EXPECT_TRUE(report.contains(QString::fromUtf8("Passagens de um lance ao de cima")));
 }
+
+TEST(NodeUi, LongTextsInTheListsAreShownWhole) {
+    Screen s(true);
+    ASSERT_TRUE(s.doc().analyze());
+    QTest::qWait(50);
+    auto* dialog = s.w.findChild<ChangesDialog*>("changesDialog");
+    ASSERT_NE(dialog, nullptr);
+    auto* list = dialog->findChild<QTreeWidget*>("changesList");
+    ASSERT_GT(list->topLevelItemCount(), 0);
+    for (const int width : {980, 640}) {
+        dialog->resize(width, 560);
+        QTest::qWait(20);
+        for (int i = 0; i < list->topLevelItemCount(); ++i) {
+            const auto* item = list->topLevelItem(i);
+            EXPECT_GE(list->columnWidth(0), list->fontMetrics().horizontalAdvance(item->text(0)));
+            for (int c = 1; c < 4; ++c) {
+                const int needed = list->fontMetrics().boundingRect(QRect(0, 0, std::max(40, list->columnWidth(c) - 8), 4000), Qt::TextWordWrap, item->text(c)).height();
+                EXPECT_GE(list->visualItemRect(item).height(), needed) << width << " " << item->text(c).toStdString();
+            }
+        }
+    }
+    shot(dialog, "o-que-mudou");
+}

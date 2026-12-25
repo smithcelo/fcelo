@@ -561,7 +561,7 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   Em apoio sem peça (o símbolo do 2D, por exemplo) a largura não é conhecida: fica o aviso.
   Botão "Nós...": o desenho de cada apoio, em corte e em planta, com as barras da viga, os
   ganchos e as barras do pilar. A roda do mouse amplia. As barras da viga que não passam entre
-  as do pilar aparecem na aba "O que falta para aprovar", como atenção.
+  as do pilar aparecem na aba "O que falta", como atenção.
   "Topo abaixo do piso": viga rebaixada (ou invertida, com número negativo). Entra na armadura
   de suspensão e nos desenhos; o cálculo dos esforços não muda.
   Largura dos pilares nas vigas (menu Analisar, desligada de fábrica): o encontro de viga e
