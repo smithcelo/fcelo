@@ -596,7 +596,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
         return out;
     };
 
-    const Members members = buildMembers(m, options.physicalNonlinearity);
+    const Members members = buildMembers(m, options.physicalNonlinearity, options.rigidJoints);
     const auto nodal = nodeLoads(m);
     const double total = loadScale(members, nodal);
     const auto anchors = horizontalAnchors(m, members, nodal, total);
@@ -652,6 +652,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
 
     Results r;
     r.type = type;
+    r.rigidJoints = options.rigidJoints;
     if (linear) {
         r.pieces = linearPieces(m, members, mesh, *first.d);
         r.notes = notes;
@@ -790,6 +791,7 @@ SpatialSettings spatialSettings(const Options& options) {
     out.physicalNonlinearity = options.physicalNonlinearity;
     out.plumb = options.plumb, out.bow = options.bow, out.plumbAxis = options.plumbAxis;
     out.gammaF = options.gammaF;
+    out.rigidJoints = options.rigidJoints;
     return out;
 }
 

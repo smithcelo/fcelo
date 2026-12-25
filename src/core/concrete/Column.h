@@ -50,6 +50,21 @@ struct StirrupLoop {
     double a = 0, b = 0, length = 0;  // length: corte, com ganchos
 };
 
+// O que cada barra longitudinal faz no topo do seu lance.
+enum class BarFate {
+    Straight,  // segue reta e emenda com a do lance de cima
+    Crank,     // desvia para dentro, inclinada no máximo 1:6, e emenda
+    Stop,      // para no piso, com gancho
+    End        // topo do pilar: dobra de 12φ
+};
+struct BarGroup {
+    BarFate fate = BarFate::Straight;
+    int count = 0;
+    double offset = 0;        // desvio, nas que dobram (m)
+    double straight = 0, hook = 0;
+    double length() const { return straight + hook; }
+};
+
 struct Lance {
     std::vector<model::ElementId> elements;  // de baixo para cima
     double z0 = 0, z1 = 0;                   // cotas
@@ -57,7 +72,8 @@ struct Lance {
     double b = 0, h = 0;                     // as medidas de fora; no circular, o diâmetro
     double t = 0;                            // espessura das abas do L
     double area = 0;
-    double le = 0;
+    double le = 0;                           // do pavimento, mesmo que a seção mude no meio dele
+    int storey = 0;                          // lances do mesmo pavimento têm o mesmo número
     bool wall = false;                       // pilar-parede
     int strips = 0;                          // faixas verificadas; 0 = dispensadas (λi < 35)
     bool cantilever = false;
@@ -75,7 +91,10 @@ struct Lance {
     double phi = 0, phiStirrup = 0, spacing = 0;
     int stirrups = 0, crossties = 0;         // estribos no lance e ganchos por estribo
     double steelArea = 0, minimumArea = 0, rho = 0;
-    double lap = 0, barLength = 0;
+    double lap = 0, barLength = 0;           // das que seguem; no topo, com a dobra
+    std::vector<BarGroup> groups;            // as barras, pelo que fazem no topo do lance
+    // Estribos mais juntos perto da mudança de seção: trechos no pé e no topo, e o espaçamento.
+    double closeBase = 0, closeTop = 0, closeSpacing = 0;
     std::vector<StirrupLoop> loops;          // um; no L, um por aba
     // Ganchos por estribo: os que cruzam h (barras das faces b) e os que cruzam b.
     std::array<int, 2> tieCount{};
@@ -88,6 +107,31 @@ struct Lance {
         if (shape == ColumnShape::Circle) return barsB;
         return barsB > 1 && barsH > 1 ? 2 * barsB + 2 * (barsH - 2) : 0;
     }
+};
+
+// Uma barra na passagem de um lance para o de cima, nas posições de barsOf; −1: não há.
+struct BarLink {
+    int lower = -1, upper = -1;
+    BarFate fate = BarFate::Stop;
+    double offset = 0;
+};
+
+// Mudança de seção ou de armadura entre dois lances.
+struct Transition {
+    std::size_t lower = 0;          // lance de baixo; o de cima é o seguinte
+    double z = 0;
+    bool resized = false;           // a seção muda
+    bool floor = false;             // há viga ou apoio no nível
+    double depth = 0;               // altura da viga mais alta que chega ali
+    std::array<double, 2> shift{};  // do centro de baixo ao de cima, em b e em h
+    std::vector<BarLink> links;     // todas as de baixo e, depois, as de cima sem par
+    double lap = 0;                 // traspasse, já com o afastamento entre as barras
+    // Arranques: barras a mais, da bitola de cima, para as que não têm par embaixo.
+    int starters = 0;
+    double starterDiameter = 0, starterDown = 0, starterUp = 0;
+    int crankStirrups = 0;          // junto da dobra, para o empuxo dela
+    int count(BarFate fate) const;
+    double starterLength() const { return starterDown + starterUp; }
 };
 
 // Uma bitola para o pilar todo.
@@ -108,12 +152,15 @@ struct ColumnDesign {
     double base = 0;                    // cota do pé do pilar
     std::vector<model::ElementId> elements;
     std::vector<Lance> lances;          // de baixo para cima
+    std::vector<Transition> transitions;
+    int alignB = 0, alignH = 0;
     std::vector<ColumnOption> options;
     double steelMass = 0, stirrupMass = 0;
     double worst = 0;
     bool ok() const { return errors.empty() && failures.empty(); }
     const Lance* lanceAt(double z) const;
     const Lance* lanceOf(model::ElementId element) const;
+    const Transition* transitionAbove(std::size_t lance) const;
 };
 
 // Posições das barras da seção (z pela largura, y pela altura, do centro).

@@ -151,6 +151,7 @@ struct Results {
     int spansChecked = 0;       // vãos com flecha comparada ao limite
     bool horizontal = true;                   // viga reta horizontal
     AnalysisType type = AnalysisType::Linear;
+    bool rigidJoints = false;  // com a largura dos pilares: as vigas valem na face deles
     std::vector<BucklingMode> modes;
     std::vector<Compressed> compressed;
     std::vector<Storey> storeys;              // só em estruturas com mais de um nível

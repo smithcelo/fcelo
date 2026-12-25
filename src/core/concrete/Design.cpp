@@ -1,5 +1,6 @@
 #include "core/concrete/Design.h"
 
+#include "core/concrete/BeamLayout.h"
 #include "core/concrete/Formulas.h"
 #include "core/concrete/Schedule.h"
 #include "core/concrete/Section.h"
@@ -17,11 +18,11 @@
 
 namespace viga::concrete {
 namespace {
+using namespace detail;
 using model::ElementId;
 using model::StructuralModel;
 
 constexpr double kStep = 0.02;       // distância máxima entre estações (m)
-constexpr double kHanger = 0.008;    // porta-estribos
 constexpr double kStock = 12.0;      // comprimento comercial das barras (m)
 constexpr double kShortZone = 0.5;   // zona de estribos mais curta que se mantém (m)
 const double kSpacings[] = {0.30, 0.25, 0.20, 0.175, 0.15, 0.125, 0.10, 0.09, 0.08, 0.07};
@@ -37,50 +38,6 @@ std::string millimetres(double diameter) {
     const double mm = diameter * 1000;
     return fixed(mm, std::abs(mm - std::round(mm)) < 1e-6 ? 0 : 1);
 }
-
-// Esforços de cálculo de uma combinação em um ponto.
-struct Acting {
-    double m = 0, v = 0, n = 0;
-    double t = 0, my = 0;  // torção e momento lateral (3D)
-};
-
-// Envoltória em um ponto da viga (valores de cálculo), com a combinação que manda.
-struct Sample {
-    double x = 0;
-    double high = 0, low = 0;    // maior e menor momento (0 se não troca de sinal)
-    double v = 0;                // o maior em módulo, com sinal
-    double vHigh = 0, vLow = 0;
-    double n = 0, tension = 0;   // n: o maior em módulo; tension: a maior tração
-    double t = 0, my = 0;        // em módulo
-    int highCase = 0, lowCase = 0, shearCase = 0;
-    std::vector<Acting> cases;   // um por combinação
-    double quasi = 0;                      // momentos de serviço
-    double crackHigh = 0, crackLow = 0;
-    double largest() const { return std::max(std::abs(high), std::abs(low)); }
-    void add(const Acting& a) {
-        const int index = static_cast<int>(cases.size());
-        if (index == 0 || a.m > high) high = a.m, highCase = index;
-        if (index == 0 || a.m < low) low = a.m, lowCase = index;
-        if (index == 0 || std::abs(a.v) > std::abs(v)) v = a.v, shearCase = index;
-        vHigh = index == 0 ? a.v : std::max(vHigh, a.v);
-        vLow = index == 0 ? a.v : std::min(vLow, a.v);
-        if (index == 0 || std::abs(a.n) > std::abs(n)) n = a.n;
-        tension = std::max(tension, a.n);
-        t = std::max(t, std::abs(a.t));
-        my = std::max(my, std::abs(a.my));
-        cases.push_back(a);
-    }
-};
-
-struct Geometry {
-    double length = 0, bw = 0, h = 0;
-    double bf = 0, hf = 0;   // mesa (bf = bw em seção retangular)
-    bool flangeTop = true;
-    double beff = 0;         // largura colaborante
-    double area = 0, inertia = 0, yBottom = 0, yTop = 0;
-    bool flanged() const { return bf > bw * (1 + 1e-9); }
-    double box() const { return std::max(bf, bw); }
-};
 
 // Torção em cada estação (valores de cálculo).
 struct Twist {
@@ -217,265 +174,6 @@ double checkCombined(const Params& p, const Geometry& g, const std::vector<Sampl
     return slenderest;
 }
 
-// Uma face (inferior ou superior) armada com uma bitola.
-struct Layout {
-    std::vector<Bar> bars;
-    std::vector<double> required;  // m² por estação
-    Option option;
-    double d = 0;                  // altura útil no ponto mais armado
-    std::vector<double> pressed;   // m² comprimidos que pede à outra face, por estação
-};
-
-int ceilCount(double area, double bar) { return static_cast<int>(std::ceil(area / bar - 1e-9)); }
-
-// Posição das barras de uma camada: primeiro os cantos, depois para dentro.
-std::vector<double> acrossPositions(int count, double inner, double bw) {
-    if (count == 1) return {bw / 2};
-    std::vector<double> slots(count), out;
-    for (int i = 0; i < count; ++i) slots[i] = inner + (bw - 2 * inner) * i / (count - 1);
-    for (int left = 0, right = count - 1; left <= right; ++left, --right) {
-        out.push_back(slots[left]);
-        if (left != right) out.push_back(slots[right]);
-    }
-    return out;
-}
-
-// Diagrama deslocado: em cada ponto vale o maior momento a até al de distância.
-std::vector<double> shifted(const std::vector<Sample>& s, double al, bool positive) {
-    std::vector<double> out(s.size(), 0);
-    std::size_t first = 0;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        while (s[first].x < s[i].x - al - 1e-9) ++first;
-        for (std::size_t j = first; j < s.size() && s[j].x <= s[i].x + al + 1e-9; ++j)
-            out[i] = std::max(out[i], positive ? s[j].high : -s[j].low);
-    }
-    return out;
-}
-
-struct Context {
-    const Params& p;
-    const std::vector<Sample>& samples;
-    const Geometry& g;
-    const std::vector<double>& torsion;  // m² por estação, em cada face (inferior e superior)
-    double phiStirrup;
-    double shift;       // al
-    double endShear;    // maior Vd nas extremidades apoiadas
-    double noise;       // momento desprezível (N·m)
-    bool combined;      // normal alta ou momento lateral: flexão composta
-    std::array<double, 2> extra;  // aço a mais, embaixo e em cima, pelas fissuras
-    // Armadura dupla: o que a outra face pede de aço comprimido em cada estação, e a
-    // distância do centro das barras de cada face à borda.
-    std::array<std::vector<double>, 2> pressed;
-    std::array<double, 2> edge;
-};
-
-Layout layout(const Context& c, Face face, double phi) {
-    Layout out;
-    out.option.diameter = phi;
-    const Params& p = c.p;
-    const double bw = c.g.bw, h = c.g.h, length = c.g.length;
-    const bool bottom = face == Face::Bottom;
-    // A mesa comprime quando está do lado oposto à face armada; quando está do
-    // mesmo lado, as barras podem se espalhar por ela.
-    const Flange compressed =
-        c.g.flanged() && bottom == c.g.flangeTop ? Flange{c.g.beff, c.g.hf} : Flange{};
-    const bool spread = p.flangeBars && c.g.flanged() && bottom != c.g.flangeTop;
-    const std::size_t own = bottom ? 0 : 1, other = 1 - own;
-    const auto& pressed = c.pressed[own];
-    const bool carries = std::any_of(pressed.begin(), pressed.end(), [](double a) { return a > 0; });
-    // Em cima, as barras comprimidas vão nos cantos e servem também de porta-estribos.
-    const double area = barArea(phi), hangerDiameter = carries ? phi : std::min(kHanger, phi),
-                 hanger = barArea(hangerDiameter);
-    const double gap = std::max({0.02, phi, 1.2 * p.aggregate});
-    const double rowGap = std::max({0.02, phi, 0.5 * p.aggregate});
-    const int inWeb = static_cast<int>(std::floor((bw - 2 * p.cover - 2 * c.phiStirrup + gap) / (phi + gap) + 1e-9));
-    // Fora da alma, em cada lado da mesa, cabem mais algumas.
-    const double outstand = spread ? (c.g.beff - bw) / 2 : 0;
-    const int perSide =
-        spread ? std::max(0, static_cast<int>(std::floor((outstand - p.cover + c.phiStirrup) / (phi + gap) + 1e-9))) : 0;
-    const int perLayer = inWeb + 2 * perSide;
-    if (inWeb < 2) {
-        out.option.reason = "não cabem duas barras na largura";
-        return out;
-    }
-
-    if (carries && phi > 4 * c.phiStirrup + 1e-9) {
-        out.option.reason = "barra comprimida pede estribo de pelo menos φ/4";
-        return out;
-    }
-    const auto moments = shifted(c.samples, c.shift, bottom);
-    double minimum = minimumRatio(p.fck) * bw * h;
-    if (c.g.flanged()) {
-        // NBR 6118, 17.3.5.2: Md,mín = 0,8 W0 fctk,sup, e não menos que 0,15% Ac.
-        const double w0 = c.g.inertia / (bottom ? c.g.yBottom : c.g.yTop);
-        const double steel = requiredSteel(p, bw, h - p.cover - c.phiStirrup - phi / 2,
-                                           0.8 * w0 * 1.3 * fctm(p.fck), compressed);
-        minimum = std::max(steel, 0.0015 * c.g.area);
-    }
-    // Altura útil a partir do número de barras; começa com uma camada.
-    const double face0 = p.cover + c.phiStirrup + phi / 2;
-    double d = h - face0;
-    int total = 2, continuous = 2;
-    std::vector<int> need;
-    for (int iteration = 0; iteration < 8; ++iteration) {
-        out.required.assign(c.samples.size(), 0);
-        out.pressed.assign(c.samples.size(), 0);
-        double largest = 0;
-        for (std::size_t i = 0; i < moments.size(); ++i) {
-            double moment = moments[i], tension = 0, lateral = 0;
-            bool bothFaces = false;  // tração com pequena excentricidade
-            if (c.combined) {
-                // Tração: momento em relação à armadura tracionada, mais N/fyd. A
-                // compressão fica a favor da segurança aqui e é conferida depois.
-                tension = c.samples[i].tension;
-                lateral = c.samples[i].my / (0.8 * bw * fyd(p));
-                if (moment > c.noise) {
-                    moment -= tension * (d - (bottom ? c.g.yTop : c.g.yBottom));
-                    bothFaces = moment <= c.noise;
-                }
-            }
-            if (moment > c.noise) {
-                double steel = requiredSteel(p, bw, d, moment, compressed);
-                if (steel < 0 && p.doubleSteel) {
-                    const auto both = requiredDouble(p, bw, d, c.edge[other], moment, compressed);
-                    steel = both.tension, out.pressed[i] = both.compression;
-                }
-                if (steel < 0) {
-                    out.option.reason = "seção insuficiente para o momento (x/d > 0,45): aumente h ou fck";
-                    return out;
-                }
-                out.required[i] = std::max(steel + tension / fyd(p) + lateral, minimum);
-            } else if (c.combined && (tension > 1000 || lateral > 0.2 * minimum)) {
-                // As duas faces tracionadas: a normal se reparte pela distância
-                // entre as armaduras e o momento puxa mais a sua face.
-                const double couple = bothFaces ? moments[i] / (fyd(p) * std::max(2 * d - h, 0.5 * h)) : 0;
-                out.required[i] = std::max(tension / (2 * fyd(p)) + couple + lateral, minimum);
-            }
-            out.required[i] *= c.extra[own];
-            if (carries) out.required[i] = std::max(out.required[i], pressed[i]);
-            out.required[i] += c.torsion[i];  // a parcela da torção soma-se à da flexão
-            largest = std::max(largest, out.required[i]);
-        }
-        // Barras que seguem até as pontas: pelo menos 1/3 da armadura do vão
-        // e o necessário para a força no apoio extremo (al/d · Vd).
-        continuous = 2;
-        if (bottom) {
-            const double support = c.shift / d * c.endShear / fyd(p);
-            continuous = std::max({2, ceilCount(largest / 3, area), ceilCount(support, area)});
-        }
-        need.assign(c.samples.size(), 0);
-        total = continuous;
-        for (std::size_t i = 0; i < need.size(); ++i) {
-            if (bottom) need[i] = out.required[i] > 0 ? ceilCount(out.required[i], area) : 0;
-            else need[i] = out.required[i] > 2 * hanger + 1e-12 ? 2 + ceilCount(out.required[i] - 2 * hanger, area) : 0;
-            total = std::max(total, need[i]);
-        }
-        const int layers = (total + perLayer - 1) / perLayer;
-        if (layers > 3) {
-            out.option.reason = "exigiria mais de três camadas";
-            return out;
-        }
-        // Centro de gravidade no ponto mais armado.
-        double sum = 0, weight = 0;
-        for (int i = 0; i < total; ++i) {
-            const double a = !bottom && i < 2 ? hanger : area;
-            sum += a * (face0 + (i / perLayer) * (phi + rowGap));
-            weight += a;
-        }
-        const double next = h - sum / weight;
-        if (std::abs(next - d) < 1e-6) break;
-        d = std::min(d, next);
-    }
-    out.d = d;
-    const int layers = (total + perLayer - 1) / perLayer;
-
-    // Posições: primeiro dentro da alma (cantos do estribo), depois na mesa.
-    std::vector<double> across;
-    const double webLeft = (c.g.box() - bw) / 2;
-    for (int layer = 0; layer < layers; ++layer) {
-        const int count = std::min(perLayer, total - layer * perLayer);
-        const int web = std::min(count, inWeb), outside = count - web;
-        for (double x : acrossPositions(web, p.cover + c.phiStirrup + phi / 2, bw)) across.push_back(webLeft + x);
-        const int sides = (outside + 1) / 2;
-        for (int i = 0; i < outside; ++i) {
-            const double out_ = (i / 2 + 1) * (outstand - p.cover + c.phiStirrup) / (sides + 0.5);
-            across.push_back(i % 2 == 0 ? webLeft - out_ : webLeft + bw + out_);
-        }
-    }
-
-    const bool good = bottom;  // barras de cima: má aderência (a favor da segurança)
-    const auto place = [&](int index, double diameter, double x0, double x1, double e0, double e1) {
-        Bar bar;
-        bar.face = face;
-        bar.diameter = diameter;
-        bar.layer = index / perLayer + 1;
-        bar.hanger = !bottom && index < 2 && !carries;
-        bar.across = across[index];
-        const double offset = p.cover + c.phiStirrup + diameter / 2 + (bar.layer - 1) * (phi + rowGap);
-        bar.height = bottom ? offset : h - offset;
-        bar.x0 = x0;
-        bar.x1 = x1;
-        bar.hook0 = x0 <= p.cover + 1e-9;
-        bar.hook1 = x1 >= length - p.cover - 1e-9;
-        bar.effective0 = bar.hook0 ? 0 : e0;
-        bar.effective1 = bar.hook1 ? length : e1;
-        out.bars.push_back(bar);
-    };
-    if (p.straightBars) continuous = total;
-    for (int i = 0; i < std::min(continuous, total); ++i)
-        place(i, !bottom && i < 2 ? hangerDiameter : phi, p.cover, length - p.cover, 0, length);
-
-    // Demais barras: aos pares (a seção fica simétrica e há menos comprimentos para
-    // cortar), cada par só onde faz falta, mais a ancoragem.
-    const double basic = anchorageLength(p, phi, good);
-    const double least = std::max({0.3 * basic, 10 * phi, 0.1});
-    for (int j = continuous + 1; j <= total; j += 2) {
-        struct Region { double from, to, x0, x1, anchorage; };
-        std::vector<Region> regions;
-        for (std::size_t i = 0; i < need.size();) {
-            if (need[i] < j) {
-                ++i;
-                continue;
-            }
-            std::size_t end = i;
-            int most = 0;
-            double steel = 0;
-            while (end < need.size() && need[end] >= j) {
-                most = std::max(most, need[end]);
-                steel = std::max(steel, out.required[end]);
-                ++end;
-            }
-            const double supplied = bottom ? most * area : 2 * hanger + (most - 2) * area;
-            const double anchorage = std::max(basic * std::min(steel / supplied, 1.0), least);
-            const Region region{c.samples[i].x, c.samples[end - 1].x, c.samples[i].x - anchorage,
-                                c.samples[end - 1].x + anchorage, anchorage};
-            if (!regions.empty() && region.x0 <= regions.back().x1 + 2 * phi) {
-                auto& last = regions.back();
-                last.x1 = std::max(last.x1, region.x1);
-                last.to = region.to;
-                last.anchorage = std::max(last.anchorage, anchorage);
-            } else {
-                regions.push_back(region);
-            }
-            i = end;
-        }
-        for (const auto& r : regions) {
-            // Comprimentos arredondados para cima, de 5 em 5 cm.
-            const double x0 = std::max(p.cover, std::floor(r.x0 * 20 + 1e-6) / 20);
-            const double x1 = std::min(length - p.cover, std::ceil(r.x1 * 20 - 1e-6) / 20);
-            for (int index = j - 1; index < std::min(j + 1, total); ++index)
-                place(index, phi, x0, x1, std::min(r.from, x0 + r.anchorage), std::max(r.to, x1 - r.anchorage));
-        }
-    }
-
-    out.option.bars = total;
-    out.option.layers = layers;
-    out.option.area = bottom ? total * area : 2 * hanger + (total - 2) * area;
-    for (const auto& bar : out.bars) out.option.mass += bar.length() * barMass(bar.diameter);
-    out.option.feasible = true;
-    return out;
-}
-
 double score(const Option& o) {
     // Menos aço, penalizando muitas barras e mais camadas.
     return o.mass * (1 + 0.03 * std::max(0, o.bars - 4) + 0.05 * (o.layers - 1));
@@ -586,9 +284,18 @@ const Option* bestStirrup(const std::vector<Option>& options) {
 
 }
 
-double Bar::length() const {
-    const double hook = 15 * diameter;  // gancho a 90°, aproximado
-    return x1 - x0 + (hook0 ? hook : 0) + (hook1 ? hook : 0);
+double Bar::length() const { return x1 - x0 + leg0 + leg1; }
+
+double Design::first() const {
+    double x = 0;
+    for (const auto& bar : bars) x = std::min(x, bar.x0);
+    return x;
+}
+
+double Design::last() const {
+    double x = length;
+    for (const auto& bar : bars) x = std::max(x, bar.x1);
+    return x;
 }
 
 bool Station::momentUnresisted() const {
@@ -668,6 +375,8 @@ std::string checkBeam(const StructuralModel& m, std::vector<ElementId>& elements
 namespace {
 // O que o detalhamento precisa do cálculo, igual para 2D e 3D.
 struct BeamInput {
+    std::array<End, 2> ends;
+    std::vector<BeamSupport> at;   // iguais a supports, com a peça que segura
     std::vector<Sample> samples;
     std::vector<double> starts;    // x do início de cada elemento
     std::vector<double> supports;  // x de cada apoio
@@ -838,6 +547,31 @@ void checkService(const Params& p, const Geometry& g, const std::vector<Sample>&
     }
 }
 
+std::string centimetres(double value) { return fixed(value * 100, 0) + " cm"; }
+
+// O que dizer da ancoragem nas pontas e do espaço para concretar.
+void anchorageNotes(const StructuralModel& m, const Params& p, Design& out, const Layout& top) {
+    for (const auto& a : out.anchors) {
+        const std::string where = a.support == SupportKind::Beam ? "na viga " + m.elementNames({a.element})
+                                                                 : "no pilar " + m.elementNames({a.element});
+        const std::string bars = std::string("as barras ") + (a.top ? "de cima" : "de baixo") + " (φ" + millimetres(a.diameter) + ")";
+        if (a.hairpins > 0) {
+            out.notes.push_back("Apoio em x = " + fixed(a.x, 2) + " m, " + where + ": " + bars + " pedem " +
+                                centimetres(std::ceil(a.needed * 100 - 1e-6) / 100) + " e há " + centimetres(a.available) + ". " +
+                                std::to_string(a.hairpins) + " grampo(s) φ" + millimetres(a.hairpinDiameter) +
+                                " completam a ancoragem.");
+        } else if (!a.ok) {
+            out.failures.push_back("Ancoragem em x = " + fixed(a.x, 2) + " m, " + where + ": " + bars + " pedem " +
+                                   centimetres(std::ceil(a.needed * 100 - 1e-6) / 100) + " dentro do apoio" +
+                                   (a.longBend ? ", mesmo com dobra comprida," : ", com gancho,") + " e há " + centimetres(a.available) +
+                                   ". Aumente o apoio na direção da viga ou use bitola mais fina.");
+        }
+    }
+    if (top.tight)
+        out.notes.push_back("Entre as barras de cima não passa a agulha do vibrador (" + fixed(p.vibrator * 1000, 0) +
+                            " mm): preveja por onde concretar.");
+}
+
 Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out, BeamInput in) {
     const Params& p = detail.params;
     const auto& section = m.sections().at(m.elements().at(out.elements.front()).section);
@@ -865,6 +599,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     }
     std::stable_sort(samples.begin(), samples.end(), [](const Sample& a, const Sample& b) { return a.x < b.x; });
     std::sort(in.supports.begin(), in.supports.end());
+    out.holders = in.at;
     out.length = g.length;
     out.width = g.bw;
     out.height = g.h;
@@ -884,6 +619,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         const bool first = x < 1e-6, last = x > g.length - 1e-6;
         const auto& s = first ? samples.front() : samples.back();
         // Apoio extremo sem momento: a armadura de baixo recebe al/d · Vd.
+        if (in.ends[last ? 1 : 0].known) continue;  // conferido com a largura real
         if ((first || last) && s.largest() <= 0.02 * largestMoment) endShear = std::max(endShear, std::abs(s.v));
     }
 
@@ -967,7 +703,20 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     const bool combined = lateral || axial;
     const double edge = p.cover + out.phiStirrup + 0.010;
     Context context{p, samples, g, faceShare, out.phiStirrup, out.shift, endShear,
-                    std::max(1.0, 1e-3 * largestMoment), combined, in.extra, {}, {edge, edge}};
+                    std::max(1.0, 1e-3 * largestMoment), combined, in.extra, {}, {edge, edge}, in.ends,
+                    {shifted(samples, out.shift, true), shifted(samples, out.shift, false)}};
+    // A carga da própria ponta, no apoio de largura conhecida.
+    for (std::size_t side = 0; side < 2; ++side) {
+        const Sample& s = side ? samples.back() : samples.front();
+        End& end = context.ends[side];
+        end.shear = std::abs(s.v), end.tension = combined ? s.tension : 0;
+        end.high = std::max(s.high, 0.0), end.low = std::min(s.low, 0.0);
+        end.from = 0, end.to = g.length;
+        for (double x : out.supports) {
+            if (side == 0 && x > 1e-6) end.to = std::min(end.to, x);
+            if (side == 1 && x < g.length - 1e-6) end.from = std::max(end.from, x);
+        }
+    }
     Layout faces[2];
     std::vector<std::string> refused;
     const auto arrange = [&] {
@@ -977,22 +726,29 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             auto& options = face == Face::Bottom ? out.bottomOptions : out.topOptions;
             options.clear();
             const double chosen = face == Face::Bottom ? p.phiBottom : p.phiTop;
+            const double second = face == Face::Bottom ? p.phiBottom2 : p.phiTop2;
             const Flange compressed =
                 g.flanged() && (face == Face::Bottom) == g.flangeTop ? Flange{g.beff, g.hf} : Flange{};
             const bool carries = !context.pressed[static_cast<std::size_t>(face)].empty();
             std::optional<Layout> best;
             std::string reason;
+            // Aço comprimido longe da borda trabalha pouco: menos camadas valem mais aço. Bitola
+            // que não ancora no apoio só serve se nenhuma ancorar.
+            const auto better = [&](const Layout& a, const Layout& b) {
+                if (a.anchored() != b.anchored()) return a.anchored();
+                const auto value = [&](const Option& o) { return score(o) * (carries ? 1 + 0.2 * (o.layers - 1) : 1); };
+                return value(a.option) < value(b.option);
+            };
             for (double phi : barDiameters()) {
-                Layout candidate = layout(context, face, phi);
+                Layout candidate = chosen == phi && second > 0 && std::abs(second - phi) > 1e-9
+                                       ? layout(context, face, std::max(phi, second), std::min(phi, second))
+                                       : layout(context, face, phi);
                 options.push_back(candidate.option);
                 if (!candidate.option.feasible) {
                     reason = candidate.option.reason;
                     if (chosen != phi) continue;
                 }
-                // Aço comprimido longe da borda trabalha pouco: menos camadas valem mais aço.
-                const auto value = [&](const Option& o) { return score(o) * (carries ? 1 + 0.2 * (o.layers - 1) : 1); };
-                if (chosen == phi || (chosen == 0 && (!best || value(candidate.option) < value(best->option))))
-                    best = std::move(candidate);
+                if (chosen == phi || (chosen == 0 && (!best || better(candidate, *best)))) best = std::move(candidate);
             }
             const char* const name = face == Face::Bottom ? "inferior" : "superior";
             if (!best || !best->option.feasible) {
@@ -1027,6 +783,28 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                 continue;
             }
             faces[static_cast<int>(face)] = std::move(*best);
+        }
+        // Duas bitolas vizinhas: só quando poupam 5% do aço longitudinal da viga ou uma camada.
+        if (!p.mixed || !faces[0].option.feasible || !faces[1].option.feasible) return;
+        const double total = faces[0].option.mass + faces[1].option.mass;
+        for (const Face face : {Face::Bottom, Face::Top}) {
+            if ((face == Face::Bottom ? p.phiBottom : p.phiTop) > 0) continue;
+            Layout& single = faces[static_cast<int>(face)];
+            if (single.option.bars <= 2 && single.option.layers == 1) continue;  // já é o mínimo de barras
+            std::optional<Layout> best;
+            const auto& all = barDiameters();
+            for (std::size_t i = 0; i + 1 < all.size(); ++i) {
+                Layout candidate = layout(context, face, all[i + 1], all[i]);
+                if (!candidate.option.feasible || candidate.anchored() < single.anchored()) continue;
+                if (!best || score(candidate.option) < score(best->option)) best = std::move(candidate);
+            }
+            if (!best) continue;
+            const Option &one = single.option, &two = best->option;
+            const bool lighter = one.mass - two.mass >= 0.05 * total && two.layers <= one.layers;
+            const bool shallower = two.layers < one.layers && two.mass <= 1.02 * one.mass;
+            if (!lighter && !shallower) continue;
+            (face == Face::Bottom ? out.bottomOptions : out.topOptions).push_back(two);
+            single = std::move(*best);
         }
     };
     arrange();
@@ -1065,7 +843,10 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     const Layout& top = faces[1];
     out.phiBottom = bottom.option.feasible ? bottom.option.diameter : 0;
     out.phiTop = top.option.feasible ? top.option.diameter : 0;
-    out.phiHanger = !top.option.feasible ? 0 : out.pressedTop > 0 ? out.phiTop : std::min(kHanger, out.phiTop);
+    out.phiBottom2 = bottom.option.feasible ? bottom.option.thin : 0;
+    out.phiTop2 = top.option.feasible ? top.option.thin : 0;
+    for (const auto& bar : top.bars)
+        if (bar.hanger) out.phiHanger = kHanger;
     out.d = bottom.option.feasible ? bottom.d : guess;
     out.dTop = top.option.feasible ? top.d : guess;
 
@@ -1104,7 +885,11 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.failures.push_back("Estribos φ" + millimetres(out.phiStirrup) + " não servem (" + web.option.reason + ").");
     }
 
-    for (const Layout* face : {&bottom, &top}) out.bars.insert(out.bars.end(), face->bars.begin(), face->bars.end());
+    for (const Layout* face : {&bottom, &top}) {
+        out.bars.insert(out.bars.end(), face->bars.begin(), face->bars.end());
+        out.anchors.insert(out.anchors.end(), face->anchors.begin(), face->anchors.end());
+    }
+    anchorageNotes(m, p, out, top);
 
     // Barras nas laterais da alma: armadura de pele (vigas com mais de 60 cm) e
     // a parcela lateral da torção, com no máximo 35 cm entre barras.
@@ -1183,11 +968,12 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     for (auto& bar : out.bars) {
         auto same = std::find_if(out.positions.begin(), out.positions.end(), [&](const Position& o) {
             return o.face == bar.face && std::abs(o.diameter - bar.diameter) < 1e-9 && std::abs(o.x0 - bar.x0) < 1e-6 &&
-                   std::abs(o.x1 - bar.x1) < 1e-6 && o.hanger == bar.hanger;
+                   std::abs(o.x1 - bar.x1) < 1e-6 && o.hanger == bar.hanger && std::abs(o.leg0 - bar.leg0) < 1e-6 &&
+                   std::abs(o.leg1 - bar.leg1) < 1e-6;
         });
         if (same == out.positions.end()) {
             out.positions.push_back({static_cast<int>(out.positions.size()) + 1, bar.face, bar.diameter, 0, bar.x0,
-                                     bar.x1, bar.length(), 0, bar.hanger});
+                                     bar.x1, bar.length(), 0, bar.hanger, bar.leg0, bar.leg1});
             same = std::prev(out.positions.end());
         }
         ++same->quantity;
@@ -1196,6 +982,8 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.steelMass += bar.length() * barMass(bar.diameter);
     }
     out.steelMass += out.flange.mass;
+    for (const auto& a : out.anchors) out.hairpinMass += a.hairpins * a.hairpinLength * barMass(a.hairpinDiameter);
+    out.steelMass += out.hairpinMass;
     for (const auto& position : out.positions) {
         const double lap = lapLength(p, position.diameter, position.face == Face::Bottom);
         const int splices = position.quantity * splicesOf(position.length, lap, kStockLength);
@@ -1311,7 +1099,12 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     }
     if (!out.hangings.empty())
         out.notes.push_back("Armadura de suspensão (NBR 6118, 18.3.6) somada aos estribos onde outra viga se apoia "
-                            "nesta, supondo os topos das duas no mesmo nível.");
+                            "nesta, com os topos nos níveis informados no detalhamento de cada uma.");
+    for (const auto& hanging : out.hangings)
+        if (hanging.below > 0.005)
+            out.notes.push_back("Em x = " + fixed(hanging.x, 2) + " m, o fundo da viga que chega (" + m.elementNames(hanging.carried) +
+                                ") fica " + centimetres(hanging.below) + " abaixo do fundo desta: as barras de baixo dela passam por "
+                                "fora e os estribos de suspensão precisam descer até elas. Prefira inverter quem apoia quem.");
     if (ductility) out.notes.push_back("O arredondamento das barras leva x/d acima de 0,45: prefira outra bitola.");
 
     if (combined) {
@@ -1355,6 +1148,9 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         double end = 0;
         for (const auto& bar : bottom.bars)
             if (bar.hook0) end += barArea(bar.diameter);
+        if (!(end > 0))
+            for (const auto& bar : bottom.bars)
+                if (bar.hook1) end += barArea(bar.diameter);
         const double phi = out.phiBottom;
         const double calculated = out.shift / out.d * endShear / fyd(p);
         const double anchorage = std::max({0.7 * anchorageLength(p, phi, true) * std::min(calculated / end, 1.0),
@@ -1362,27 +1158,63 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         out.notes.push_back("Apoio extremo: as barras de baixo precisam entrar pelo menos " + fixed(anchorage * 100, 0) +
                             " cm no apoio, com gancho. Confira a largura do apoio.");
     }
-    if (samples.front().largest() > 0.05 * largestMoment || samples.back().largest() > 0.05 * largestMoment)
+    if ((!in.ends[0].known && samples.front().largest() > 0.05 * largestMoment) ||
+        (!in.ends[1].known && samples.back().largest() > 0.05 * largestMoment))
         out.notes.push_back("Há momento na extremidade (engaste ou pórtico): as barras precisam ancorar dentro do "
                             "apoio com " + fixed(anchorageLength(p, std::max(out.phiTop, out.phiBottom), false) * 100, 0) +
                             " cm, comprimento que não está desenhado.");
+    for (std::size_t side = 0; side < 2; ++side)
+        if (in.ends[side].known && in.ends[side].through)
+            out.notes.push_back(std::string("Outra viga continua depois da ponta ") + (side ? "direita" : "esquerda") +
+                                ": as barras passam retas pelo apoio. Detalhadas juntas, as duas teriam barras corridas.");
     if (std::any_of(out.bars.begin(), out.bars.end(), [](const Bar& b) { return b.length() > kStock; }))
         out.notes.push_back("Há barras com mais de 12 m: preveja emendas, que não são detalhadas.");
     return out;
 }
 
+double webOf(const StructuralModel& m, ElementId id) {
+    const auto& s = m.sections().at(m.elements().at(id).section);
+    return s.shape == "t" || s.shape == "t_inverted" ? s.dimensions[2] : s.dimensions[0];
+}
+
+// Com a largura dos pilares no cálculo: dentro deles vale o momento da face, e nunca menos que 0,65
+// do momento no eixo (EN 1992-1-1, 5.3.2.2 (3)).
+void faceMoments(BeamInput& in) {
+    for (const auto& support : in.at) {
+        if (support.kind != SupportKind::Column) continue;
+        const double from = support.x - support.before, to = support.x + support.after;
+        const Sample *left = nullptr, *right = nullptr;
+        for (const auto& s : in.samples) {
+            if (s.x <= from + 1e-9) left = &s;
+            if (!right && s.x >= to - 1e-9) right = &s;
+        }
+        const auto faces = std::array{left ? *left : Sample{}, right ? *right : Sample{}};
+        for (auto& s : in.samples) {
+            if (s.x < from - 1e-9 || s.x > to + 1e-9) continue;
+            const bool before = s.x < support.x - 1e-9 || (std::abs(s.x - support.x) <= 1e-9 && !right);
+            const Sample& face = faces[before ? 0 : 1];
+            if (face.cases.size() != s.cases.size()) continue;  // o apoio passa da ponta da viga
+            const auto limited = [](double axis, double at) { return axis < at ? std::max(axis, std::min(at, 0.65 * axis)) : axis; };
+            Sample cut = s;
+            cut.cases.clear(), cut.high = cut.low = 0;
+            for (std::size_t c = 0; c < s.cases.size(); ++c) {
+                Acting a = s.cases[c];
+                if (a.m < 0) a.m = limited(a.m, face.cases[c].m);
+                cut.add(a);
+            }
+            cut.quasi = s.quasi < 0 ? limited(s.quasi, face.quasi) : s.quasi;
+            cut.crackLow = s.crackLow < 0 ? limited(s.crackLow, face.crackLow) : s.crackLow;
+            s = cut;
+        }
+    }
+}
+
 // Vigas que se apoiam nesta: num nó sem apoio nem pilar, com viga transversal, o cortante
 // cai o que ela descarrega. Se sobe, é esta que se apoia na outra.
 std::vector<Hanging> hangingsOf(const StructuralModel& m, const Design& beam, const BeamInput& in,
-                                const std::vector<std::size_t>& firsts) {
+                                const std::vector<std::size_t>& firsts, double drop) {
     std::vector<Hanging> out;
-    const auto depthOf = [&](ElementId id) {
-        const auto section = m.sections().find(m.elements().at(id).section);
-        if (section == m.sections().end() || section->second.dimensions.empty()) return 0.0;
-        const auto& s = section->second;
-        return s.shape == "rectangle" && s.dimensions.size() > 1 ? s.dimensions[1] : s.dimensions[0];
-    };
-    const double height = depthOf(beam.elements.front());
+    const double height = beamDepth(m, beam.elements.front());
     for (std::size_t k = 0; k <= beam.elements.size(); ++k) {
         const auto& e = m.elements().at(beam.elements[std::min(k, beam.elements.size() - 1)]);
         const auto node = k < beam.elements.size() ? e.start : e.end;
@@ -1398,13 +1230,15 @@ std::vector<Hanging> hangingsOf(const StructuralModel& m, const Design& beam, co
         const Sample* before = k > 0 ? &in.samples[k < firsts.size() ? firsts[k] - 1 : in.samples.size() - 1] : nullptr;
         const Sample* after = k < firsts.size() ? &in.samples[firsts[k]] : nullptr;
         for (std::size_t c = 0; c < beam.cases.size(); ++c) {
-            const double drop = (before ? before->cases[c].v : 0) - (after ? after->cases[c].v : 0);
-            if (drop > hanging.force) hanging.force = drop, hanging.name = beam.cases[c];
+            const double step = (before ? before->cases[c].v : 0) - (after ? after->cases[c].v : 0);
+            if (step > hanging.force) hanging.force = step, hanging.name = beam.cases[c];
         }
         if (hanging.force < 1000) continue;
+        // Do topo desta viga até o fundo da que chega: só essa parte da altura precisa subir.
         double deepest = 0;
-        for (ElementId id : hanging.carried) deepest = std::max(deepest, depthOf(id));
-        if (deepest > 0 && height > 0) hanging.ratio = std::min(1.0, deepest / height);
+        for (ElementId id : hanging.carried)
+            if (const double depth = beamDepth(m, id); depth > 0) deepest = std::max(deepest, depth + beamDrop(m, id) - drop);
+        if (deepest > 0 && height > 0) hanging.ratio = std::min(1.0, deepest / height), hanging.below = std::max(0.0, deepest - height);
         hanging.x = k < in.starts.size() ? in.starts[k] : in.length;
         out.push_back(std::move(hanging));
     }
@@ -1479,10 +1313,24 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
     for (std::size_t i = 0; i <= out.elements.size(); ++i) {
         const ElementId id = out.elements[std::min(i, out.elements.size() - 1)];
         const auto& e = m.elements().at(id);
-        if (holds(m, i < out.elements.size() ? e.start : e.end, id))
-            in.supports.push_back(i < out.elements.size() ? in.starts[i] : in.length);
+        const auto node = i < out.elements.size() ? e.start : e.end;
+        if (!holds(m, node, id)) continue;
+        in.supports.push_back(i < out.elements.size() ? in.starts[i] : in.length);
+        const auto a = m.point3d(m.elements().at(out.elements.front()).start), b = m.point3d(m.elements().at(out.elements.front()).end);
+        const double run = std::hypot(b.x - a.x, b.y - a.y);
+        BeamSupport support = supportAt(m, node, out.elements, {(b.x - a.x) / run, (b.y - a.y) / run}, webOf(m, id));
+        support.x = in.supports.back();
+        if ((i == 0 || i == out.elements.size()) && support.kind != SupportKind::Point) {
+            End& end = in.ends[i == 0 ? 0 : 1];
+            end.known = true, end.through = support.through, end.kind = support.kind, end.element = support.element;
+            end.inner = i == 0 ? support.after : support.before, end.outer = i == 0 ? support.before : support.after;
+            end.lateral = support.side - webOf(m, id) / 2 + detail.params.cover + 0.005;
+            end.height = support.height;
+        }
+        in.at.push_back(support);
     }
-    in.hangings = hangingsOf(m, out, in, firsts);
+    if (std::any_of(cases.begin(), cases.end(), [](const auto& c) { return c.results->rigidJoints; })) faceMoments(in);
+    in.hangings = hangingsOf(m, out, in, firsts, detail.params.drop);
     in.service = service.quasi != nullptr;
     if (service.quasi)
         for (const auto& w : service.quasi->spans) {

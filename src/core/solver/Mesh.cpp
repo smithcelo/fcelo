@@ -1,5 +1,6 @@
 // Barras, malha e montagem do sistema de equações.
 #include "core/solver/Internal.h"
+#include "core/solver/Joints.h"
 #include "core/solver/Solver.h"
 
 #include <Eigen/Dense>
@@ -242,10 +243,15 @@ double stiffnessFactor(const StructuralModel& m, ElementId id, bool physical) {
     return m.vertical(id) ? 0.8 : 0.4;
 }
 
-std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical) {
+std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical, bool rigid) {
     std::map<ElementId, Member> members;
+    const auto ends = barEnds(m, rigid);
     for (const auto& [id, e] : m.elements()) {
         Member& member = members[id];
+        if (const auto found = ends.find(id); found != ends.end()) {
+            member.rigid = found->second.rigid;
+            member.jump[found->second.jumpAtStart ? 0 : 1] = found->second.jump[0];
+        }
         const Point t = m.direction(id);
         const double modulus = m.materials().at(e.material).e;
         member.id = id, member.start = e.start, member.end = e.end;
@@ -323,6 +329,9 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
         const Member& e = members.at(id);
         const double L = e.length;
         std::vector<double> cuts = {0, L};
+        for (double a : {e.rigid[0], L - e.rigid[1]})
+            if (a > model::kCoincidence && a < L - model::kCoincidence) cuts.push_back(a);
+        std::sort(cuts.begin(), cuts.end());
         if (divisions > 0) {
             // Pontos onde a carga começa, termina ou se concentra viram divisas.
             std::vector<double> loaded;
@@ -357,6 +366,10 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
             bar.element = id, bar.s0 = cuts[i], bar.s1 = cuts[i + 1];
             bar.node = {previous, next};
             bar.length = bar.s1 - bar.s0, bar.c = e.c, bar.s = e.s, bar.ea = e.ea, bar.ei = e.ei;
+            if (bar.s1 <= e.rigid[0] + model::kCoincidence || bar.s0 >= L - e.rigid[1] - model::kCoincidence)
+                bar.ea *= kRigid, bar.ei *= kRigid;
+            if (i == 0) bar.jump[0] = e.jump[0];
+            if (last) bar.jump[1] = e.jump[1];
             const auto here = [&](double a) {
                 return a >= bar.s0 - model::kCoincidence && (last || a < bar.s1 - model::kCoincidence);
             };
@@ -437,6 +450,9 @@ Rows rows(const Bar& bar) {
         if (i % 3 == 0) out[i] = {{base, bar.c}, {base + 1, bar.s}};
         else if (i % 3 == 1) out[i] = {{base, -bar.s}, {base + 1, bar.c}};
         else out[i] = {{base + 2, 1}};
+        // Ponta fora do prumo do nó: o giro dele também a desloca, e a força faz momento nele.
+        if (const double away = bar.jump[static_cast<std::size_t>(i / 3)]; away != 0 && i % 3 < 2)
+            out[i].push_back({base + 2, away * (i % 3 == 0 ? bar.s : bar.c)});
     }
     return out;
 }

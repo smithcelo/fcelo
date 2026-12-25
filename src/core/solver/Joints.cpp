@@ -1,5 +1,6 @@
 #include "core/solver/Joints.h"
 
+#include "core/concrete/Supports.h"
 #include "core/materials/Material.h"
 #include "core/model/StructuralModel.h"
 #include "core/solver/Expanded.h"
@@ -98,6 +99,108 @@ int softenJoints(StructuralModel& m, const Options& options) {
     for (const auto& s : springs)
         if (s.value > 0 && !m.setSpring(s.element, s.atStart, s.value)) ++count;
     return count;
+}
+
+std::map<int, std::array<double, 2>> columnShifts(const StructuralModel& m) {
+    std::map<int, std::array<double, 2>> out;
+    for (const auto& [detail, d] : m.details()) {
+        if (!d.column || (!d.alignB && !d.alignH) || d.elements.empty()) continue;
+        auto bars = d.elements;
+        const auto low = [&](ElementId id) {
+            const auto& e = m.elements().at(id);
+            return std::min(m.point3d(e.start).z, m.point3d(e.end).z);
+        };
+        if (std::any_of(bars.begin(), bars.end(), [&](ElementId id) { return !m.elements().count(id) || !m.vertical(id); })) continue;
+        std::sort(bars.begin(), bars.end(), [&](ElementId a, ElementId b) { return low(a) < low(b); });
+        // Lados nos eixos da barra de baixo, que valem para o pilar todo.
+        const LocalAxes axes = localAxes(m, bars.front());
+        const auto sides = [&](ElementId id) -> std::optional<std::array<double, 2>> {
+            const auto found = m.sections().find(m.elements().at(id).section);
+            if (found == m.sections().end() || found->second.dimensions.empty()) return std::nullopt;
+            const auto& s = found->second;
+            if (s.shape != "rectangle" && s.shape != "square" && s.shape != "circle") return std::nullopt;
+            double b = s.dimensions[0], h = s.shape == "rectangle" && s.dimensions.size() > 1 ? s.dimensions[1] : b;
+            const LocalAxes own = localAxes(m, id);
+            const double along = std::abs(own.y.x * axes.y.x + own.y.y * axes.y.y);
+            if (along < 0.02) std::swap(b, h);
+            else if (along < 0.98) return std::nullopt;
+            return std::array{b, h};
+        };
+        std::array<double, 2> move{0, 0};
+        auto below = sides(bars.front());
+        for (std::size_t i = 1; i < bars.size(); ++i) {
+            const auto above = sides(bars[i]);
+            if (above && below) {
+                const double z = d.alignB * ((*below)[0] - (*above)[0]) / 2, y = d.alignH * ((*below)[1] - (*above)[1]) / 2;
+                move[0] += z * axes.z.x + y * axes.y.x, move[1] += z * axes.z.y + y * axes.y.y;
+            }
+            below = above;
+            if (std::hypot(move[0], move[1]) > 1e-9) out[bars[i]] = move;
+        }
+    }
+    return out;
+}
+
+std::map<int, BarEnds> barEnds(const StructuralModel& m, bool rigid) {
+    std::map<int, BarEnds> out;
+    const auto shifts = columnShifts(m);
+    const auto shiftOf = [&](ElementId id) {
+        const auto found = shifts.find(id);
+        return found == shifts.end() ? std::array{0.0, 0.0} : found->second;
+    };
+    if (!shifts.empty())
+        for (const auto& [id, e] : m.elements()) {
+            if (!m.vertical(id)) continue;
+            const bool up = m.point3d(e.end).z > m.point3d(e.start).z;
+            const NodeId foot = up ? e.start : e.end;
+            const double z = m.point3d(foot).z;
+            for (ElementId other : m.elementsOf(foot)) {
+                const auto& o = m.elements().at(other);
+                if (other == id || !m.vertical(other) || m.point3d(o.start == foot ? o.end : o.start).z > z) continue;
+                const auto mine = shiftOf(id), below = shiftOf(other);
+                const std::array<double, 2> jump{mine[0] - below[0], mine[1] - below[1]};
+                if (std::hypot(jump[0], jump[1]) > 1e-9) out[id].jump = jump, out[id].jumpAtStart = up;
+            }
+        }
+    if (!rigid) return out;
+    std::map<NodeId, std::vector<ElementId>> bars;
+    for (const auto& [id, e] : m.elements()) bars[e.start].push_back(id), bars[e.end].push_back(id);
+    constexpr double kFlexible = 0.3;  // parcela da altura que ainda se deforma dentro do nó
+    for (const auto& [node, around] : bars) {
+        std::vector<ElementId> columns, beams;
+        for (ElementId id : around) {
+            if (!concrete(m, id)) continue;
+            if (m.vertical(id)) columns.push_back(id);
+            else if (m.level(id)) beams.push_back(id);
+        }
+        if (columns.empty() || beams.empty()) continue;
+        double deepest = 0;
+        for (ElementId id : beams) deepest = std::max(deepest, viga::concrete::beamDepth(m, id));
+        // O pilar de baixo é o que dá a largura do nó; no último piso, também.
+        ElementId column = columns.front();
+        for (ElementId id : columns) {
+            const auto& e = m.elements().at(id);
+            if (m.point3d(e.start == node ? e.end : e.start).z < m.point3d(node).z) column = id;
+        }
+        const auto put = [&](ElementId id, double length) {
+            const auto& e = m.elements().at(id);
+            // Nunca mais que um quarto da barra: o resto precisa se deformar.
+            length = std::min(length, m.length(id) / 4);
+            if (length > 0.01) out[id].rigid[e.start == node ? 0 : 1] = length;
+        };
+        for (ElementId id : beams) {
+            const auto way = outward(m, id, node);
+            if (!way) continue;
+            const auto support = viga::concrete::supportAt(m, node, {id}, *way, 0);
+            if (support.kind == viga::concrete::SupportKind::Column)
+                put(id, support.after - kFlexible * viga::concrete::beamDepth(m, id));
+        }
+        for (ElementId id : columns) {
+            const auto& d = m.sections().at(m.elements().at(id).section).dimensions;
+            if (!d.empty()) put(id, deepest / 2 - kFlexible * *std::max_element(d.begin(), d.end()));
+        }
+    }
+    return out;
 }
 
 TorsionTrial tryWithoutTorsion(const StructuralModel& original, const Options& chosen) {

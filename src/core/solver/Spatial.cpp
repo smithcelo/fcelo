@@ -7,6 +7,7 @@
 #include "core/results/Results.h"
 #include "core/sections/Shapes.h"
 #include "core/solver/Internal.h"
+#include "core/solver/Joints.h"
 #include "core/solver/Modes.h"
 #include "core/solver/Solver.h"
 
@@ -59,6 +60,8 @@ struct Member {
     std::vector<Couple> couples;
     std::vector<Spread> spread;
     std::array<int, 2> node{};
+    std::array<double, 2> rigid{};  // trechos rígidos, no começo e no fim
+    std::array<Vec, 2> jump{Vec::Zero(), Vec::Zero()};  // do nó à ponta, se o eixo sai do prumo dele
     std::array<int, 12> own{};  // grau próprio (ligação liberada ou mola); -1: o do nó
     bool torsion() const { return torsional; }
 };
@@ -100,6 +103,7 @@ Stiffnesses buildMembers(const StructuralModel& m, const SpatialSettings& settin
     Stiffnesses out;
     std::set<int> noPoisson, angle;
     std::map<int, std::vector<int>> incomplete;  // seção -> barras
+    const auto ends = barEnds(m, settings.rigidJoints);
     for (const auto& [id, e] : m.elements()) {
         const auto& material = m.materials().at(e.material);
         const auto& section = m.sections().at(e.section);
@@ -141,6 +145,11 @@ Stiffnesses buildMembers(const StructuralModel& m, const SpatialSettings& settin
             if (m.hinges().count(side ? e.end : e.start)) member.release[side] |= model::kReleaseMoment;
         member.torsional = !(member.release[0] & member.release[1] & model::kReleaseMoment);
         member.own.fill(-1);
+        if (const auto found = ends.find(id); found != ends.end()) {
+            member.rigid = found->second.rigid;
+            const auto& jump = found->second.jump;
+            member.jump[found->second.jumpAtStart ? 0 : 1] = Vec(jump[0], settings.planar ? 0 : jump[1], 0);
+        }
     }
     for (const auto& [section, bars] : incomplete)
         out.errors.push_back("A seção \"" + m.sections().at(section).name + "\" (" + m.elementNames(bars) +
@@ -329,6 +338,13 @@ Rows rows(const Member& e) {
         const int base = 6 * e.node[i / 6] + (i % 6 < 3 ? 0 : 3);
         for (int k = 0; k < 3; ++k)
             if (const double w = e.r(i % 3, k); w != 0) out[i].push_back({base + k, w});
+        // Ponta fora do prumo do nó: d = d(nó) + θ × desvio.
+        const Vec& away = e.jump[static_cast<std::size_t>(i / 6)];
+        if (i % 6 < 3 && !away.isZero()) {
+            const Vec turn = away.cross(Vec(e.r.row(i % 3).transpose()));
+            for (int k = 0; k < 3; ++k)
+                if (turn(k) != 0) out[i].push_back({6 * e.node[i / 6] + 3 + k, turn(k)});
+        }
     }
     return out;
 }
@@ -417,23 +433,37 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
     for (const auto& [id, whole] : members) {
         const int first = nodeAt(whole.start), last = nodeAt(whole.end);
         const Vec a = mesh.points[first], b = mesh.points[last];
+        std::vector<double> cuts;
+        for (int i = 0; i <= divisions; ++i) cuts.push_back(whole.length * i / divisions);
+        // Os trechos rígidos têm divisa própria; a divisão que cair perto dela sai.
+        for (double at : {whole.rigid[0], whole.length - whole.rigid[1]}) {
+            if (at < model::kCoincidence || at > whole.length - model::kCoincidence) continue;
+            std::erase_if(cuts, [&](double c) { return c > 0 && c < whole.length && std::abs(c - at) < 0.2 * whole.length / divisions; });
+            cuts.push_back(at);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        const int parts = static_cast<int>(cuts.size()) - 1;
         int previous = first;
-        for (int i = 0; i < divisions; ++i) {
-            const double s0 = whole.length * i / divisions, s1 = whole.length * (i + 1) / divisions;
+        for (int i = 0; i < parts; ++i) {
+            const double s0 = cuts[static_cast<std::size_t>(i)], s1 = cuts[static_cast<std::size_t>(i) + 1];
             int next = last;
-            if (i + 1 < divisions) {
+            if (i + 1 < parts) {
                 next = static_cast<int>(mesh.points.size());
-                mesh.points.push_back(a + (b - a) * (static_cast<double>(i + 1) / divisions));
+                mesh.points.push_back(a + (b - a) * (s1 / whole.length));
                 mesh.ids.push_back(0);
                 if (!whole.torsion()) mesh.spinning.insert(next);
             }
             Member part = whole;
             part.offset = s0, part.length = s1 - s0;
             part.node = {previous, next};
-            part.release = {i == 0 ? whole.release[0] : 0u, i + 1 == divisions ? whole.release[1] : 0u};
-            part.spring = {i == 0 ? whole.spring[0] : 0.0, i + 1 == divisions ? whole.spring[1] : 0.0};
+            part.release = {i == 0 ? whole.release[0] : 0u, i + 1 == parts ? whole.release[1] : 0u};
+            part.spring = {i == 0 ? whole.spring[0] : 0.0, i + 1 == parts ? whole.spring[1] : 0.0};
+            if (i > 0) part.jump[0].setZero();
+            if (i + 1 < parts) part.jump[1].setZero();
+            if (s1 <= whole.rigid[0] + model::kCoincidence || s0 >= whole.length - whole.rigid[1] - model::kCoincidence)
+                for (double* k : {&part.ea, &part.gj, &part.eiy, &part.eiz}) *k *= detail::kRigid;
             const auto inside = [&](double x) {
-                return x >= s0 - 1e-9 && (x < s1 - 1e-9 || i + 1 == divisions);
+                return x >= s0 - 1e-9 && (x < s1 - 1e-9 || i + 1 == parts);
             };
             part.forces.clear(), part.couples.clear(), part.spread.clear();
             for (const auto& p : whole.forces)
@@ -1313,6 +1343,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
                           "forças normais na estrutura deslocada.");
     }
     r.type = settings.type;
+    r.rigidJoints = settings.rigidJoints;
     if (m.loads().empty()) r.notes.push_back("Não há cargas: todos os resultados são zero.");
     for (const auto& [id, n] : m.nodes())
         if (!p.whole.index.count(id))
@@ -1353,6 +1384,7 @@ Vibration vibrateLoaded(const StructuralModel& m, const VibrationSettings& setti
     spatial.planar = settings.planar;
     spatial.torsionStiffness = settings.torsionStiffness;
     spatial.physicalNonlinearity = settings.physicalNonlinearity;
+    spatial.rigidJoints = settings.rigidJoints;
     Prepared p = prepare(m, spatial);
     if (!p.errors.empty()) {
         out.errors = p.errors;

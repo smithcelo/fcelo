@@ -35,7 +35,11 @@ struct Member {
     ElementLoads loads;
     std::array<unsigned, 2> release{};  // bits kRelease*, já com as rótulas de nó
     std::array<double, 2> spring{};     // rigidez à rotação; 0 = rígida
+    std::array<double, 2> rigid{};      // trechos rígidos, no começo e no fim (m)
+    std::array<double, 2> jump{};       // quanto o eixo se afasta do nó em cada ponta, em X (m)
 };
+// Trecho rígido: tantas vezes a rigidez da barra. Mais que isto só piora o sistema.
+inline constexpr double kRigid = 1000;
 
 // Trecho de cálculo: um elemento inteiro ou parte dele.
 struct Bar {
@@ -45,6 +49,7 @@ struct Bar {
     std::array<int, 6> own{-1, -1, -1, -1, -1, -1};  // grau próprio (ligação liberada ou mola)
     double length = 0, c = 1, s = 0;  // geometria, com a imperfeição se houver
     double ea = 0, ei = 0;
+    std::array<double, 2> jump{};   // desvio do eixo em cada ponta, em X
     ElementLoads loads;             // posições a partir de s0
 };
 
@@ -72,7 +77,7 @@ std::string list(const std::vector<int>& ids, const char* prefix);
 // Fração de EI de uma barra na não linearidade física aproximada.
 double stiffnessFactor(const model::StructuralModel& m, model::ElementId id, bool physical);
 std::vector<std::string> preconditions(const model::StructuralModel& m);
-std::map<model::ElementId, Member> buildMembers(const model::StructuralModel& m, bool physical = false);
+std::map<model::ElementId, Member> buildMembers(const model::StructuralModel& m, bool physical = false, bool rigid = false);
 std::map<model::NodeId, NodeLoad> nodeLoads(const model::StructuralModel& m);
 double loadScale(const std::map<model::ElementId, Member>& members, const std::map<model::NodeId, NodeLoad>& nodal);
 std::vector<model::ElementId> ordered(const model::StructuralModel& m);

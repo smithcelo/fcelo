@@ -443,6 +443,7 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     settings.physicalNonlinearity = project_.analysis.physicalNonlinearity;
     settings.diaphragm = project_.analysis.diaphragm;
     settings.slabMesh = project_.analysis.slabMesh;
+    settings.rigidJoints = project_.analysis.rigidJoints;
     auto model = project_.model;
     solver::softenJoints(model, project_.analysis);
     auto result = solver::vibrate(model, settings);

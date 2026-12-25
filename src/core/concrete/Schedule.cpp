@@ -20,7 +20,7 @@ public:
             const Piece& o = out_[i];
             if (o.use == piece.use && near(o.diameter, piece.diameter) && near(o.length, piece.length) &&
                 near(o.side0, piece.side0) && near(o.side1, piece.side1) && near(o.hook0, piece.hook0) &&
-                near(o.hook1, piece.hook1))
+                near(o.hook1, piece.hook1) && near(o.offset, piece.offset))
                 piece.number = o.number;
         }
         if (!piece.number) piece.number = last_ + 1;
@@ -54,13 +54,18 @@ void beam(const Params& p, const Design& d, Piece base, std::vector<Piece>& out)
         piece.quantity = position.quantity;
         piece.length = position.length;
         piece.straight = position.x1 - position.x0;
-        for (const auto& bar : d.bars)
-            if (bar.position == position.number) {
-                const double hook = 15 * bar.diameter;
-                piece.hook0 = bar.hook0 ? hook : 0, piece.hook1 = bar.hook1 ? hook : 0;
-                break;
-            }
+        piece.hook0 = position.leg0, piece.hook1 = position.leg1;
         piece.lap = lapLength(p, piece.diameter, position.face == Face::Bottom);
+        list.add(std::move(piece));
+    }
+    for (const auto& a : d.anchors) {
+        if (!a.hairpins) continue;
+        Piece piece = base;
+        piece.use = BarUse::Hairpin;
+        piece.diameter = a.hairpinDiameter, piece.grade = steelGrade(piece.diameter, p.fyk);
+        piece.quantity = a.hairpins, piece.length = a.hairpinLength;
+        piece.straight = a.hairpinLength - 2 * a.hairpinLeg;
+        piece.hook0 = piece.hook1 = a.hairpinLeg;
         list.add(std::move(piece));
     }
     if (d.flange.count) {
@@ -96,11 +101,20 @@ void column(const Params& p, const ColumnDesign& d, Piece base, std::vector<Piec
         Piece main = base;
         main.use = BarUse::Main;
         main.diameter = l.phi, main.grade = steelGrade(l.phi, p.fyk);
-        main.quantity = l.bars(), main.length = l.barLength;
-        main.hook1 = l.lap > 0 ? 0 : l.barLength - l.length();
-        main.straight = l.barLength - main.hook1;
         main.lap = lapLength(p, l.phi, true);
-        list.add(main);
+        for (const auto& group : l.groups) {
+            main.quantity = group.count, main.length = group.length();
+            main.straight = group.straight, main.hook1 = group.hook, main.offset = group.offset;
+            list.add(main);
+        }
+        if (const Transition* t = d.transitionAbove(n); t && t->starters) {
+            Piece starter = base;
+            starter.use = BarUse::Starter;
+            starter.diameter = t->starterDiameter, starter.grade = steelGrade(starter.diameter, p.fyk);
+            starter.quantity = t->starters, starter.length = starter.straight = t->starterLength();
+            starter.lap = main.lap;
+            list.add(starter);
+        }
         Piece stirrup = base;
         stirrup.use = BarUse::Stirrup;
         stirrup.diameter = l.phiStirrup, stirrup.grade = steelGrade(l.phiStirrup, p.fywk);

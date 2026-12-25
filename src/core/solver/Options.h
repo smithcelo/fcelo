@@ -49,6 +49,9 @@ struct Options {
     // Todas as lajes por malha (placa sobre vigas que cedem), e não pelas charneiras. Pisos com
     // laje de contorno livre usam a malha de qualquer jeito.
     bool slabMesh = false;
+    // Largura dos pilares: trechos rígidos nos nós (NBR 6118, 14.6.2.1) e vigas dimensionadas com
+    // o momento na face do pilar.
+    bool rigidJoints = false;
     // Lajes pelas charneiras: armadura em cima também nas bordas sem laje vizinha (a malha já põe).
     bool slabEdgeSteel = false;
     CombinationOptions combinations;

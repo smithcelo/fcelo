@@ -37,6 +37,7 @@ struct SpatialSettings {
     bool gammaZ = true;
     // Nós que se movem como um corpo rígido no plano horizontal (lajes).
     std::vector<std::vector<model::NodeId>> diaphragms;
+    bool rigidJoints = false;            // trechos rígidos nos nós
     std::shared_ptr<SpatialShared> shared;  // vazio: cada cálculo faz tudo
 };
 
@@ -58,6 +59,7 @@ struct VibrationSettings {
     bool physicalNonlinearity = false;
     bool diaphragm = false;    // as lajes como diafragma rígido
     bool slabMesh = false;     // cargas das lajes pela malha
+    bool rigidJoints = false;
 };
 
 struct VibrationMode {

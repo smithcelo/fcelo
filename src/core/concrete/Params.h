@@ -35,6 +35,12 @@ struct Params {
     double aggregate = 0.019;  // diâmetro máximo do agregado (m)
     // Bitolas escolhidas (m); 0 = o programa escolhe.
     double phiBottom = 0, phiTop = 0, phiStirrup = 0;
+    // Duas bitolas na mesma face, vizinhas na tabela, com a mais grossa nos cantos do estribo. mixed:
+    // o programa pode misturar quando compensa. As segundas bitolas valem com a primeira escolhida.
+    bool mixed = true;
+    double phiBottom2 = 0, phiTop2 = 0;
+    double vibrator = 0.035;  // agulha do vibrador, que precisa passar entre as barras de cima (m)
+    double drop = 0;          // topo da viga abaixo do piso (m); negativo: viga invertida
     bool straightBars = false;     // todas as barras de ponta a ponta, sem escalonar
     bool uniformStirrups = false;  // um só espaçamento na viga toda
     // Seções T: largura colaborante limitada pela NBR 6118 (14.6.2.2), e barras
@@ -59,6 +65,9 @@ struct BeamDetail {
     // barsB × barsH as barras por face (0 = o programa escolhe).
     bool column = false;
     int barsB = 0, barsH = 0;
+    // Onde a seção do pilar muda: 0 = centralizado; −1 ou +1 = com a face alinhada, em b (eixo z
+    // local) e em h (eixo y local).
+    int alignB = 0, alignH = 0;
     bool operator==(const BeamDetail&) const = default;
 };
 }

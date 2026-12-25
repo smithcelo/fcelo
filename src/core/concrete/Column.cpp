@@ -1,12 +1,14 @@
 #include "core/concrete/Column.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/concrete/Supports.h"
 #include "core/sections/Shapes.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <tuple>
 
 namespace viga::concrete {
 namespace {
@@ -231,6 +233,8 @@ void dress(const Params& p, Lance& l, const Arrangement& a, double phi, bool las
     l.lap = last ? 0 : std::ceil(std::max({anchorageLength(p, phi, true), 15 * phi, 0.20}) * 20 - 1e-6) / 20;
     l.barLength = l.length() + (last ? 12 * phi : l.lap);
     l.mass = l.bars() * l.barLength * barMass(phi);
+    l.groups = {{last ? BarFate::End : BarFate::Straight, l.bars(), 0, last ? l.length() : l.barLength, last ? 12 * phi : 0}};
+    l.closeBase = l.closeTop = l.closeSpacing = 0;
     const double hook = std::max(10 * l.phiStirrup, 0.07);
     const auto loop = [&](double a_, double b_) {
         const double x = a_ - 2 * p.cover, y = b_ - 2 * p.cover;
@@ -373,6 +377,136 @@ bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool 
     return false;
 }
 
+// Onde o lance de cima fica em relação ao de baixo e o que cada barra faz ali.
+void passages(const StructuralModel& m, const Params& p, ColumnDesign& out) {
+    constexpr double kSlope = 6, kMostCrank = 0.075, kMostApart = 0.10;
+    const auto round5 = [](double x) { return std::ceil(x * 20 - 1e-6) / 20; };
+    for (std::size_t n = 0; n + 1 < out.lances.size(); ++n) {
+        Lance &low = out.lances[n], &up = out.lances[n + 1];
+        if (!low.bars() || !up.bars()) continue;
+        const bool resized = low.shape != up.shape || std::abs(low.b - up.b) > kTolerance || std::abs(low.h - up.h) > kTolerance ||
+                             std::abs(low.t - up.t) > kTolerance;
+        const bool same = low.barsB == up.barsB && low.barsH == up.barsH && std::abs(low.phi - up.phi) < kTolerance;
+        if (!resized && same) continue;
+        Transition t;
+        t.lower = n, t.z = low.z1, t.resized = resized;
+        const auto& e = m.elements().at(low.elements.back());
+        const NodeId node = upward(m, low.elements.back()) ? e.end : e.start;
+        t.floor = m.supports().count(node) > 0;
+        for (ElementId id : m.elementsOf(node))
+            if (m.level(id)) t.floor = true, t.depth = std::max(t.depth, beamDepth(m, id));
+        if (low.shape != ColumnShape::Angle && up.shape != ColumnShape::Angle)
+            t.shift = {out.alignB * (low.b - up.b) / 2, out.alignH * (low.h - up.h) / 2};
+        const auto below = barsOf(low, p.cover), above = barsOf(up, p.cover);
+        // A barra de baixo cabe reta dentro dos estribos de cima?
+        const auto inside = [&](const SteelBar& bar) {
+            const double z = bar.z - t.shift[0], y = bar.y - t.shift[1], edge = p.cover + up.phiStirrup + low.phi / 2 - 0.002;
+            if (up.shape == ColumnShape::Circle) return std::hypot(z, y) <= up.b / 2 - edge;
+            if (up.shape == ColumnShape::Angle) {
+                const auto corner = angleSection(up.b, up.h, up.t).outline.front();
+                const double u = z - corner[0], v = y - corner[1];
+                return u >= edge && v >= edge && u <= up.b - edge && v <= up.h - edge && (u <= up.t - edge || v <= up.t - edge);
+            }
+            return std::abs(z) <= up.b / 2 - edge && std::abs(y) <= up.h / 2 - edge;
+        };
+        struct Pair { double apart; int lower, upper; };
+        std::vector<Pair> pairs;
+        for (std::size_t i = 0; i < below.size(); ++i)
+            for (std::size_t j = 0; j < above.size(); ++j)
+                pairs.push_back({std::hypot(below[i].z - t.shift[0] - above[j].z, below[i].y - t.shift[1] - above[j].y),
+                                 static_cast<int>(i), static_cast<int>(j)});
+        std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.apart < b.apart - 1e-9; });
+        const double room = t.floor && t.depth > 0 ? t.depth : low.length() / 2;  // altura para a inclinação
+        std::vector<BarLink> links(below.size());
+        for (std::size_t i = 0; i < links.size(); ++i) links[i].lower = static_cast<int>(i);
+        std::vector<bool> taken(above.size(), false);
+        double apart = 0, passing = 0, crank = 0;
+        for (const auto& pair : pairs) {
+            BarLink& link = links[static_cast<std::size_t>(pair.lower)];
+            if (link.upper >= 0 || taken[static_cast<std::size_t>(pair.upper)]) continue;
+            if (inside(below[static_cast<std::size_t>(pair.lower)])) {
+                if (pair.apart > kMostApart) continue;
+                link.fate = BarFate::Straight;
+                apart = std::max(apart, pair.apart - (low.phi + up.phi) / 2);
+            } else {
+                if (pair.apart > std::min(kMostCrank, room / kSlope)) continue;
+                link.fate = BarFate::Crank, link.offset = pair.apart;
+                crank = std::max(crank, pair.apart);
+            }
+            link.upper = pair.upper, taken[static_cast<std::size_t>(pair.upper)] = true;
+            passing += barArea(low.phi);
+        }
+        // Traspasse da barra de baixo; mais de 4φ entre as emendadas soma a distância (9.5.2.1).
+        const double free = std::max(0.0, apart), thin = std::min(low.phi, up.phi);
+        t.lap = round5(low.lap + (free > 4 * thin ? free : 0));
+        for (std::size_t j = 0; j < above.size(); ++j)
+            if (!taken[j]) links.push_back({-1, static_cast<int>(j), BarFate::Straight, 0}), ++t.starters;
+        // O que segue de baixo, com os arranques, precisa valer a armadura do pé do lance de cima.
+        const double lacking = up.steelArea - passing - t.starters * barArea(up.phi);
+        if (lacking > 1e-9) t.starters += static_cast<int>(std::ceil(lacking / barArea(up.phi) - 1e-6));
+        t.links = std::move(links);
+        if (t.starters) {
+            const double basic = anchorageLength(p, up.phi, true);
+            t.starterDiameter = up.phi;
+            t.starterDown = round5(basic), t.starterUp = round5(std::max({basic, 15 * up.phi, 0.20}));
+        }
+
+        // As barras de baixo, pelo que fazem.
+        low.groups.clear();
+        const double crankRun = std::hypot(1.0, 1 / kSlope) - 1;
+        if (const int count = t.count(BarFate::Straight))
+            low.groups.push_back({BarFate::Straight, count, 0, low.length() + t.lap, 0});
+        if (const int count = t.count(BarFate::Crank))
+            low.groups.push_back({BarFate::Crank, count, crank, low.length() + t.lap + kSlope * crank * crankRun, 0});
+        if (const int count = t.count(BarFate::Stop))
+            low.groups.push_back({BarFate::Stop, count, 0, low.length() - p.cover, 12 * low.phi});
+        low.lap = t.lap, low.barLength = low.length() + t.lap;
+        low.mass = 0;
+        for (const auto& g : low.groups) low.mass += g.count * g.length() * barMass(low.phi);
+
+        if (t.count(BarFate::Stop) > 0) {
+            // Presas a partir do fundo da viga: em compressão o gancho não conta.
+            double used = 0;
+            for (const auto& c : low.cases)
+                if (c.name == "topo") used = std::max(used, c.ratio);
+            const double basic = anchorageLength(p, low.phi, true);
+            const double needed = std::max({basic * std::min(1.0, used), 0.3 * basic, 10 * low.phi, 0.10});
+            const double available = t.depth - p.cover;
+            if (t.floor && t.depth > 0 && available < needed)
+                out.notes.push_back("Topo do lance " + std::to_string(n + 1) + ": as barras que param pedem " +
+                                    fixed(std::ceil(needed * 100), 0) + " cm de ancoragem a partir do fundo da viga, que tem " +
+                                    fixed(t.depth * 100, 0) + " cm. O gancho ajuda pouco em barra comprimida: prefira manter mais "
+                                    "barras até em cima ou bitola menor.");
+        }
+        if (resized) {
+            // Estribos mais juntos junto à passagem, na extensão do maior lado do pilar.
+            const double reach = std::max({low.b, low.h, up.b, up.h});
+            for (Lance* l : {&low, &up}) {
+                const double close = std::floor(0.6 * l->spacing * 100 + 1e-6) / 100, zone = std::min(reach, l->length() / 2);
+                (l == &low ? l->closeTop : l->closeBase) = zone;
+                l->closeSpacing = close;
+                const double each = l->stirrupMass / l->stirrups, tight = l->closeBase + l->closeTop;
+                l->stirrups = static_cast<int>(std::floor((l->length() - tight) / l->spacing + 1e-6)) +
+                              static_cast<int>(std::ceil(l->closeBase / close - 1e-6)) + static_cast<int>(std::ceil(l->closeTop / close - 1e-6)) + 1;
+                l->stirrupMass = l->stirrups * each;
+            }
+            if (crank > 0) {
+                // Empuxo na dobra: 1,5 vezes a componente horizontal das barras (ACI 318, 10.7.4.1).
+                const double push = 1.5 * t.count(BarFate::Crank) * barArea(low.phi) * fyd(p) / kSlope;
+                const double each = 2 * barArea(low.phiStirrup) * fywd(p);
+                const int already = static_cast<int>(std::floor(0.15 / low.closeSpacing + 1e-6)) + 1;
+                t.crankStirrups = std::max(0, static_cast<int>(std::ceil(push / each - 1e-6)) - already);
+                const double one = low.stirrupMass / low.stirrups;
+                low.stirrups += t.crankStirrups, low.stirrupMass += t.crankStirrups * one;
+            }
+        }
+        out.transitions.push_back(std::move(t));
+    }
+    out.steelMass = out.stirrupMass = 0;
+    for (const auto& l : out.lances) out.steelMass += l.mass, out.stirrupMass += l.stirrupMass;
+    for (const auto& t : out.transitions) out.steelMass += t.starters * t.starterLength() * barMass(t.starterDiameter);
+}
+
 template <class R, class Sampler>
 ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
                         Sampler sample) {
@@ -390,11 +524,10 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     out.cover = p.cover;
 
     // Lances: separados onde há viga, outra barra ou apoio, ou a seção muda.
-    const auto joint = [&](NodeId node, ElementId below, ElementId above) {
+    const auto held = [&](NodeId node, ElementId below, ElementId above) {
         if (m.supports().count(node)) return true;
-        for (const auto& [id, e] : m.elements())
-            if (id != below && id != above && (e.start == node || e.end == node)) return true;
-        return m.elements().at(below).section != m.elements().at(above).section;
+        const auto around = m.elementsOf(node);
+        return std::any_of(around.begin(), around.end(), [&](ElementId id) { return id != below && id != above; });
     };
     const auto topNode = [&](ElementId id) {
         const auto& e = m.elements().at(id);
@@ -404,14 +537,22 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         const auto& e = m.elements().at(id);
         return upward(m, id) ? e.start : e.end;
     };
-    std::vector<std::vector<ElementId>> spans;
+    // Só viga ou apoio trava o pilar: onde apenas a seção muda começa outro lance, mas o
+    // pavimento, que é o comprimento de flambagem, continua.
+    std::vector<std::vector<ElementId>> spans, storeys;
+    std::vector<int> storeyOf;
     for (std::size_t i = 0; i < out.elements.size(); ++i) {
-        if (spans.empty() || joint(bottomNode(out.elements[i]), out.elements[i - 1], out.elements[i]))
+        const ElementId id = out.elements[i];
+        const bool level = spans.empty() || held(bottomNode(id), out.elements[i - 1], id);
+        if (level) storeys.emplace_back();
+        if (level || m.elements().at(id).section != m.elements().at(out.elements[i - 1]).section) {
             spans.emplace_back();
-        spans.back().push_back(out.elements[i]);
+            storeyOf.push_back(static_cast<int>(storeys.size()) - 1);
+        }
+        spans.back().push_back(id), storeys.back().push_back(id);
     }
     out.base = zOf(m, bottomNode(out.elements.front()));
-    // Topo solto (sem viga nem apoio): pilar em balanço.
+    // Topo solto (sem viga nem apoio): o último pavimento fica em balanço.
     bool freeTop = !m.supports().count(topNode(out.elements.back()));
     for (const auto& [id, e] : m.elements())
         if (id != out.elements.back() && (e.start == topNode(out.elements.back()) || e.end == topNode(out.elements.back())))
@@ -423,6 +564,9 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     }
     for (const auto& c : cases) out.combinations.push_back(c.name);
     bool slender = false, reduced = false, walls = false, angles = false;
+    std::vector<Lance> pieces;
+    std::vector<std::array<double, 2>> slenderSides;
+    const auto whereIs = [&](std::size_t n) { return spans.size() > 1 ? "Lance " + std::to_string(n + 1) + ": " : std::string(); };
     for (std::size_t n = 0; n < spans.size(); ++n) {
         Lance l;
         l.elements = spans[n];
@@ -438,10 +582,13 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         l.area = shape->area;
         l.z0 = zOf(m, bottomNode(l.elements.front()));
         l.z1 = zOf(m, topNode(l.elements.back()));
-        l.cantilever = freeTop && spans.size() == 1;
-        l.le = l.cantilever ? 2 * l.length() : l.length();
+        l.storey = storeyOf[n];
+        const auto& storey = storeys[static_cast<std::size_t>(l.storey)];
+        const double high = zOf(m, topNode(storey.back())) - zOf(m, bottomNode(storey.front()));
+        l.cantilever = freeTop && l.storey + 1 == static_cast<int>(storeys.size());
+        l.le = l.cantilever ? 2 * high : high;
         const double smallest = l.smallest(), largest = std::max(l.b, l.h);
-        const std::string where = spans.size() > 1 ? "Lance " + std::to_string(n + 1) + ": " : std::string();
+        const std::string where = whereIs(n);
         if (smallest < 0.14 - kTolerance) {
             out.errors.push_back(where + "menor lado com " + fixed(smallest * 100, 1) +
                                  " cm: a NBR 6118 não admite pilar com menos de 14 cm.");
@@ -468,6 +615,37 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
             const double mean = (shape->inertia + shape->inertiaWeak) / 2, half = (shape->inertia - shape->inertiaWeak) / 2;
             slenderSide.fill(std::sqrt(12 * (mean - std::hypot(half, product)) / l.area));
         }
+        pieces.push_back(std::move(l)), slenderSides.push_back(slenderSide);
+    }
+
+    // Esbeltez e 2ª ordem de um lance em uma direção. O segundo valor é a excentricidade de 2ª
+    // ordem; 0 se ela é dispensada.
+    const auto bend = [&](std::size_t n, int axis, double force, double mBase, double mTop, double mMiddle, double along) {
+        const Lance& l = pieces[n];
+        ColumnDirection d;
+        d.side = axis == 0 ? l.h : l.b;
+        d.base = std::abs(mBase), d.top = std::abs(mTop);
+        d.minimum = force * (0.015 + 0.03 * d.side);
+        d.alphaB = alphaB(mBase, mTop, mMiddle, along, d.minimum, l.cantilever);
+        d.slender = slenderSides[n][static_cast<std::size_t>(axis)];
+        d.lambda = l.le * std::sqrt(12.0) / d.slender;
+        const double e1 = force > 1 ? std::max(d.base, d.top) / force : 0;
+        d.lambda1 = std::clamp((25 + 12.5 * e1 / d.side) / d.alphaB, 35.0, 90.0);
+        double away = 0;
+        if (d.lambda > d.lambda1 + 1e-9 && force > 1) {
+            const double nu = force / (l.area * fcd(p));
+            const double curvature = 0.005 / (std::min(d.side, l.shape == ColumnShape::Angle ? d.slender : d.side) *
+                                              std::max(nu + 0.5, 1.0));
+            away = l.le * l.le / 10 * curvature;
+        }
+        return std::pair{d, away};
+    };
+    for (std::size_t n = 0; n < pieces.size(); ++n) {
+        Lance& l = pieces[n];
+        const std::string where = whereIs(n);
+        const auto& storey = storeys[static_cast<std::size_t>(l.storey)];
+        const bool split = storey.size() > l.elements.size();  // a seção muda no meio do pavimento
+        const bool lowest = storey.front() == l.elements.front(), highest = storey.back() == l.elements.back();
         const bool symmetric = l.shape != ColumnShape::Angle;
 
         // Esforços de cálculo, uma combinação de cada vez.
@@ -479,41 +657,44 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
             const Efforts e = effortsOf(m, *cases[k].results, l.elements, sample);
             Point bottom = e.bottom, top = e.top, middle = e.middle;
             double alongH = e.mh, alongB = e.mb;
+            // Do pavimento inteiro: é nele que valem αb e os momentos das pontas do pilar-padrão.
+            const Efforts whole = split ? effortsOf(m, *cases[k].results, storey, sample) : e;
+            Point storeyBottom = whole.bottom, storeyTop = whole.top;
             if (l.shape == ColumnShape::Circle) {
                 // Vale o momento resultante, medido na direção do maior dos dois das pontas.
                 const Point& main = std::hypot(bottom.mh, bottom.mb) >= std::hypot(top.mh, top.mb) ? bottom : top;
                 const double size = std::hypot(main.mh, main.mb), uh = size > 0 ? main.mh / size : 1,
                              ub = size > 0 ? main.mb / size : 0;
-                for (Point* q : {&bottom, &top, &middle}) {
-                    const double whole = std::hypot(q->mh, q->mb);
-                    q->mh = q->mh * uh + q->mb * ub < 0 ? -whole : whole, q->mb = 0;
+                for (Point* q : {&bottom, &top, &middle, &storeyBottom, &storeyTop}) {
+                    const double size_ = std::hypot(q->mh, q->mb);
+                    q->mh = q->mh * uh + q->mb * ub < 0 ? -size_ : size_, q->mb = 0;
                 }
                 alongH = e.resultant, alongB = 0;
             }
             LanceEfforts own;
             own.nBase = -bottom.n * factor, own.nTop = -top.n * factor;
             own.nMax = std::max(0.0, -e.nMin * factor);
-            const double nu = own.nMax / (ac * fc);
             for (int axis = 0; axis < 2; ++axis) {
                 ColumnDirection& d = own.direction[static_cast<std::size_t>(axis)];
-                d.side = axis == 0 ? l.h : l.b;
-                const double mBase = (axis == 0 ? bottom.mh : bottom.mb) * factor;
-                const double mTop = (axis == 0 ? top.mh : top.mb) * factor;
-                const double mMiddle = (axis == 0 ? middle.mh : middle.mb) * factor;
-                const double along = (axis == 0 ? alongH : alongB) * factor;
-                d.base = std::abs(mBase), d.top = std::abs(mTop);
-                d.minimum = own.nMax * (0.015 + 0.03 * d.side);
-                d.alphaB = alphaB(mBase, mTop, mMiddle, along, d.minimum, l.cantilever);
-                d.slender = slenderSide[static_cast<std::size_t>(axis)];
-                d.lambda = l.le * std::sqrt(12.0) / d.slender;
-                const double e1 = own.nMax > 1 ? std::max(d.base, d.top) / own.nMax : 0;
-                d.lambda1 = std::clamp((25 + 12.5 * e1 / d.side) / d.alphaB, 35.0, 90.0);
-                if (d.lambda > d.lambda1 + 1e-9 && own.nMax > 1) {
-                    const double curvature = 0.005 / (std::min(d.side, l.shape == ColumnShape::Angle ? d.slender : d.side) *
-                                                      std::max(nu + 0.5, 1.0));
-                    d.second = own.nMax * l.le * l.le / 10 * curvature;
-                    slender = true;
-                }
+                double away = 0;
+                std::tie(d, away) = bend(n, axis, own.nMax, (axis == 0 ? storeyBottom.mh : storeyBottom.mb) * factor,
+                                         (axis == 0 ? storeyTop.mh : storeyTop.mb) * factor,
+                                         (axis == 0 ? middle.mh : middle.mb) * factor, (axis == 0 ? alongH : alongB) * factor);
+                // Os trechos de um mesmo pavimento se deslocam juntos: vale a maior flecha entre eles.
+                if (split)
+                    for (std::size_t o = 0; o < pieces.size(); ++o) {
+                        if (o == n || pieces[o].storey != l.storey) continue;
+                        const double f = cases[k].factor * pieces[o].gammaN;
+                        const Efforts q = effortsOf(m, *cases[k].results, pieces[o].elements, sample);
+                        const bool round = l.shape == ColumnShape::Circle;
+                        away = std::max(away, bend(o, axis, std::max(0.0, -q.nMin * f),
+                                                   (axis == 0 ? storeyBottom.mh : storeyBottom.mb) * f,
+                                                   (axis == 0 ? storeyTop.mh : storeyTop.mb) * f,
+                                                   (axis == 0 ? q.middle.mh : q.middle.mb) * f,
+                                                   (round ? q.resultant : axis == 0 ? q.mh : q.mb) * f)
+                                                  .second);
+                    }
+                if (away > 0) d.second = own.nMax * away, slender = true;
                 if (own.nMax > 0.1 * ac * fc) slenderest = std::max(slenderest, d.lambda);
             }
             // Casos. Nas pontas valem os momentos das pontas; no meio, a parcela deles que chega lá
@@ -553,8 +734,11 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
                 // Em balanço o efeito de 2ª ordem é todo na base, com o momento de lá.
                 return l.cantilever ? std::max(inside + d.second, first) : inside + d.second;
             };
-            const double inH = alongH * factor > 1.05 * std::max(H.base, H.top) ? alongH * factor : 0;
-            const double inB = alongB * factor > 1.05 * std::max(B.base, B.top) ? alongB * factor : 0;
+            double inH = alongH * factor > 1.05 * std::max(H.base, H.top) ? alongH * factor : 0;
+            double inB = alongB * factor > 1.05 * std::max(B.base, B.top) ? alongB * factor : 0;
+            // Onde a seção muda no meio do pavimento, o momento de lá se soma à 2ª ordem.
+            if (split && !lowest) inH = std::max(inH, std::abs(baseH)), inB = std::max(inB, std::abs(baseB));
+            if (split && !highest) inH = std::max(inH, std::abs(topH)), inB = std::max(inB, std::abs(topB));
             const double nMid = std::max(own.nMax, 0.0);
             const double mainH = std::abs(baseH) >= std::abs(topH) ? baseH : topH,
                          mainB = std::abs(baseB) >= std::abs(topB) ? baseB : topB;
@@ -615,8 +799,8 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         if (cases.size() > 1 || l.wall) prune(l.cases, symmetric);
         govern(l);
         l.minimumArea = std::max(0.15 * l.nMax / fyd(p), 0.004 * ac);
-        out.lances.push_back(std::move(l));
     }
+    out.lances = std::move(pieces);
 
     // Uma opção por bitola; a escolha automática é a mais leve em cada lance.
     std::vector<Lance> chosen = out.lances;
@@ -673,6 +857,8 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         out.stirrupMass += chosen[n].stirrupMass;
     }
     out.lances = std::move(chosen);
+    out.alignB = detail.alignB, out.alignH = detail.alignH;
+    passages(m, p, out);
     for (const auto& l : out.lances)
         if (l.phi > 0 && p.phiStirrup > 0 && p.phiStirrup < std::max(0.005, l.phi / 4) - kTolerance) {
             out.failures.push_back("Estribo de " + millimetres(p.phiStirrup) + " mm fino demais para barra de " +
@@ -699,6 +885,18 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         out.notes.push_back("Menor lado abaixo de 19 cm: esforços majorados por γn = 1,95 − 0,05·b (13.2.3).");
     out.notes.push_back("Traspasse das barras no pé de cada pavimento, calculado com a ancoragem básica em boa "
                         "aderência; no último, dobra de 12φ no topo. Arranques da fundação não são detalhados.");
+    if (std::any_of(out.transitions.begin(), out.transitions.end(), [](const Transition& t) { return t.resized; })) {
+        out.notes.push_back("Onde a seção muda, as barras que cabem na seção de cima seguem retas; as que ficam perto dela "
+                            "desviam com inclinação de até 1:6 (limite do ACI 318, 10.7.4.1, usado pelos manuais "
+                            "brasileiros); as outras param com gancho e as que faltam entram como arranques. Os estribos "
+                            "ficam a 0,6 do espaçamento junto à passagem (EN 1992-1-1, 9.5.3 (4)).");
+        for (const auto& l : out.lances)
+            if (std::count_if(out.lances.begin(), out.lances.end(), [&](const Lance& o) { return o.storey == l.storey; }) > 1) {
+                out.notes.push_back("A seção muda no meio de um pavimento: a flambagem usa a altura do pavimento inteiro em "
+                                    "todos os trechos, com a maior flecha entre eles.");
+                break;
+            }
+    }
     return out;
 }
 
@@ -725,6 +923,16 @@ const Lance* ColumnDesign::lanceAt(double z) const {
     for (const auto& l : lances)
         if (z >= l.z0 - kTolerance) out = &l;
     return out;
+}
+
+int Transition::count(BarFate fate) const {
+    return static_cast<int>(std::count_if(links.begin(), links.end(), [&](const BarLink& l) { return l.lower >= 0 && l.fate == fate; }));
+}
+
+const Transition* ColumnDesign::transitionAbove(std::size_t lance) const {
+    for (const auto& t : transitions)
+        if (t.lower == lance) return &t;
+    return nullptr;
 }
 
 const Lance* ColumnDesign::lanceOf(ElementId element) const {

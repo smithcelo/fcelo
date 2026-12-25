@@ -84,6 +84,7 @@ struct Results3d {
     std::vector<DeflectionWarning> spans;  // todos os vãos verificados
     int stressChecked = 0, spansChecked = 0;
     AnalysisType type = AnalysisType::Linear;
+    bool rigidJoints = false;  // com a largura dos pilares: as vigas valem na face deles
     std::vector<Mode3d> modes;           // só na análise de flambagem
     std::vector<Compressed> compressed;  // idem
     std::vector<Storey3d> storeys;

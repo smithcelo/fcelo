@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Params.h"
 #include "core/concrete/Service.h"
+#include "core/concrete/Supports.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
 #include "core/results/Results3d.h"
@@ -22,12 +23,14 @@ enum class Face { Bottom = 0, Top = 1, Skin = 2, Flange = 3 };
 struct Bar {
     Face face = Face::Bottom;
     double diameter = 0;
-    double x0 = 0, x1 = 0;              // extremidades da barra
+    // Extremidades da barra; fora de 0 a length quando ela entra no apoio extremo.
+    double x0 = 0, x1 = 0;
     double effective0 = 0, effective1 = 0;  // trecho em que está ancorada
     double across = 0;                  // centro, medido da face esquerda da seção
     double height = 0;                  // centro, medido do fundo
     int layer = 1;
     bool hook0 = false, hook1 = false;
+    double leg0 = 0, leg1 = 0;          // comprimento dobrado em cada gancho
     int position = 0;                   // N1, N2... na relação de barras
     bool hanger = false;                // porta-estribo
     double length() const;              // comprimento de corte, com os ganchos
@@ -42,6 +45,7 @@ struct Position {
     double x0 = 0, x1 = 0, length = 0;  // comprimento de cada barra, com ganchos
     double mass = 0;                    // kg, todas as barras
     bool hanger = false;                // porta-estribos
+    double leg0 = 0, leg1 = 0;          // ganchos
 };
 
 struct StirrupZone {
@@ -80,6 +84,7 @@ struct Station {
 // Uma bitola possível para uma das armaduras.
 struct Option {
     double diameter = 0;
+    double thin = 0;            // segunda bitola, mais fina; 0 = uma só
     int bars = 0, layers = 0;   // no ponto mais armado
     double area = 0;            // m² no ponto mais armado
     double mass = 0;            // kg de aço com o escalonamento
@@ -104,9 +109,29 @@ struct Hanging {
     double force = 0;       // N, de cálculo
     std::string name;       // combinação
     double ratio = 1;       // altura da apoiada / desta, até 1 (topos no mesmo nível)
+    double below = 0;       // quanto o fundo da apoiada passa do fundo desta (m)
     double area = 0;        // m²
     double x0 = 0, x1 = 0;  // onde ficam: h/2 para cada lado
     int count = 0;          // estribos a mais, da mesma bitola e ramos
+};
+
+// Ancoragem das barras na ponta da viga, dentro do apoio extremo (NBR 6118, 18.3.2.4 e 9.4.2).
+struct EndAnchor {
+    double x = 0;
+    bool top = false;
+    SupportKind support = SupportKind::Point;
+    model::ElementId element = 0;
+    double available = 0;     // da face do apoio até a ponta do gancho
+    double needed = 0;        // o que a armadura pede, com gancho
+    double steel = 0;         // m² a ancorar
+    double reaching = 0;      // m² que chegam ao apoio
+    double diameter = 0;      // a barra mais grossa que chega
+    bool sheltered = false;   // 7 cm ou mais de concreto ao lado do gancho: basta o mínimo
+    bool longBend = false;    // em cima: dobra comprida, com 35φ para baixo
+    bool ok = true;
+    // Grampos: barras em U, deitadas, emendadas com as de baixo.
+    int hairpins = 0;
+    double hairpinDiameter = 0, hairpinLeg = 0, hairpinLength = 0;
 };
 
 struct Design {
@@ -127,8 +152,15 @@ struct Design {
     double boxWidth() const { return flangeWidth > width ? flangeWidth : width; }
     double d = 0, dTop = 0, shift = 0;  // alturas úteis e decalagem al
     double phiBottom = 0, phiTop = 0, phiStirrup = 0, phiHanger = 0;
+    double phiBottom2 = 0, phiTop2 = 0;  // segunda bitola da face; 0 = uma só
     int legs = 2;
     std::vector<double> supports;       // x de cada apoio
+    std::vector<BeamSupport> holders;   // o que segura a viga em cada um deles
+    std::vector<EndAnchor> anchors;
+    double hairpinMass = 0;             // kg, já em steelMass
+    // Onde a armadura começa e termina: passa do eixo do apoio extremo de largura conhecida.
+    double first() const;
+    double last() const;
     std::vector<double> joints;         // x das divisões entre elementos
     std::vector<model::ElementId> elements;  // da esquerda para a direita
     std::vector<Bar> bars;
