@@ -205,7 +205,7 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
         legend = tr("Verde atende, vermelho não atende. Tracejado: lado contínuo (engastado). Linha grossa: "
                     "viga de um piso por malha.");
         if (std::any_of(floors_.begin(), floors_.end(), [](const auto& d) { return !d.columns.empty(); }))
-            legend += " " + tr("Pilar sem viga: verde passa à punção sem armadura; laranja, com conectores; vermelho não passa.");
+            legend = tr("Verde atende, vermelho não atende. Nos pilares, a punção: verde passa sem armadura, laranja com conectores, vermelho não passa.");
         break;
     case Quantity::Deflection:
         legend = tr("Flecha total / l/250: verde até 60%, verde-amarelo até 80%, amarelo até 100%, vermelho acima. "
@@ -380,7 +380,7 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     leftLayout->addWidget(irregular_);
     leftLayout->addWidget(create);
     auto* flatRow = new QHBoxLayout;
-    flatRow->addWidget(new QLabel(tr("Borda da laje lisa: passa do eixo (cm)")));
+    flatRow->addWidget(new QLabel(tr("Borda além do eixo (cm)")));
     flatRow->addStretch(1);
     flatRow->addWidget(beyond_);
     leftLayout->addWidget(flat);

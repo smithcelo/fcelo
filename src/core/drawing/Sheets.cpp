@@ -656,15 +656,17 @@ void slabSheets(const SheetData& data, Kind& kind) {
         if (s.ok()) floors[std::lround(s.rect.z * 1000)].push_back(&s);
     for (const auto& [level, list] : floors) {
         const double z = static_cast<double>(level) / 1000;
-        Drawing bottom, top;
-        outline(*data.model, z, bottom), outline(*data.model, z, top);
+        Drawing bottom, top, topY;
+        for (Drawing* d : {&bottom, &top, &topY}) outline(*data.model, z, *d);
+        // Laje lisa tem barras de cima nas duas direções sobre cada pilar: um desenho para cada direção.
+        const bool split = std::any_of(list.begin(), list.end(), [](const auto* s) { return !s->columns.empty(); });
         bool upper = false;
         for (const auto* s : list) {
             const auto& r = s->rect;
             const double x0 = cm(r.x0), x1 = cm(r.x1), y0 = cm(r.y0), y1 = cm(r.y1), w = x1 - x0, h = y1 - y0;
             Group group{{s->id}, {"L" + std::to_string(s->id)}, {}};
             if (s->meshed)
-                for (Drawing* d : {&bottom, &top}) {
+                for (Drawing* d : {&bottom, &top, &topY}) {
                     const auto loop = [&](const std::vector<model::PlanPoint>& points) {
                         Path path{Layer::Concrete, {}, true, false};
                         for (const auto& q : points) path.points.push_back({cm(q[0]), cm(q[1])});
@@ -678,7 +680,7 @@ void slabSheets(const SheetData& data, Kind& kind) {
                         d->line(Layer::Concrete, {cm(r.x0), cm(r.y1)}, {cm(r.x1), cm(r.y0)});
                     }
                 }
-            for (Drawing* d : {&bottom, &top}) {
+            for (Drawing* d : {&bottom, &top, &topY}) {
                 write(*d, {x0 + 0.60 * w, y0 + 0.72 * h}, "L" + std::to_string(s->id), kTitle, Align::Center);
                 write(*d, {x0 + 0.60 * w, y0 + 0.72 * h - mm(4)}, "h=" + centimetres(s->h) + (s->ribbed() ? " (" + centimetres(s->h - s->ribs.section.hf) + "+" + centimetres(s->ribs.section.hf) + ")" : std::string()),
                       kSmall, Align::Center);
@@ -706,7 +708,8 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
                 if (p.placed) {
                     const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening || p.use == BarUse::SlabBracing || p.use == BarUse::SlabIntegrity;
-                    Drawing& d = below ? bottom : top;
+                    if (p.use == BarUse::SlabIntegrity) continue;  // nos detalhes da punção, com o número
+                    Drawing& d = below ? bottom : split && !p.alongX ? topY : top;
                     upper = upper || !below;
                     const double u0 = cm(p.alongX ? p.x0 : p.y0), u1 = cm(p.alongX ? p.x1 : p.y1), v0 = cm(p.alongX ? p.y0 : p.x0), v1 = cm(p.alongX ? p.y1 : p.x1);
                     if (p.use == BarUse::SlabCorner || p.use == BarUse::SlabOpening) {
@@ -793,14 +796,15 @@ void slabSheets(const SheetData& data, Kind& kind) {
             kind.block(d);
         };
         finish(bottom, "ARMADURA INFERIOR");
-        if (upper) finish(top, "ARMADURA SUPERIOR");
+        if (upper) finish(top, split ? "ARMADURA SUPERIOR, DIREÇÃO X" : "ARMADURA SUPERIOR");
+        if (upper && split) finish(topY, "ARMADURA SUPERIOR, DIREÇÃO Y");
         // Punção: um desenho para cada tipo de pilar.
         std::map<std::string, std::pair<Drawing, std::vector<std::string>>> kinds;
         std::vector<std::string> order;
         for (const auto* s : list)
             for (const auto& c : s->columns) {
                 const std::string name = data.model->elementName(c.element);
-                Drawing block = punchingDrawing(c, s->steel, name);
+                Drawing block = punchingDrawing(c, s->id, *data.pieces, name);
                 std::ostringstream key;
                 for (const auto& p : block.paths)
                     for (const auto& q : p.points) key << std::lround(q.x) << ' ' << std::lround(q.y) << ' ';

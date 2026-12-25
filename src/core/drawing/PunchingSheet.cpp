@@ -5,7 +5,7 @@
 namespace viga::drawing {
 using namespace pen;
 
-Drawing punchingDrawing(const slabs::SlabColumn& c, const std::vector<slabs::SlabSteel>& steel, const std::string& name) {
+Drawing punchingDrawing(const slabs::SlabColumn& c, int slab, const std::vector<concrete::Piece>& pieces, const std::string& name) {
     Drawing out;
     constexpr double k = kZoom * 100;
     const auto& in = c.input;
@@ -67,15 +67,18 @@ Drawing punchingDrawing(const slabs::SlabColumn& c, const std::vector<slabs::Sla
     dimension(out, {x0 - mm(4), bottom}, {x0 - mm(4), top}, centimetres(in.h));
     // Barras contra o colapso progressivo.
     double y = bottom - mm(15);
-    for (const auto& bar : steel)
-        if (bar.face == slabs::SlabFace::Integrity && std::abs((bar.band.x0 + bar.band.x1) / 2 - c.x) < (bar.band.x1 - bar.band.x0) / 2 + 0.01 &&
-            std::abs((bar.band.y0 + bar.band.y1) / 2 - c.y) < (bar.band.y1 - bar.band.y0) / 2 + 0.01) {
-            if (bar.alongX)
-                out.line(Layer::Steel, {std::max(left + cover, (bar.band.x0 - c.x) * k), bottom + cover + mm(0.4)}, {std::min(right - cover, (bar.band.x1 - c.x) * k), bottom + cover + mm(0.4)});
-            write(out, {x0, y}, std::to_string(bar.bars) + " " + phi(bar.diameter) + " C=" + centimetres(std::ceil(bar.length * 100 - 1e-6) / 100) +
-                                    (bar.alongX ? " em X" : " em Y") + ", embaixo, passando entre as barras do pilar", kSmall);
-            y -= mm(4);
+    for (const auto& bar : pieces) {
+        if (bar.use != concrete::BarUse::SlabIntegrity || bar.owner != concrete::Owner::Slab || bar.id != slab) continue;
+        const double cx = (bar.x0 + bar.x1) / 2 - c.x, cy = (bar.y0 + bar.y1) / 2 - c.y;
+        if (std::abs(cx) > (bar.x1 - bar.x0) / 2 + 0.01 || std::abs(cy) > (bar.y1 - bar.y0) / 2 + 0.01) continue;
+        if (bar.alongX) {
+            const double from = std::max(left + cover, (bar.x0 - c.x) * k), to = std::min(right - cover, (bar.x1 - c.x) * k);
+            out.line(Layer::Steel, {from, bottom + cover + mm(0.4)}, {to, bottom + cover + mm(0.4)});
         }
+        write(out, {x0, y}, "N" + std::to_string(bar.number) + " " + std::to_string(bar.quantity) + " " + phi(bar.diameter) + " C=" + std::to_string(static_cast<int>(std::ceil(bar.length * 100 - 1e-6))) +
+                                (bar.alongX ? " em X" : " em Y") + ", embaixo, passando entre as barras do pilar", kSmall);
+        y -= mm(4);
+    }
     if (s.layers)
         write(out, {x0, y}, std::to_string(s.count()) + " conectores " + phi(s.diameter) + " × " + centimetres(s.height) + " cm: " + std::to_string(s.layers) +
                                 " linhas de " + std::to_string(s.each) + ", cabeças de " + plain(3 * s.diameter * 1000) + " mm", kSmall);

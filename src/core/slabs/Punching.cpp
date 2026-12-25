@@ -364,8 +364,10 @@ std::vector<Point2> studPlaces(const PunchingInput& in, const PunchingResult& re
         std::vector<Sample> line;
         double length = 0;
         for (const auto& q : trace(in.column, s.first + layer * s.spacing)) {
-            if ((result.freeSides[0] && q.x < low[0]) || (result.freeSides[1] && q.x > high[0]) || (result.freeSides[2] && q.y < low[1]) ||
-                (result.freeSides[3] && q.y > high[1]))
+            // Junto da borda livre, só depois do cobrimento e das barras de borda.
+            const double back = in.cover + 0.02;
+            if ((result.freeSides[0] && q.x < low[0] + back) || (result.freeSides[1] && q.x > high[0] - back) || (result.freeSides[2] && q.y < low[1] + back) ||
+                (result.freeSides[3] && q.y > high[1] - back))
                 continue;
             line.push_back(q), length += q.length;
         }

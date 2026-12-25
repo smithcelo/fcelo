@@ -568,17 +568,17 @@ QString punchingHtml(const model::StructuralModel& model, const std::vector<slab
         return value <= limit * (1 + 1e-6) ? mega(value) + " ≤ " + mega(limit) : "<b style='color:#c81e1e'>" + mega(value) + " &gt; " + mega(limit) + "</b>";
     };
     QString out = "<p><b>Punção</b> (NBR 6118:2023, 19.5). Tensões em MPa: C na face do pilar, C' a 2d dela e C'' a 2d da última linha de conectores.</p>"
-                  "<table cellspacing='0'>" + row({"Pilar", "FSd (kN)", "MSd x / y (kN·m)", "C: τSd ≤ τRd2", "C': τSd ≤ τRd1", "Conectores", "C'': τSd ≤ τRd1"}, "th");
+                  "<table cellspacing='0'>" + row({"Pilar", "FSd (kN) e MSd (kN·m)", "C e C': τSd ≤ τRd", "Conectores"}, "th");
     for (const auto& c : columns) {
         const auto& r = c.result;
         const auto& s = r.studs;
         const char* where = r.place == slabs::ColumnPlace::Inner ? "interno" : r.place == slabs::ColumnPlace::Edge ? "de borda" : "de canto";
-        out += row({QString::fromStdString(c.element ? model.elementName(c.element) : std::string("apoio")) + ", " + where, places(r.force / 1e3, 0),
-                    places(r.moment[0] / 1e3, 1) + " / " + places(r.moment[1] / 1e3, 1), against(r.tauFace, r.limitFace),
-                    s.layers ? mega(r.tau) + " &gt; " + mega(r.plain) + "; com conectores " + mega(r.tauStuds) : against(r.tau, r.plain),
-                    s.layers ? QString("%1 linhas de %2 φ%3 (s0 = %4, sr = %5 cm)").arg(s.layers).arg(s.each).arg(number(s.diameter * 1000), places(s.first * 100, 1), places(s.spacing * 100, 1))
-                             : QString(r.needsStuds() ? "não resolvem" : "não precisa"),
-                    s.layers ? against(r.tauOuter, r.plain) : QString("—")});
+        out += row({"<b>" + QString::fromStdString(c.element ? model.elementName(c.element) : std::string("apoio")) + "</b>, " + where,
+                    places(r.force / 1e3, 0) + "; " + places(r.moment[0] / 1e3, 1) + " em x, " + places(r.moment[1] / 1e3, 1) + " em y",
+                    "C: " + against(r.tauFace, r.limitFace) + "<br>C': " + (s.layers ? mega(r.tau) + " &gt; " + mega(r.plain) : against(r.tau, r.plain)),
+                    s.layers ? QString("%1 linhas de %2 φ%3, a primeira a %4 cm e as outras a cada %5 cm<br>C': %6; C'': %7")
+                                   .arg(s.layers).arg(s.each).arg(number(s.diameter * 1000), places(s.first * 100, 1), places(s.spacing * 100, 1), against(r.tau, r.tauStuds), against(r.tauOuter, r.plain))
+                             : QString(r.needsStuds() ? "não resolvem" : "não precisa")});
     }
     out += "</table><p><i>Os momentos já estão sem a parcela que o contorno reduzido das bordas cobre. d e ρ vêm das barras de cima na largura do pilar mais 3d de cada "
            "lado. A sobrecarga é alternada se a alternância estiver ligada nas combinações.</i></p>"
