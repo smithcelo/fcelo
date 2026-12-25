@@ -66,6 +66,16 @@ model::StructuralModel withShape(const model::StructuralModel& m, const std::vec
 // total e no máximo "types" seções diferentes (0 = livre). Peças sem solução não contam.
 std::vector<int> choose(const std::vector<Member>& members, const Prices& prices, int types = 0);
 
+// Cada quantidade de seções diferentes, da escolha livre até o menor número que ainda atende a
+// todas as peças que têm solução: tira a que menos encarece e troca por outra enquanto melhorar.
+// Vale para muitas seções, onde testar todas as combinações não cabe no tempo.
+struct Few {
+    int types = 0;
+    double cost = 0;
+    std::vector<int> picks;  // como em choose
+};
+std::vector<Few> fewTypes(const std::vector<Member>& members, const Prices& prices);
+
 // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), cada tipo com as medidas
 // da maior do seu grupo; girar 90° conta como o mesmo tipo. Vazio, com o motivo em error,
 // se alguma não tiver solução.

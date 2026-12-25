@@ -14,6 +14,9 @@ class QPushButton;
 class QTableWidget;
 
 namespace viga::ui {
+// Os preços digitados valem enquanto o programa estiver aberto.
+sizing::Prices& lastPrices();
+
 // Sugere seções mais econômicas e reduz a poucos tipos. Mostra o consumo de agora e o
 // sugerido; o usuário troca o que quiser e decide o que aplicar.
 class SizingDialog : public QDialog {

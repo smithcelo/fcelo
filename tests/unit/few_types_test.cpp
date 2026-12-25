@@ -1,0 +1,66 @@
+// Poucas seções diferentes (0.35.0): a escolha rápida contra todas as combinações.
+#include "core/sizing/Sizing.h"
+
+#include <gtest/gtest.h>
+
+#include <random>
+
+using namespace viga::sizing;
+
+namespace {
+std::vector<Member> random(unsigned seed, int members, int shapes) {
+    std::mt19937 g(seed);
+    std::vector<Member> out(static_cast<std::size_t>(members));
+    for (auto& m : out) {
+        const double need = 1 + 9.0 * (g() % 1000) / 1000;
+        for (int k = 0; k < shapes; ++k) {
+            // A seção k resiste até k + 1,5: quanto maior, mais concreto e menos aço.
+            const double size = k + 1.5;
+            Trial t{{0.2, 0.2 + 0.05 * k}, size >= need, {}, {size, 0, 0}};
+            t.use.steel = 0.05 * need * need / size * (1 + 0.3 * (g() % 100) / 100);
+            m.trials.push_back(t);
+        }
+    }
+    return out;
+}
+double total(const std::vector<Member>& members, const std::vector<int>& picks, const Prices& p) {
+    double sum = 0;
+    for (std::size_t i = 0; i < members.size(); ++i)
+        if (picks[i] >= 0) sum += members[i].trials[static_cast<std::size_t>(picks[i])].use.cost(p);
+    return sum;
+}
+}
+
+TEST(FewTypes, CloseToEveryCombination) {
+    const Prices prices;
+    double worst = 0;
+    int exact = 0, cases = 0;
+    for (unsigned seed = 1; seed <= 40; ++seed) {
+        const auto members = random(seed, 14, 10);
+        const auto list = fewTypes(members, prices);
+        ASSERT_FALSE(list.empty());
+        for (const auto& few : list) {
+            EXPECT_NEAR(few.cost, total(members, few.picks, prices), 1e-6);
+            if (few.types > 4) continue;
+            const double best = total(members, choose(members, prices, few.types), prices);
+            const double gap = few.cost / best - 1;
+            EXPECT_GT(gap, -1e-9);
+            worst = std::max(worst, gap), exact += gap < 1e-9, ++cases;
+        }
+    }
+    EXPECT_LT(worst, 0.02);
+    EXPECT_GT(exact, cases * 8 / 10);
+}
+
+TEST(FewTypes, NeverLeavesAMemberWithoutSection) {
+    // Duas peças que não servem na mesma seção: o menor número possível é 2.
+    std::vector<Member> members(3);
+    members[0].trials = {{{0.14, 0.4}, true, {}, {1, 0, 0}}, {{0.20, 0.4}, false, {}, {1, 0, 0}}};
+    members[1].trials = {{{0.14, 0.4}, false, {}, {1, 0, 0}}, {{0.20, 0.4}, true, {}, {2, 0, 0}}, {{0.20, 0.5}, true, {}, {1.5, 0, 0}}};
+    members[2].trials = {{{0.14, 0.4}, false, {}, {1, 0, 0}}};  // sem solução: não conta
+    const auto list = fewTypes(members, {});
+    ASSERT_EQ(list.size(), 1u);
+    EXPECT_EQ(list[0].types, 2);
+    EXPECT_EQ(list[0].picks, (std::vector<int>{0, 2, -1}));
+    EXPECT_TRUE(fewTypes({}, {}).empty());
+}

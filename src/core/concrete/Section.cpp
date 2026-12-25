@@ -31,17 +31,20 @@ Area areaOf(const std::vector<Point>& polygon) {
     return out;
 }
 
-// Área e momentos da parte do contorno com n·p >= level, sem montar o polígono:
-// a conta roda milhares de vezes por pilar.
-Area clippedArea(const std::vector<Point>& outline, double nz, double ny, double level) {
+// Área e momentos da parte do contorno com n·p >= level, sem montar o polígono: a conta roda
+// milhares de vezes por pilar. at devolve n·p de cada vértice; sem moments, só a área.
+template <bool moments, class At>
+Area clippedArea(const std::vector<Point>& outline, double level, const At& at) {
     Area out;
     Point first{}, last{};
     bool any = false;
     const auto edge = [&out](const Point& p, const Point& q) {
         const double cross = p[0] * q[1] - q[0] * p[1];
         out.a += cross / 2;
-        out.z += (p[0] + q[0]) * cross / 6;
-        out.y += (p[1] + q[1]) * cross / 6;
+        if constexpr (moments) {
+            out.z += (p[0] + q[0]) * cross / 6;
+            out.y += (p[1] + q[1]) * cross / 6;
+        }
     };
     const auto push = [&](const Point& p) {
         if (any) edge(last, p);
@@ -49,15 +52,19 @@ Area clippedArea(const std::vector<Point>& outline, double nz, double ny, double
         last = p;
     };
     const std::size_t count = outline.size();
+    double fa = at(0) - level;
+    const double start = fa;
     for (std::size_t i = 0; i < count; ++i) {
+        const bool closing = i + 1 == count;
+        const double fb = closing ? start : at(i + 1) - level;
         const Point& a = outline[i];
-        const Point& b = outline[i + 1 == count ? 0 : i + 1];
-        const double fa = nz * a[0] + ny * a[1] - level, fb = nz * b[0] + ny * b[1] - level;
         if (fa >= 0) push(a);
         if ((fa >= 0) != (fb >= 0)) {
+            const Point& b = outline[closing ? 0 : i + 1];
             const double t = fa / (fa - fb);
             push({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t});
         }
+        fa = fb;
     }
     if (any) edge(last, first);
     if (out.a < 0) out.a = -out.a, out.z = -out.z, out.y = -out.y;
@@ -113,10 +120,14 @@ namespace {
 struct Direction {
     double nz = 0, ny = 1;
     Extent e;
+    std::array<double, 6> at{};  // n·p dos vértices, nos contornos de até 6 (retângulo e L)
 };
 Direction directionOf(const Section2d& section, double angle) {
-    Direction out{std::sin(angle), std::cos(angle), {}};
+    Direction out{std::sin(angle), std::cos(angle), {}, {}};
     out.e = extentOf(section, out.nz, out.ny);
+    if (section.outline.size() <= out.at.size())
+        for (std::size_t i = 0; i < section.outline.size(); ++i)
+            out.at[i] = out.nz * section.outline[i][0] + out.ny * section.outline[i][1];
     return out;
 }
 
@@ -150,8 +161,16 @@ void addCircle(Resultant& out, double diameter, double stress, const Direction& 
     out.n += n, out.mz += m * way.ny, out.my += m * way.nz;
 }
 
+// Sem moments só a normal vale: é o que a busca da linha neutra precisa.
+template <bool moments = true>
 Resultant resultantIn(const Params& p, const Section2d& section, const Direction& way, double depth) {
-    const double nz = way.nz, ny = way.ny;
+    const double nz = way.nz, ny = way.ny, yield = fyd(p);
+    const bool stored = section.outline.size() <= way.at.size();
+    const auto clipped = [&](double level) {
+        if (stored) return clippedArea<moments>(section.outline, level, [&](std::size_t i) { return way.at[i]; });
+        return clippedArea<moments>(section.outline, level,
+                                    [&](std::size_t i) { return nz * section.outline[i][0] + ny * section.outline[i][1]; });
+    };
     const Extent& e = way.e;
     const double height = e.top - e.bottom, d = e.deepest, x = std::max(depth, 1e-9);
     // Deformação (compressão +) à distância "from" da borda mais comprimida.
@@ -186,16 +205,16 @@ Resultant resultantIn(const Params& p, const Section2d& section, const Direction
         if (low > 0) add(areaOf(section.outline), stress * parabola(last));
         for (std::size_t i = 0; i < at.size() && high > low; ++i) {
             const double u = low + (high - low) * at[i], reach = (first - u * kPlateau) / slope;
-            add(clippedArea(section.outline, nz, ny, e.top - std::min(reach, height)),
+            add(clipped(e.top - std::min(reach, height)),
                 stress * weights[i] * (high - low) * 2 * (1 - u));
         }
     } else {
-        const Area concrete = clippedArea(section.outline, nz, ny, e.top - block);
+        const Area concrete = clipped(e.top - block);
         out = {stress * concrete.a, stress * concrete.y, stress * concrete.z};
     }
     for (const auto& bar : section.bars) {
         const double from = e.top - (nz * bar.z + ny * bar.y);
-        double sigma = steelStress(p, strain(from));
+        double sigma = std::clamp(kEs * strain(from), -yield, yield);
         // O concreto que a barra ocupa.
         if (curved) sigma -= stress * parabola(strain(from));
         else if (from < block) sigma -= stress;
@@ -219,17 +238,35 @@ std::array<double, 2> axialLimits(const Params& p, const Section2d& section) {
 }
 
 namespace {
-// Profundidade da linha neutra que dá a normal pedida (N cresce com x).
-double depthFor(const Params& p, const Section2d& section, const Direction& way, double n) {
+// Profundidade da linha neutra que dá a normal pedida (N cresce com x). guess, em s, é a solução
+// de um ângulo vizinho: a busca começa em volta dela e devolve ali a nova.
+double depthFor(const Params& p, const Section2d& section, const Direction& way, double n, double* guess = nullptr) {
     const Extent& e = way.e;
     const double height = e.top - e.bottom;
     // x = altura · s / (1 − s). Falsa posição com a correção de Illinois, que
     // converge em poucos passos; se ela emperrar, cai na bissecção.
-    const auto excess = [&](double s) { return resultantIn(p, section, way, height * s / (1 - s)).n - n; };
-    double low = 0, high = 1 - 1e-12, fLow = excess(low), fHigh = excess(high);
-    if (fLow >= 0) return 0;
-    if (fHigh <= 0) return height * high / (1 - high);
-    const double enough = 1e-9 * (std::abs(fLow) + std::abs(fHigh));
+    const auto excess = [&](double s) { return resultantIn<false>(p, section, way, height * s / (1 - s)).n - n; };
+    constexpr double kMost = 1 - 1e-12;
+    double low = 0, high = kMost, fLow = 0, fHigh = 0;
+    bool bracketed = false;
+    if (guess && *guess > 0 && *guess < 1) {
+        const double span = 0.02 * std::min(*guess, 1 - *guess);
+        const double a = *guess - span, b = *guess + span, fa = excess(a);
+        if (fa < 0) {
+            low = a, fLow = fa;
+            if (const double fb = excess(b); fb > 0) high = b, fHigh = fb, bracketed = true;
+            else low = b, fLow = fb, fHigh = excess(high);
+        } else {
+            high = a, fHigh = fa, fLow = excess(low);
+        }
+    } else {
+        fLow = excess(low), fHigh = excess(high);
+    }
+    if (!bracketed) {
+        if (fLow >= 0) return 0;
+        if (fHigh <= 0) return height * high / (1 - high);
+    }
+    const double enough = 1e-9 * (std::abs(n) + blockStress(p) * height * height);
     int side = 0;
     double s = 0.5;
     for (int i = 0; i < 80 && high - low > 1e-13; ++i) {
@@ -247,6 +284,7 @@ double depthFor(const Params& p, const Section2d& section, const Direction& way,
             side = 1;
         }
     }
+    if (guess) *guess = s;
     return height * s / (1 - s);
 }
 }
@@ -256,9 +294,10 @@ std::vector<std::array<double, 2>> interaction(const Params& p, const Section2d&
     if (n >= limit[0] || n <= limit[1]) return {};
     std::vector<std::array<double, 2>> out;
     out.reserve(static_cast<std::size_t>(points));
+    double guess = 0;
     for (int i = 0; i < points; ++i) {
         const Direction way = directionOf(section, 2 * std::numbers::pi * i / points);
-        const Resultant r = resultantIn(p, section, way, depthFor(p, section, way, n));
+        const Resultant r = resultantIn(p, section, way, depthFor(p, section, way, n, &guess));
         out.push_back({r.mz, r.my});
     }
     return out;
@@ -328,9 +367,10 @@ double symmetricRatio(const Params& p, const Section2d& section, double n, doubl
     const double demand = std::hypot(mz, my);
     if (demand < 1) return std::max(n / limit[0], n / limit[1]);
     const double wanted = std::atan2(my, mz);
+    double guess = 0;
     const auto at = [&](double angle) {
         const Direction way = directionOf(section, angle);
-        return resultantIn(p, section, way, depthFor(p, section, way, n));
+        return resultantIn(p, section, way, depthFor(p, section, way, n, &guess));
     };
     Resultant r;
     constexpr double quarter = std::numbers::pi / 2;
@@ -340,11 +380,24 @@ double symmetricRatio(const Params& p, const Section2d& section, double n, doubl
         r = at(quarter);
     } else {
         // A direção do momento resistente gira junto com o lado comprimido.
-        double low = 0, high = quarter;
-        for (int i = 0; i < 24; ++i) {
-            const double middle = (low + high) / 2;
+        // Falsa posição (Illinois), com uma bissecção a cada três passos.
+        double low = 0, high = quarter, fLow = -wanted, fHigh = quarter - wanted;
+        int side = 0;
+        for (int i = 0; i < 60 && high - low > 1e-7; ++i) {
+            double middle = i % 3 == 2 ? (low + high) / 2 : (low * fHigh - high * fLow) / (fHigh - fLow);
+            if (!(middle > low && middle < high)) middle = (low + high) / 2;
             r = at(middle);
-            (std::atan2(std::max(r.my, 0.0), std::max(r.mz, 0.0)) < wanted ? low : high) = middle;
+            const double f = std::atan2(std::max(r.my, 0.0), std::max(r.mz, 0.0)) - wanted;
+            if (std::abs(f) < 1e-8) break;
+            if (f < 0) {
+                low = middle, fLow = f;
+                if (side == -1) fHigh /= 2;
+                side = -1;
+            } else {
+                high = middle, fHigh = f;
+                if (side == 1) fLow /= 2;
+                side = 1;
+            }
         }
     }
     const double resisted = std::hypot(r.mz, r.my);

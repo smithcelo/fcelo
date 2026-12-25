@@ -1,4 +1,4 @@
-SIGMA 0.34.0
+SIGMA 0.35.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >

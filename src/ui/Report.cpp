@@ -544,9 +544,8 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     return out;
 }
 
-QString writeReport(Document& document, const QString& path) {
-    if (!document.solved()) return "Calcule a estrutura (F5) antes de gerar o memorial.";
-    const auto figures = reportFigures(document);
+QString writePdf(const QString& path, const QString& title, const std::vector<ReportFigure>& figures,
+                 const std::function<QString(int width)>& html) {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return "Não foi possível gravar o arquivo: " + file.errorString();
     {
@@ -554,7 +553,7 @@ QString writeReport(Document& document, const QString& path) {
         pdf.setPageSize(QPageSize(QPageSize::A4));
         pdf.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
         pdf.setResolution(600);
-        pdf.setTitle("Memorial de cálculo");
+        pdf.setTitle(title);
         pdf.setCreator(QString("SIGMA ") + QString::fromUtf8(build::kVersion));
         // O texto é composto a 96 por polegada e ampliado: as letras são vetores.
         constexpr int kLayout = 96;
@@ -566,7 +565,7 @@ QString writeReport(Document& document, const QString& path) {
         text.setDefaultFont(font);
         for (std::size_t i = 0; i < figures.size(); ++i)
             text.addResource(QTextDocument::ImageResource, QUrl("figura" + QString::number(i)), figures[i].image);
-        text.setHtml(reportHtml(document, figures, static_cast<int>(page.width()) - 4));
+        text.setHtml(html(static_cast<int>(page.width()) - 4));
         text.setPageSize(page);
         QPainter p(&pdf);
         // Sem isto as figuras são gravadas em JPEG, com borrões em volta das letras.
@@ -590,6 +589,12 @@ QString writeReport(Document& document, const QString& path) {
     }
     if (!file.commit()) return "Não foi possível gravar o arquivo: " + file.errorString();
     return {};
+}
+
+QString writeReport(Document& document, const QString& path) {
+    if (!document.solved()) return "Calcule a estrutura (F5) antes de gerar o memorial.";
+    const auto figures = reportFigures(document);
+    return writePdf(path, "Memorial de cálculo", figures, [&](int width) { return reportHtml(document, figures, width); });
 }
 
 QString resultsCsv(const Document& doc) {

@@ -12,6 +12,7 @@
 #include "ui/PurchaseDialog.h"
 #include "ui/SheetExport.h"
 #include "ui/SizingDialog.h"
+#include "ui/StudyDialog.h"
 #include "ui/ActionDialogs.h"
 #include "ui/AnalysisDialog.h"
 #include "ui/AuditDialog.h"
@@ -530,6 +531,12 @@ void MainWindow::buildActions() {
     analyzeMenu->addAction(stairs);
     analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
                                   {QKeySequence(Qt::CTRL | Qt::Key_D)}, [this] { openSizing(); }));
+    analyzeMenu->addAction(action(tr("Otimizar o custo do prédio..."), "actionStudy",
+                                  {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D)}, [this] {
+        auto* dialog = new StudyDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    }));
     analyzeMenu->addAction(action(tr("Preços e barra comercial..."), "actionPurchase", {}, [this] { openPurchase(); }));
     auto* wind = action(tr("Vento (NBR 6123)..."), "actionWind", {}, [this] {
         auto* dialog = new WindDialog(document_, this);

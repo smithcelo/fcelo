@@ -1316,6 +1316,16 @@ void Document::restore(const model::StructuralModel& m) {
     emit selectionChanged();
 }
 
+void Document::adopt(const persistence::Project& project) {
+    reset();
+    project_ = project;
+}
+
+bool Document::applyStudy(const model::StructuralModel& from, const model::StructuralModel& to) {
+    if (!(from == project_.model)) return refuse("O projeto mudou depois do estudo: rode o estudo de novo.");
+    return commit(to, tr("Aplicar otimização do prédio")) && analyze();
+}
+
 bool Document::commit(const model::StructuralModel& next, const QString& text) {
     if (next == project_.model) return true;
     // O que acaba de ser criado aparece: o grupo dele deixa de estar oculto.

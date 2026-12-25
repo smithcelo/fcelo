@@ -225,6 +225,111 @@ std::vector<int> choose(const std::vector<Member>& members, const Prices& prices
     return out;
 }
 
+std::vector<Few> fewTypes(const std::vector<Member>& members, const Prices& prices) {
+    constexpr double kNever = std::numeric_limits<double>::infinity();
+    std::vector<std::size_t> who;
+    std::vector<Shape> shapes;
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        bool any = false;
+        for (const auto& t : members[i].trials)
+            if (t.ok) {
+                any = true;
+                if (std::find(shapes.begin(), shapes.end(), t.shape) == shapes.end()) shapes.push_back(t.shape);
+            }
+        if (any) who.push_back(i);
+    }
+    const std::size_t n = who.size();
+    if (!n) return {};
+    std::vector<std::vector<double>> cost(shapes.size(), std::vector<double>(n, kNever));
+    std::vector<std::vector<int>> trial(shapes.size(), std::vector<int>(n, -1));
+    for (std::size_t j = 0; j < n; ++j) {
+        const auto& own = members[who[j]].trials;
+        for (std::size_t t = 0; t < own.size(); ++t) {
+            if (!own[t].ok) continue;
+            const auto k = static_cast<std::size_t>(std::find(shapes.begin(), shapes.end(), own[t].shape) - shapes.begin());
+            if (const double c = own[t].use.cost(prices); c < cost[k][j]) cost[k][j] = c, trial[k][j] = static_cast<int>(t);
+        }
+    }
+    std::vector<std::size_t> kinds(shapes.size());
+    for (std::size_t k = 0; k < kinds.size(); ++k) kinds[k] = k;
+    // Para cada peça, a mais barata do conjunto e a segunda.
+    struct Two {
+        std::size_t first = 0;
+        double best = kNever, next = kNever;
+    };
+    const auto twoOf = [&](const std::vector<std::size_t>& set) {
+        std::vector<Two> out(n);
+        for (std::size_t k : set)
+            for (std::size_t j = 0; j < n; ++j) {
+                auto& t = out[j];
+                if (cost[k][j] < t.best) t.next = t.best, t.best = cost[k][j], t.first = k;
+                else if (cost[k][j] < t.next) t.next = cost[k][j];
+            }
+        return out;
+    };
+    const auto totalOf = [&](const std::vector<Two>& two) {
+        double sum = 0;
+        for (const auto& t : two) sum += t.best;
+        return sum;
+    };
+    std::vector<Few> out;
+    const auto keep = [&] {
+        const auto two = twoOf(kinds);
+        std::set<std::size_t> used;
+        for (const auto& t : two) used.insert(t.first);
+        kinds.assign(used.begin(), used.end());
+        Few f{static_cast<int>(kinds.size()), totalOf(two), std::vector<int>(members.size(), -1)};
+        for (std::size_t j = 0; j < n; ++j) f.picks[who[j]] = trial[two[j].first][j];
+        out.push_back(std::move(f));
+    };
+    keep();
+    while (kinds.size() > 1) {
+        // Sem uma: quem a usava passa para a segunda melhor.
+        const auto two = twoOf(kinds);
+        double least = kNever;
+        std::size_t worst = 0;
+        for (std::size_t a = 0; a < kinds.size(); ++a) {
+            double sum = 0;
+            for (const auto& t : two) sum += t.first == kinds[a] ? t.next : t.best;
+            if (sum < least) least = sum, worst = a;
+        }
+        // Se nenhuma puder sair, uma de fora ainda pode cobrir as de duas.
+        std::vector<std::size_t> next = kinds;
+        if (least < kNever) {
+            next.erase(next.begin() + static_cast<std::ptrdiff_t>(worst));
+        } else {
+            for (std::size_t a = 0; a < kinds.size() && !(least < kNever); ++a)
+                for (std::size_t b = a + 1; b < kinds.size() && !(least < kNever); ++b)
+                    for (std::size_t k = 0; k < shapes.size() && !(least < kNever); ++k) {
+                        if (std::find(kinds.begin(), kinds.end(), k) != kinds.end()) continue;
+                        std::vector<std::size_t> other{k};
+                        for (std::size_t c = 0; c < kinds.size(); ++c)
+                            if (c != a && c != b) other.push_back(kinds[c]);
+                        if (const double sum = totalOf(twoOf(other)); sum < kNever) least = sum, next = other;
+                    }
+            if (!(least < kNever)) break;
+        }
+        kinds = next;
+        for (bool better = true; better;) {
+            better = false;
+            const auto now = twoOf(kinds);
+            double best = totalOf(now) * (1 - 1e-12);
+            std::pair<std::size_t, std::size_t> swap{0, 0};
+            for (std::size_t a = 0; a < kinds.size(); ++a)
+                for (std::size_t k = 0; k < shapes.size(); ++k) {
+                    if (std::find(kinds.begin(), kinds.end(), k) != kinds.end()) continue;
+                    double sum = 0;
+                    for (std::size_t j = 0; j < n && sum < best; ++j)
+                        sum += std::min(now[j].first == kinds[a] ? now[j].next : now[j].best, cost[k][j]);
+                    if (sum < best) best = sum, swap = {a, k}, better = true;
+                }
+            if (better) kinds[swap.first] = swap.second;
+        }
+        keep();
+    }
+    return out;
+}
+
 std::map<int, model::Footing> standardFootings(const StructuralModel& m, const std::set<int>& ids, int types,
                                                const std::function<foundations::Loads(int footing)>& loads,
                                                std::string* error) {

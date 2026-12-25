@@ -284,6 +284,19 @@ public:
     std::function<bool(const QString&)> confirm = [](const QString&) { return true; };
 
     void restore(const model::StructuralModel& m);  // usado pelo desfazer
+    // Cópia de trabalho do estudo de custo: abre este projeto, sem arquivo nem histórico.
+    void adopt(const persistence::Project& project);
+    const persistence::Project& project() const { return project_; }
+    // A solução de um estudo que partiu de "from", num passo só de desfazer.
+    bool applyStudy(const model::StructuralModel& from, const model::StructuralModel& to);
+    // Dimensiona com outra seção e os esforços do último cálculo; stretch corrige a flecha
+    // elástica (inércia de agora / a nova).
+    concrete::Design tryBeam(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch) const {
+        return designWith(m, detail, stretch);
+    }
+    concrete::ColumnDesign tryColumn(const model::StructuralModel& m, const concrete::BeamDetail& detail) const {
+        return columnWith(m, detail);
+    }
 
 signals:
     void changed();

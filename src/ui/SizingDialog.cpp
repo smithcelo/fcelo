@@ -23,11 +23,6 @@ namespace viga::ui {
 namespace {
 enum Column { Apply, Piece, Current, State, CurrentUse, Chosen, NewUse, Change, kColumns };
 
-// Os preços digitados valem enquanto o programa estiver aberto.
-sizing::Prices& lastPrices() {
-    static sizing::Prices prices;
-    return prices;
-}
 QString decimal(double value, int places) { return QString::number(value, 'f', places).replace('.', ','); }
 QString plain(double value) { return QString::fromStdString(units::formatDecimal(value)); }
 QString centimetres(double v) { return plain(std::round(v * 1000) / 10); }
@@ -43,6 +38,11 @@ QString changeText(double before, double after) {
     const double percent = 100 * (after / before - 1);
     return std::abs(percent) < 0.5 ? QString("0%") : (percent > 0 ? "+" : "−") + decimal(std::abs(percent), 0) + "%";
 }
+}
+
+sizing::Prices& lastPrices() {
+    static sizing::Prices prices;
+    return prices;
 }
 
 SizingDialog::SizingDialog(Document* document, QWidget* parent)
