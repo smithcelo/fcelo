@@ -52,6 +52,12 @@ struct Member {
 // ficou de fora entra em skipped.
 std::vector<Member> members(const model::StructuralModel& m, bool columns, const std::set<int>& bars,
                             std::vector<int>* skipped = nullptr);
+// O que falta para todas as vigas e pilares de concreto ficarem detalhados: um detalhamento
+// para cada viga ou pilar inteiro que ainda não tem, e os gravados a que se emendou uma barra
+// (com o mesmo número). Os que não mudam não vêm. As barras que não dá para detalhar entram em
+// skipped, e why diz o motivo da primeira.
+std::vector<concrete::BeamDetail> toDetail(const model::StructuralModel& m, std::vector<int>* skipped = nullptr,
+                                           std::string* why = nullptr);
 // Seções usuais a experimentar; width > 0 mantém a largura.
 std::vector<Shape> usualShapes(bool columns, double width = 0);
 Consumption consumption(const Member& member, const Shape& shape, bool column, double steel);

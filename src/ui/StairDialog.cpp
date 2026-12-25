@@ -578,8 +578,9 @@ void StairDialog::refresh() {
     const QString concrete = material_->currentText();
     material_->clear();
     addConcretes(material_, document_->model());
-    // O separador da lista tem texto vazio: sem escolha anterior, vale o primeiro concreto.
-    material_->setCurrentIndex(concrete.isEmpty() ? 0 : std::max(0, material_->findText(concrete)));
+    // O separador da lista tem texto vazio: sem escolha anterior, fica a da lista.
+    if (!concrete.isEmpty())
+        if (const int i = material_->findText(concrete); i >= 0) material_->setCurrentIndex(i);
     fillBays();
     const auto& m = document_->model();
     const auto put = [](QTableWidget* t, int id, const QStringList& cells, bool ok) {

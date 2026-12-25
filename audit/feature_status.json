@@ -3716,6 +3716,51 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "DET-015",
+      "name": "Detalhar tudo de uma vez (F6)",
+      "description": "Todas as vigas e pilares de concreto detalhados com os esforços atuais num passo de desfazer, mantendo bitolas escolhidas à mão que passam.",
+      "category": "Interface",
+      "introducedIn": "0.39.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DET-015-01",
+        "T-DET-015-02",
+        "T-DET-015-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-025",
+      "name": "Listas em ordem alfabética",
+      "description": "Materiais, seções e grupos em ordem alfabética, com números pelo valor, sem trocar o material escolhido por padrão.",
+      "category": "Interface",
+      "introducedIn": "0.39.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-025-01",
+        "T-VIS-025-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-030",
+      "name": "Teste da 0.39.0 pelo usuário",
+      "description": "Conferir no seu PC as listas em ordem e o F6 num projeto seu.",
+      "category": "Validação",
+      "introducedIn": "0.39.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-030-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -145,7 +145,10 @@ void PropertiesPanel::refresh() {
         group->setObjectName("elementGroup");
         group->setToolTip(tr("Serve para mostrar e ocultar no desenho (aba Grupos). Não muda o cálculo."));
         group->addItem(tr("Padrão"), 0);
-        for (const auto& [id, name] : m.groups()) group->addItem(QString::fromStdString(name), id);
+        std::vector<std::pair<QString, int>> named;
+        for (const auto& [id, name] : m.groups()) named.emplace_back(QString::fromStdString(name), id);
+        sortByName(named);
+        for (const auto& [name, id] : named) group->addItem(name, id);
         if (groups.size() > 1) group->insertItem(0, tr("Valores variados"), -1);
         group->setCurrentIndex(groups.size() > 1 ? 0 : group->findData(*groups.begin()));
         group->addItem(tr("Novo grupo..."), -2);

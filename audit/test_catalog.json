@@ -6610,6 +6610,66 @@
       "gtest": null,
       "criterion": "Fundações (B): escolher o tipo, informar a tensão do solo e criar; mapas, armadura e situação aparecem",
       "reference": "Pedido do usuário de 25/12/2026 (versão 0.38.0)"
+    },
+    {
+      "id": "T-DET-015-01",
+      "name": "F6 detalha tudo",
+      "objective": "F6 detalha tudo",
+      "type": "interface",
+      "featureId": "DET-015",
+      "gtest": "DetailAllUi.F6DetailsEveryBeamAndColumnInOneUndoStep",
+      "criterion": "Calcula se preciso, detalha a viga de dois vãos e os três pilares, um só passo de desfazer, resumo na tela",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-DET-015-02",
+      "name": "Bitola escolhida e vão novo",
+      "objective": "Bitola escolhida e vão novo",
+      "type": "interface",
+      "featureId": "DET-015",
+      "gtest": "DetailAllUi.KeepsAChosenBarUnlessItFailsAndJoinsNewSpans",
+      "criterion": "Bitola que passa é mantida; vão emendado entra na viga gravada; pilar novo ganha o seu",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-DET-015-03",
+      "name": "O que fica de fora",
+      "objective": "O que fica de fora",
+      "type": "interface",
+      "featureId": "DET-015",
+      "gtest": "DetailAllUi.LeavesOutWhatItCannotDetailAndSaysWhy",
+      "criterion": "Barra que não é concreto e barra inclinada ficam sem detalhamento, com o motivo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-VIS-025-01",
+      "name": "Ordem nas listas",
+      "objective": "Ordem nas listas",
+      "type": "interface",
+      "featureId": "VIS-025",
+      "gtest": "LibraryUi.ListsComeInAlphabeticalOrder",
+      "criterion": "Painel, janela de seções e janela de grupos em ordem; escolher aplica o item certo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-VIS-025-02",
+      "name": "Padrão preservado",
+      "objective": "Padrão preservado",
+      "type": "interface",
+      "featureId": "VIS-025",
+      "gtest": "LibraryUi.AlphabeticalOrderKeepsTheDefaultConcrete",
+      "criterion": "A escolha inicial continua o material mais antigo do projeto",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-VAL-030-01",
+      "name": "Uso do F6 e das listas no PC do usuário",
+      "objective": "Uso do F6 e das listas no PC do usuário",
+      "type": "manual",
+      "featureId": "VAL-030",
+      "gtest": null,
+      "criterion": "O usuário confirma que as listas estão em ordem e que o F6 detalha o projeto",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
     }
   ]
 }

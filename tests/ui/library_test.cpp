@@ -1,10 +1,13 @@
 #include "persistence/GlobalLibrary.h"
+#include "ui/GroupPanel.h"
 #include "ui/LibraryDialog.h"
+#include "ui/PresetItems.h"
 #include "ui/PropertiesPanel.h"
 
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
@@ -173,4 +176,72 @@ TEST(LibraryUi, PoissonAndTorsionPropertiesForSpatialFrames) {
     EXPECT_NE(doc.model().sections().rbegin()->first, shaped);
     EXPECT_NEAR(own.inertiaWeak, 200e-8, 1e-15);
     EXPECT_NEAR(own.torsion, 100e-8, 1e-15);
+}
+
+TEST(LibraryUi, ListsComeInAlphabeticalOrder) {
+    Document doc;
+    buildBeam(doc);
+    for (const char* name : {"Viga V100", "Árvore", "Viga V20", "viga V3"}) {
+        viga::model::Section s;
+        s.name = name;
+        s.area = 1e-2;
+        s.inertia = 1e-5;
+        ASSERT_TRUE(doc.putSection(s));
+    }
+    // Sem diferença de maiúscula e acento; V3 antes de V20 e de V100.
+    PropertiesPanel panel(&doc);
+    doc.select({}, {1});
+    auto* box = panel.findChild<QComboBox*>("elementSection");
+    QStringList own, ready;
+    bool after = false;
+    for (int i = 0; i < box->count(); ++i) {
+        if (box->itemText(i).isEmpty()) after = true;  // o traço entre projeto e prontos
+        else if (box->itemData(i).toInt() > 0) own << box->itemText(i);
+        else if (box->itemData(i).toInt() < 0) ready << box->itemText(i);
+        if (box->itemData(i).toInt() > 0) EXPECT_FALSE(after);
+    }
+    const auto position = [](const QStringList& list, const QString& name) { return list.indexOf(name); };
+    EXPECT_EQ(position(own, "Árvore"), 0);
+    EXPECT_LT(position(own, "viga V3"), position(own, "Viga V20"));
+    EXPECT_LT(position(own, "Viga V20"), position(own, "Viga V100"));
+    ASSERT_FALSE(ready.isEmpty());
+    EXPECT_TRUE(ready.front().startsWith("Circular D 25"));
+    EXPECT_LT(position(ready, "Retangular 15x60 cm"), position(ready, "Retangular 20x30 cm"));
+    EXPECT_LT(position(ready, "Retangular 40x80 cm"), ready.size());
+    // Escolher um item da lista ordenada aplica o mesmo item.
+    box->setCurrentIndex(box->findText("Retangular 20x40 cm"));
+    emit box->activated(box->currentIndex());
+    EXPECT_EQ(doc.model().sections().at(doc.model().elements().at(1).section).name, "Retangular 20x40 cm");
+
+    // A janela de seções segue a mesma ordem, e "Prontas" adiciona a escolhida.
+    LibraryDialog d(&doc, LibraryDialog::Kind::Sections);
+    auto* list = d.findChild<QListWidget*>("libraryList");
+    ASSERT_NE(list, nullptr);
+    EXPECT_EQ(list->item(0)->text(), "Árvore");
+    auto* presets = d.findChild<QComboBox*>("presetSection");
+    EXPECT_TRUE(presets->itemText(0).startsWith("Circular D 25"));
+    presets->setCurrentIndex(presets->findText("Parede 20x150 cm"));
+    d.findChild<QPushButton*>("addPresetSection")->click();
+    EXPECT_EQ(doc.model().sections().rbegin()->second.name, "Parede 20x150 cm");
+
+    // Grupos, na janela deles: os do usuário também em ordem.
+    for (const char* name : {"Grupo 10", "Grupo 2", "Cobertura"}) ASSERT_TRUE(doc.putGroup(0, name));
+    GroupPanel groups(&doc);
+    auto* rows = groups.findChild<QListWidget*>();
+    ASSERT_NE(rows, nullptr);
+    QStringList mine;
+    for (int i = 0; i < rows->count(); ++i)
+        if (!rows->item(i)->text().contains("(padrão)")) mine << rows->item(i)->text();
+    EXPECT_EQ(mine, (QStringList{"Cobertura", "Grupo 2", "Grupo 10"}));
+}
+
+TEST(LibraryUi, AlphabeticalOrderKeepsTheDefaultConcrete) {
+    Document doc;
+    ASSERT_TRUE(doc.putMaterial({0, "Concreto da obra", 27e9}));
+    ASSERT_TRUE(doc.putMaterial({0, "Aço novo", 200e9}));
+    QComboBox box;
+    addMaterials(&box, doc.model());
+    // Na lista vem em ordem; escolhido continua o mais antigo do projeto.
+    EXPECT_LT(box.findText("Aço novo"), box.findText("Concreto da obra"));
+    EXPECT_EQ(box.currentData().toInt(), doc.model().materials().begin()->first);
 }

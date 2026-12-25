@@ -614,7 +614,7 @@ void SlabDialog::refresh() {
     const QString concreteName = material_->currentText();
     material_->clear();
     addConcretes(material_, document_->model());
-    material_->setCurrentIndex(std::max(0, material_->findText(concreteName)));
+    if (const int i = material_->findText(concreteName); i >= 0) material_->setCurrentIndex(i);
     table_->setRowCount(0);
     const auto& floors = document_->slabDesigns();
     int failing = 0;

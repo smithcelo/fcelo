@@ -1895,6 +1895,84 @@ bool Document::setDetail(const concrete::BeamDetail& detail) {
     return true;
 }
 
+std::optional<DetailAll> Document::detailAll() {
+    if (!solved() && !analyze()) return std::nullopt;
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        refuse(blocked);
+        return std::nullopt;
+    }
+    DetailAll out;
+    const auto original = project_.model.details();
+    bool open = false;  // o passo de desfazer só é aberto se algo mudar
+    const auto apply = [&](const model::StructuralModel& next) {
+        if (next == project_.model) return true;
+        if (!open) undo_.beginMacro(tr("Detalhar tudo")), open = true;
+        const auto before = project_.model;
+        auto beams = designs_;
+        auto columns = columns_;
+        if (!commit(next, tr("Detalhamento"))) return false;
+        if (!solved()) analyzeAgain(before, std::move(beams), std::move(columns));
+        return solved();
+    };
+    auto next = project_.model;
+    std::vector<int> added;  // números dos novos e dos aumentados
+    for (auto& detail : sizing::toDetail(next, &out.skipped, &out.why)) {
+        int id = 0;
+        if (const auto error = next.setDetail(detail, &id)) out.why = *error;
+        else added.push_back(id);
+    }
+    bool ran = apply(next);
+    if (ran) {
+        // O que não dá para detalhar não fica gravado.
+        auto revised = project_.model;
+        const auto errors = [&](int id) -> const std::vector<std::string>* {
+            if (const auto found = designs_.find(id); found != designs_.end()) return &found->second.errors;
+            if (const auto found = columns_.find(id); found != columns_.end()) return &found->second.errors;
+            return nullptr;
+        };
+        for (const int id : added) {
+            const auto* wrong = errors(id);
+            const auto old = original.find(id);
+            if (wrong && !wrong->empty()) {
+                const auto elements = revised.details().at(id).elements;
+                if (out.why.empty()) out.why = wrong->front();
+                revised.removeDetail(id);
+                if (old != original.end()) revised.setDetail(old->second);
+                for (int bar : elements)
+                    if (!revised.detailOf(bar)) out.skipped.push_back(bar);
+            } else if (old != original.end()) {
+                ++out.extended;
+            } else {
+                ++(revised.details().at(id).column ? out.columns : out.beams);
+            }
+        }
+        // Bitola escolhida à mão que não passa: vale a automática, se ela passar.
+        for (const auto& [id, detail] : project_.model.details()) {
+            auto free = detail;
+            auto& p = free.params;
+            p.phiBottom = p.phiTop = p.phiStirrup = p.phiBottom2 = p.phiTop2 = 0;
+            free.barsB = free.barsH = 0;
+            if (free == detail) continue;
+            const bool passes = detail.column ? columns_.count(id) && columns_.at(id).ok()
+                                              : designs_.count(id) && designs_.at(id).ok();
+            if (!passes && (free.column ? columnFor(free).ok() : designFor(free).ok())) {
+                revised.setDetail(free);
+                ++out.automatic;
+            } else {
+                ++out.kept;
+            }
+        }
+        ran = apply(revised);
+    }
+    if (open) undo_.endMacro();
+    if (!ran) return std::nullopt;
+    std::sort(out.skipped.begin(), out.skipped.end());
+    out.total = static_cast<int>(project_.model.details().size());
+    for (const auto& [id, d] : designs_) out.failing += !d.ok();
+    for (const auto& [id, d] : columns_) out.failing += !d.ok();
+    return out;
+}
+
 bool Document::removeDetail(int id) {
     auto next = project_.model;
     next.removeDetail(id);

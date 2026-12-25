@@ -96,6 +96,85 @@ std::vector<Member> members(const StructuralModel& m, bool columns, const std::s
     return out;
 }
 
+namespace {
+// Por que a barra não pode entrar num detalhamento automático; vazio se pode.
+std::string unfit(const StructuralModel& m, ElementId id) {
+    const auto material = m.materials().find(m.elements().at(id).material);
+    if (material == m.materials().end()) return "sem material";
+    const double fck = material->second.strengthCompression;
+    if (!model::looksConcrete(material->second)) return "o material não é concreto com resistências informadas";
+    if (fck < 20e6 - 1 || fck > 50e6 + 1) return "o concreto está fora de C20 a C50";
+    return {};
+}
+}
+
+std::vector<concrete::BeamDetail> toDetail(const StructuralModel& m, std::vector<int>* skipped, std::string* why) {
+    std::vector<concrete::BeamDetail> out;
+    std::set<ElementId> taken;
+    for (const auto& [id, detail] : m.details()) taken.insert(detail.elements.begin(), detail.elements.end());
+    const auto check = [&](bool column, std::vector<ElementId>& elements) {
+        return column ? concrete::checkColumn(m, elements) : concrete::checkBeam(m, elements);
+    };
+    const auto fck = [&](const std::vector<ElementId>& elements) {
+        double least = 50e6;
+        for (ElementId id : elements)
+            least = std::min(least, m.materials().at(m.elements().at(id).material).strengthCompression);
+        return std::max(least, 20e6);
+    };
+    // Primeiro, a barra nova emendada numa viga ou pilar já gravado passa a fazer parte dele.
+    for (const auto& [number, stored] : m.details()) {
+        auto detail = stored;
+        for (bool grown = true; grown;) {
+            grown = false;
+            for (const auto& [id, e] : m.elements()) {
+                if (taken.count(id) || !(detail.column ? m.vertical(id) : m.level(id)) || !unfit(m, id).empty()) continue;
+                const auto touches = [&, &e = e](int own) {
+                    const auto& o = m.elements().at(own);
+                    return e.start == o.start || e.start == o.end || e.end == o.start || e.end == o.end;
+                };
+                if (std::none_of(detail.elements.begin(), detail.elements.end(), touches)) continue;
+                if (!detail.column && e.material != m.elements().at(detail.elements.front()).material) continue;
+                auto trial = detail.elements;
+                trial.push_back(id);
+                if (!check(detail.column, trial).empty()) continue;
+                detail.elements = trial;
+                taken.insert(id);
+                grown = true;
+            }
+        }
+        if (detail.elements.size() != stored.elements.size()) out.push_back(std::move(detail));
+    }
+    // Depois, as que faltam: os pilares antes das vigas.
+    for (const bool column : {true, false})
+        for (const auto& [id, e] : m.elements()) {
+            if (taken.count(id) || !(column ? m.vertical(id) : m.level(id))) continue;
+            concrete::BeamDetail detail;
+            detail.column = column;
+            detail.elements = column ? concrete::columnThrough(m, id) : line(m, id, taken);
+            if (std::find(detail.elements.begin(), detail.elements.end(), id) == detail.elements.end())
+                detail.elements = {id};
+            std::erase_if(detail.elements, [&](ElementId own) { return own != id && taken.count(own); });
+            taken.insert(detail.elements.begin(), detail.elements.end());
+            std::string wrong;
+            for (ElementId own : detail.elements)
+                if (wrong.empty()) wrong = unfit(m, own);
+            if (wrong.empty()) wrong = check(column, detail.elements);
+            if (!wrong.empty()) {
+                if (skipped) skipped->insert(skipped->end(), detail.elements.begin(), detail.elements.end());
+                if (why && why->empty()) *why = wrong;
+                continue;
+            }
+            detail.params.fck = fck(detail.elements);
+            out.push_back(std::move(detail));
+        }
+    for (const auto& [id, e] : m.elements())
+        if (!taken.count(id)) {
+            if (skipped) skipped->push_back(id);
+            if (why && why->empty()) *why = "barra inclinada não é detalhada";
+        }
+    return out;
+}
+
 std::vector<Shape> usualShapes(bool columns, double width) {
     std::vector<Shape> out;
     if (columns) {

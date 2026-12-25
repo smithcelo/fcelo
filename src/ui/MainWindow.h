@@ -68,6 +68,7 @@ private:
     void setSelfWeight(bool on);
     void setDiaphragm(bool on);
     void openDetail();
+    void detailAll();  // F6: todas as vigas e pilares de uma vez
     void openSlabs();
     void openFootings();
     void openStairs();

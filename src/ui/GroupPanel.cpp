@@ -1,4 +1,5 @@
 #include "ui/GroupPanel.h"
+#include "ui/PresetItems.h"
 
 #include <QGridLayout>
 #include <QLabel>
@@ -139,7 +140,10 @@ void GroupPanel::refresh() {
     if (count.count(Document::kBraces)) rows.emplace_back(Document::kBraces, tr("Inclinadas (padrão)"));
     if (count.count(Document::kFootings)) rows.emplace_back(Document::kFootings, tr("Sapatas (padrão)"));
     if (count.count(Document::kStairs)) rows.emplace_back(Document::kStairs, tr("Escadas e elevadores (padrão)"));
-    for (const auto& [id, name] : document_->model().groups()) rows.emplace_back(id, QString::fromStdString(name));
+    std::vector<std::pair<QString, int>> named;
+    for (const auto& [id, name] : document_->model().groups()) named.emplace_back(QString::fromStdString(name), id);
+    sortByName(named);
+    for (const auto& [name, id] : named) rows.emplace_back(id, name);
     const QSignalBlocker block(list_);
     const int kept = current();
     // Só refaz as linhas quando os grupos mudam: refazer durante a digitação perderia o nome.

@@ -1,4 +1,4 @@
-SIGMA 0.38.0
+SIGMA 0.39.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -222,7 +222,7 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     globais de 2ª ordem. Não é cálculo com rótulas plásticas.
   - Desaprumo: escolha a direção (X ou Y).
 
-  Frequências naturais (Analisar > Frequências naturais, F6)
+  Frequências naturais (Analisar > Frequências naturais, F9)
   - Frequências, períodos, forma de cada modo (animada) e quanto da massa cada
     um mobiliza em X, Y e Z. O peso próprio das barras sempre conta como massa;
     das cargas, só as verticais para baixo, na porcentagem escolhida. As lajes
@@ -347,6 +347,9 @@ MATERIAIS E SEÇÕES
   sem armadura). O alumínio vem sem resistência, pois depende da liga.
   Projetos salvos antes da 0.13.0 têm materiais sem resistência: preencha em
   Propriedades > Materiais.
+  As listas de materiais, seções e grupos vêm em ordem alfabética, com os números pelo
+  valor. No painel, o que já está no projeto aparece primeiro e, depois do traço, o que
+  vem pronto.
 
 APOIOS, RÓTULAS E CARGAS
   Apoio (A): marque no painel o que ele trava (X, Y, rotação) e clique em um nó.
@@ -523,6 +526,23 @@ PESO PRÓPRIO
   O peso específico fica em Propriedades > Materiais (kN/m³). Materiais de
   projetos antigos não têm o valor: preencha, senão a barra fica sem peso (o
   programa avisa).
+
+DETALHAR TUDO DE UMA VEZ (F6)
+  Depois do F5, aperte F6 (ou Analisar > Detalhar tudo): todas as vigas e todos os
+  pilares de concreto ficam detalhados com os esforços atuais, na opção que o
+  programa escolhe sozinho (a mesma que a janela de detalhamento já traz marcada).
+  Sem resultados, o F6 calcula antes. Ctrl+Z desfaz tudo de uma vez.
+  - Só é preciso apertar uma vez: daí em diante cada F5 já refaz a armadura de
+    quem está detalhado. Aperte de novo quando desenhar vigas ou pilares novos.
+  - Barra nova emendada numa viga ou num pilar já detalhado passa a fazer parte
+    dele.
+  - Bitola que você escolheu à mão é mantida. Só é trocada se reprovar e a
+    automática passar; o resumo diz quantas.
+  - Ficam de fora, com aviso: barra inclinada, sem seção, de material que não seja
+    concreto C20 a C50, e a peça que o programa não consegue detalhar (por
+    exemplo, pilar com λ acima de 90).
+  - Lajes, escadas e fundações já são calculadas sozinhas. As medidas das
+    fundações não mudam com o F6.
 
 DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   Selecione as barras de uma viga (horizontal, reta, contínua, mesma seção

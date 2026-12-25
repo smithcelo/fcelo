@@ -35,6 +35,17 @@ struct Pasting {
 };
 
 // Projeto aberto, seleção e histórico de desfazer. Toda edição passa por aqui.
+// O que "Detalhar tudo" fez.
+struct DetailAll {
+    int beams = 0, columns = 0;  // detalhados agora pela primeira vez
+    int extended = 0;            // já gravados que receberam barras emendadas
+    int kept = 0;                // com bitola escolhida à mão, mantida
+    int automatic = 0;           // bitola à mão que reprovava, trocada pela automática
+    int total = 0, failing = 0;  // detalhamentos no projeto, e os que não atendem
+    std::vector<int> skipped;    // barras que ficaram sem detalhamento
+    std::string why;             // o motivo da primeira delas
+};
+
 class Document : public QObject {
     Q_OBJECT
 public:
@@ -180,6 +191,10 @@ public:
     const std::map<int, concrete::ColumnDesign>& columnDesigns() const { return columns_; }
     concrete::ColumnDesign columnFor(const concrete::BeamDetail& detail) const;
     bool removeDetail(int id);
+    // Detalha todas as vigas e pilares de concreto com os esforços atuais (calcula antes, se
+    // preciso), num passo só de desfazer. Quem já tem detalhamento é mantido; bitola escolhida
+    // à mão só é trocada se reprovar e a automática passar. Vazio se não deu para calcular.
+    std::optional<DetailAll> detailAll();
     // Experimenta seções usuais em cada viga ou pilar com os esforços do último cálculo.
     // Não altera o projeto. progress devolve falso para parar (a lista vem vazia).
     std::vector<sizing::Member> trySections(bool columns, const QSet<int>& bars, bool keepWidth,

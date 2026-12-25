@@ -3,6 +3,7 @@
 #include "core/materials/Presets.h"
 #include "core/sections/Shapes.h"
 #include "core/units/Number.h"
+#include "ui/PresetItems.h"
 #include "ui/SectionPreview.h"
 
 #include <QComboBox>
@@ -77,15 +78,19 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         form->addRow(tr("Coeficiente de Poisson"), poisson_);
         auto* presets = new QComboBox;
         presets->setObjectName("presetMaterial");
+        std::vector<std::pair<QString, int>> materials;
         for (const auto& m : model::presetMaterials())
-            presets->addItem(QString("%1: %2 GPa").arg(QString::fromStdString(m.name),
-                                                      QString::number(m.e / units::unitFactor("GPa"), 'f', 1)
-                                                          .replace('.', ',')));
+            materials.emplace_back(QString("%1: %2 GPa").arg(QString::fromStdString(m.name),
+                                                             QString::number(m.e / units::unitFactor("GPa"), 'f', 1)
+                                                                 .replace('.', ',')),
+                                   static_cast<int>(materials.size()));
+        sortByName(materials);
+        for (const auto& [name, index] : materials) presets->addItem(name, index);
         auto* add = new QPushButton(tr("Adicionar ao projeto"));
         add->setObjectName("addPreset");
         add->setAutoDefault(false);
         connect(add, &QPushButton::clicked, this, [this, presets] {
-            const auto m = model::presetMaterials().at(presets->currentIndex());
+            const auto m = model::presetMaterials().at(presets->currentData().toInt());
             if (document_->putMaterial(m)) reload(document_->model().materials().rbegin()->first);
         });
         auto* line = new QHBoxLayout;
@@ -103,12 +108,16 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         form->addRow(tr("Unidade das medidas"), dimensionUnit_);
         auto* presets = new QComboBox;
         presets->setObjectName("presetSection");
-        for (const auto& s : model::presetSections()) presets->addItem(QString::fromStdString(s.name));
+        std::vector<std::pair<QString, int>> sections;
+        for (const auto& s : model::presetSections())
+            sections.emplace_back(QString::fromStdString(s.name), static_cast<int>(sections.size()));
+        sortByName(sections);
+        for (const auto& [name, index] : sections) presets->addItem(name, index);
         auto* add = new QPushButton(tr("Adicionar ao projeto"));
         add->setObjectName("addPresetSection");
         add->setAutoDefault(false);
         connect(add, &QPushButton::clicked, this, [this, presets] {
-            const auto s = model::presetSections().at(static_cast<std::size_t>(presets->currentIndex()));
+            const auto s = model::presetSections().at(static_cast<std::size_t>(presets->currentData().toInt()));
             if (document_->putSection(s)) reload(document_->model().sections().rbegin()->first);
         });
         auto* ready = new QHBoxLayout;
@@ -261,14 +270,13 @@ int LibraryDialog::currentId() const {
 
 void LibraryDialog::reload(int selectId) {
     list_->clear();
-    const auto add = [this](int id, const std::string& name) {
-        auto* item = new QListWidgetItem(QString::fromStdString(name), list_);
-        item->setData(Qt::UserRole, id);
-    };
+    std::vector<std::pair<QString, int>> items;
     if (kind_ == Kind::Materials)
-        for (const auto& [id, m] : document_->model().materials()) add(id, m.name);
+        for (const auto& [id, m] : document_->model().materials()) items.emplace_back(QString::fromStdString(m.name), id);
     else
-        for (const auto& [id, s] : document_->model().sections()) add(id, s.name);
+        for (const auto& [id, s] : document_->model().sections()) items.emplace_back(QString::fromStdString(s.name), id);
+    sortByName(items);
+    for (const auto& [name, id] : items) (new QListWidgetItem(name, list_))->setData(Qt::UserRole, id);
     for (int i = 0; i < list_->count(); ++i)
         if (list_->item(i)->data(Qt::UserRole).toInt() == selectId) list_->setCurrentRow(i);
     if (!list_->currentItem() && list_->count()) list_->setCurrentRow(0);

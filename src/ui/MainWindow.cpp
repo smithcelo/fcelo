@@ -46,6 +46,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QApplication>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollArea>
@@ -517,6 +518,10 @@ void MainWindow::buildActions() {
                           [this] { openDetail(); });
     detail->setIconText(tr("Detalhar (D)"));
     analyzeMenu->addAction(detail);
+    auto* all = action(tr("Detalhar tudo"), "actionDetailAll", {QKeySequence(Qt::Key_F6)}, [this] { detailAll(); });
+    all->setIconText(tr("Detalhar tudo (F6)"));
+    all->setToolTip(tr("Detalha todas as vigas e pilares de concreto com os esforços atuais (F6). Ctrl+Z desfaz."));
+    analyzeMenu->addAction(all);
     auto* floors = action(tr("Lajes..."), "actionSlabs", {QKeySequence(Qt::Key_L)}, [this] { openSlabs(); });
     floors->setIconText(tr("Lajes (L)"));
     analyzeMenu->addAction(floors);
@@ -557,7 +562,7 @@ void MainWindow::buildActions() {
     analyzeMenu->addSeparator();
     analyzeMenu->addActions({combinations, wind, walls});
     analyzeMenu->addSeparator();
-    analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F6},
+    analyzeMenu->addAction(action(tr("Frequências naturais..."), "actionVibration", {Qt::Key_F9},
                                   [this] { askVibration(); }));
     analyzeMenu->addSeparator();
     const std::tuple<QString, const char*, solver::AnalysisType> types[] = {
@@ -790,6 +795,7 @@ void MainWindow::buildActions() {
     // Na barra das vistas, onde sobra espaço em telas estreitas.
     toolbar->addSeparator();
     toolbar->addAction(detail);
+    toolbar->addAction(all);
     toolbar->addAction(floors);
     toolbar->addAction(footings);
     toolbar->addAction(stairs);
@@ -907,6 +913,44 @@ void MainWindow::openDetail() {
     }
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
+}
+
+void MainWindow::detailAll() {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto done = document_->detailAll();
+    QApplication::restoreOverrideCursor();
+    QString text;
+    if (!done) {
+        text = tr("Não foi possível calcular a estrutura, então nada foi detalhado. Veja a aba Mensagens.");
+    } else if (!done->total && done->skipped.empty()) {
+        text = tr("Não há vigas nem pilares para detalhar.");
+    } else {
+        QStringList lines;
+        lines << tr("Detalhados agora: %1 viga(s) e %2 pilar(es). No projeto: %3 detalhamento(s), com os esforços atuais.")
+                     .arg(done->beams).arg(done->columns).arg(done->total);
+        if (done->extended)
+            lines << tr("%1 detalhamento(s) já gravado(s) receberam barras emendadas.").arg(done->extended);
+        if (done->automatic)
+            lines << tr("%1 tinham bitola escolhida por você que não passava: ficou a automática.").arg(done->automatic);
+        if (done->kept) lines << tr("%1 mantêm a bitola que você escolheu.").arg(done->kept);
+        lines << (done->failing ? tr("%1 NÃO atendem: veja \"O que falta para aprovar\" (F8).").arg(done->failing)
+                                : tr("Todos atendem."));
+        if (!done->skipped.empty()) {
+            constexpr std::size_t kShown = 8;
+            const std::vector<int> first(done->skipped.begin(),
+                                         done->skipped.begin() + std::min(kShown, done->skipped.size()));
+            QString names = QString::fromStdString(document_->model().elementNames(first));
+            if (done->skipped.size() > kShown) names += tr(" e mais %1").arg(done->skipped.size() - kShown);
+            lines << tr("%1 barra(s) ficaram sem detalhamento (%2). Motivo da primeira: %3")
+                         .arg(done->skipped.size()).arg(names, QString::fromStdString(done->why));
+        }
+        text = lines.join("\n\n");
+    }
+    emit document_->message(QString(text).replace("\n\n", " "));
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Detalhar tudo"), text, QMessageBox::Ok, this);
+    box->setObjectName("detailAllSummary");
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
 }
 
 void MainWindow::openSlabs() {
