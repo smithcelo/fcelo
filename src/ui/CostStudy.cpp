@@ -1127,6 +1127,9 @@ StudyResult Study::run() {
     if (!out.after.ok())
         note(std::to_string(out.after.failing.size()) + " verificação(ões) não atendem mesmo na melhor solução; o projeto de hoje tem " +
              std::to_string(out.before.failing.size()) + ". O custo só vale depois de resolver isso.");
+    if (std::any_of(out.after.failing.begin(), out.after.failing.end(), [](const auto& f) { return f.text.find("Torção") != std::string::npos; }))
+        note("Há vigas que não passam por torção em nenhuma altura testada. Se ela for só de compatibilidade, use antes Analisar > "
+             "Reduzir a torção de compatibilidade; senão, libere a largura das vigas.");
     if (std::any_of(out.slabs.begin(), out.slabs.end(), [&](const auto& s) { return s.after < s.before - 1e-6 && std::abs(s.after - set_.minSlab) < 1e-6; }))
         note("Há lajes na espessura mínima pedida (" + std::to_string(static_cast<int>(std::lround(set_.minSlab * 100))) +
              " cm): o limite, e não o cálculo, decidiu. Laje fina também pesa no ruído e na vibração, que não entram aqui.");

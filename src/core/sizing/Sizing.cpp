@@ -13,6 +13,7 @@ namespace viga::sizing {
 namespace {
 using model::ElementId;
 using model::StructuralModel;
+constexpr double kNever = std::numeric_limits<double>::infinity();
 
 bool shapeOf(const StructuralModel& m, ElementId id, Shape& out) {
     const auto& e = m.elements().at(id);
@@ -225,7 +226,6 @@ std::vector<int> choose(const std::vector<Member>& members, const Prices& prices
 }
 
 namespace {
-constexpr double kNever = std::numeric_limits<double>::infinity();
 struct Two {
     std::size_t first = 0;
     double best = kNever, next = kNever;
