@@ -112,7 +112,7 @@ TEST(Takeoff, TabShowsVolumesAndSteelAndStaysOpen) {
     const QString text = tab->toPlainText();
     EXPECT_TRUE(text.contains(QString::fromUtf8("φ12,5")));
     EXPECT_TRUE(text.contains("Total de aço"));
-    EXPECT_TRUE(text.contains("80,9 kg"));
+    EXPECT_TRUE(text.contains("85,3 kg"));
     if (const char* folder = std::getenv("VIGA_SHOTS"))
         w.grab().save(QString("%1/quantitativo.png").arg(folder));
 }

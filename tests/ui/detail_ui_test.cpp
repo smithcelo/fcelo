@@ -258,7 +258,7 @@ TEST(DetailUi, ChoosesStraightBarsAndSingleStirrupSpacing) {
     EXPECT_EQ(dialog->design().zones.size(), 1u);
     const QString report = dialog->findChild<QTextEdit*>("detailReport")->toPlainText();
     EXPECT_TRUE(report.contains("Comparação do aço total"));
-    EXPECT_TRUE(report.contains("porta-estribo"));
+    EXPECT_FALSE(report.contains("porta-estribo"));  // as de cima correm nos cantos e já seguram os estribos
     shot(dialog, "detalhe-corrido");
     dialog->findChild<QPushButton*>("detailSave")->click();
     const auto& saved = s.doc().model().details().begin()->second.params;

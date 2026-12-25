@@ -73,8 +73,14 @@ void expectCovered(const rc::Design& d) {
         ASSERT_LE(s.shearRatio(), 1 + 1e-6) << "x = " << s.x;
     }
     for (const auto& bar : d.bars) {
-        EXPECT_GE(bar.x0, -1e-9);
-        EXPECT_LE(bar.x1, d.length + 1e-9);
+        // Dentro da viga ou, no apoio de largura conhecida, até a face de fora dele.
+        double before = 0, after = 0;
+        for (const auto& s : d.holders) {
+            if (s.x < 1e-6) before = s.before;
+            if (s.x > d.length - 1e-6) after = s.after;
+        }
+        EXPECT_GE(bar.x0, -before - 1e-9);
+        EXPECT_LE(bar.x1, d.length + after + 1e-9);
         EXPECT_LT(bar.x0, bar.x1);
         EXPECT_GT(bar.across, 0);
         EXPECT_LT(bar.across, d.width);

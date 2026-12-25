@@ -238,6 +238,7 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         if (found == m.sections().end() || found->second.dimensions.empty()) return 0.0;
         return found->second.shape == "t" || found->second.shape == "t_inverted" ? found->second.dimensions[2] : found->second.dimensions[0];
     };
+    bool crossed = false;
     for (model::ElementId id : m.elementsOf(node)) {
         if (!m.level(id)) continue;
         const auto& e = m.elements().at(id);
@@ -245,6 +246,7 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         const double length = std::hypot(to.x - from.x, to.y - from.y), ex = (to.x - from.x) / length, ey = (to.y - from.y) / length;
         const double half = widthOf(id) / 2;
         if (!(half > 0)) continue;
+        crossed = crossed || std::abs(ex * ux + ey * uy) < 0.7;
         const bool own = std::find(d.elements.begin(), d.elements.end(), id) != d.elements.end();
         // Até a face do pilar; sem pilar, a viga que segura passa direto.
         double begin = 0;
@@ -269,14 +271,16 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         const bool forward = e.start == node;
         const double here = forward ? start : start + m.length(id);
         std::set<long> lines;
-        for (const auto* bar : other.barsAt(here + (forward ? 1e-3 : -1e-3))) {
-            if (bar->layer != 1 || (bar->face != Face::Bottom && bar->face != Face::Top)) continue;
-            const double u = (bar->across - other.boxWidth() / 2) * (forward ? 1 : -1);
-            if (std::abs(u) > half || !lines.insert(std::lround(u * 1000)).second) continue;
-            // Quanto a barra passa do nó, para o outro lado.
-            const double past = std::min(forward ? here - bar->x0 : bar->x1 - here, begin + 0.02);
-            plan.line(bar->face == Face::Top ? Layer::Steel : Layer::Axis, at(-ex * past - ey * u, -ey * past + ex * u), at(ex * reach - ey * u, ey * reach + ex * u));
-        }
+        // Primeiro as de cima: escondem as de baixo que têm o mesmo prumo.
+        for (const Face face : {Face::Top, Face::Bottom})
+            for (const auto* bar : other.barsAt(here + (forward ? 1e-3 : -1e-3))) {
+                if (bar->layer != 1 || bar->face != face) continue;
+                const double u = (bar->across - other.boxWidth() / 2) * (forward ? 1 : -1);
+                if (std::abs(u) > half || !lines.insert(std::lround(u * 1000)).second) continue;
+                // Quanto a barra passa do nó, para o outro lado.
+                const double past = std::min(forward ? here - bar->x0 : bar->x1 - here, begin + 0.02);
+                plan.line(face == Face::Top ? Layer::Steel : Layer::Axis, at(-ex * past - ey * u, -ey * past + ex * u), at(ex * reach - ey * u, ey * reach + ex * u));
+            }
     }
     const Box low = plan.bounds(), high = out.bounds();
     out.add(plan, {0, high.y0 - mm(10) - low.y1});
@@ -293,6 +297,7 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
                        (anchor.hairpins ? ", com grampos" : anchor.ok ? "" : ": NÃO ANCORA"));
     }
     if (left && right) text.push_back("As barras de baixo que chegam ao apoio passam direto por ele.");
+    if (crossed) text.push_back("Onde as barras de cima se cruzam, as da viga mais armada ficam por cima.");
     for (std::size_t i = text.size(); i-- > 0; y += mm(4)) write(out, {whole.x0, y}, text[i], kSmall);
     write(out, {whole.x0, y + mm(1)}, nodeName(data, beam, support), kNormal);
     return out;
@@ -396,6 +401,7 @@ Drawing transitionDrawing(const concrete::ColumnDesign& c, const concrete::Trans
     if (const int n = t.count(BarFate::Crank)) note(std::to_string(n) + " " + phi(low.phi) + " desviam (1:6 no máximo)");
     if (const int n = t.count(BarFate::Stop)) note(std::to_string(n) + " " + phi(low.phi) + " param com gancho (vazadas)");
     if (t.starters) note(std::to_string(t.starters) + " arranques " + phi(t.starterDiameter) + " C=" + centimetres(t.starterLength()) + " (azuis)");
+    note("Em verde fino, as barras do lance de cima: " + std::to_string(up.bars()) + " " + phi(up.phi));
     if (t.crankStirrups) note("+" + std::to_string(t.crankStirrups) + " estribo(s) junto da dobra");
     const Box whole = out.bounds();
     write(out, {whole.x0, whole.y1 + mm(4)}, "Passagem na cota " + decimal(t.z, 2) + " m: de " + concrete::sizeText(low) + " para " + concrete::sizeText(up), kNormal);
