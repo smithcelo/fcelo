@@ -1000,7 +1000,7 @@ static QString raftReportHtml(const model::StructuralModel& m, const model::Foot
         for (const auto& s : d.notes) out += "<p><i>" + text(s) + "</i></p>";
         return out;
     }
-    out += "<table cellspacing='0'>" + row({"Barras", "Md (kN·m/m)", "As / mín. (cm²/m)", "Malha (c/ cm)", "Mais", "Massa (kg)"}, "th");
+    out += "<table cellspacing='0'>" + row({"Barras", "Md (kN·m/m)", "As (cm²/m)", "Solução (c/ em cm)"}, "th");
     for (std::size_t face = 0; face < 2; ++face)
         for (std::size_t way = 0; way < 2; ++way) {
             const auto& mesh = raft.mesh[face][way];
@@ -1010,14 +1010,13 @@ static QString raftReportHtml(const model::StructuralModel& m, const model::Foot
                 if (p.face == static_cast<int>(face) && p.way == static_cast<int>(way)) extra[p.diameter] += p.bars, mass += p.mass;
             QStringList more;
             for (const auto& [diameter, count] : extra) more << QString::fromUtf8("%1 φ%2").arg(count).arg(number(std::round(diameter * 1e4) / 10));
-            out += row({QString(face ? "Em cima" : "Embaixo") + (way ? ", em Y" : ", em X"), places(mesh.md / 1000, 1),
-                        places(mesh.required * 1e4, 2) + " / " + places(mesh.minimum * 1e4, 2), "<b>" + QString::number(mesh.bars) + " " + meshChoice(mesh) + "</b>",
-                        more.isEmpty() ? QString("—") : more.join(", "), places(mass, 1)});
+            out += row({QString(face ? "Cima" : "Baixo") + (way ? ", Y" : ", X"), places(mesh.md / 1000, 1), places(mesh.required * 1e4, 2),
+                        "<b>" + QString::number(mesh.bars) + " " + meshChoice(mesh) + (more.isEmpty() ? QString() : " + " + more.join(" + ")) + "</b><br>" + places(mass, 0) + " kg"});
         }
     out += "</table><p><i>Placa sobre molas (Winkler), sem tração no solo. Momentos de cálculo com a torção (Wood e Armer), na média de uma faixa de "
            "3h. A malha vai de ponta a ponta, com as pontas dobradas fechando a borda; onde ela não basta, entra uma barra a mais em cada vão. Mínimo: "
-           "0,67·ρmín nas malhas e ρmín sob os pilares.</i></p>";
-    out += "<table cellspacing='0'>" + row({"Punção", "Posição", "Força (kN)", "Face: τSd / τRd2 (MPa)", "C': τSd / τRd1 (MPa)", "ρ (%)", "Conectores"}, "th");
+           "0,67·ρmín nas malhas (" + places(raft.mesh[0][0].minimum * 1e4, 2) + " cm²/m) e ρmín sob os pilares.</i></p>";
+    out += "<table cellspacing='0'>" + row({"Punção", "Força (kN)", "Na face (MPa)", "A 2d (MPa)", "Conectores"}, "th");
     for (std::size_t i = 0; i < raft.columns.size(); ++i) {
         const auto& r = raft.columns[i].result;
         const auto pair = [&](double a, double b) {
@@ -1025,12 +1024,11 @@ static QString raftReportHtml(const model::StructuralModel& m, const model::Foot
             return a > b * (1 + 1e-9) ? "<b style='color:#c81e1e'>" + t + "</b>" : t;
         };
         const char* where[] = {"interno", "borda", "canto"};
-        out += row({QString::fromStdString(m.elementName(plan.pillars[i].column)), where[static_cast<int>(r.place)], places(r.force / 1000, 0), pair(r.tauFace, r.limitFace),
+        out += row({QString::fromStdString(m.elementName(plan.pillars[i].column)) + " (" + where[static_cast<int>(r.place)] + ")", places(r.force / 1000, 0), pair(r.tauFace, r.limitFace),
                     r.studs.layers ? places(r.tau / 1e6, 2) + " &gt; " + places(r.plain / 1e6, 2) + ", com conectores " + pair(r.tau, r.tauStuds) : pair(r.tau, r.plain),
-                    places(r.rho * 100, 2),
                     r.studs.layers ? QString::fromUtf8("%1 φ%2 em %3 linhas").arg(r.studs.count()).arg(number(r.studs.diameter * 1000)).arg(r.studs.layers) : QString("não precisa")});
     }
-    out += "</table><p><i>NBR 6118:2023, 19.5. A pressão do solo dentro do contorno, menos o peso do radier, alivia a força. Com esse alívio, contornos mais perto "
+    out += "</table><p><i>τSd / τRd, pela NBR 6118:2023, 19.5. A pressão do solo dentro do contorno, menos o peso do radier, alivia a força. Com esse alívio, contornos mais perto "
            "que 2d também são verificados, com a resistência aumentada em 2d/a (Eurocode 2, 6.4.4), e vale o pior; τSd sai no valor equivalente a 2d.</i></p>";
     out += "<p><b>Cortante</b> de lado a lado, a d da face dos pilares: " + places(raft.shear / 1000, 0) + " kN/m (limite sem estribos " + places(raft.shearLimit / 1000, 0) +
            "), em " + text(raft.shearCase) + ".<br><b>Ancoragem</b> dos arranques φ" + number(d.starter * 1000) + ": " + places(d.anchorage * 100, 1) + " cm, na altura de " +

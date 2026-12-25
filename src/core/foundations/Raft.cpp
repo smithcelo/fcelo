@@ -116,13 +116,13 @@ Chosen arrange(const Footing& f, const Layout& plan, const Grid& grid, const std
             }
             // Entre as barras da malha ainda precisa sobrar espaço.
             if (!boxes.empty() && mesh.spacing < 0.12) continue;
-            const auto patchOf = [&](const Box& box) -> std::optional<RaftPatch> {
+            const auto patchOf = [&](const Box& box, double thinnest) -> std::optional<RaftPatch> {
                 RaftPatch out;
                 out.face = face, out.way = way, out.spacing = mesh.spacing;
                 for (std::size_t j = box.j0; j <= box.j1; ++j)
                     for (std::size_t i = box.i0; i <= box.i1; ++i) out.required = std::max(out.required, need[grid.at(i, j)]);
                 for (double extra : concrete::barDiameters()) {
-                    if (extra < 0.0079 || extra > 0.0251 || extra > f.h / 8 + 1e-9) continue;
+                    if (extra < thinnest - 1e-6 || extra > 0.0251 || extra > f.h / 8 + 1e-9) continue;
                     if (mesh.provided + concrete::barArea(extra) / mesh.spacing < out.required * (1 - 1e-6)) continue;
                     out.diameter = extra;
                     break;
@@ -150,46 +150,52 @@ Chosen arrange(const Footing& f, const Layout& plan, const Grid& grid, const std
                 out.mass = weigh(out.bars, out.length(), out.diameter);
                 return out;
             };
-            std::vector<std::pair<Box, RaftPatch>> made;
-            bool possible = true;
-            for (const auto& box : boxes) {
-                const auto patch = patchOf(box);
-                if (!patch) {
-                    possible = false;
-                    break;
-                }
-                made.emplace_back(box, *patch);
-            }
-            // Reforços que se cruzam viram um só.
-            for (bool again = possible; again;) {
-                again = false;
-                for (std::size_t a = 0; a < made.size() && !again; ++a)
-                    for (std::size_t b = a + 1; b < made.size() && !again; ++b) {
-                        const auto &q = made[a].second, &r = made[b].second;
-                        if (q.x1 <= r.x0 + 1e-6 || r.x1 <= q.x0 + 1e-6 || q.y1 <= r.y0 + 1e-6 || r.y1 <= q.y0 + 1e-6) continue;
-                        const Box both{std::min(made[a].first.i0, made[b].first.i0), std::max(made[a].first.i1, made[b].first.i1),
-                                       std::min(made[a].first.j0, made[b].first.j0), std::max(made[a].first.j1, made[b].first.j1)};
-                        const auto patch = patchOf(both);
-                        if (!patch) {
-                            possible = false;
-                            break;
-                        }
-                        made[a] = {both, *patch};
-                        made.erase(made.begin() + static_cast<std::ptrdiff_t>(b));
-                        again = true;
+            // Engrossar os reforços mais finos pode sair melhor que ter mais uma bitola.
+            for (const double thinnest : concrete::barDiameters()) {
+                if (thinnest < 0.0079 || thinnest > (boxes.empty() ? 0.0081 : 0.0251)) continue;
+                std::vector<std::pair<Box, RaftPatch>> made;
+                bool possible = true;
+                for (const auto& box : boxes) {
+                    const auto patch = patchOf(box, thinnest);
+                    if (!patch) {
+                        possible = false;
+                        break;
                     }
+                    made.emplace_back(box, *patch);
+                }
+                // Reforços que se cruzam viram um só.
+                for (bool again = possible; again;) {
+                    again = false;
+                    for (std::size_t a = 0; a < made.size() && !again; ++a)
+                        for (std::size_t b = a + 1; b < made.size() && !again; ++b) {
+                            const auto &q = made[a].second, &r = made[b].second;
+                            if (q.x1 <= r.x0 + 1e-6 || r.x1 <= q.x0 + 1e-6 || q.y1 <= r.y0 + 1e-6 || r.y1 <= q.y0 + 1e-6) continue;
+                            const Box both{std::min(made[a].first.i0, made[b].first.i0), std::max(made[a].first.i1, made[b].first.i1),
+                                           std::min(made[a].first.j0, made[b].first.j0), std::max(made[a].first.j1, made[b].first.j1)};
+                            const auto patch = patchOf(both, thinnest);
+                            if (!patch) {
+                                possible = false;
+                                break;
+                            }
+                            made[a] = {both, *patch};
+                            made.erase(made.begin() + static_cast<std::ptrdiff_t>(b));
+                            again = true;
+                        }
+                }
+                if (!possible) continue;
+                // Cada reforço diferente é mais uma posição para conferir na obra: pesa como 2 kg; cada bitola a
+                // mais, como 25 kg.
+                double mass = mesh.mass;
+                std::set<std::pair<int, int>> kinds;
+                std::set<int> diameters;
+                for (const auto& [box, patch] : made) mass += patch.mass, kinds.insert({static_cast<int>(patch.diameter * 1e4), static_cast<int>(patch.straight * 100)}), diameters.insert(static_cast<int>(patch.diameter * 1e4));
+                const double judged = mass + 2.0 * static_cast<double>(kinds.size()) + 25.0 * static_cast<double>(diameters.size());
+                if (judged >= cheapest) continue;
+                cheapest = judged;
+                best.mesh = mesh, best.mass = mass, best.found = true;
+                best.patches.clear();
+                for (auto& [box, patch] : made) best.patches.push_back(patch);
             }
-            if (!possible) continue;
-            // Cada reforço diferente é mais uma posição para conferir na obra: pesa como 2 kg.
-            double mass = mesh.mass;
-            std::set<std::pair<int, int>> kinds;
-            for (const auto& [box, patch] : made) mass += patch.mass, kinds.insert({static_cast<int>(patch.diameter * 1e4), static_cast<int>(patch.straight * 100)});
-            const double judged = mass + 2.0 * static_cast<double>(kinds.size());
-            if (judged >= cheapest) continue;
-            cheapest = judged;
-            best.mesh = mesh, best.mass = mass, best.found = true;
-            best.patches.clear();
-            for (auto& [box, patch] : made) best.patches.push_back(patch);
         }
     }
     return best;

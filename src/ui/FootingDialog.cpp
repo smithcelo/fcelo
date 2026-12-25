@@ -324,7 +324,7 @@ void FootingDrawing::drawProfile(QPainter& p, const QRectF& area) const {
             p.setPen(Qt::NoPen), p.setBrush(colour), p.drawEllipse(spot, 3, 3), p.setBrush(Qt::NoBrush);
         }
     };
-    chart({area.left(), area.top(), area.width(), area.height() / 2 - 2}, tr("Maior tensão no solo ao longo da sapata (kPa); tracejada, a admissível, %1").arg(decimal(footing_->soil / 1e3, 0)), 1, press, kPressHigh, true, 1e3, 0);
+    chart({area.left(), area.top(), area.width(), area.height() / 2 - 2}, tr("Maior tensão no solo (kPa); tracejada: admissível, %1").arg(decimal(footing_->soil / 1e3, 0)), 1, press, kPressHigh, true, 1e3, 0);
     chart({area.left(), area.center().y() + 2, area.width(), area.height() / 2 - 2}, tr("Maior recalque (mm)"), 2, sunk, kSinkHigh, false, 1e-3, 1);
 }
 
@@ -690,7 +690,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(352);
+    scroll->setFixedWidth(384);
 
     table_ = new QTableWidget(0, 9);
     table_->setObjectName("footingTable");
