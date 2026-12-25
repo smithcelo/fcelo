@@ -123,7 +123,7 @@ TEST(Schedule, AddsUpToTheSteelOfEveryPiece) {
     for (const auto& [id, d] : b.doc().designs()) expected += d.steelMass + d.stirrupMass;
     for (const auto& [id, d] : b.doc().columnDesigns()) expected += d.steelMass + d.stirrupMass;
     for (const auto& d : b.doc().slabDesigns()) expected += d.steelMass;
-    for (const auto& [id, d] : b.doc().footingDesigns()) expected += d.steelMass;
+    for (const auto& [id, d] : b.doc().footingDesigns()) expected += d.steelMass + d.starterMass;
     int joined = 0;
     for (const auto& p : t.pieces) {
         sum += p.mass();

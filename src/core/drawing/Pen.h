@@ -46,4 +46,13 @@ inline void dimension(Drawing& d, Point a, Point b, const std::string& text, dou
     if (vertical) write(d, {middle.x - (side > 0 ? mm(0.8) : -mm(2.8)), middle.y}, text, kSmall, Align::Center, 90, Layer::Dimension);
     else write(d, {middle.x, middle.y + (side > 0 ? mm(0.8) : -mm(2.8))}, text, kSmall, Align::Center, 0, Layer::Dimension);
 }
+
+// Traço de interrupção numa peça que continua.
+inline void broken(Drawing& d, Point a, Point b) {
+    const Point c{(a.x + b.x) / 2, (a.y + b.y) / 2};
+    const double length = std::hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / length, uy = (b.y - a.y) / length, s = mm(1.2);
+    d.paths.push_back({Layer::Dimension,
+                       {{a.x - ux * s, a.y - uy * s}, {c.x - ux * s, c.y - uy * s}, {c.x - uy * s, c.y + ux * s}, {c.x + uy * s, c.y - ux * s},
+                        {c.x + ux * s, c.y + uy * s}, {b.x + ux * s, b.y + uy * s}}, false, false});
+}
 }

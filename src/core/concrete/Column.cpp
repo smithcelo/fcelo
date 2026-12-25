@@ -884,7 +884,7 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     if (reduced)
         out.notes.push_back("Menor lado abaixo de 19 cm: esforços majorados por γn = 1,95 − 0,05·b (13.2.3).");
     out.notes.push_back("Traspasse das barras no pé de cada pavimento, calculado com a ancoragem básica em boa "
-                        "aderência; no último, dobra de 12φ no topo. Arranques da fundação não são detalhados.");
+                        "aderência; no último, dobra de 12φ no topo. Os arranques da fundação saem no detalhamento da sapata ou do bloco.");
     if (std::any_of(out.transitions.begin(), out.transitions.end(), [](const Transition& t) { return t.resized; })) {
         out.notes.push_back("Onde a seção muda, as barras que cabem na seção de cima seguem retas; as que ficam perto dela "
                             "desviam com inclinação de até 1:6 (limite do ACI 318, 10.7.4.1; a NBR 6118 não fixa um); "

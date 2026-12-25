@@ -475,6 +475,7 @@ void DetailDialog::showReport() {
                                  : a.ok     ? QString()
                                             : tr(" — <b>não ancora</b>")) + "</p>";
     }
+    html += jointShearHtml(document_->model(), draft_, design_);
     html += "<p>" + tr("Alturas úteis: %1 cm (baixo) e %2 cm (cima). Decalagem al = %3 cm.")
                         .arg(decimal(design_.d * 100, 1), decimal(design_.dTop * 100, 1),
                              decimal(design_.shift * 100, 1)) + "</p>";

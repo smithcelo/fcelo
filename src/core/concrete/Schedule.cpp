@@ -223,6 +223,29 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
     }
 }
 
+// Os arranques e os estribos deles dentro da fundação, depois da armadura dela.
+void starters(const foundations::FootingDesign& d, const std::string& place, Numbering& list) {
+    const Params p;
+    for (const auto& s : d.starters) {
+        Piece bar;
+        bar.owner = Owner::Footing, bar.id = d.id, bar.place = place;
+        bar.use = BarUse::Starter;
+        bar.diameter = s.diameter, bar.grade = steelGrade(s.diameter, p.fyk);
+        bar.quantity = s.bars, bar.length = s.length();
+        bar.straight = s.down + s.up, bar.hook0 = s.leg;
+        list.add(bar);
+        bar.use = BarUse::Stirrup;
+        bar.diameter = s.phiStirrup, bar.grade = steelGrade(s.phiStirrup, p.fywk);
+        bar.quantity = s.stirrups, bar.straight = 0;
+        for (const auto& loop : s.loops) {
+            const double around = loop.b > 0 ? 2 * (loop.a + loop.b) : std::numbers::pi * loop.a;
+            bar.side0 = loop.a, bar.side1 = loop.b, bar.length = loop.length;
+            bar.hook0 = bar.hook1 = (loop.length - around) / 2;
+            list.add(bar);
+        }
+    }
+}
+
 void footing(const model::Footing& f, const foundations::FootingDesign& d, std::vector<Piece>& out) {
     Params p;
     p.fck = d.fck;
@@ -244,6 +267,7 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
             piece.side0 = bar.side0, piece.side1 = bar.side1, piece.spacing = bar.spacing;
             list.add(std::move(piece));
         }
+        starters(d, "B" + std::to_string(d.id), list);
         return;
     }
     for (std::size_t k = 0; k < 2; ++k) {
@@ -259,6 +283,7 @@ void footing(const model::Footing& f, const foundations::FootingDesign& d, std::
         piece.lap = lapLength(p, s.diameter, true);
         list.add(std::move(piece));
     }
+    starters(d, "S" + std::to_string(d.id), list);
     if (d.beam) {
         Piece base;
         base.owner = Owner::Footing, base.id = d.id, base.place = "S" + std::to_string(d.id) + " viga";

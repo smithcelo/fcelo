@@ -184,6 +184,7 @@ FootingDesign designCap(const StructuralModel& m, const Footing& f, const Loads&
     out.starter = loads.starter > 0 ? loads.starter : 0.0125;
     if (loads.starter <= 0) out.notes.push_back("O pilar ainda não foi detalhado: a altura foi conferida para arranques de 12,5 mm.");
     out.anchorage = concrete::anchorageLength(p, out.starter, true);
+    out.reach = out.depth;
     if (out.depth < out.anchorage - 1e-6)
         out.failures.push_back("Altura insuficiente para ancorar os arranques de " + fixed(out.starter * 1000, 1) +
                                " mm: a altura útil precisa de " + cm(out.anchorage) + ".");

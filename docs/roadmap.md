@@ -35,8 +35,12 @@ Arranjo das barras das vigas por regras de obra, até duas bitolas por face, anc
 largura real dos apoios, pilares que mudam de seção (flambagem do andar inteiro, face alinhada,
 passagem das barras), largura dos pilares no cálculo e desenho dos nós (0.36.0).
 
-Próxima etapa combinada (0.37.0): estudo de custo com pilares menores nos andares de cima e com a
-altura das lajes treliçadas.
+Nós terminados (altura útil no cruzamento das barras de cima, barras que cabem entre as do pilar,
+cortante no nó), estudo de custo com pilares menores nos andares de cima e com a altura das lajes
+treliçadas, arranques dos pilares nas fundações e planta de locação (0.37.0).
+
+Próxima etapa sugerida, ainda não combinada: laje apoiada direto no pilar (punção), sapata corrida e
+radier.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, punção, estacas em si, sapata corrida e radier, pilar-parede composto e lajes com lados

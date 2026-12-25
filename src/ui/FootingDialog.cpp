@@ -182,8 +182,9 @@ void FootingDrawing::drawSection(QPainter& p, const QRectF& area) const {
     }
     p.setPen(QPen(QColor(60, 120, 70), 1.6));
     for (int side : {-1, 1}) {
-        const double at0 = side * (design_.ap / 2 - 0.04), foot = f.cover + 0.03;
-        p.drawPolyline(QPolygonF{at(at0, f.depth + stub * 0.8), at(at0, foot), at(at0 + side * 0.12, foot)});
+        const auto* s = design_.starters.empty() ? nullptr : &design_.starters.front();
+        const double at0 = side * (design_.ap / 2 - 0.04), foot = s ? f.h - s->down : f.cover + 0.03;
+        p.drawPolyline(QPolygonF{at(at0, std::min(f.depth + stub * 0.8, s ? f.h + s->up : 1e9)), at(at0, foot), at(at0 + side * (s ? s->leg : 0.12), foot)});
     }
     const double right = at(f.a / 2, 0).x() + 14, left = at(-f.a / 2, 0).x() - 14;
     dimension(p, {right, at(0, f.h).y()}, {right, at(0, 0).y()}, tr("h %1").arg(centimetres(f.h)));

@@ -263,6 +263,8 @@ public:
     const concrete::Purchase& purchase() const { return project_.purchase; }
     bool setPurchase(const concrete::Purchase& purchase);
     concrete::Takeoff takeoff() const;
+    // Força normal de serviço no pé de cada pilar apoiado, por nó: a maior e a menor (N).
+    std::map<int, std::array<double, 2>> columnFeet() const;
     // Plano de corte do aço do quantitativo; guardado até algo mudar, porque demora.
     const std::vector<concrete::CutGroup>& cutting(const concrete::Takeoff& takeoff) const;
     bool applyWind(const actions::WindSettings& settings);

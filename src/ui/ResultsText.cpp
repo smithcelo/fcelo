@@ -1,5 +1,7 @@
 #include "ui/ResultsText.h"
 
+#include "core/concrete/Node.h"
+
 #include "core/concrete/Formulas.h"
 #include "core/units/Number.h"
 
@@ -876,6 +878,30 @@ QString capReportHtml(const model::StructuralModel& m, const model::Footing& f, 
 }
 }
 
+QString jointShearHtml(const model::StructuralModel& m, const concrete::BeamDetail& detail, const concrete::Design& design) {
+    QStringList parts;
+    for (const auto& j : concrete::jointShears(m, detail, design))
+        parts << QString("%1 (x = %2 m): %3 %4 %5 kN, γ = %6")
+                     .arg(QString::fromStdString(m.elementName(j.column)), places(design.holders.at(j.support).x, 2), places(j.force / 1e3, 0),
+                          j.ok() ? QString::fromUtf8("≤") : QString("<b>&gt;</b>"), places(j.resistance / 1e3, 0), places(j.factor, 0));
+    if (parts.isEmpty()) return {};
+    return "<p>Cortante nos nós com os pilares: " + parts.join("; ") +
+           ". <i>Critério do ACI 318 para estruturas sem exigência sísmica, porque a NBR 6118 não traz um; o cortante do "
+           "pilar, que alivia, é desprezado.</i></p>";
+}
+
+static QString startersHtml(const foundations::FootingDesign& d) {
+    if (d.starters.empty())
+        return "<p><b>Arranques</b> — saem na lista de aço e na prancha quando o pilar estiver detalhado.</p>";
+    QString out;
+    for (const auto& s : d.starters)
+        out += "<p><b>Arranques</b> — " + QString::number(s.bars) + " φ" + number(s.diameter * 1000) + ", " + places(s.length() * 100, 0) +
+               " cm cada: " + places(s.down * 100, 0) + " cm dentro da fundação, pé de " + places(s.leg * 100, 0) + " cm sobre a armadura de baixo e " +
+               places(s.up * 100, 0) + " cm de traspasse com o pilar" + (s.pulled ? " (tracionado em alguma combinação)" : "") + "; " +
+               QString::number(s.stirrups) + " estribos φ" + number(s.phiStirrup * 1000) + " dentro da fundação.</p>";
+    return out + "<p><i>Uma barra de arranque para cada barra do pilar. O pé só apoia: gancho não conta na ancoragem de barra comprimida.</i></p>";
+}
+
 QString footingReportHtml(const model::StructuralModel& m, const model::Footing& f,
                           const foundations::FootingDesign& d) {
     const bool linked = f.kind == model::FootingKind::Boundary || f.kind == model::FootingKind::Combined;
@@ -884,7 +910,7 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
         for (const auto& e : d.errors) out += ": <span style='color:#c81e1e'>" + QString::fromStdString(e) + "</span>";
         return out + "</p>";
     }
-    if (f.kind == model::FootingKind::PileCap) return out + capReportHtml(m, f, d);
+    if (f.kind == model::FootingKind::PileCap) return out + capReportHtml(m, f, d) + startersHtml(d);
     const auto kn = [](double v, int n = 1) { return places(v / 1000, n); };
     const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
     out += QString(" — %1 × %2 cm, h = %3 cm, sob %4 (%5 × %6 cm), fck %7 MPa, cobrimento %8 cm</p>")
@@ -966,6 +992,7 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
     else
         out += "</table><p><i>S1 fica a 0,15 do lado do pilar para dentro da face; As = Md / (0,85·d·fyd), CA-50. O mínimo "
            "é o das lajes armadas em duas direções (0,67·ρmín), pois a norma não fixa um para sapatas.</i></p>";
+    out += startersHtml(d);
     for (const auto& s : d.notes) out += "<p><i>" + text(s) + "</i></p>";
     return out;
 }
@@ -1151,7 +1178,7 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
     }
     if (t.footingVolume > 0)
         notes << "Fundações: " + fixed(t.footingVolume, 3) + " m³ e " + fixed(t.footingSteelMass, 1) +
-                     " kg de aço, já somados nos totais. Sem lastro nem arranques.";
+                     " kg de aço, com os arranques dos pilares detalhados, já somados nos totais. Sem lastro.";
     if (!t.footingsFailing.empty()) {
         QStringList list;
         for (int id : t.footingsFailing) list << QString("fundação %1").arg(id);

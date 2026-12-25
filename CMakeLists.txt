@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.36.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.37.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,7 @@ target_link_libraries(viga_audit PUBLIC nlohmann_json::nlohmann_json)
 add_library(viga_core STATIC
   src/core/model/StructuralModel.cpp src/core/model/Loads.cpp src/core/results/Intensity.cpp src/core/model/Fragment.cpp src/core/units/Number.cpp src/core/sections/Shapes.cpp
   src/core/solver/Solver.cpp src/core/solver/Mesh.cpp src/core/solver/Nonlinear.cpp src/core/solver/Spatial.cpp src/core/solver/Modes.cpp src/core/solver/Joints.cpp src/core/combinations/Combinations.cpp src/core/actions/Wind.cpp src/core/actions/Walls.cpp src/core/results/Results.cpp src/core/results/Checks.cpp
-  src/core/concrete/Formulas.cpp src/core/concrete/Service.cpp src/core/concrete/Section.cpp src/core/concrete/Column.cpp src/core/concrete/Arrange.cpp src/core/concrete/Supports.cpp src/core/slabs/Slabs.cpp src/core/slabs/Plate.cpp src/core/slabs/Region.cpp src/core/slabs/Floor.cpp src/core/slabs/Ribs.cpp src/core/slabs/MeshDesign.cpp src/core/slabs/SlabDesign.cpp src/core/stairs/Stairs.cpp src/core/stairs/StairDesign.cpp src/core/foundations/FootingDesign.cpp src/core/foundations/Parts.cpp src/core/foundations/Layout.cpp src/core/foundations/Linked.cpp src/core/foundations/PileCap.cpp src/core/foundations/GroundBeams.cpp src/core/sizing/Sizing.cpp src/core/drawing/Dxf.cpp src/core/drawing/Sheets.cpp src/core/drawing/Nodes.cpp src/core/concrete/Node.cpp src/core/concrete/Design.cpp src/core/concrete/BeamLayout.cpp src/core/concrete/Takeoff.cpp src/core/concrete/Schedule.cpp src/core/concrete/Cutting.cpp src/core/concrete/Purchase.cpp
+  src/core/concrete/Formulas.cpp src/core/concrete/Service.cpp src/core/concrete/Section.cpp src/core/concrete/Column.cpp src/core/concrete/Arrange.cpp src/core/concrete/Supports.cpp src/core/slabs/Slabs.cpp src/core/slabs/Plate.cpp src/core/slabs/Region.cpp src/core/slabs/Floor.cpp src/core/slabs/Ribs.cpp src/core/slabs/MeshDesign.cpp src/core/slabs/SlabDesign.cpp src/core/stairs/Stairs.cpp src/core/stairs/StairDesign.cpp src/core/foundations/FootingDesign.cpp src/core/foundations/Parts.cpp src/core/foundations/Layout.cpp src/core/foundations/Linked.cpp src/core/foundations/PileCap.cpp src/core/foundations/GroundBeams.cpp src/core/foundations/Starters.cpp src/core/sizing/Sizing.cpp src/core/drawing/Dxf.cpp src/core/drawing/Sheets.cpp src/core/drawing/Nodes.cpp src/core/drawing/Location.cpp src/core/concrete/Node.cpp src/core/concrete/Design.cpp src/core/concrete/BeamLayout.cpp src/core/concrete/Takeoff.cpp src/core/concrete/Schedule.cpp src/core/concrete/Cutting.cpp src/core/concrete/Purchase.cpp
   src/persistence/ProjectSerializer.cpp src/persistence/GlobalLibrary.cpp)
 target_include_directories(viga_core PUBLIC src)
 find_package(Threads REQUIRED)

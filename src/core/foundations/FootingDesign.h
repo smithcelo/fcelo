@@ -1,4 +1,5 @@
 #pragma once
+#include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
@@ -66,6 +67,21 @@ struct Direction {
     double mass = 0;       // kg
 };
 
+// As barras de espera de um pilar.
+struct ColumnStarter {
+    model::NodeId node = 0;
+    model::ElementId column = 0;
+    int bars = 0;
+    double diameter = 0;
+    double down = 0, leg = 0, up = 0;   // do topo da fundação ao pé; o pé; o traspasse
+    bool pulled = false;                // há combinação que traciona o pé do pilar
+    int stirrups = 0;                   // dentro da fundação, iguais aos do pilar
+    double phiStirrup = 0, spacing = 0;
+    std::vector<concrete::StirrupLoop> loops;
+    std::vector<std::array<double, 2>> places;  // das barras, em planta, a partir do nó da fundação
+    double length() const { return down + leg + up; }
+};
+
 struct FootingDesign {
     int id = 0;
     model::NodeId node = 0;
@@ -87,6 +103,9 @@ struct FootingDesign {
     double rigidity = 0;                // altura mínima para ser rígida
     double anchorage = 0;               // lb do arranque
     double starter = 0;                 // bitola considerada
+    double reach = 0;                   // altura em que os arranques ancoram
+    std::vector<ColumnStarter> starters;  // só com o pilar detalhado (Starters.h)
+    double starterMass = 0;             // kg, com os estribos de dentro da fundação; fora de steelMass
     std::array<Direction, 2> steel;     // barras paralelas a X e a Y
     double tau = 0, tauAxial = 0, tauLimit = 0;  // compressão diagonal no contorno do pilar
     std::string tauCase;

@@ -6240,6 +6240,106 @@
       "gtest": "NodeUi.LongTextsInTheListsAreShownWhole",
       "criterion": "A linha cresce até caber o texto, em janela larga e estreita",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-LIG-003-01",
+      "name": "Cruzamento das barras de cima",
+      "objective": "Cruzamento das barras de cima",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-003",
+      "gtest": "BeamCrossing.OnlyTheLessLoadedBeamLosesDepth",
+      "criterion": "A viga de menor momento negativo passa por baixo e perde a bitola da outra na altura útil, só junto do nó",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-LIG-003-02",
+      "name": "Limite de barras por camada",
+      "objective": "Limite de barras por camada",
+      "type": "unitario",
+      "featureId": "LIG-003",
+      "gtest": "BarPatterns.ALimitPerLayerIsKept",
+      "criterion": "Nenhum arranjo passa do limite pedido",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-LIG-003-03",
+      "name": "Cortante no nó",
+      "objective": "Cortante no nó",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-003",
+      "gtest": "JointShearCheck.MatchesTheHandCalculation",
+      "criterion": "Vj, γ, Aj e VRd iguais aos feitos à mão",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-LIG-003-04",
+      "name": "Barras entre as do pilar",
+      "objective": "Barras entre as do pilar",
+      "type": "interface",
+      "featureId": "LIG-003",
+      "gtest": "NodeUi.BeamBarsAreRearrangedToPassBetweenTheColumnBars",
+      "criterion": "O programa acha outro arranjo que passa e continua atendendo",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-DIM-010-01",
+      "name": "Afinar vale a pena",
+      "objective": "Afinar vale a pena",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-010",
+      "gtest": "CostStudy.ThinnerColumnsUpstairsPayOff",
+      "criterion": "Custo menor que o de seção única, tudo atende num projeto recalculado do zero e o aço confere",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-DIM-011-01",
+      "name": "A mais barata do catálogo",
+      "objective": "A mais barata do catálogo",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-011",
+      "gtest": "CostStudy.TrussedSlabHeightIsTheCheapestOfTheCatalogue",
+      "criterion": "Todas as alturas calculadas uma a uma: a escolhida atende e custa o mínimo (até 0,5%)",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-FUN-008-01",
+      "name": "Uma espera para cada barra",
+      "objective": "Uma espera para cada barra",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-008",
+      "gtest": "FoundationUi.StartersMatchTheColumnBarForBar",
+      "criterion": "Mesma bitola e posição das barras do pilar, comprimentos iguais aos feitos à mão, massa igual na lista; sem pilar detalhado não saem",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-FUN-009-01",
+      "name": "Coordenadas",
+      "objective": "Coordenadas",
+      "type": "integracao",
+      "featureId": "FUN-009",
+      "gtest": "FoundationUi.LocationPlanHasTheRightCoordinates",
+      "criterion": "Eixos, coordenadas dos pilares, centros das sapatas de divisa e estacas iguais aos do modelo; escala menor em prédio comprido",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-VAL-028-01",
+      "name": "Abrir o exemplo da 0.37.0, exportar as pranchas e conferir a locação e os arranques",
+      "objective": "Abrir o exemplo da 0.37.0, exportar as pranchas e conferir a locação e os arranques",
+      "type": "manual",
+      "featureId": "VAL-028",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
+    },
+    {
+      "id": "T-VAL-028-02",
+      "name": "Rodar o estudo de custo com pilares menores nos andares de cima",
+      "objective": "Rodar o estudo de custo com pilares menores nos andares de cima",
+      "type": "manual",
+      "featureId": "VAL-028",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 25/12/2026 (versão 0.37.0)"
     }
   ]
 }

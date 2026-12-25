@@ -1,4 +1,4 @@
-SIGMA 0.36.0
+SIGMA 0.37.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -303,20 +303,25 @@ ARQUIVOS
     cargas, figuras com os diagramas, resultados, detalhamento de vigas,
     pilares, lajes e sapatas e o quantitativo. Se faltar cálculo, ele calcula antes.
     As figuras saem a 380 pontos por polegada; o texto é vetorial.
-  - "Exportar pranchas de armação (DXF ou PDF)": vigas (elevação, barras N1, N2...,
+  - "Exportar pranchas de armação (DXF ou PDF)": planta de locação, vigas (elevação, barras N1, N2...,
     cortes e estribos), pilares por lance, lajes por piso (armadura de baixo e de cima),
-    sapatas (planta e corte), relação e resumo do aço. Folhas A3, A2 ou A1, conforme o
+    sapatas e blocos (planta, corte e arranques dos pilares), relação e resumo do aço. Folhas A3, A2 ou A1, conforme o
     tamanho; peças iguais saem num desenho só, com a quantidade. O DXF abre no AutoCAD,
     QCAD, LibreCAD e outros: 1 unidade = 1 cm, para plotar em 1:50 (cortes, estribos e
     sapatas em 1:25, com as medidas reais escritas). O PDF sai no tamanho da folha.
-    Só entra o que atende; a mensagem no fim diz o que ficou de fora. Não traz formas,
-    locação, emendas desenhadas nem arranques da fundação. "Detalhes dos nós" traz as pontas das
+    Só entra o que atende; a mensagem no fim diz o que ficou de fora. Não traz formas
+    nem emendas desenhadas. "Detalhes dos nós" traz as pontas das
     vigas nos apoios, e os pilares, as passagens entre lances. Confira antes de mandar para a obra.
+    A PLANTA DE LOCAÇÃO é a primeira folha: pilares do primeiro lance, fundações e estacas, com
+    eixos, cotas entre eles e acumuladas, e quadros com as coordenadas, a carga de serviço em
+    cada pilar e o centro de cada fundação. A origem é o cruzamento do eixo 1 com o eixo A. Sai em
+    1:50, 1:100 ou 1:200, conforme o tamanho do prédio. Os eixos passam no centro dos pilares:
+    confira com a arquitetura e com os limites do terreno.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).
-  Projeto gravado antes da 0.36.0: ao calcular, uma janela lista as peças em que as regras de
-  armação mudaram, e por quê (também em Analisar > O que mudou na 0.36.0). Nada do desenho muda.
+  Projeto gravado antes da 0.37.0: ao calcular, uma janela lista as peças em que as regras de
+  armação mudaram, e por quê (também em Analisar > O que mudou na armação). Nada do desenho muda.
   Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
   anteriores à 0.21.0 não os abrem.
   A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
@@ -840,6 +845,10 @@ SAPATA ISOLADA
     Referência usual: até 1/500 para não fissurar paredes.
   - Mudar as medidas muda as molas: o programa recalcula e, ao criar ou redimensionar,
     aumenta as que deixarem de atender.
+  Arranques, em todas as fundações: com o pilar detalhado, sai uma barra de espera para cada barra
+  dele, da mesma bitola, na mesma posição. Ela desce até a armadura de baixo, com um pé de 90° só
+  para apoiar, e sobe o traspasse. Vão também os estribos de dentro da fundação, iguais aos do
+  pilar. Entram na lista de aço, no plano de corte e na prancha; as medidas da fundação não mudam.
   Não faz: sapata flexível ou corrida, capacidade de carga do solo, lençol freático,
   adensamento ao longo do tempo e influência de uma sapata na outra. Copiar um trecho não
   leva as fundações.
@@ -908,8 +917,13 @@ SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)
 OTIMIZAR O CUSTO DO PRÉDIO (Ctrl+Shift+D)
   Analisar > Otimizar o custo do prédio. Trabalha numa cópia: o projeto só muda em
   "Aplicar ao projeto", e um Ctrl+Z desfaz tudo.
-  - O que muda: altura das vigas (e largura, se você liberar), seção dos pilares, espessura
-    das lajes maciças, classe do concreto e medidas das fundações.
+  - O que muda: altura das vigas (e largura, se você liberar), seção dos pilares, altura
+    das lajes maciças e treliçadas, classe do concreto e medidas das fundações.
+  - "Pilares menores nos andares de cima": depois da busca, testa em cada pilar uma seção menor
+    a partir de cada piso, já com os arranques, as emendas e as barras que param ali. Só fica o
+    que sai mais barato com o prédio recalculado. No máximo uma mudança por pilar, centralizada.
+  - Treliçadas: alturas de catálogo (enchimento de 8, 12, 16, 20, 25 e 30 cm, mais a capa da
+    laje); a treliça acompanha a altura. Informe o preço do enchimento por m³.
   - A cada troca o prédio inteiro é recalculado, porque seções novas mudam os esforços das
     outras peças. Uma solução só substitui a anterior se nada novo reprova e o custo cai.
     Entram todas as verificações do programa: vigas, pilares, lajes, escadas, fundações,
@@ -930,7 +944,7 @@ OTIMIZAR O CUSTO DO PRÉDIO (Ctrl+Shift+D)
   Antes de usar: lance o vento e ligue as combinações. Sem vento o estudo escolhe pilares
   pequenos demais, e avisa.
   Não muda: posição de pilares e vigas, largura e cobrimento por conta própria, lajes
-  treliçadas e nervuradas, escadas, pilares circulares e em L (verificados, mas mantidos),
+  nervuradas moldadas na obra, escadas, pilares circulares e em L (verificados, mas mantidos),
   número de estacas. Não entram no custo: emendas do aço, perdas de corte, escoramento,
   escavação e estacas. A solução é a melhor entre as testadas, não uma prova de que não há
   outra mais barata.
@@ -951,9 +965,16 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   - Sem detalhamento, a flecha de uma viga de concreto é a da seção bruta, MENOR
     que a real: não serve para aprovar a viga. Os Resultados avisam.
   - Projetos sem combinações usam o carregamento lançado inteiro nas duas contas.
-  Não faz: fck acima de 50 MPa, posição das emendas, comprimento de apoio em peça de largura desconhecida, resistência
-  do nó ao cortante, a perda de altura útil onde as barras de cima de duas vigas se cruzam, e flecha e fissuras de vigas em
-  flexão composta.
+  Não faz: fck acima de 50 MPa, posição das emendas, comprimento de apoio em peça de largura desconhecida, e flecha e
+  fissuras de vigas em flexão composta.
+  Nós, a partir da 0.37.0:
+  - Onde as barras de cima de duas vigas se cruzam, as da menos carregada passam por baixo, e a
+    altura útil dela é menor junto desse apoio. O desenho do nó diz qual passa por cima.
+  - Se as barras não passam entre as do pilar, o programa tenta menos barras por camada. Só troca
+    se tudo continuar atendendo com até 25% a mais de aço; senão, a lista de pendências avisa.
+  - Cortante no nó: conferido pelo ACI 318 (sem exigência sísmica), porque a NBR 6118 não traz um
+    critério. Se passar do limite, aparece como atenção, e a decisão é do engenheiro. Não confere
+    nó de viga apoiada em viga, nem ligação em concreto pré-moldado.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 

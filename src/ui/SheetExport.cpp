@@ -37,6 +37,9 @@ std::vector<drawing::Sheet> sheetsOf(const Document& document) {
     data.slabs = &document.slabDesigns(), data.footings = &document.footingDesigns();
     data.stairs = &document.stairDesigns();
     data.pieces = &takeoff.pieces;
+    // As cargas de serviço que chegam às fundações, sem o peso delas.
+    const auto feet = document.columnFeet();
+    if (!feet.empty()) data.feet = &feet;
     data.project = QFileInfo(document.filePath()).completeBaseName().toStdString();
     data.version = build::kVersion;
     data.stock = document.purchase().stock;

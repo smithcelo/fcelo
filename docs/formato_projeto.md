@@ -175,5 +175,5 @@ Só passa a 13.0 o projeto que usa uma destas escolhas; os outros continuam no f
   `phiTop2` (segunda bitola escolhida, m), `vibrator` (0,035 m) e `drop` (topo abaixo do piso, m).
 - Em `details`, pilares: `alignB` e `alignH`, −1, 0 ou 1: face alinhada onde a seção muda, no eixo z
   (largura b) e no eixo y (altura h) da barra de baixo.
-- `detailingRules` (raiz): regras de armação com que o arquivo foi gravado; 36 a partir da 0.36.0. Sem
-  o campo, o programa mostra a lista do que mudou depois do primeiro cálculo.
+- `detailingRules` (raiz): regras de armação com que o arquivo foi gravado; 36 na 0.36.0 e 37 a partir da
+  0.37.0. Sem o campo, ou com número menor, o programa mostra a lista do que mudou depois do primeiro cálculo.

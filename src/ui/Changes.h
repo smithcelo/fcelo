@@ -6,14 +6,15 @@
 #include <vector>
 
 namespace viga::ui {
-// O que as regras de armação da 0.36.0 mudaram em cada peça já detalhada, e por quê.
+// O que as regras de armação da 0.36.0 e da 0.37.0 mudaram em cada peça já detalhada, e por quê.
 struct Change {
     enum class Level { Fails, Safety, Steel };  // reprovou; correção contra a segurança; só a armação
     Level level = Level::Steel;
     int detail = 0;
     QString piece, what, why;
 };
-std::vector<Change> changesOf(const Document& document);
+// rules: as regras com que o arquivo foi gravado (Project::rules); 0 traz as mudanças de todas as versões.
+std::vector<Change> changesOf(const Document& document, int rules = 0);
 
 class ChangesDialog : public QDialog {
     Q_OBJECT

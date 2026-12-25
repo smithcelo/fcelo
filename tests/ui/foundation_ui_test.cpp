@@ -1,5 +1,7 @@
 // Fundações novas na janela, vigas baldrame, teclas das vistas no 3D, botão do painel de
 // propriedades e rolagem no detalhamento.
+#include "core/concrete/Node.h"
+#include "core/drawing/Location.h"
 #include "core/materials/Presets.h"
 #include "ui/DetailDialog.h"
 #include "ui/DetailViews.h"
@@ -25,7 +27,9 @@
 #include <QTextEdit>
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdlib>
+#include <set>
 
 using namespace viga;
 using namespace viga::ui;
@@ -171,6 +175,184 @@ TEST(FoundationUi, EveryKindIsCreatedDrawnListedAndUndone) {
     EXPECT_EQ(s.doc().model().footings().size(), 3u);
     ASSERT_TRUE(s.doc().open(file));
     EXPECT_EQ(s.doc().model().footings(), kept);
+}
+
+namespace {
+// As quatro fundações: divisa em x = 0, associada em y = 0 e blocos em y = 5, com os pilares detalhados.
+void everyFoundation(Site& s) {
+    s.raise();
+    std::vector<std::pair<concrete::BeamDetail, sizing::Shape>> all;
+    for (const auto& member : sizing::members(s.doc().model(), true, {})) all.emplace_back(member.detail, member.current);
+    ASSERT_TRUE(s.doc().applySections(all, true));
+    s.action("actionFootings")->trigger();
+    auto* dialog = s.w.findChild<FootingDialog*>("footingDialog");
+    ASSERT_NE(dialog, nullptr);
+    auto* kind = dialog->findChild<QComboBox*>("footingKind");
+    auto* create = dialog->findChild<QPushButton*>("footingCreate");
+    dialog->findChild<QLineEdit*>("footingSoil")->setText("250");
+    kind->setCurrentIndex(1), create->click();
+    kind->setCurrentIndex(2);
+    const auto choose = [&](const char* name, int node) {
+        auto* box = dialog->findChild<QComboBox*>(name);
+        box->setCurrentIndex(box->findData(node));
+    };
+    choose("footingColumn", s.at(5, 0)), choose("footingOther", s.at(7, 0));
+    create->click();
+    kind->setCurrentIndex(3);
+    dialog->findChild<QComboBox*>("footingPiles")->setCurrentIndex(0);
+    dialog->findChild<QLineEdit*>("footingPileLoad")->setText("300");
+    create->click();
+    ASSERT_EQ(s.doc().model().footings().size(), 5u);
+}
+}
+
+// Uma espera para cada barra do pilar, no lugar dela, com as medidas da conta à mão: C25 e CA-50,
+// lb = φ/4 · 434,8 / (2,25 · 0,21 · 25^(2/3) / 1,4) = 37,7 φ; traspasse e pé de 5 em 5 cm para cima.
+TEST(FoundationUi, StartersMatchTheColumnBarForBar) {
+    Site s;
+    everyFoundation(s);
+    const auto& m = s.doc().model();
+    int columns = 0;
+    double listed = 0, designed = 0;
+    const auto takeoff = s.doc().takeoff();
+    for (const auto& [id, d] : s.doc().footingDesigns()) {
+        const auto& f = m.footings().at(id);
+        ASSERT_TRUE(d.ok()) << d.failures.front();
+        ASSERT_EQ(d.starters.size(), f.kind == FootingKind::Combined ? 2u : 1u);
+        designed += d.starterMass;
+        for (const auto& own : d.starters) {
+            ++columns;
+            const auto& column = s.doc().columnDesigns().at(m.detailOf(own.column));
+            const auto& lance = *column.lanceOf(own.column);
+            EXPECT_EQ(own.bars, lance.bars());
+            EXPECT_NEAR(own.diameter, lance.phi, 1e-9);
+            const double lb = own.diameter / 4 * (500 / 1.15) / (2.25 * 0.21 * std::pow(25.0, 2.0 / 3) / 1.4);
+            EXPECT_FALSE(own.pulled);
+            EXPECT_NEAR(own.up, std::ceil(std::max({lb, 15 * own.diameter, 0.20}) * 20 - 1e-6) / 20, 1e-9);
+            EXPECT_NEAR(own.leg, std::ceil(std::max(10 * own.diameter, 0.10) * 20 - 1e-6) / 20, 1e-9);
+            EXPECT_GE(own.down, lb - 0.0101);  // a altura foi conferida para ancorar; o corte arredonda a 1 cm
+            const double height = foundations::layoutOf(m, f).height;
+            EXPECT_LT(own.down, height - f.cover);
+            // Em planta, exatamente onde estão as barras do pilar.
+            const auto at = m.point3d(own.node), origin = m.point3d(f.node);
+            const auto bars = concrete::columnBarsAt(m, column, own.column);
+            ASSERT_EQ(own.places.size(), bars.size());
+            for (std::size_t i = 0; i < bars.size(); ++i) {
+                EXPECT_NEAR(own.places[i][0], at.x - origin.x + bars[i].x, 1e-9);
+                EXPECT_NEAR(own.places[i][1], at.y - origin.y + bars[i].y, 1e-9);
+            }
+            EXPECT_GE(own.stirrups, 2);
+        }
+        int bars = 0;
+        for (const auto& p : takeoff.pieces) {
+            if (p.owner != concrete::Owner::Footing || p.id != id || p.part != 0) continue;
+            if (p.use == concrete::BarUse::Starter) bars += p.quantity;
+            if (p.use == concrete::BarUse::Starter || p.use == concrete::BarUse::Stirrup) listed += p.mass();
+        }
+        int expected = 0;
+        for (const auto& own : d.starters) expected += own.bars;
+        EXPECT_EQ(bars, expected);
+    }
+    EXPECT_EQ(columns, 6);
+    EXPECT_GT(designed, 0);
+    EXPECT_NEAR(listed, designed, 1e-6 * designed);
+    int drawn = 0;
+    for (const auto& sheet : sheetsOf(s.doc()))
+        for (const auto& text : sheet.drawing.texts) drawn += text.text.find(": arranques, pé de") != std::string::npos;
+    EXPECT_GE(drawn, 3);
+    EXPECT_TRUE(resultsCsv(s.doc()).contains("ARRANQUES DOS PILARES"));
+    s.shot(s.w.findChild<FootingDialog*>("footingDialog"), "arranques");
+    // Sem os pilares detalhados não há o que esperar.
+    auto bare = m;
+    std::vector<int> ids;
+    for (const auto& [id, detail] : m.details())
+        if (detail.column) ids.push_back(id);
+    for (int id : ids) bare.removeDetail(id);
+    s.doc().restore(bare);
+    ASSERT_TRUE(s.doc().analyze());
+    for (const auto& [id, d] : s.doc().footingDesigns()) EXPECT_TRUE(d.starters.empty());
+}
+
+// Pilares em x = 0, 5 e 7 m e y = 0 e 5 m: eixos, coordenadas, centros deslocados e estacas.
+TEST(FoundationUi, LocationPlanHasTheRightCoordinates) {
+    Site s;
+    everyFoundation(s);
+    const auto& m = s.doc().model();
+    const auto feet = s.doc().columnFeet();
+    ASSERT_EQ(feet.size(), 6u);
+    for (const auto& [node, load] : feet) EXPECT_GE(load[0], std::max(400e3, load[1]));
+    drawing::SheetData data;
+    data.model = &m, data.feet = &feet;
+    const auto plan = drawing::locationPlan(data);
+    EXPECT_EQ(plan.scale, 50);
+    ASSERT_EQ(plan.axesX.size(), 3u);
+    ASSERT_EQ(plan.axesY.size(), 2u);
+    for (std::size_t i = 0; i < 3; ++i) EXPECT_NEAR(plan.axesX[i], (std::array{0.0, 5.0, 7.0})[i], 1e-9);
+    EXPECT_NEAR(plan.axesY[1], 5, 1e-9);
+    ASSERT_EQ(plan.blocks.size(), 3u);  // planta, pilares e estacas
+    // Cada linha do quadro: as células saem na ordem.
+    const auto rowOf = [](const drawing::Drawing& d, const std::string& first) {
+        std::vector<std::string> out;
+        double y = 0;
+        for (const auto& t : d.texts) {
+            if (out.empty() && t.text == first) y = t.at.y;
+            if ((!out.empty() || t.text == first) && std::abs(t.at.y - y) < 1e-6) out.push_back(t.text);
+        }
+        return out;
+    };
+    const auto cm = [](double metres) {
+        std::string text = std::to_string(std::lround(metres * 1000) / 10);
+        if (const long tenth = std::labs(std::lround(metres * 1000)) % 10) text += "," + std::to_string(tenth);
+        return text;
+    };
+    for (const auto& [id, f] : m.footings()) {
+        const auto layout = foundations::layoutOf(m, f);
+        const auto at = m.point3d(f.node);
+        const auto row = rowOf(plan.blocks[1], m.elementName(layout.column));
+        ASSERT_EQ(row.size(), 11u);
+        EXPECT_EQ(row[3], cm(at.x));
+        EXPECT_EQ(row[4], cm(at.y));
+        EXPECT_EQ(row[2], std::string(at.y < 1 ? "A" : "B") + (at.x < 1 ? "-1" : at.x < 6 ? "-2" : "-3"));
+        EXPECT_EQ(row[5], std::to_string(std::lround(feet.at(f.node)[0] / 1e3)));
+        EXPECT_EQ(row[7], foundations::nameOf(f));
+        EXPECT_EQ(row[8], cm(at.x + layout.cx));
+        EXPECT_EQ(row[9], cm(at.y + layout.cy));
+        // Na divisa o centro da sapata não é o do pilar.
+        if (f.kind == FootingKind::Boundary) {
+            EXPECT_NE(row[8], row[3]);
+        }
+    }
+    std::size_t piles = 0;
+    for (const auto& [id, f] : m.footings()) {
+        const auto layout = foundations::layoutOf(m, f);
+        const auto at = m.point3d(f.node);
+        for (const auto& q : layout.piles) {
+            const auto row = rowOf(plan.blocks[2], "E" + std::to_string(++piles));
+            ASSERT_EQ(row.size(), 5u);
+            EXPECT_EQ(row[1], foundations::nameOf(f));
+            EXPECT_EQ(row[3], cm(at.x + q[0]));
+            EXPECT_EQ(row[4], cm(at.y + q[1]));
+        }
+    }
+    EXPECT_GE(piles, 4u);
+    // É a primeira folha, com a escala dela no carimbo.
+    const auto sheets = sheetsOf(s.doc());
+    ASSERT_FALSE(sheets.empty());
+    EXPECT_EQ(sheets.front().title, "LOCAÇÃO DOS PILARES E FUNDAÇÕES");
+    EXPECT_TRUE(std::any_of(sheets.front().drawing.texts.begin(), sheets.front().drawing.texts.end(), [](const auto& t) { return t.text == "Escala 1:50. Medidas em cm."; }));
+    // Prédio comprido: a escala diminui, as coordenadas não.
+    auto wide = m;
+    int far = 0, top = 0, bar = 0;
+    ASSERT_FALSE(wide.addNode3d({60, 0, 0}, false, &far));
+    ASSERT_FALSE(wide.addNode3d({60, 0, 3}, false, &top));
+    ASSERT_FALSE(wide.addElement(far, top, &bar));
+    ASSERT_FALSE(wide.assign({bar}, s.c25, wide.elements().at(1).section));
+    ASSERT_FALSE(wide.setSupport(far, model::kFixed3d));
+    data.model = &wide;
+    const auto small = drawing::locationPlan(data);
+    EXPECT_EQ(small.scale, 100);
+    EXPECT_NEAR(small.axesX.back(), 60, 1e-9);
+    EXPECT_EQ(rowOf(small.blocks[1], wide.elementName(bar))[3], "6000");
 }
 
 TEST(FoundationUi, InnerFootingIsCheckedWithAndWithoutTheStrapRelief) {

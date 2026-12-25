@@ -3523,6 +3523,94 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LIG-003",
+      "name": "Nó terminado: cruzamento, encaixe e cortante",
+      "description": "Altura útil descontada onde as barras de cima se cruzam, arranjo que passa entre as barras do pilar e cortante no nó pelo ACI 318.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-003-01",
+        "T-LIG-003-02",
+        "T-LIG-003-03",
+        "T-LIG-003-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-010",
+      "name": "Estudo de custo: pilares menores nos andares de cima",
+      "description": "Seção menor a partir de um piso, com arranques e emendas, aceita só com o prédio recalculado e mais barato.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-010-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-011",
+      "name": "Estudo de custo: altura das lajes treliçadas",
+      "description": "Alturas de catálogo, com o enchimento no preço.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-011-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-008",
+      "name": "Arranques dos pilares nas fundações",
+      "description": "Barras de espera e estribos dentro da fundação, no desenho, na lista e no plano de corte.",
+      "category": "Fundações",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-008-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-009",
+      "name": "Planta de locação",
+      "description": "Pilares, fundações e estacas com eixos, cotas e quadros de coordenadas.",
+      "category": "Exportação",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-009-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-028",
+      "name": "Conferência do usuário da 0.37.0",
+      "description": "Nós, estudo de custo, arranques e planta de locação, conferidos no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.37.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-028-01",
+        "T-VAL-028-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

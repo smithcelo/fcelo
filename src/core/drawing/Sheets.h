@@ -2,11 +2,12 @@
 #include "core/concrete/Schedule.h"
 #include "core/drawing/Drawing.h"
 
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
 
-// Pranchas de armação: vigas (elevação, cortes e estribos), pilares, lajes, sapatas e escadas, com a
+// Pranchas: locação dos pilares e fundações e, depois, a armação: vigas (elevação, cortes e estribos), pilares, lajes, sapatas e escadas, com a
 // relação e o resumo do aço. Só entra o que atende. Desenho em centímetros na escala 1:50;
 // cortes e sapatas ampliados para 1:25, com as cotas escritas em tamanho real.
 namespace viga::drawing {
@@ -19,6 +20,8 @@ struct SheetData {
     const std::map<int, foundations::FootingDesign>* footings = nullptr;
     const std::vector<stairs::StairDesign>* stairs = nullptr;
     const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
+    // Força normal de serviço no pé de cada pilar, por nó: a maior e a menor (N), para a locação.
+    const std::map<int, std::array<double, 2>>* feet = nullptr;
     std::string project;  // nome no carimbo
     std::string version;
     double stock = 12;    // m: as barras maiores saem com o aviso de emenda

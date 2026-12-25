@@ -18,14 +18,27 @@ QString number(double v, int digits) { return QString::number(v, 'f', digits).re
 QString bar(double diameter) { return QString::fromUtf8("φ") + number(diameter * 1000, std::abs(diameter * 1e4 - std::round(diameter * 1e3) * 10) < 1e-3 ? 0 : 1); }
 }
 
-std::vector<Change> changesOf(const Document& document) {
+std::vector<Change> changesOf(const Document& document, int rules) {
     using Level = Change::Level;
     const auto& m = document.model();
     std::vector<Change> out;
     const auto add = [&](Level level, int id, const QString& what, const QString& why) {
         out.push_back({level, id, QString::fromStdString(m.elementNames(m.details().at(id).elements)), what, why});
     };
+    for (const auto& [id, d] : document.designs()) {
+        if (!m.details().count(id) || !d.errors.empty()) continue;
+        if (!d.crossings.empty()) {
+            QStringList where;
+            for (const auto& c : d.crossings)
+                where << QObject::tr("%1 mm em x = %2 m, sob a %3").arg(number(c.loss * 1000, 1), number(c.x, 2), QString::fromStdString(m.elementNames({c.over})));
+            add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Barras de cima mais baixas no apoio: %1.").arg(where.join("; ")),
+                QObject::tr("Onde duas vigas se cruzam, as barras de cima de uma passam por baixo das da outra. Antes a altura útil era a inteira nas duas."));
+        }
+        if (d.most[0] || d.most[1])
+            add(Level::Steel, id, QObject::tr("Menos barras por camada."), QObject::tr("O arranjo anterior não passava entre as barras do pilar."));
+    }
     for (const auto& [id, d] : document.columnDesigns()) {
+        if (rules >= 36) break;
         if (!m.details().count(id) || !d.errors.empty()) continue;
         QStringList taller;
         for (std::size_t i = 0; i < d.lances.size(); ++i) {
@@ -49,6 +62,7 @@ std::vector<Change> changesOf(const Document& document) {
                 QObject::tr("Antes todas subiam retas para o lance seguinte, mesmo sem caber na seção de cima."));
     }
     for (const auto& [id, d] : document.designs()) {
+        if (rules >= 36) break;
         if (!m.details().count(id) || !d.errors.empty()) continue;
         for (const auto& a : d.anchors) {
             const QString where = QObject::tr("%1 (x = %2 m)").arg(QString::fromStdString(m.elementNames({a.element})), number(a.x, 2));
@@ -82,18 +96,19 @@ std::vector<Change> changesOf(const Document& document) {
 ChangesDialog::ChangesDialog(const Document& document, QWidget* parent) : QDialog(parent) {
     setObjectName("changesDialog");
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("O que a versão 0.36.0 mudou neste projeto"));
+    setWindowTitle(tr("O que as regras de armação mudaram neste projeto"));
     QSize size(980, 560);
     if (const auto* display = screen()) size = size.boundedTo(display->availableGeometry().size() - QSize(40, 60));
     resize(size);
-    const auto list = changesOf(document);
+    const int rules = document.project().rules;
+    const auto list = changesOf(document, rules < persistence::kDetailingRules ? rules : 0);
     count_ = static_cast<int>(list.size());
     int fails = 0, safety = 0;
     for (const auto& c : list) fails += c.level == Change::Level::Fails, safety += c.level == Change::Level::Safety;
     auto* text = new QLabel(tr("Este projeto foi gravado com regras de armação anteriores e acabou de ser recalculado com as de agora. "
                                "<b>%1 item(ns) deixaram de passar</b>, %2 mudaram por correção a favor da segurança e %3 só na armação. "
                                "Nada do que você desenhou foi alterado. Depois de salvar, este aviso não aparece mais; a lista continua em "
-                               "Analisar > O que mudou na 0.36.0.").arg(fails).arg(safety).arg(count_ - fails - safety));
+                               "Analisar > O que mudou na armação.").arg(fails).arg(safety).arg(count_ - fails - safety));
     text->setWordWrap(true);
     text->setObjectName("changesSummary");
     auto* tree = new QTreeWidget;

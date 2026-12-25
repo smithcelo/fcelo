@@ -137,7 +137,7 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             out.footingsFailing.push_back(id);
             continue;
         }
-        out.footingSteelMass += d.steelMass;
+        out.footingSteelMass += d.steelMass + d.starterMass;
     }
     for (const auto& d : stairs) {
         if (!d.ok()) out.stairsFailing.push_back(d.id);

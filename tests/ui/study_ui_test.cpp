@@ -214,7 +214,7 @@ TEST(CostStudy, BuildingGetsCheaperAndStillPasses) {
     }
     for (const auto& [id, x] : other.footingDesigns()) {
         EXPECT_TRUE(x.ok()) << id;
-        steel += x.steelMass;
+        steel += x.steelMass + x.starterMass;
     }
     for (const auto& x : other.slabDesigns()) {
         EXPECT_TRUE(x.ok()) << x.id;

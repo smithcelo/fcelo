@@ -23,15 +23,6 @@ std::pair<double, double> extent(const std::vector<std::array<double, 2>>& outli
     return {low, high};
 }
 
-// Traço de interrupção numa peça que continua.
-void broken(Drawing& d, Point a, Point b) {
-    const Point c{(a.x + b.x) / 2, (a.y + b.y) / 2};
-    const double length = std::hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / length, uy = (b.y - a.y) / length, s = mm(1.2);
-    d.paths.push_back({Layer::Dimension,
-                       {{a.x - ux * s, a.y - uy * s}, {c.x - ux * s, c.y - uy * s}, {c.x - uy * s, c.y + ux * s}, {c.x + uy * s, c.y - ux * s},
-                        {c.x + ux * s, c.y + uy * s}, {b.x + ux * s, b.y + uy * s}}, false, false});
-}
-
 // Rótulos em coluna, sem se cobrirem, com um traço até o que nomeiam.
 struct Label { double y; double x; std::string text; };
 void column(Drawing& d, std::vector<Label> labels, double x) {
@@ -302,7 +293,31 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
                        (anchor.hairpins ? ", com grampos" : anchor.ok ? "" : ": NÃO ANCORA"));
     }
     if (left && right) text.push_back("As barras de baixo que chegam ao apoio passam direto por ele.");
-    if (crossed) text.push_back("Onde as barras de cima se cruzam, as da viga mais armada ficam por cima.");
+    if (crossed) {
+        // Quem passa por cima, como o cálculo considerou.
+        bool under = false;
+        for (const auto& c : d.crossings)
+            if (std::abs(c.x - s.x) < 1e-6) {
+                under = true;
+                text.push_back("As barras de cima passam por baixo das da " + m.elementNames({c.over}) + ": descem " + plain(c.loss * 1000) +
+                               " mm, já descontados no cálculo.");
+            }
+        for (const auto& [id, other] : *data.beams) {
+            if (under || id == beam) continue;
+            for (const auto& c : other.crossings)
+                if (std::find(d.elements.begin(), d.elements.end(), c.over) != d.elements.end() &&
+                    (m.elements().at(c.over).start == node || m.elements().at(c.over).end == node) &&
+                    std::any_of(other.elements.begin(), other.elements.end(), [&](int e) { return m.elements().at(e).start == node || m.elements().at(e).end == node; })) {
+                    text.push_back("As barras de cima passam por cima das da " + m.elementNames(other.elements) + ".");
+                    under = true;
+                    break;
+                }
+        }
+    }
+    for (const auto& j : concrete::jointShears(m, m.details().at(beam), d))
+        if (j.support == support)
+            text.push_back("Cortante no nó (critério do ACI 318): " + plain(j.force / 1e3) + " kN, resiste a " + plain(j.resistance / 1e3) + " kN" +
+                           (j.ok() ? "." : ": NÃO ATENDE."));
     for (std::size_t i = text.size(); i-- > 0; y += mm(4)) write(out, {whole.x0, y}, text[i], kSmall);
     write(out, {whole.x0, y + mm(1)}, nodeName(data, beam, support), kNormal);
     return out;

@@ -317,6 +317,7 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
     // Arranque do pilar: ancoragem reta, em boa aderência, dentro da altura útil.
     out.starter = loads.starter > 0 ? loads.starter : 0.0125;
     out.anchorage = concrete::anchorageLength(p, out.starter, true);
+    out.reach = inner;
     if (loads.starter <= 0)
         out.notes.push_back("O pilar ainda não foi detalhado: a altura foi conferida para arranques de 12,5 mm.");
     if (inner < out.anchorage - 1e-6)

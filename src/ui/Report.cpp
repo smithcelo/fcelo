@@ -181,7 +181,7 @@ QString beamSections(const Document& doc) {
                                   : a.sheltered ? QString("gancho; 7 cm ou mais de concreto ao lado") : QString("gancho")});
             out += "</table>";
         }
-        out += hangingsHtml(m, d) + serviceHtml(m, d);
+        out += jointShearHtml(m, found->second, d) + hangingsHtml(m, d) + serviceHtml(m, d);
         for (const auto& note : d.notes) out += "<p><i>" + QString::fromStdString(note).toHtmlEscaped() + "</i></p>";
     }
     return out;
@@ -817,6 +817,16 @@ QString resultsCsv(const Document& doc) {
                       num(f.pileLoad / 1000, 1), QString::fromStdString(bar.place), QString::number(bar.quantity), trimmed(bar.diameter * 1000),
                       num(bar.spacing * 100, 1), num(bar.length, 2), num(bar.mass(), 2), d.ok() ? "atende" : "não atende"});
         }
+    }
+
+    if (std::any_of(doc.footingDesigns().begin(), doc.footingDesigns().end(), [](const auto& d) { return !d.second.starters.empty(); })) {
+        title("ARRANQUES DOS PILARES");
+        line({"Fundação", "Pilar", "Barras", "Bitola (mm)", "Dentro da fundação (cm)", "Pé (cm)", "Traspasse (cm)", "Comprimento (m)", "Estribos",
+              "Bitola do estribo (mm)"});
+        for (const auto& [id, d] : doc.footingDesigns())
+            for (const auto& s : d.starters)
+                line({QString::fromStdString(foundations::nameOf(m.footings().at(id))), name(m, s.column), QString::number(s.bars), trimmed(s.diameter * 1000),
+                      num(s.down * 100, 0), num(s.leg * 100, 0), num(s.up * 100, 0), num(s.length(), 2), QString::number(s.stirrups), trimmed(s.phiStirrup * 1000)});
     }
 
     const auto t = doc.takeoff();

@@ -150,3 +150,26 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Exemplos feitos à mão nos testes: centro de gravidade das camadas, ancoragem do φ20 em pilares de 14,
   30 e 60 cm, λ de um andar com seção que muda, momento e flecha do pilar com face alinhada, viga com
   trechos rígidos e suspensão com topos em níveis diferentes (`tests/unit/node_test.cpp`).
+
+## Nós, arranques e planta de locação (0.37.0)
+
+- Cortante no nó: Alva, tese na EESC-USP (2004),
+  https://producaocientifica.eesc.usp.br/producao/2004DO_GersonMoacyrSisniegasAlva.pdf: força no nó,
+  coeficientes 24, 20 e 15 com 0,083√fc, larguras efetivas, e a falta de um modelo na NBR 6118.
+  Tabela do ACI 318-19 (24, 20, 15 e 12; φ = 0,75; confinamento com 3/4 da face):
+  https://support.tekla.com/doc/tekla-structural-designer/2021/ref_aci31819beamcolumnjointshear e
+  https://help.idecad.com/ideCAD/joint-shear-strength. Não conferi o texto oficial do ACI. fck entra
+  no lugar de f'c.
+- Arranques: Bastos, UNESP, Sapatas e Blocos de fundação (altura útil maior que a ancoragem da
+  armadura do pilar; arranque como barra de espera, emendada por traspasse):
+  https://wwwp.feb.unesp.br/pbastos/concreto3/Sapatas.pdf e
+  https://wwwp.feb.unesp.br/pbastos/concreto3/Blocos.pdf. Pé dobrado ("patinha") conforme a altura:
+  manual do TQS, https://docs.tqs.com.br/Docs/PrintAllReport/641048165. Pé apoiado na malha e estribos
+  iguais aos do pilar: https://triferitu.com.br/armadura-de-arranque/ (texto de fornecedor).
+- O comprimento do pé (10φ, no mínimo 10 cm, de 5 em 5) é escolha construtiva do programa; não achei
+  regra da norma para ele.
+- Planta de locação: quadros com seção, coordenadas, eixos e carga por pilar como nos projetos
+  públicos do Novo PAC e da Prefeitura de Sobral, e a apostila de Corrêa, UFRJ,
+  https://pantheon.ufrj.br/bitstream/11422/8118/3/apostila%2016%20DTC%20funda%c3%a7%c3%b5es.pdf.
+- Preço de partida do enchimento das treliçadas (R$ 300/m³): estimativa, sem fonte conferida. Troque
+  pelo da obra.

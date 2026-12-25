@@ -241,6 +241,11 @@ TEST(NodeUi, OldProjectsListWhatChangedOnce) {
         EXPECT_EQ(list->topLevelItemCount(), dialog->count());
         shot(dialog, "o-que-mudou");
         const auto changes = changesOf(s.doc());
+        // Só as da 0.37.0 para quem já tinha gravado na 0.36.0.
+        const auto newer = changesOf(s.doc(), 36);
+        EXPECT_LT(newer.size(), changes.size());
+        EXPECT_TRUE(std::any_of(newer.begin(), newer.end(), [](const Change& c) { return c.what.contains("Barras de cima mais baixas"); }));
+        EXPECT_FALSE(std::any_of(newer.begin(), newer.end(), [](const Change& c) { return c.what.contains("arranque") || c.what.contains("ancora"); }));
         // Os quatro pilares têm barras que param ou arranques na mudança de seção.
         EXPECT_GE(std::count_if(changes.begin(), changes.end(), [](const Change& c) { return c.what.contains("arranque"); }), 4);
         // Dois cliques levam à peça.
@@ -272,8 +277,13 @@ TEST(NodeUi, SheetsAndReportBringNodesAndPassages) {
     EXPECT_TRUE(std::any_of(sheets.begin(), sheets.end(), [](const auto& sheet) { return sheet.title.find("DETALHES DOS NÓS") == 0; }));
     EXPECT_TRUE(holds("Passagem na cota 3,00 m"));
     EXPECT_TRUE(holds("arranques"));
+    // Quem passa por cima no nó e o cortante dele.
+    EXPECT_TRUE(holds("As barras de cima passam por baixo das da V"));
+    EXPECT_TRUE(holds("As barras de cima passam por cima das da V"));
+    EXPECT_TRUE(holds("Cortante no nó (critério do ACI 318)"));
     const QString report = reportHtml(s.doc(), {}, 700);
     EXPECT_TRUE(report.contains("Ancoragem nas pontas"));
+    EXPECT_TRUE(report.contains("Cortante nos nós com os pilares"));
     EXPECT_TRUE(report.contains(QString::fromUtf8("Passagens de um lance ao de cima")));
 }
 

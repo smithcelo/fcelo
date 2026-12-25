@@ -626,7 +626,7 @@ void MainWindow::buildActions() {
         if (document_->solved()) showPlot(plot);
     });
     analyzeMenu->addAction(widthAction_);
-    auto* changes = action(tr("O que mudou na 0.36.0..."), "actionChanges", {}, [this] { showChanges(); });
+    auto* changes = action(tr("O que mudou na armação..."), "actionChanges", {}, [this] { showChanges(); });
     changes->setToolTip(tr("As peças detalhadas em que as regras de armação desta versão mudam o resultado, e por quê."));
     analyzeMenu->addAction(changes);
     syncAnalysis();
@@ -1454,7 +1454,7 @@ void MainWindow::showResults() {
         warned_ != document_->filePath()) {
         warned_ = document_->filePath();
         QTimer::singleShot(0, this, [this] {
-            if (document_->solved() && !changesOf(*document_).empty()) showChanges();
+            if (document_->solved() && !changesOf(*document_, document_->project().rules).empty()) showChanges();
         });
     }
     updateShown();

@@ -1,3 +1,4 @@
+#include "core/foundations/Starters.h"
 #include "ui/Document.h"
 
 #include "core/concrete/Node.h"
@@ -888,6 +889,7 @@ const std::map<int, foundations::FootingDesign>& Document::footingDesigns() cons
         for (const auto& [id, f] : project_.model.footings()) {
             auto design = foundations::designFooting(project_.model, f, footingLoads(project_.model, f));
             if (!blocked.empty() && design.errors.empty()) design.errors.push_back(blocked);
+            foundations::addStarters(project_.model, f, columns_, design);
             footingDesigns_->emplace(id, std::move(design));
         }
         foundations::shareSliding(project_.model, *footingDesigns_);
@@ -1124,6 +1126,20 @@ bool Document::setPurchase(const concrete::Purchase& purchase) {
     settingsModified_ = true;
     emit changed();
     return true;
+}
+
+std::map<int, std::array<double, 2>> Document::columnFeet() const {
+    std::map<int, std::array<double, 2>> feet;
+    if (!solved()) return feet;
+    for (const auto& [node, support] : project_.model.supports()) {
+        int column = 0;
+        if (!foundations::checkNode(project_.model, node, &column).empty()) continue;
+        const auto loads = footingLoads(node, column);
+        if (loads.soil.empty()) continue;
+        auto& range = feet[node] = {-1e30, 1e30};
+        for (const auto& c : loads.soil) range[0] = std::max(range[0], c.reaction[2]), range[1] = std::min(range[1], c.reaction[2]);
+    }
+    return feet;
 }
 
 concrete::Takeoff Document::takeoff() const {
