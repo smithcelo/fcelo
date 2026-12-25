@@ -3272,6 +3272,83 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "DIM-002",
+      "name": "Otimização do custo do prédio inteiro",
+      "description": "Seções, lajes, classe do concreto e fundações, com o prédio recalculado a cada troca.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.35.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-002-01",
+        "T-DIM-002-02",
+        "T-DIM-002-03",
+        "T-DIM-002-04",
+        "T-DIM-002-05",
+        "T-DIM-002-06",
+        "T-DIM-002-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-003",
+      "name": "Janela e relatório do estudo de custo",
+      "description": "Onde está o dinheiro, comparações, aplicar com desfazer e PDF.",
+      "category": "Interface",
+      "introducedIn": "0.35.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-004",
+      "name": "Poucas seções diferentes em prédios grandes",
+      "description": "Custo para cada número de seções.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.35.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-004-01",
+        "T-DIM-004-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-005",
+      "name": "Dimensionamento mais rápido",
+      "description": "Busca da linha neutra em menos passos, com o mesmo resultado.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.35.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-005-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-026",
+      "name": "Conferência do usuário da 0.35.0",
+      "description": "Estudo de custo conferido no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.35.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-026-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

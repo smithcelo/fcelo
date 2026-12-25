@@ -29,7 +29,8 @@ viga) calculadas por malha, e giro 3D mais leve (0.31.0). Lajes treliçadas e ne
 armadura nas bordas das maciças (0.32.0). Pilar circular, em L e pilar-parede, e regra do
 meio do pilar corrigida por apostilas de universidades (0.33.0). Blocos sobre estacas, sapata
 de divisa e associada, vigas baldrame, teclas das vistas no 3D, botão do painel de
-propriedades e rolagem no detalhamento (0.34.0).
+propriedades e rolagem no detalhamento (0.34.0). Otimização do custo do prédio inteiro, com o
+prédio recalculado a cada troca, e dimensionamento de pilares e vigas mais rápido (0.35.0).
 
 Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
 funções novas antes disso.

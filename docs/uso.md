@@ -862,7 +862,38 @@ SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)
     seções novas mudam os esforços. Se disser, sugira de novo. Um Ctrl+Z desfaz tudo.
   Só concreto C20 a C50, de seção retangular ou quadrada: pilares circulares e em L ficam
   de fora da sugestão e são detalhados um a um (D). A sugestão não olha
-  arquitetura, vento no topo nem γz: confira os Resultados depois de aplicar.
+  arquitetura, vento no topo nem γz: confira os Resultados depois de aplicar. Para isso
+  existe o estudo do prédio inteiro, logo abaixo.
+
+OTIMIZAR O CUSTO DO PRÉDIO (Ctrl+Shift+D)
+  Analisar > Otimizar o custo do prédio. Trabalha numa cópia: o projeto só muda em
+  "Aplicar ao projeto", e um Ctrl+Z desfaz tudo.
+  - O que muda: altura das vigas (e largura, se você liberar), seção dos pilares, espessura
+    das lajes maciças, classe do concreto e medidas das fundações.
+  - A cada troca o prédio inteiro é recalculado, porque seções novas mudam os esforços das
+    outras peças. Uma solução só substitui a anterior se nada novo reprova e o custo cai.
+    Entram todas as verificações do programa: vigas, pilares, lajes, escadas, fundações,
+    vento (H/1700 e H/850) e γz (até 1,10 no cálculo de 1ª ordem e 1,30 com P-Delta).
+  - Se o projeto já tem peças que não atendem, resolver isso vem antes de economizar.
+  - "Altura máx. das vigas" começa na maior altura de hoje: portas, janelas e pé-direito
+    continuam cabendo. "Laje mínima" evita laje fina demais para ruído e vibração.
+  - "Seções de viga" e "de pilar": quantas seções diferentes você aceita na obra. Se o
+    limite não couber (vigas de larguras diferentes, por exemplo), fica o menor possível.
+  - Lajes de mesma espessura e mesmas cargas mudam juntas.
+  - Preços: ponha os da sua obra. O concreto encarece a cada 5 MPa; o valor de partida vem do
+    SINAPI de 10/2026.
+  - "Busca fina": tempo máximo para testar trocas uma a uma depois da busca principal. "Parar
+    e usar o que achou" vale a qualquer hora.
+  Abas: Resumo (onde está o dinheiro, antes e depois), Peças (cada seção), Comparações (classe
+  do concreto, custo por número de seções e preços 20% maiores e menores) e Andamento.
+  "Salvar em PDF" grava o estudo.
+  Antes de usar: lance o vento e ligue as combinações. Sem vento o estudo escolhe pilares
+  pequenos demais, e avisa.
+  Não muda: posição de pilares e vigas, largura e cobrimento por conta própria, lajes
+  treliçadas e nervuradas, escadas, pilares circulares e em L (verificados, mas mantidos),
+  número de estacas. Não entram no custo: emendas do aço, perdas de corte, escoramento,
+  escavação e estacas. A solução é a melhor entre as testadas, não uma prova de que não há
+  outra mais barata.
 
 O QUE O DETALHAMENTO FAZ E NÃO FAZ
   Vigas. Base: NBR 6118:2023, flexão simples e composta, cortante (modelo I),

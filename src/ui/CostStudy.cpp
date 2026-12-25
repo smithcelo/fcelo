@@ -156,7 +156,8 @@ private:
     State slender(const State& from, double share) const;
     void pinFor(const State& now, const StudyPoint& here);
     // Troca tudo de uma vez pela melhor escolha, recalcula e repete até as seções pararem de mudar.
-    void settle(State& best, StudyPoint& point, const std::string& stage);
+    // near: o ponto de partida já é bom, e a primeira rodada olha só as promissoras.
+    void settle(State& best, StudyPoint& point, const std::string& stage, bool near = false);
     bool refine(State& best, StudyPoint& point);
     std::vector<Move> moves(const State& now);
     void review(const State& best, StudyResult& out);
@@ -745,7 +746,7 @@ void Study::pinFor(const State& now, const StudyPoint& here) {
     }
 }
 
-void Study::settle(State& best, StudyPoint& point, const std::string& stage) {
+void Study::settle(State& best, StudyPoint& point, const std::string& stage, bool near) {
     for (auto& item : items_) item.release();
     for (auto& g : groups_) g.banned.clear();
     State now = best;
@@ -753,6 +754,9 @@ void Study::settle(State& best, StudyPoint& point, const std::string& stage) {
     point = here;
     std::vector<State> seen{now};
     bool confirm = false;
+    constexpr auto kMany = std::numeric_limits<std::size_t>::max();
+    Merit reached{kMany, kMany, kNever};  // a melhor desde a partida, sem contá-la
+    int idle = 0;
     for (int round = 1; round <= 30; ++round) {
         if (std::chrono::steady_clock::now() > deadline_) return;
         if (!tell(stage + ", rodada " + std::to_string(round), &point)) return;
@@ -761,10 +765,11 @@ void Study::settle(State& best, StudyPoint& point, const std::string& stage) {
         for (auto& item : items_) item.table.clear();
         // Da segunda rodada em diante bastam as promissoras; ao parar de mudar, a busca completa
         // confirma ou recomeça.
-        next.shapes = pick(now, round == 1 || confirm ? Reach::Full : Reach::Short);
+        const bool full = confirm || (round == 1 && !near);
+        next.shapes = pick(now, full ? Reach::Full : Reach::Short);
         if (stop_) return;
         if (next == now) {
-            if (round == 1 || confirm) return;
+            if (full) return;
             confirm = true;
             continue;
         }
@@ -782,6 +787,9 @@ void Study::settle(State& best, StudyPoint& point, const std::string& stage) {
         seen.push_back(now);
         here = evaluate(now);
         if (meritOf(here) < meritOf(point)) best = now, point = here;
+        // Poucas peças se revezando não melhoram mais nada: ficam para a busca fina.
+        if (const Merit merit = meritOf(here); merit < reached) reached = merit, idle = 0;
+        else if (++idle >= 5) return;
         // Passou com os esforços de antes e reprovou com os da troca: na segunda vez, não volta
         // nesta busca.
         std::set<std::string> failing;
@@ -1058,8 +1066,10 @@ StudyResult Study::run() {
         s.fck = fck;
         StudyPoint p;
         const std::string stage = "Trocando seções, C" + std::to_string(shown);
-        settle(s, p, stage);
-        if (set_.columns && !stop_) {
+        // As classes seguintes partem da solução da anterior.
+        const bool opening = out.classes.empty();
+        settle(s, p, stage, !opening);
+        if (set_.columns && opening && !stop_) {
             State t = slender(s, 0);
             StudyPoint q;
             settle(t, q, stage + ", partindo de pilares esbeltos");

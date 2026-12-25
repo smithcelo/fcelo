@@ -5810,6 +5810,126 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.34.0)"
+    },
+    {
+      "id": "T-DIM-002-01",
+      "name": "Contra todas as combinações",
+      "objective": "Contra todas as combinações",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.FindsTheExhaustiveMinimumOnSmallFrames",
+      "criterion": "Cinco pórticos por força bruta: no máximo 2% acima do mínimo e 0,5% na média",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-02",
+      "name": "Prédio mais barato que atende",
+      "objective": "Prédio mais barato que atende",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.BuildingGetsCheaperAndStillPasses",
+      "criterion": "A solução aberta à parte atende e tem o mesmo aço e concreto; o projeto não muda",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-03",
+      "name": "Limites pedidos",
+      "objective": "Limites pedidos",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.RespectsTheLimitsGiven",
+      "criterion": "Altura, largura, laje mínima, número de seções e o que não pode mudar",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-04",
+      "name": "γz e vento",
+      "objective": "γz e vento",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.KeepsTheBuildingStable",
+      "criterion": "γz até 1,10 em 1ª ordem e deslocamento dentro do limite",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-05",
+      "name": "Classe do concreto",
+      "objective": "Classe do concreto",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.ConcreteClassFollowsItsPrice",
+      "criterion": "Sobe se for de graça e fica se for cara",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-06",
+      "name": "Atender antes de economizar",
+      "objective": "Atender antes de economizar",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.FixesWhatFailsBeforeSaving",
+      "criterion": "Projeto que reprova sai atendendo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-07",
+      "name": "Parar no meio",
+      "objective": "Parar no meio",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.StopsWithTheBestSoFar",
+      "criterion": "Devolve a melhor até ali, que atende; projeto vazio explica",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-003-01",
+      "name": "Janela do estudo",
+      "objective": "Janela do estudo",
+      "type": "interface",
+      "featureId": "DIM-003",
+      "gtest": "CostStudy.DialogRunsAppliesAndUndoes",
+      "criterion": "Roda sem travar, aplica num passo de desfazer, recusa projeto alterado e grava o PDF",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-004-01",
+      "name": "Contra todas as combinações",
+      "objective": "Contra todas as combinações",
+      "type": "unitario",
+      "featureId": "DIM-004",
+      "gtest": "FewTypes.CloseToEveryCombination",
+      "criterion": "Até 4 seções: no máximo 2% acima e igual em pelo menos 80% dos casos",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-004-02",
+      "name": "Nenhuma peça sem seção",
+      "objective": "Nenhuma peça sem seção",
+      "type": "unitario",
+      "featureId": "DIM-004",
+      "gtest": "FewTypes.NeverLeavesAMemberWithoutSection",
+      "criterion": "Para no menor número que atende todas",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-005-01",
+      "name": "Igual à bissecção pura",
+      "objective": "Igual à bissecção pura",
+      "type": "regressao",
+      "featureId": "DIM-005",
+      "gtest": "SectionSpeed.SameAsPlainBisection",
+      "criterion": "60 seções sorteadas, diferença menor que 1e-5",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-VAL-026-01",
+      "name": "Abrir o exemplo com vento, rodar o estudo, aplicar, desfazer e salvar o PDF",
+      "objective": "Abrir o exemplo com vento, rodar o estudo, aplicar, desfazer e salvar o PDF",
+      "type": "manual",
+      "featureId": "VAL-026",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
     }
   ]
 }

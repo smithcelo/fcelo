@@ -105,3 +105,25 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
     (+708 kN·m).
 - A viga de rigidez e a de equilíbrio são calculadas como barras, apoiadas nos pilares e
   empurradas pelo solo, com a tensão em plano.
+
+## Otimização do prédio (0.35.0)
+
+- Método: ponto fixo (dimensiona todas as seções com os esforços atuais, escolhe as mais baratas,
+  recalcula o prédio e repete), de mais de um ponto de partida, seguido de trocas uma a uma e em
+  dupla (viga e seus pilares), cada uma com o prédio inteiro recalculado. Uma seção só deixa de
+  ser dimensionada quando concreto, fôrma e aço mínimo já custam mais que a melhor da peça: não
+  se perde solução. Não é prova de mínimo global.
+- Conferência por força bruta, com um programa à parte que testa todas as combinações de altura:
+  25 pórticos de um vão sorteados (vãos de 3 a 8 m, 10 a 45 kN/m). Em 18 a solução é a mesma; nos
+  outros, a diferença média é de 1,2% e a maior, 3,9%. Em 4 pórticos de dois vãos, 3 iguais e 1 a
+  1,3%. Partindo só do projeto dado, sem os outros
+  pontos de partida, a diferença chegava a 22%: pilar rígido puxa momento e pede mais seção.
+  Cinco desses pórticos estão nos testes.
+- Trabalhos brasileiros com o mesmo problema, por outras buscas (só para situar; nenhum número foi
+  copiado): Reginato e Kripka, vigas de edifícios com recozimento simulado,
+  https://revistas.uepg.br/index.php/ret/article/download/12002/209209210173/209209212633;
+  Silva Junior, UFPE, pórticos planos com algoritmo genético,
+  https://repositorio.ufpe.br/bitstream/123456789/48094/1/DISSERTA%c3%87%c3%83O%20%20Geovane%20Sercundes%20da%20Silva%20Junior.pdf.
+- Diferença de preço entre classes de concreto: SINAPI de 10/2026, média nacional, sem
+  bombeamento: C25 a R$ 511,52, C35 a R$ 545,62 e C40 a R$ 569,18 por m³
+  (https://orcamentor.com/insumo/34493/, /34495/ e /34496/). Dá cerca de R$ 20 a cada 5 MPa.
