@@ -74,6 +74,20 @@ SlabSteel chooseBars(SlabSteel out, double forced, double h) {
     return out;
 }
 
+SlabSteel chooseColumnBars(SlabSteel out, double forced, double h) {
+    for (double phi : {0.008, 0.010, 0.0125, 0.016, 0.020}) {
+        if (forced > 0 && phi < forced - 1e-6) continue;
+        if (phi > h / 8 + 1e-9) break;
+        const double spacing = std::floor(std::min(concrete::barArea(phi) / out.required, 0.20) * 200 + 1e-6) / 200;
+        out.diameter = phi;
+        if (spacing < 0.08 - 1e-9) continue;
+        out.spacing = spacing;
+        out.provided = concrete::barArea(phi) / spacing;
+        break;
+    }
+    return out;
+}
+
 namespace {
 void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, bool edgeSteel) {
     const auto& material = m.materials().at(slab.material);
@@ -453,7 +467,8 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
         if (slab.ribbed()) continue;  // os limites delas são os da capa e da nervura
         // Espessuras mínimas (13.2.4.1): 8 cm em piso, 7 cm em cobertura.
         // Nos balanços, 10 cm.
-        const double least = d.cantilever ? 0.10 : d.rect.z >= top - 1e-6 ? 0.07 : 0.08;
+        // Apoiada direto em pilares, 16 cm.
+        const double least = !d.columns.empty() ? 0.16 : d.cantilever ? 0.10 : d.rect.z >= top - 1e-6 ? 0.07 : 0.08;
         if (slab.thickness < least - 1e-9)
             d.failures.push_back("Espessura abaixo do mínimo da norma (" + fixed(least * 100, 0) + " cm).");
     }

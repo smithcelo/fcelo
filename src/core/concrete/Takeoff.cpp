@@ -131,6 +131,21 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             continue;
         }
         out.slabSteelMass += d.steelMass;
+        for (const auto& c : d.columns) {
+            const auto& studs = c.result.studs;
+            if (!studs.layers) continue;
+            // Comprados prontos: ficam fora da lista de corte.
+            const auto text = [](double v) {
+                std::string t = std::to_string(static_cast<int>(std::lround(v * 10)));
+                const std::string tenth = t.substr(t.size() - 1);
+                t.resize(t.size() - 1);
+                return (t.empty() ? "0" : t) + (tenth == "0" ? "" : "," + tenth);
+            };
+            const std::string name = "Conector de punção φ" + text(studs.diameter * 1000) + " × " + text(studs.height * 100) + " cm";
+            auto found = std::find_if(out.supplies.begin(), out.supplies.end(), [&](const Supply& s) { return s.name == name; });
+            if (found == out.supplies.end()) found = out.supplies.insert(out.supplies.end(), {name, "un", 0, 0});
+            found->quantity += studs.count(), found->mass += studs.mass();
+        }
     }
     for (const auto& [id, d] : footings) {
         if (!d.ok()) {

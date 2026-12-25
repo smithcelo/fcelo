@@ -565,6 +565,20 @@ std::shared_ptr<const FloorSolution> solve(const StructuralModel& m, double z, b
             }
         }
 
+    for (int n : out.pillars) {
+        FloorSolution::Pillar p;
+        p.grid = n;
+        if (const auto at = frameAt.find(n); at != frameAt.end()) p.node = at->second;
+        if (const auto got = total.find(n); got != total.end())
+            for (int c = 0; c < cases; ++c) {
+                const auto k = static_cast<std::size_t>(3 * c);
+                const std::array<double, 3> v{got->second[k], got->second[k + 1], got->second[k + 2]};
+                if (c < kFloorCases) p.given[static_cast<std::size_t>(c)] = v;
+                else p.live.push_back(v);
+            }
+        out.columns.push_back(std::move(p));
+    }
+
     // Linhas de apoio das lajes.
     const auto run = [&](bool alongX) {
         const int lanes = alongX ? ny + 1 : nx + 1, steps = alongX ? nx : ny;
@@ -689,6 +703,15 @@ std::shared_ptr<const FloorSolution> solve(const StructuralModel& m, double z, b
     }
     return result;
 }
+}
+
+int FloorSolution::slabAt(double x, double y) const {
+    if (xs.size() < 2 || ys.size() < 2 || x < xs.front() || x > xs.back() || y < ys.front() || y > ys.back()) return 0;
+    const auto cell = [](const std::vector<double>& v, double at) {
+        const auto i = std::upper_bound(v.begin(), v.end(), at) - v.begin() - 1;
+        return static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(i, 0, static_cast<std::ptrdiff_t>(v.size()) - 2));
+    };
+    return owner[cell(ys, y) * (xs.size() - 1) + cell(xs, x)];
 }
 
 std::shared_ptr<const FloorSolution> solveFloor(const StructuralModel& m, double z, bool selfWeight, const MeshOptions& mesh) {

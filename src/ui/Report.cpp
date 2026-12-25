@@ -766,6 +766,21 @@ QString resultsCsv(const Document& doc) {
                       num(s.length, 2), num(s.mass, 2)});
     }
 
+    if (std::any_of(doc.slabDesigns().begin(), doc.slabDesigns().end(), [](const auto& d) { return !d.columns.empty(); })) {
+        title("PUNÇÃO NAS LAJES");
+        line({"Laje", "Pilar", "Posição", "FSd (kN)", "d (cm)", "rho (%)", "tSd C (MPa)", "tRd2 (MPa)", "tSd C' (MPa)", "tRd1 (MPa)", "Linhas", "Conectores por linha",
+              "Bitola (mm)", "tSd C'' (MPa)", "As colapso (cm2)", "As pedida (cm2)", "Situação"});
+        for (const auto& d : doc.slabDesigns())
+            for (const auto& c : d.columns) {
+                const auto& r = c.result;
+                line({QString("L%1").arg(d.id), c.element ? name(m, c.element) : QString(),
+                      r.place == slabs::ColumnPlace::Inner ? "interno" : r.place == slabs::ColumnPlace::Edge ? "borda" : "canto", num(r.force / 1000, 1), num(r.d * 100, 1),
+                      num(r.rho * 100, 2), num(r.tauFace / 1e6, 2), num(r.limitFace / 1e6, 2), num(r.tau / 1e6, 2), num(r.plain / 1e6, 2), QString::number(r.studs.layers),
+                      QString::number(r.studs.each), r.studs.layers ? trimmed(r.studs.diameter * 1000) : QString(), r.studs.layers ? num(r.tauOuter / 1e6, 2) : QString(),
+                      num(c.crossing * 1e4, 2), num(c.integrity * 1e4, 2), r.failures.empty() ? "atende" : "não atende"});
+            }
+    }
+
     if (!m.stairs().empty()) {
         title("ESCADAS");
         line({"Escada", "Lance", "Vão (m)", "h (cm)", "Md (kN.m/m)", "As (cm2/m)", "Bitola (mm)", "Espaçamento (cm)", "Flecha (mm)",

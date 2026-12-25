@@ -69,7 +69,7 @@ private:
     int current_ = 0;
     bool filling_ = false;
     QComboBox *material_, *psi_, *phi_, *quantity_;
-    QLineEdit *thickness_, *finishes_, *live_, *cover_, *edge_;
+    QLineEdit *thickness_, *finishes_, *live_, *cover_, *edge_, *beyond_;
     QCheckBox *irregular_, *mesh_, *edges_, *continuous_;
     QFormLayout* form_;
     // Só nas treliçadas e nervuradas.

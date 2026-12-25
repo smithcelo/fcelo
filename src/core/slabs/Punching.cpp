@@ -110,7 +110,7 @@ Edges edgesOf(const PunchingInput& in, double distance) {
 }
 
 // O contorno com as bordas livres: reduced encurta os lados perpendiculares à borda.
-Contour measure(const PunchingInput& in, double distance, const std::array<bool, 4>& free, bool reduced) {
+Contour measure(const PunchingInput& in, double distance, const std::array<bool, 4>& free, bool reduced, std::vector<Sample>* kept = nullptr) {
     Contour out;
     out.distance = distance;
     const auto low = in.column.low(), high = in.column.high();
@@ -140,6 +140,7 @@ Contour measure(const PunchingInput& in, double distance, const std::array<bool,
             out.cut += s.length;
             continue;
         }
+        if (kept) kept->push_back(s);
         out.length += s.length;
         out.modulus[0] += std::abs(s.x) * s.length, out.modulus[1] += std::abs(s.y) * s.length;
         out.offset[0] += s.x * s.length, out.offset[1] += s.y * s.length;
@@ -252,6 +253,22 @@ Contour contourAt(const PunchingInput& in, double distance) {
     const auto edges = edgesOf(in, std::max(2 * in.d, distance));
     Contour out = measure(in, distance, edges.free, true);
     out.modulus = measure(in, distance, edges.free, false).modulus;
+    return out;
+}
+
+std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance) {
+    std::vector<Sample> kept;
+    measure(in, distance, edgesOf(in, std::max(2 * in.d, distance)).free, true, &kept);
+    std::vector<std::vector<Point2>> out;
+    const auto apart = [](const Sample& a, const Sample& b) { return std::hypot(a.x - b.x, a.y - b.y) > 2 * (a.length + b.length); };
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        if (!i || apart(kept[i - 1], kept[i])) out.emplace_back();
+        out.back().push_back({kept[i].x, kept[i].y});
+    }
+    if (kept.size() > 1 && !apart(kept.back(), kept.front())) {
+        if (out.size() == 1) out.front().push_back(out.front().front());
+        else out.back().insert(out.back().end(), out.front().begin(), out.front().end()), out.erase(out.begin());
+    }
     return out;
 }
 

@@ -484,6 +484,8 @@ QString slabSteelPlace(const slabs::SlabSteel& s) {
     if (s.placed && s.face == slabs::SlabFace::Top) return "Em cima, junto a " + line;
     if (s.placed && s.face == slabs::SlabFace::Distribution) return "Distribuição, junto a " + line;
     if (s.face == slabs::SlabFace::Topping) return s.alongX ? "Tela da capa, direção x" : "Tela da capa, direção y";
+    if (s.face == slabs::SlabFace::Column) return QString(s.alongX ? "Em cima, sobre os pilares, direção x (x = " : "Em cima, sobre os pilares, direção y (y = ") + coordinate(s.at) + ")";
+    if (s.face == slabs::SlabFace::Integrity) return s.alongX ? "Embaixo, através dos pilares, direção x" : "Embaixo, através dos pilares, direção y";
     if (s.face == slabs::SlabFace::Bracing) return "Nervuras de travamento";
     if (s.face == slabs::SlabFace::Opening) return s.alongX ? "Reforço da abertura, direção x" : "Reforço da abertura, direção y";
     switch (s.face) {
@@ -559,6 +561,34 @@ QString slabsHtml(const std::vector<slabs::SlabDesign>& floors) {
                  "ver cada laje.</i></p>";
 }
 
+QString punchingHtml(const model::StructuralModel& model, const std::vector<slabs::SlabColumn>& columns) {
+    if (columns.empty()) return {};
+    const auto mega = [](double v) { return places(v / 1e6, 2); };
+    const auto against = [&](double value, double limit) {
+        return value <= limit * (1 + 1e-6) ? mega(value) + " ≤ " + mega(limit) : "<b style='color:#c81e1e'>" + mega(value) + " &gt; " + mega(limit) + "</b>";
+    };
+    QString out = "<p><b>Punção</b> (NBR 6118:2023, 19.5). Tensões em MPa: C na face do pilar, C' a 2d dela e C'' a 2d da última linha de conectores.</p>"
+                  "<table cellspacing='0'>" + row({"Pilar", "FSd (kN)", "MSd x / y (kN·m)", "C: τSd ≤ τRd2", "C': τSd ≤ τRd1", "Conectores", "C'': τSd ≤ τRd1"}, "th");
+    for (const auto& c : columns) {
+        const auto& r = c.result;
+        const auto& s = r.studs;
+        const char* where = r.place == slabs::ColumnPlace::Inner ? "interno" : r.place == slabs::ColumnPlace::Edge ? "de borda" : "de canto";
+        out += row({QString::fromStdString(c.element ? model.elementName(c.element) : std::string("apoio")) + ", " + where, places(r.force / 1e3, 0),
+                    places(r.moment[0] / 1e3, 1) + " / " + places(r.moment[1] / 1e3, 1), against(r.tauFace, r.limitFace),
+                    s.layers ? mega(r.tau) + " &gt; " + mega(r.plain) + "; com conectores " + mega(r.tauStuds) : against(r.tau, r.plain),
+                    s.layers ? QString("%1 linhas de %2 φ%3 (s0 = %4, sr = %5 cm)").arg(s.layers).arg(s.each).arg(number(s.diameter * 1000), places(s.first * 100, 1), places(s.spacing * 100, 1))
+                             : QString(r.needsStuds() ? "não resolvem" : "não precisa"),
+                    s.layers ? against(r.tauOuter, r.plain) : QString("—")});
+    }
+    out += "</table><p><i>Os momentos já estão sem a parcela que o contorno reduzido das bordas cobre. d e ρ vêm das barras de cima na largura do pilar mais 3d de cada "
+           "lado. A sobrecarga é alternada se a alternância estiver ligada nas combinações.</i></p>"
+           "<p><b>Contra o colapso progressivo</b> (19.5.4): fyd·As ≥ 1,5·FSd, com γf = 1,2, nas barras de baixo que cruzam as faces do pilar: ";
+    QStringList list;
+    for (const auto& c : columns)
+        list << QString::fromStdString(c.element ? model.elementName(c.element) : std::string("apoio")) + " " + places(c.crossing * 1e4, 1) + " cm² (pede " + places(c.integrity * 1e4, 1) + ")";
+    return out + list.join("; ") + ".</p>";
+}
+
 QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDesign& d) {
     QString out = QString("<p><b>L%1</b>").arg(d.id);
     if (!d.errors.empty()) {
@@ -591,7 +621,8 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
         out += QString(". Seção T de cada nervura: %1 cm², I = %2 cm⁴.</p>").arg(places(r.section.area * 1e4, 1), places(r.section.inertia * 1e8, 0));
     }
     if (d.meshed) {
-        out += "<p>Calculada por malha, com o piso inteiro: a laje é contínua sobre as vigas, e as vigas cedem com a rigidez delas.";
+        out += !d.columns.empty() && d.lines.empty() ? "<p>Laje lisa, calculada por malha com o piso inteiro, apoiada direto nos pilares, que resistem ao giro dela."
+                                                      : "<p>Calculada por malha, com o piso inteiro: a laje é contínua sobre as vigas, e as vigas cedem com a rigidez delas.";
         if (d.gammaN > 1) out += " Momentos de cima e cortante multiplicados por γn = " + places(d.gammaN, 2) + ".";
         out += "</p><p>Momentos característicos embaixo (kN·m/m): x " + kn(d.mxBottom) + ", y " + kn(d.myBottom);
         if (d.corner > 0) out += "; torção no canto " + kn(d.corner);
@@ -621,6 +652,7 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
         if (d.corner > 0) out += ", torção no canto " + kn(d.corner);
         out += ".</p>";
     }
+    out += punchingHtml(model, d.columns);
     out += "<table cellspacing='0'>";
     out += row({"Armadura", "Md (kN·m/m)", "As (cm²/m)", "Solução (c/ em cm)", "As adotada", "Barras × comp. (m)",
                 "Massa (kg)"},
@@ -630,7 +662,7 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
         // Por malha, as faixas do mesmo lugar ficam numa linha só.
         QStringList bars{s.bars ? QString("%1 × %2").arg(s.bars).arg(places(s.length, 2)) : QString("—")};
         double mass = s.mass;
-        for (; s.placed && i + 1 < d.steel.size() && slabSteelPlace(d.steel[i + 1]) == slabSteelPlace(s) && d.steel[i + 1].spacing == s.spacing; ++i) {
+        for (; s.placed && s.face != slabs::SlabFace::Column && i + 1 < d.steel.size() && slabSteelPlace(d.steel[i + 1]) == slabSteelPlace(s) && d.steel[i + 1].spacing == s.spacing; ++i) {
             const auto& next = d.steel[i + 1];
             if (next.bars) bars << QString("%1 × %2").arg(next.bars).arg(places(next.length, 2));
             mass += next.mass;
@@ -644,7 +676,7 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
     if (d.ribbed())
         out += "<p>Cortante em cada nervura" + QString(slab.ribs.solid > 0 ? ", no fim da faixa maciça" : ", no apoio") + ": VSd = " + kn(d.ribs.vd) + " kN " +
                (d.ribs.vd <= d.ribs.vrd ? "≤" : ">") + " VRd1 = " + kn(d.ribs.vrd) + " kN (sem estribos).</p>";
-    else
+    else if (d.vd > 0)
     out += QString(d.meshed ? "<p>Cortante no pior apoio: VSd = " : "<p>Cortante nos apoios (charneiras): VSd = ") + kn(d.vd) + " kN/m " +
            (d.vd <= d.vrd ? "≤" : ">") + " VRd1 = " + kn(d.vrd) + " kN/m (sem estribos).</p>";
     out += "<p>Flecha: elástica " + places(d.elastic * 1000, 2) + " mm × fissuração " + places(d.cracking, 2) +
@@ -652,8 +684,9 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
            " mm</b>" + (slab.ribbed() && slab.ribs.camber > 0 ? ", menos a contraflecha de " + places(slab.ribs.camber * 1000, 1) + " mm" : QString()) +
            " (limite l/250 = " + places(d.limit * 1000, 1) + " mm" +
            (d.meshed && !d.ribbed() ? ", com l = " + places(d.span, 2) + " m, o dobro da maior distância a um apoio" : QString()) + "). " +
-           (d.meshed ? "As vigas giram com a laje, mas aqui não descem: a flecha" : "Vigas consideradas indeformáveis: a flecha") +
-           " delas se soma a esta.</p>";
+           (!d.columns.empty() && d.lines.empty() ? QString("Os pilares não descem.</p>")
+                                                  : QString(d.meshed ? "As vigas giram com a laje, mas aqui não descem: a flecha" : "Vigas consideradas indeformáveis: a flecha") +
+           " delas se soma a esta.</p>");
     for (const auto& n : d.notes) out += "<p><i>" + QString::fromStdString(n).toHtmlEscaped() + "</i></p>";
     return out;
 }

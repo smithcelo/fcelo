@@ -123,12 +123,12 @@ TEST(SlabMesh, FreeEdgesMatchTimoshenko) {
     EXPECT_NEAR(two.mx, 0.1318, 0.1318 * 0.02);
 }
 
-TEST(SlabMesh, SlabStraightOnColumnsIsSolvedButRefusedForPunching) {
+TEST(SlabMesh, SlabStraightOnColumnsIsSolvedAndNeedsMoreThickness) {
     const auto f = plate(4, 4, 0);
     EXPECT_NEAR(peak(f, 4).w, 0.0255, 0.0255 * 0.03);  // apoiada só nos quatro cantos
     const auto all = slabs::designSlabs(f.m, false);
     ASSERT_TRUE(all[0].meshed);
-    EXPECT_TRUE(std::any_of(all[0].failures.begin(), all[0].failures.end(), [](const auto& t) { return t.find("punção") != std::string::npos; }));
+    EXPECT_TRUE(std::any_of(all[0].failures.begin(), all[0].failures.end(), [](const auto& t) { return t.find("16 cm") != std::string::npos; }));
 }
 
 // Balanço de 1,5 m ao longo de uma viga de 9 m com pilares a cada 3 m.

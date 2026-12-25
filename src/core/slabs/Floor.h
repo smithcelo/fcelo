@@ -41,6 +41,17 @@ struct FloorSolution {
     std::map<int, std::vector<Given>> given;  // por laje
     std::vector<SlabSupport> supports;
     std::vector<int> pillars;           // nós da malha com pilar e sem viga: laje direto no pilar
+    // O que a laje entrega a cada um deles, na mesma ordem: força para baixo e força × excentricidade
+    // em X e em Y, por carregamento, e o acidental de cada laje, se separado.
+    struct Pillar {
+        int grid = 0;
+        model::NodeId node = 0;
+        std::array<std::array<double, 3>, kFloorCases> given{};
+        std::vector<std::array<double, 3>> live;
+    };
+    std::vector<Pillar> columns;
+    // Laje neste ponto da planta; 0 fora delas.
+    int slabAt(double x, double y) const;
     // Deslocamentos nos nós (w, w,x, w,y) por carregamento; o último é o quase permanente com as
     // vigas indeformáveis, para a flecha só da laje.
     std::vector<std::array<std::array<double, 3>, kFloorCases + 1>> moved;

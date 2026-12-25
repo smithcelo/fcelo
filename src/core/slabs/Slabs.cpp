@@ -279,6 +279,18 @@ double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge,
                                    weight(continuous, last) * (length - t) / own, cap}));
 }
 
+bool touchesSlab(const StructuralModel& m, NodeId node) {
+    const auto p = m.point3d(node);
+    return std::any_of(m.slabs().begin(), m.slabs().end(), [&](const auto& item) {
+        const auto r = region(m, item.second);
+        if (!r || !same(p.z, r->z)) return false;
+        const auto parts = r->parts();
+        return std::any_of(parts.begin(), parts.end(), [&](const Rect& q) {
+            return p.x > q.x0 - kTol && p.x < q.x1 + kTol && p.y > q.y0 - kTol && p.y < q.y1 + kTol;
+        });
+    });
+}
+
 std::vector<std::vector<NodeId>> diaphragms(const StructuralModel& m) {
     std::vector<std::set<NodeId>> floors;
     for (const auto& [id, slab] : m.slabs()) {

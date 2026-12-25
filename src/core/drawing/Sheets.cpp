@@ -3,6 +3,7 @@
 #include "core/drawing/Location.h"
 #include "core/drawing/Nodes.h"
 #include "core/drawing/Pen.h"
+#include "core/drawing/PunchingSheet.h"
 
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Formulas.h"
@@ -704,7 +705,7 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 const double half = cm(p.straight) / 2;
                 const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
                 if (p.placed) {
-                    const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening || p.use == BarUse::SlabBracing;
+                    const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening || p.use == BarUse::SlabBracing || p.use == BarUse::SlabIntegrity;
                     Drawing& d = below ? bottom : top;
                     upper = upper || !below;
                     const double u0 = cm(p.alongX ? p.x0 : p.y0), u1 = cm(p.alongX ? p.x1 : p.y1), v0 = cm(p.alongX ? p.y0 : p.x0), v1 = cm(p.alongX ? p.y1 : p.x1);
@@ -793,6 +794,37 @@ void slabSheets(const SheetData& data, Kind& kind) {
         };
         finish(bottom, "ARMADURA INFERIOR");
         if (upper) finish(top, "ARMADURA SUPERIOR");
+        // Punção: um desenho para cada tipo de pilar.
+        std::map<std::string, std::pair<Drawing, std::vector<std::string>>> kinds;
+        std::vector<std::string> order;
+        for (const auto* s : list)
+            for (const auto& c : s->columns) {
+                const std::string name = data.model->elementName(c.element);
+                Drawing block = punchingDrawing(c, s->steel, name);
+                std::ostringstream key;
+                for (const auto& p : block.paths)
+                    for (const auto& q : p.points) key << std::lround(q.x) << ' ' << std::lround(q.y) << ' ';
+                for (const auto& q : block.circles) key << std::lround(q.center.x) << ' ' << std::lround(q.center.y) << ' ';
+                for (const auto& t : block.texts)
+                    if (!t.text.starts_with("Força") && !t.text.starts_with("Punção")) key << t.text;
+                const auto [at, fresh] = kinds.try_emplace(key.str());
+                if (fresh) {
+                    std::erase_if(block.texts, [](const Text& t) { return t.text.starts_with("Punção"); });
+                    at->second.first = std::move(block), order.push_back(at->first);
+                }
+                at->second.second.push_back(name);
+            }
+        for (const auto& key : order) {
+            auto& [block, names] = kinds.at(key);
+            if (names.size() > 1) std::erase_if(block.texts, [](const Text& t) { return t.text.starts_with("Força"); });
+            const Box box = block.bounds();
+            double y = box.y1 + mm(4);
+            names.front() = "Punção: " + names.front();
+            const auto lines = wrap(names, 40);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+            write(block, {box.x0, y}, where, kSmall);
+            kind.block(std::move(block));
+        }
     }
 }
 

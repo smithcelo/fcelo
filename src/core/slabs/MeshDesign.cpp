@@ -1,6 +1,7 @@
 #include "core/slabs/MeshDesign.h"
 
 #include "core/concrete/Formulas.h"
+#include "core/concrete/Supports.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +39,26 @@ struct Sheet {
 struct Beams {
     std::set<std::pair<int, int>> x, y;  // começo do trecho, por direção
 };
+
+// Polígono convexo em volta do pilar, a partir do centro dele, no sentido anti-horário.
+std::vector<Point2> convexHull(std::vector<std::array<double, 2>> points, double cx, double cy) {
+    for (auto& p : points) p[0] -= cx, p[1] -= cy;
+    std::sort(points.begin(), points.end());
+    const auto turns = [](const Point2& a, const Point2& b, const Point2& c) {
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 1e-12;
+    };
+    std::vector<Point2> out;
+    for (int pass = 0; pass < 2; ++pass) {
+        const std::size_t base = out.size();
+        for (const auto& p : points) {
+            while (out.size() >= base + 2 && !turns(out[out.size() - 2], out.back(), p)) out.pop_back();
+            out.push_back(p);
+        }
+        out.pop_back();
+        std::reverse(points.begin(), points.end());
+    }
+    return out;
+}
 
 double normalMoment(const PlatePoint& p, bool alongX, std::size_t l) { return alongX ? p.my[l] : p.mx[l]; }
 
@@ -121,6 +142,19 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         designOf[d->id] = d;
     }
 
+    // Pilares sem viga: a laje de menor número entre as que encostam neles responde pelo conjunto.
+    const auto ownerAt = [&](int i, int j) { return i < 0 || j < 0 || i >= nx || j >= ny ? 0 : floor.owner[static_cast<std::size_t>(j * nx + i)]; };
+    const auto touching = [&](int grid) {
+        std::set<int> out;
+        const int i = grid % (nx + 1), j = grid / (nx + 1);
+        for (int k = 0; k < 4; ++k)
+            if (const int id = ownerAt(i - k % 2, j - k / 2)) out.insert(id);
+        return out;
+    };
+    std::map<int, std::vector<const FloorSolution::Pillar*>> pillarsOf;
+    for (const auto& p : floor.columns)
+        for (int id : touching(p.grid)) pillarsOf[id].push_back(&p);
+
     // Vão de referência, balanços e momentos da laje; as barras vêm depois, com tudo à mão.
     for (SlabDesign* d : slabs) {
         const Sheet& own = sheets.at(d->id);
@@ -159,9 +193,25 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 if (!anySlab(i, j)) return false;
             }
         };
+        const auto& pillars = pillarsOf[d->id];
+        // Sobre pilares, a borda livre só é balanço se passa do último pilar por mais de 3h.
+        const auto beyondPillars = [&](double edge, bool alongX) {
+            double off = 1e30;
+            for (const auto* p : pillars) off = std::min(off, std::abs(edge - (alongX ? Y(p->grid / (nx + 1)) : X(p->grid % (nx + 1)))));
+            for (const auto& s : floor.supports)
+                if ((s.before == d->id || s.after == d->id) && s.alongX == alongX) off = std::min(off, std::abs(edge - s.at));
+            return off > std::max(3 * h, 0.5);
+        };
         for (int j = own.j0; j < own.j0 + own.field.ny && !d->cantilever; ++j)
             for (int i = own.i0; i < own.i0 + own.field.nx && !d->cantilever; ++i) {
                 if (!own.cell(i, j)) continue;
+                if (!pillars.empty()) {
+                    d->cantilever = (!anySlab(i, j - 1) && !beams.x.count({i, j}) && beyondPillars(Y(j), true)) ||
+                                    (!anySlab(i, j + 1) && !beams.x.count({i, j + 1}) && beyondPillars(Y(j + 1), true)) ||
+                                    (!anySlab(i - 1, j) && !beams.y.count({i, j}) && beyondPillars(X(i), false)) ||
+                                    (!anySlab(i + 1, j) && !beams.y.count({i + 1, j}) && beyondPillars(X(i + 1), false));
+                    continue;
+                }
                 const bool freeX = (!anySlab(i, j - 1) && !beams.x.count({i, j})) || (!anySlab(i, j + 1) && !beams.x.count({i, j + 1}));
                 const bool freeY = (!anySlab(i - 1, j) && !beams.y.count({i, j})) || (!anySlab(i + 1, j) && !beams.y.count({i + 1, j}));
                 if (!freeX && !freeY) continue;
@@ -279,6 +329,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         }
     }
 
+    std::vector<std::pair<Rect, bool>> patches;  // barras de cima sobre os pilares, e a direção delas
     for (SlabDesign* d : slabs) {
         const Sheet& own = sheets.at(d->id);
         const model::Slab& slab = m.slabs().at(d->id);
@@ -305,9 +356,9 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 if (area < 0) area = 0.02 * depth;
             }
             s.required = std::max(area, least * h);
-            s = chooseBars(s, slab.phi, h);
+            s = face == SlabFace::Column ? chooseColumnBars(s, slab.phi, h) : chooseBars(s, slab.phi, h);
             if (!s.enough())
-                d->failures.push_back("Armadura não cabe (bitola até h/8 e 12,5 mm, espaçamento de 8 cm no mínimo): "
+                d->failures.push_back(face == SlabFace::Column ? "Armadura sobre o pilar não cabe (bitola até h/8 e 20 mm, a cada 8 cm no mínimo): aumente a espessura." : "Armadura não cabe (bitola até h/8 e 12,5 mm, espaçamento de 8 cm no mínimo): "
                                       "aumente a espessura ou troque a bitola.");
             return s;
         };
@@ -321,12 +372,294 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             }
             d->steel.push_back(s);
         };
+        const auto onPillar = [&](const FloorSolution::Pillar& pillar) {
+            const int i0 = pillar.grid % (nx + 1), j0 = pillar.grid / (nx + 1);
+            const double x0 = X(i0), y0 = Y(j0);
+            SlabColumn c;
+            c.node = pillar.node;
+            for (const model::ElementId id : m.elementsOf(pillar.node)) {
+                if (!m.vertical(id)) continue;
+                const auto& e = m.elements().at(id);
+                const auto far = m.point3d(e.start == pillar.node ? e.end : e.start);
+                if (!c.element || far.z < floor.z) c.element = id;
+            }
+            const std::string name = c.element ? m.elementName(c.element) : "apoio";
+            const auto outline = c.element ? concrete::columnPlan(m, c.element) : std::vector<std::array<double, 2>>{};
+            if (outline.empty()) {
+                d->failures.push_back("Apoiada direto em " + name + ", sem seção: dê uma seção ao pilar para calcular a punção.");
+                return;
+            }
+            // Contorno do pilar a partir do centro dele, que pode não estar no prumo do nó.
+            Rect box{1e30, -1e30, 1e30, -1e30};
+            for (const auto& q : outline) box = {std::min(box.x0, q[0]), std::max(box.x1, q[0]), std::min(box.y0, q[1]), std::max(box.y1, q[1])};
+            const double sx = (box.x0 + box.x1) / 2, sy = (box.y0 + box.y1) / 2;
+            c.x = x0 + sx, c.y = y0 + sy;
+            auto& in = c.input;
+            if (m.sections().at(m.elements().at(c.element).section).shape == "circle") in.column = {{{0, 0}}, box.lx() / 2};
+            else in.column.hull = convexHull(outline, sx, sy);
+            in.h = h, in.fck = d->fck, in.cover = slab.cover;
+            in.inside = [&floor, x = c.x, y = c.y](double dx_, double dy_) { return floor.slabAt(x + dx_, y + dy_) != 0; };
+            for (const auto& [id, other] : designOf)
+                for (const auto& hole : other->region.holes) {
+                    auto& near = in.openings.emplace_back();
+                    for (const auto& q : hole) near.push_back({q[0] - c.x, q[1] - c.y});
+                }
+
+            // Momento que traciona em cima, num nó da malha, para barras paralelas a X ou a Y.
+            const auto hogging = [&](int i, int j, bool alongX) {
+                double worst = 0;
+                for (int id : touching(j * (nx + 1) + i))
+                    if (const auto* q = sheets.at(id).at(i, j)) worst = std::max(worst, std::abs(q->mxy[0]) - (alongX ? q->mx[0] : q->my[0]));
+                return worst;
+            };
+            // Até a borda da laje, a partir do pilar, em X ou em Y; e até o próximo pilar ou viga.
+            struct Side { double edge = 0, bay = 0; bool open = true; };
+            const auto sideOf = [&](bool alongX, int step) {
+                Side out;
+                int i = i0, j = j0;
+                while (true) {
+                    const bool slabAhead = alongX ? ownerAt(step > 0 ? i : i - 1, j) || ownerAt(step > 0 ? i : i - 1, j - 1)
+                                                  : ownerAt(i, step > 0 ? j : j - 1) || ownerAt(i - 1, step > 0 ? j : j - 1);
+                    if (!slabAhead) break;
+                    (alongX ? i : j) += step;
+                }
+                out.edge = alongX ? std::abs(X(i) - x0) : std::abs(Y(j) - y0);
+                double next = 1e30;
+                for (const auto& other : floor.columns) {
+                    const double ox = X(other.grid % (nx + 1)) - x0, oy = Y(other.grid / (nx + 1)) - y0;
+                    const double ahead = (alongX ? ox : oy) * step, off = std::abs(alongX ? oy : ox);
+                    if (ahead > 0.3 && off <= 0.35 * ahead) next = std::min(next, ahead);
+                }
+                for (const auto& s : floor.supports) {
+                    if (s.alongX == alongX) continue;
+                    const double ahead = (s.at - (alongX ? x0 : y0)) * step, t = alongX ? y0 : x0;
+                    if (ahead > 0.3 && t > s.from - 1e-6 && t < s.to + 1e-6) next = std::min(next, ahead);
+                }
+                out.open = next > out.edge + 1e-6;
+                out.bay = out.open ? out.edge : next;
+                return out;
+            };
+            const std::array<Side, 2> alongXSides{sideOf(true, -1), sideOf(true, 1)}, alongYSides{sideOf(false, -1), sideOf(false, 1)};
+            double phi = slab.phi > 0 ? std::max(slab.phi, 0.008) : 0.0125;
+            std::array<double, 2> depth{}, ratio{};
+            std::vector<SlabSteel> bars;
+            for (int pass = 0; pass < 2; ++pass) {
+                depth = {h - slab.cover - phi / 2, h - slab.cover - 1.5 * phi};
+                bars.clear();
+                const double mean = (depth[0] + depth[1]) / 2;
+                double thickest = 0;
+                for (const bool alongX : {true, false}) {
+                    const auto& across = alongX ? alongYSides : alongXSides;  // perpendicular às barras
+                    const auto& along = alongX ? alongXSides : alongYSides;
+                    // Momento ao longo da linha que passa pelo pilar.
+                    std::vector<double> at, value;
+                    for (int k = 0; k <= (alongX ? ny : nx); ++k) {
+                        const double t = alongX ? Y(k) - y0 : X(k) - x0;
+                        if (t < -across[0].edge - 1e-6 || t > across[1].edge + 1e-6) continue;
+                        at.push_back(t), value.push_back(alongX ? hogging(i0, k, true) : hogging(k, j0, false));
+                    }
+                    const auto average = [&](double a, double b) {
+                        if (b - a < 1e-6 || at.size() < 2) return 0.0;
+                        double sum = 0;
+                        for (std::size_t k = 1; k < at.size(); ++k) {
+                            const double u = std::max(a, at[k - 1]), v = std::min(b, at[k]);
+                            if (v <= u) continue;
+                            const double slope = (value[k] - value[k - 1]) / (at[k] - at[k - 1]);
+                            sum += (value[k - 1] + slope * ((u + v) / 2 - at[k - 1])) * (v - u);
+                        }
+                        return sum / (b - a);
+                    };
+                    // Quanto as barras da faixa de a até b andam para cada lado do pilar: até onde o
+                    // concreto sozinho aguenta com folga.
+                    const double quiet = 0.45 * 0.7 * concrete::fctm(d->fck) * h * h / 6 / kGammaF;
+                    const auto reach = [&](std::size_t side, double fraction, double a, double b) {
+                        const int step = side ? 1 : -1;
+                        const auto worstIn = [&](int along_) {
+                            double worst = 0;
+                            for (int k = 0; k <= (alongX ? ny : nx); ++k) {
+                                const double t = alongX ? Y(k) - y0 : X(k) - x0;
+                                if (t > a - 1e-6 && t < b + 1e-6) worst = std::max(worst, alongX ? hogging(along_, k, true) : hogging(k, along_, false));
+                            }
+                            return worst;
+                        };
+                        int n = alongX ? i0 : j0;
+                        double far = 0;
+                        while (far < along[side].edge - 1e-6) {
+                            n += step;
+                            far = std::abs(alongX ? X(n) - x0 : Y(n) - y0);
+                            if (worstIn(n) <= quiet) break;
+                        }
+                        const double wanted = std::max(far + h + 10 * phi, fraction * along[side].bay);
+                        return std::min(along[side].open ? 1e30 : 0.5 * along[side].bay, std::min(wanted, along[side].edge - slab.cover));
+                    };
+                    const auto half = [&](std::size_t side) { return (side ? 1 : -1) * (alongX ? (side ? box.y1 : box.y0) : (side ? box.x1 : box.x0)); };
+                    std::array<std::array<double, 3>, 2> limit{};  // fim de cada faixa, dos dois lados
+                    for (std::size_t side = 0; side < 2; ++side) {
+                        const Side &own_ = across[side], &other = across[1 - side];
+                        const double inner = std::min(std::max(half(side), 0.0) + 3 * mean, own_.edge);
+                        const double reference = own_.open ? (other.open ? 4 * own_.edge : other.bay) : own_.bay;
+                        const double strip = std::clamp(0.25 * reference, inner, std::max(inner, own_.edge));
+                        limit[side] = {inner, strip, std::max(strip, own_.open ? own_.edge : own_.bay / 2)};
+                    }
+                    const auto lay = [&](double a, double b, double fraction, double least, double design) {
+                        if (b - a < 0.05) return SlabSteel{};
+                        SlabSteel s = steel(SlabFace::Column, design, depth[alongX ? 0 : 1], least);
+                        const double low = reach(0, fraction, a, b), high = reach(1, fraction, a, b);
+                        const Rect band = alongX ? Rect{x0 - low, x0 + high, y0 + a, y0 + b, floor.z} : Rect{x0 + a, x0 + b, y0 - low, y0 + high, floor.z};
+                        s.alongX = alongX, s.band = band, s.at = alongX ? x0 : y0, s.placed = true;
+                        if (s.enough()) {
+                            s.bars = std::max(1, static_cast<int>(std::ceil((b - a) / s.spacing - 1e-6)));
+                            s.length = low + high + 2 * hook;
+                            s.mass = s.bars * s.length * concrete::barMass(s.diameter);
+                        }
+                        bars.push_back(s);
+                        return s;
+                    };
+                    const double factor = kGammaF * d->gammaN;
+                    // Se a faixa junto do pilar passa de x/d = 0,45, o que sobra vai para o resto da faixa
+                    // dos pilares, que a norma arma por igual (14.7.8).
+                    double central = factor * average(-limit[0][0], limit[1][0]), moved = 0;
+                    if (concrete::requiredSteel(p, 1.0, depth[alongX ? 0 : 1], central) < 0) {
+                        double low = 0, high = central;
+                        for (int k = 0; k < 40; ++k) {
+                            const double middle = (low + high) / 2;
+                            (concrete::requiredSteel(p, 1.0, depth[alongX ? 0 : 1], middle) < 0 ? high : low) = middle;
+                        }
+                        const double beside = limit[0][1] - limit[0][0] + limit[1][1] - limit[1][0];
+                        if (beside > 0.2) moved = (central - 0.98 * low) * (limit[0][0] + limit[1][0]) / beside, central = 0.98 * low;
+                    }
+                    const SlabSteel main = lay(-limit[0][0], limit[1][0], 0.30, rho, central);
+                    thickest = std::max(thickest, main.diameter);
+                    ratio[alongX ? 0 : 1] = main.provided / depth[alongX ? 0 : 1];
+                    for (std::size_t side = 0; side < 2; ++side) {
+                        const auto part = [&](double a, double b, double fraction, double least, double extra) {
+                            const double from = side ? a : -b, to = side ? b : -a;
+                            lay(from, to, fraction, least, factor * average(from, to) + extra);
+                        };
+                        part(limit[side][0], limit[side][1], 0.30, rho, moved);
+                        part(limit[side][1], limit[side][2], 0.25, 0.67 * rho, 0);
+                    }
+                }
+                if (std::abs(thickest - phi) < 1e-6 || !(thickest > 0)) break;
+                phi = thickest;
+            }
+            for (auto& s : bars) {
+                // Na borda livre a barra só para no cobrimento: o que fica além dela conta como coberto.
+                const double end = slab.cover + 0.005;
+                patches.push_back({{s.band.x0 - (s.alongX ? end : 0), s.band.x1 + (s.alongX ? end : 0), s.band.y0 - (s.alongX ? 0 : end), s.band.y1 + (s.alongX ? 0 : end), s.band.z}, s.alongX});
+                d->steel.push_back(s);
+            }
+            in.d = (depth[0] + depth[1]) / 2, in.rho = std::sqrt(ratio[0] * ratio[1]);
+
+            // Forças que a laje passa ao pilar, com a sobrecarga inteira e alternada.
+            const auto combine = [&](const std::string& title, const std::array<double, 3>& live) {
+                PunchingCase load{title};
+                std::array<double, 3> v{};
+                for (std::size_t k = 0; k < 3; ++k) v[k] = gammaG * pillar.given[kDead][k] + gammaQ * live[k];
+                load.force = v[0], load.moment = {v[1] - v[0] * sx, v[2] - v[0] * sy};
+                in.cases.push_back(load);
+            };
+            combine("Carga total", pillar.given[kLive]);
+            for (std::size_t axis = 0; axis < 2 && pillar.live.size() > 1; ++axis)
+                for (const double sign : {1.0, -1.0}) {
+                    std::array<double, 3> live{};
+                    for (const auto& one : pillar.live)
+                        if (sign * one[axis + 1] > 0)
+                            for (std::size_t k = 0; k < 3; ++k) live[k] += one[k];
+                    combine(std::string("Sobrecarga alternada em ") + (axis ? "Y" : "X"), live);
+                }
+            c.result = checkPunching(in);
+            c.studs = studPlaces(in, c.result);
+            c.critical = contourPath(in, 2 * in.d);
+            if (c.result.studs.layers) c.outer = contourPath(in, c.result.studs.reach() + 2 * in.d);
+            in.inside = {};  // aponta para a malha, que não dura tanto quanto o projeto
+            d->studMass += c.result.studs.mass();
+            for (const auto& why : c.result.failures) d->failures.push_back("Punção no " + name + ": " + why + ".");
+
+            // Contra o colapso progressivo (19.5.4): barras de baixo cruzando as faces do pilar.
+            double most = 0;
+            for (const auto& load : in.cases) most = std::max(most, load.force);
+            c.integrity = 1.5 * most * 1.2 / kGammaF / concrete::fyd(p);
+            const auto& free = c.result.freeSides;
+            const std::array<int, 2> faces{2 - free[0] - free[1], 2 - free[2] - free[3]};
+            const std::array<int, 2> room{static_cast<int>(std::floor((box.ly() - 2 * 0.04) / 0.05 + 1e-6)) + 1, static_cast<int>(std::floor((box.lx() - 2 * 0.04) / 0.05 + 1e-6)) + 1};
+            bool fits = false;
+            for (double thick : {0.010, 0.0125, 0.016, 0.020, 0.025}) {
+                const double area = concrete::barArea(thick);
+                std::array<int, 2> n{2, 2};
+                while (area * (n[0] * faces[0] + n[1] * faces[1]) < c.integrity * (1 - 1e-9) && (n[0] < room[0] || n[1] < room[1])) {
+                    const std::size_t k = n[0] < room[0] && (n[0] <= n[1] || n[1] >= room[1]) ? 0 : 1;
+                    ++n[k];
+                }
+                if (area * (n[0] * faces[0] + n[1] * faces[1]) < c.integrity * (1 - 1e-9)) continue;
+                fits = true;
+                c.crossing = area * (n[0] * faces[0] + n[1] * faces[1]);
+                const double anchored = 2 * in.d + concrete::anchorageLength(p, thick, true);
+                for (const bool alongX : {true, false}) {
+                    SlabSteel s;
+                    s.face = SlabFace::Integrity, s.placed = true, s.alongX = alongX;
+                    s.diameter = thick, s.bars = n[alongX ? 0 : 1], s.spacing = (alongX ? box.ly() : box.lx()) / s.bars;
+                    s.provided = s.required = area / s.spacing;
+                    double low = 0, high = 0, bends = 0;
+                    for (std::size_t side = 0; side < 2; ++side) {
+                        const auto& to = (alongX ? alongXSides : alongYSides)[side];
+                        const double face = std::abs(alongX ? (side ? box.x1 : box.x0) : (side ? box.y1 : box.y0));
+                        const double wanted = face + anchored;
+                        double& length = side ? high : low;
+                        length = std::min(wanted, std::max(to.edge, face) - slab.cover);
+                        if (length < wanted - 1e-6) bends += hook;
+                    }
+                    s.band = alongX ? Rect{x0 - low, x0 + high, y0 + box.y0, y0 + box.y1, floor.z} : Rect{x0 + box.x0, x0 + box.x1, y0 - low, y0 + high, floor.z};
+                    s.length = low + high + bends;
+                    s.at = alongX ? x0 : y0;
+                    s.mass = s.bars * s.length * concrete::barMass(s.diameter);
+                    d->steel.push_back(s);
+                }
+                break;
+            }
+            if (!fits) d->failures.push_back("Colapso progressivo no " + name + ": as barras de baixo que deveriam cruzar o pilar não cabem nele. Aumente o pilar.");
+            d->columns.push_back(std::move(c));
+        };
+
         // Há viga neste ponto da borda? A barra entra nela; senão, para no cobrimento.
         const auto beamAt = [&](bool alongX, double at, double middle) {
             return std::any_of(floor.supports.begin(), floor.supports.end(), [&](const SlabSupport& s) {
                 return s.alongX == alongX && std::abs(s.at - at) < 1e-6 && middle > s.from && middle < s.to;
             });
         };
+
+        // Sobre os pilares sem viga: faixa junto do pilar (com 3d de cada lado), o resto da faixa dos
+        // pilares (um quarto do vão) e a faixa do meio, cada uma com a média do momento nela.
+        if (d->ribbed() && !pillarsOf[d->id].empty())
+            d->failures.push_back("Laje nervurada apoiada direto em pilar: a região maciça em volta dele não é calculada. Use laje maciça ou vigas.");
+        if (!d->ribbed())
+            for (const auto* pillar : pillarsOf[d->id]) {
+                if (*touching(pillar->grid).begin() != d->id) continue;
+                onPillar(*pillar);
+            }
+        // Faixas iguais lado a lado, de pilares vizinhos, viram uma só.
+        for (std::size_t i = 0; i < d->steel.size(); ++i)
+            for (std::size_t j = i + 1; j < d->steel.size();) {
+                SlabSteel &a = d->steel[i], &b = d->steel[j];
+                const auto ends = [](const SlabSteel& s, bool across) {
+                    return s.alongX == across ? std::array{s.band.y0, s.band.y1} : std::array{s.band.x0, s.band.x1};
+                };
+                const auto same = [](double u, double v) { return std::abs(u - v) < 0.011; };
+                const auto ta = ends(a, false), tb = ends(b, false), wa = ends(a, true), wb = ends(b, true);
+                const bool joins = a.face == SlabFace::Column && b.face == SlabFace::Column && a.alongX == b.alongX && a.enough() && b.enough() &&
+                                   std::abs(a.diameter - b.diameter) < 1e-9 && std::abs(a.spacing - b.spacing) < 1e-9 && same(ta[0], tb[0]) && same(ta[1], tb[1]) &&
+                                   (same(wa[1], wb[0]) || same(wb[1], wa[0]));
+                if (!joins) {
+                    ++j;
+                    continue;
+                }
+                a.band = {std::min(a.band.x0, b.band.x0), std::max(a.band.x1, b.band.x1), std::min(a.band.y0, b.band.y0), std::max(a.band.y1, b.band.y1), a.band.z};
+                a.md = std::max(a.md, b.md), a.required = std::max(a.required, b.required), a.length = std::max(a.length, b.length);
+                a.bars = static_cast<int>(std::ceil((a.alongX ? a.band.ly() : a.band.lx()) / a.spacing - 1e-6));
+                a.mass = a.bars * a.length * concrete::barMass(a.diameter);
+                d->steel.erase(d->steel.begin() + static_cast<std::ptrdiff_t>(j));
+                j = i + 1;
+            }
 
         // Momentos embaixo e, fora dos apoios, em cima.
         std::array<double, 2> bottom{}, top{};
@@ -397,6 +730,11 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                         return along > s.from - beyond(s, false) - 1e-6 && along < s.to + beyond(s, true) + 1e-6 && std::abs(off) <= std::max(l.reach, 0.15 * d->span) + 1e-6 &&
                                (off > 0 ? s.after == d->id : s.before == d->id);
                     });
+                    if (!covered && std::any_of(patches.begin(), patches.end(), [&](const auto& patch) {
+                            const Rect& r = patch.first;
+                            return patch.second == (k == 0) && q.x > r.x0 - 1e-6 && q.x < r.x1 + 1e-6 && q.y > r.y0 - 1e-6 && q.y < r.y1 + 1e-6;
+                        }))
+                        continue;
                     if (!covered) top[k] = std::max(top[k], twist - moment[k]);
                 }
             }
@@ -595,6 +933,9 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             if (d->deflection - slab.ribs.camber > d->limit * (1 + 1e-6))
                 d->failures.push_back("Flecha " + fixed((d->deflection - slab.ribs.camber) * 1000, 1) + " mm acima do limite l/250 = " + fixed(d->limit * 1000, 1) + " mm: aumente a altura.");
         }
+        if (!d->columns.empty())
+            d->notes.push_back("Laje lisa: no cálculo ela não trava o prédio contra o vento. Quem resiste são os pilares, os pilares-parede e as vigas "
+                               "que houver; confira o γz e o deslocamento do topo.");
         if (!d->region.holes.empty())
             d->notes.push_back("Abertura: a malha já conta a laje furada, e as barras cortadas são repostas em volta do vão. Confira os cantos.");
         for (const auto& s : d->steel) d->steelMass += s.mass;
@@ -610,14 +951,6 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             d->failures.push_back("Cortante acima de VRd1 (" + fixed(d->vd / 1000, 1) + " > " + fixed(d->vrd / 1000, 1) +
                                   " kN/m): aumente a espessura (laje sem estribos).");
         }
-        for (int n : floor.pillars) {
-            const double x = X(n % (nx + 1)), y = Y(n / (nx + 1));
-            if (own.cell(n % (nx + 1), n / (nx + 1)) || own.cell(n % (nx + 1) - 1, n / (nx + 1)) || own.cell(n % (nx + 1), n / (nx + 1) - 1) ||
-                own.cell(n % (nx + 1) - 1, n / (nx + 1) - 1))
-                d->failures.push_back("Apoia direto no pilar em x = " + fixed(x, 2) + ", y = " + fixed(y, 2) +
-                                      ", sem viga: a punção não é calculada. Crie vigas que cheguem ao pilar.");
-        }
-
         // Flecha da laje sobre vigas que não descem (mas giram com ela).
         double provided = 0, negative = 0, topSteel = 0;
         for (const auto& s : d->steel) {
@@ -640,6 +973,12 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                     if (s.face == SlabFace::Top && s.support >= 0) topSteel = std::max(topSteel, s.provided);
             d->cracking = std::max(d->cracking, crackingFactor(h, dy, d->fck, material.e, quasi, topSteel));
         }
+        // Laje lisa: média entre o meio do vão e a faixa dos pilares, como nas vigas contínuas.
+        double overPillars = 0;
+        for (const auto& s : d->steel)
+            if (s.face == SlabFace::Column && s.enough())
+                overPillars = std::max(overPillars, crackingFactor(h, dy, d->fck, material.e, s.md * d->quasi / std::max(d->design, 1.0), s.provided));
+        d->cracking = std::max(d->cracking, (d->cracking + overPillars) / 2);
         d->creep = kCreep;
         d->deflection = deepest * d->cracking * (1 + kCreep);
         d->limit = d->span / 250;

@@ -90,6 +90,8 @@ double studStrength(double h);
 Contour contourAt(const PunchingInput& in, double distance);
 PunchingResult checkPunching(const PunchingInput& in);
 
+// O que conta do contorno a esta distância, em pedaços, para desenhar.
+std::vector<std::vector<Point2>> contourPath(const PunchingInput& in, double distance);
 // Posição dos conectores em planta, a partir do centro do pilar.
 std::vector<Point2> studPlaces(const PunchingInput& in, const PunchingResult& result);
 }

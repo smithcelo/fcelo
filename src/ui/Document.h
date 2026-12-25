@@ -193,6 +193,9 @@ public:
     // Lajes: cria nos vãos fechados (das barras ou nós escolhidos; vazios = todos),
     // altera ou exclui. Cada operação é um passo só de desfazer.
     // irregular: também nos vãos fechados que não são um retângulo (o piso deles passa à malha).
+    // Laje lisa em cada piso com pilares e sem laje, num retângulo que vai "beyond" além do eixo dos pilares
+    // de fora (m); negativo: até a face de fora deles. Com nós escolhidos, só os pilares deles.
+    bool createFlatSlabs(const model::Slab& model, double beyond, const QSet<int>& nodes);
     bool createSlabs(const model::Slab& model, const QSet<int>& elements = {}, const QSet<int>& nodes = {}, bool irregular = false);
     // Laje de contorno livre, com os dados da última laje usada; dentro de outra, abre um vão nela.
     bool drawSlab(double z, const std::vector<model::PlanPoint>& outline);

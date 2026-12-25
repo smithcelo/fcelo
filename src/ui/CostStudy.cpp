@@ -425,7 +425,7 @@ StudyPoint Study::measure() {
         if (const auto why = first(d); !why.empty()) fail("L" + std::to_string(d.id), "L" + std::to_string(d.id) + ": " + why);
         if (!shape) continue;
         const double area = shape->area();
-        add(StudyBill::Slabs, {slabs::slabVolumes(slab, *shape).concrete, d.steelMass + d.ribs.trussMass,
+        add(StudyBill::Slabs, {slabs::slabVolumes(slab, *shape).concrete, d.steelMass + d.ribs.trussMass + d.studMass,
                                slab.kind == model::SlabKind::Joist ? 0 : area}, fckOfMaterial(slab.material));
         // O enchimento faz as vezes da fôrma: entra na mesma conta.
         if (slab.kind == model::SlabKind::Joist)
@@ -685,7 +685,7 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
             const auto material = copy.materials().find(slab.material);
             const double fck = material == copy.materials().end() ? 25 : material->second.strengthCompression / 1e6;
             const auto volumes = slabs::slabVolumes(slab, *shape);
-            const auto money = moneyOf({volumes.concrete, d.steelMass + d.ribs.trussMass, 0}, fck, set_.prices);
+            const auto money = moneyOf({volumes.concrete, d.steelMass + d.ribs.trussMass + d.studMass, 0}, fck, set_.prices);
             out.second += money[0] + money[1] + (slab.kind == model::SlabKind::Joist ? volumes.filler * set_.filler : 0);
         }
         return out;

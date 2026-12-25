@@ -189,6 +189,13 @@ void floors(const model::StructuralModel& m, const std::vector<slabs::SlabDesign
             case slabs::SlabFace::BottomY: list.add(put(s, BarUse::SlabBottomY, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Distribution: list.add(put(s, BarUse::SlabDistribution, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Topping: list.add(put(s, BarUse::SlabTopping, s.bars, s.length, 0, 0)); break;
+            case slabs::SlabFace::Column:
+            case slabs::SlabFace::Integrity: {
+                const double straight = s.alongX ? s.band.lx() : s.band.ly(), bends = std::max(0.0, s.length - straight);
+                const bool both = s.face == slabs::SlabFace::Column || bends > 1.5 * hook;
+                list.add(put(s, s.face == slabs::SlabFace::Column ? BarUse::SlabColumn : BarUse::SlabIntegrity, s.bars, straight, both ? bends / 2 : bends, both ? bends / 2 : 0));
+                break;
+            }
             case slabs::SlabFace::Bracing: list.add(put(s, BarUse::SlabBracing, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Opening: list.add(put(s, BarUse::SlabOpening, s.bars, s.length, 0, 0)); break;
             case slabs::SlabFace::Corner: list.add(put(s, BarUse::SlabCorner, s.bars, s.length - hook, hook, 0)); break;

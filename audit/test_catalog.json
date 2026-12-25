@@ -5077,8 +5077,8 @@
       "objective": "Laje direto nos pilares",
       "type": "validacao_estrutural",
       "featureId": "LAJ-011",
-      "gtest": "SlabMesh.SlabStraightOnColumnsIsSolvedButRefusedForPunching",
-      "criterion": "Flecha a 3% da tabela; recusada, porque a punção não é calculada",
+      "gtest": "SlabMesh.SlabStraightOnColumnsIsSolvedAndNeedsMoreThickness",
+      "criterion": "Flecha a 3% da tabela; recusada por ter menos de 16 cm",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.31.0)"
     },
     {

@@ -165,6 +165,16 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
             p.drawLine(s.alongX ? QLineF(screenPoint(s.from, s.at), screenPoint(s.to, s.at)) : QLineF(screenPoint(s.at, s.from), screenPoint(s.at, s.to)));
         }
 
+        // Pilares sem viga, com a cor da punção.
+        for (const auto& c : d.columns) {
+            const auto low = c.input.column.low(), high = c.input.column.high();
+            const QRectF where = screenRect({c.x + low[0], c.x + high[0], c.y + low[1], c.y + high[1], 0});
+            p.setBrush(c.result.failures.empty() ? c.result.studs.layers ? QColor(225, 160, 40) : QColor(70, 150, 85) : QColor(200, 40, 40));
+            p.setPen(QPen(QColor(60, 65, 75), 1));
+            c.input.column.round() ? p.drawEllipse(where) : p.drawRect(where);
+            p.setBrush(Qt::NoBrush);
+        }
+
         QStringList text{QString("L%1").arg(d.id), tr("h = %1 cm").arg(decimal(d.h * 100, 0))};
         if (quantity_ == Quantity::Deflection)
             text << tr("%1 mm (lim. %2)").arg(decimal(d.net() * 1000, 1), decimal(d.limit * 1000, 1));
@@ -194,6 +204,8 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
     case Quantity::Situation:
         legend = tr("Verde atende, vermelho não atende. Tracejado: lado contínuo (engastado). Linha grossa: "
                     "viga de um piso por malha.");
+        if (std::any_of(floors_.begin(), floors_.end(), [](const auto& d) { return !d.columns.empty(); }))
+            legend += " " + tr("Pilar sem viga: verde passa à punção sem armadura; laranja, com conectores; vermelho não passa.");
         break;
     case Quantity::Deflection:
         legend = tr("Flecha total / l/250: verde até 60%, verde-amarelo até 80%, amarelo até 100%, vermelho acima. "
@@ -314,6 +326,29 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
                                   refresh();
                               }
                           });
+    auto* flat = button(tr("Criar laje lisa sobre os pilares"), "slabFlat", [this] {
+        const auto slab = readForm();
+        if (!slab) return;
+        double beyond = -1;
+        if (const QString text = beyond_->text().trimmed(); !text.isEmpty()) {
+            const auto v = units::parseDecimal(text.toStdString());
+            if (!v || *v < 0 || *v > 400) {
+                status_->setText(tr("<b style='color:#c81e1e'>\"%1\" não é uma distância válida.</b>").arg(text.toHtmlEscaped()));
+                return;
+            }
+            beyond = *v / 100;
+        }
+        document_->setSlabTemplate(*slab);
+        document_->createFlatSlabs(*slab, beyond, nodes_);
+        refresh();
+    });
+    flat->setToolTip(tr("Sem vigas, apoiada direto nos pilares, em cada piso que tem pilares e ainda não tem laje. Mínimo de 16 cm. O programa "
+                        "verifica a punção e arma a laje sobre os pilares."));
+    beyond_ = new QLineEdit;
+    beyond_->setObjectName("slabBeyond");
+    beyond_->setMaximumWidth(80);
+    beyond_->setPlaceholderText(tr("face"));
+    beyond_->setToolTip(tr("Do eixo dos pilares de fora até a borda da laje lisa. Vazio: a borda fica na face de fora dos pilares."));
     auto* apply = button(tr("Aplicar às marcadas"), "slabApply", [this] {
         const auto ids = marked();
         if (ids.isEmpty()) {
@@ -344,6 +379,12 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     irregular_->setVisible(elements_.isEmpty() && nodes_.isEmpty());
     leftLayout->addWidget(irregular_);
     leftLayout->addWidget(create);
+    auto* flatRow = new QHBoxLayout;
+    flatRow->addWidget(new QLabel(tr("Borda da laje lisa: passa do eixo (cm)")));
+    flatRow->addStretch(1);
+    flatRow->addWidget(beyond_);
+    leftLayout->addWidget(flat);
+    leftLayout->addLayout(flatRow);
     leftLayout->addWidget(apply);
     leftLayout->addWidget(erase);
     edges_ = new QCheckBox(tr("Armadura em cima nas bordas"));
@@ -359,7 +400,7 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     mesh_->setToolTip(tr("Placa contínua sobre vigas que cedem, no lugar das charneiras plásticas. Muda as cargas das vigas."));
     connect(mesh_, &QCheckBox::toggled, this, [this](bool on) { document_->setSlabMesh(on); });
     leftLayout->addWidget(mesh_);
-    auto* hint = new QLabel(tr("Aqui se criam as lajes com vigas em volta. Para uma laje em balanço, com borda sem viga ou com "
+    auto* hint = new QLabel(tr("Aqui se criam as lajes com vigas em volta e as lisas, direto nos pilares. Para uma laje em balanço, com borda sem viga ou com "
                                "abertura, feche esta janela e desenhe com a ferramenta Laje livre (C): o piso dela "
                                "é calculado por malha. As cargas vão para as vigas no cálculo (F5).\n\nPara repetir um pavimento, selecione e copie com "
                                "Ctrl+C: as lajes vão junto."));

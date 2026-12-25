@@ -98,6 +98,9 @@ double strip(const model::Slab& slab, const Rect& r, const std::array<bool, 4>& 
 // Há outra laje encostada em mais da metade deste lado?
 bool neighbour(const model::StructuralModel& m, const model::Slab& slab, int edge);
 
+// O nó encosta numa laje (dentro dela ou na borda)?
+bool touchesSlab(const model::StructuralModel& m, model::NodeId node);
+
 // Nós de cada piso ligados por lajes, para o diafragma rígido. Lajes vizinhas (com
 // pelo menos dois nós em comum) formam um só.
 std::vector<std::vector<model::NodeId>> diaphragms(const model::StructuralModel& m);

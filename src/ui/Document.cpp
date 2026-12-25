@@ -624,6 +624,67 @@ void Document::setRigidJoints(bool on) {
     if (had) analyze();
 }
 
+bool Document::createFlatSlabs(const model::Slab& model, double beyond, const QSet<int>& nodes) {
+    if (model.kind != model::SlabKind::Solid) return refuse("Laje lisa é maciça: troque o tipo para Maciça.");
+    if (model.thickness < 0.16 - 1e-9) return refuse("Laje apoiada direto em pilares precisa de 16 cm ou mais (NBR 6118, 13.2.4.1).");
+    const auto& m = project_.model;
+    // Topo dos pilares, piso a piso.
+    std::map<long long, std::vector<std::pair<int, int>>> floors;  // nó e o pilar que chega por baixo
+    for (const auto& [id, e] : m.elements()) {
+        if (!m.vertical(id) || !model::looksConcrete(m.materials().count(e.material) ? m.materials().at(e.material) : model::Material{})) continue;
+        const int top = m.point3d(e.start).z > m.point3d(e.end).z ? e.start : e.end;
+        if (nodes.isEmpty() || nodes.contains(top)) floors[std::llround(m.point3d(top).z * 1e4)].push_back({top, id});
+    }
+    auto next = m;
+    int made = 0;
+    QStringList skipped;
+    for (const auto& [level, tops] : floors) {
+        const double z = static_cast<double>(level) / 1e4;
+        const QString name = QString::number(z, 'f', 2).replace('.', ',');
+        if (tops.size() < 3) continue;
+        slabs::Rect axes{1e30, -1e30, 1e30, -1e30}, box = axes;
+        for (const auto& [node, column] : tops) {
+            const auto p = m.point3d(node);
+            axes = {std::min(axes.x0, p.x), std::max(axes.x1, p.x), std::min(axes.y0, p.y), std::max(axes.y1, p.y), z};
+            for (const auto& q : concrete::columnPlan(m, column))
+                box = {std::min(box.x0, p.x + q[0]), std::max(box.x1, p.x + q[0]), std::min(box.y0, p.y + q[1]), std::max(box.y1, p.y + q[1]), z};
+        }
+        if (beyond >= 0) box = {axes.x0 - beyond, axes.x1 + beyond, axes.y0 - beyond, axes.y1 + beyond, z};
+        if (axes.lx() < 0.5 || axes.ly() < 0.5) continue;
+        // Um pilar perto de cada canto: senão o contorno não é um retângulo.
+        const bool full = [&] {
+            for (const double x : {axes.x0, axes.x1})
+                for (const double y : {axes.y0, axes.y1})
+                    if (std::none_of(tops.begin(), tops.end(), [&](const auto& t) { return std::hypot(m.point3d(t.first).x - x, m.point3d(t.first).y - y) < 0.6; })) return false;
+            return true;
+        }();
+        if (!full) {
+            skipped << tr("cota %1: os pilares não fecham um retângulo").arg(name);
+            continue;
+        }
+        const bool taken = std::any_of(m.slabs().begin(), m.slabs().end(), [&](const auto& item) {
+            const auto r = slabs::region(m, item.second);
+            return r && std::abs(r->z - z) < 1e-4 && slabs::overlap(*r, box.x0, box.x1, box.y0, box.y1);
+        });
+        if (taken) {
+            skipped << tr("cota %1: já tem laje").arg(name);
+            continue;
+        }
+        auto slab = model;
+        slab.id = 0;
+        slab.material = adoptMaterial(next, slab.material);
+        if (!anchorSlab(next, z, {{box.x0, box.y0}, {box.x1, box.y0}, {box.x1, box.y1}, {box.x0, box.y1}}, slab)) continue;
+        if (const auto error = next.putSlab(slab)) return refuse(*error);
+        ++made;
+    }
+    if (!made)
+        return refuse((tr("Nenhuma laje lisa criada") + (skipped.isEmpty() ? tr(": não há piso com três pilares ou mais.") : ": " + skipped.join("; ") + ". " +
+                       tr("Para outro contorno, desenhe com a ferramenta Laje livre (C)."))).toStdString());
+    if (!commit(next, tr("Lajes lisas"))) return false;
+    emit message(tr("%1 laje(s) lisa(s) criada(s), apoiadas direto nos pilares.").arg(made) + (skipped.isEmpty() ? QString() : " " + tr("Sem laje: %1.").arg(skipped.join("; "))));
+    return true;
+}
+
 bool Document::createSlabs(const model::Slab& model, const QSet<int>& elements, const QSet<int>& nodes, bool irregular) {
     const auto found = slabs::bays(project_.model, std::set<model::ElementId>(elements.begin(), elements.end()),
                                    std::set<model::NodeId>(nodes.begin(), nodes.end()));

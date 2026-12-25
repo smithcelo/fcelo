@@ -2,6 +2,7 @@
 #include "core/concrete/Params.h"
 #include "core/slabs/Floor.h"
 #include "core/slabs/Plate.h"
+#include "core/slabs/Punching.h"
 #include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
 
@@ -17,7 +18,21 @@ namespace viga::slabs {
 // Distribution: barras que acompanham as de cima, na direção do apoio.
 // Opening: reforço em volta de uma abertura. Topping e Bracing só nas treliçadas e nervuradas: a
 // tela da capa e as nervuras de travamento.
-enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening, Topping, Bracing };
+// Column: em cima, sobre um pilar sem viga. Integrity: embaixo, de um lado a outro do pilar, contra o
+// colapso progressivo.
+enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening, Topping, Bracing, Column, Integrity };
+
+// Laje apoiada direto num pilar.
+struct SlabColumn {
+    model::NodeId node = 0;
+    model::ElementId element = 0;     // o pilar que chega por baixo
+    double x = 0, y = 0;              // centro do pilar, em planta
+    PunchingInput input;
+    PunchingResult result;
+    std::vector<Point2> studs;        // em planta, a partir do centro
+    std::vector<std::vector<Point2>> critical, outer;  // C' e C'', para desenhar
+    double integrity = 0, crossing = 0;  // As,ccp exigida e a que cruza as faces (m²)
+};
 
 struct SlabSteel {
     SlabFace face = SlabFace::BottomX;
@@ -93,6 +108,8 @@ struct SlabDesign {
     model::SlabKind kind = model::SlabKind::Solid;
     RibDesign ribs;
     bool ribbed() const { return kind != model::SlabKind::Solid; }
+    std::vector<SlabColumn> columns;   // cada pilar fica com uma laje só, a de menor número
+    double studMass = 0;               // conectores de punção, fora de steelMass (kg)
     std::vector<SlabSteel> steel;
     double steelMass = 0;
     bool ok() const { return errors.empty() && failures.empty(); }
@@ -108,6 +125,9 @@ SlabSteel chooseBars(SlabSteel s, double forced, double h);
 // Dobra das barras de cima; nas nervuradas elas ficam retas na capa.
 double topHook(const model::Slab& slab);
 double slabConcrete(const model::StructuralModel& m, const model::Slab& slab);  // fck usado no cálculo
+
+// Sobre os pilares: até φ 20, a cada 8 a 20 cm.
+SlabSteel chooseColumnBars(SlabSteel s, double forced, double h);
 
 // Bitolas usadas nas lajes (m).
 const std::vector<double>& slabDiameters();

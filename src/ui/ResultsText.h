@@ -27,6 +27,8 @@ QString detailsHtml(const model::StructuralModel& model, const std::map<int, con
 QString serviceHtml(const model::StructuralModel& model, const concrete::Design& design);
 // Armadura de suspensão, um cruzamento por linha.
 QString hangingsHtml(const model::StructuralModel& model, const concrete::Design& design);
+// Tabela da punção e das barras contra o colapso progressivo; vazio sem pilares.
+QString punchingHtml(const model::StructuralModel& model, const std::vector<slabs::SlabColumn>& columns);
 // Cortante nos nós com os pilares, em uma frase; vazio sem nós verificados.
 QString jointShearHtml(const model::StructuralModel& model, const concrete::BeamDetail& detail, const concrete::Design& design);
 QString columnsHtml(const model::StructuralModel& model, const std::map<int, concrete::ColumnDesign>& designs);

@@ -1,6 +1,8 @@
 // Lajes na tela: criar nos vãos, ver o cálculo, alterar, excluir, desfazer,
 // copiar o pavimento e conferir resultados e quantitativo.
 #include "ui/MainWindow.h"
+#include "ui/Report.h"
+#include "ui/SheetExport.h"
 #include "ui/SlabDialog.h"
 
 #include <QAction>
@@ -12,7 +14,10 @@
 #include <QTextEdit>
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <set>
 
 using namespace viga::ui;
 
@@ -143,4 +148,96 @@ TEST(SlabUi, CopyingAFloorTakesTheSlabsAlong) {
     const auto& floors = s.doc().slabDesigns();
     ASSERT_EQ(floors.size(), 3u);
     for (const auto& f : floors) EXPECT_TRUE(f.errors.empty());
+}
+
+// Laje lisa de ponta a ponta: criar na janela, calcular o prédio, detalhar os pilares e tirar as pranchas.
+TEST(FlatSlabUi, IsCreatedOverTheColumnsAndReachesEveryOutput) {
+    Screen s;
+    const int column = s.section(0.35, 0.35);
+    std::set<int> base;
+    for (int k = 0; k < 2; ++k)
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 3; ++j) s.bar({5.5 * i, 5.0 * j, 3.0 * k}, {5.5 * i, 5.0 * j, 3.0 * (k + 1)}, column);
+    QSet<int> feet;
+    for (const auto& [id, n] : s.doc().model().nodes())
+        if (std::abs(s.doc().model().point3d(id).z) < 1e-9) feet.insert(id);
+    ASSERT_EQ(feet.size(), 12);
+    ASSERT_TRUE(s.doc().setSupport(feet, model::kFixed3d));
+    auto* dialog = s.open();
+    // Fina demais: diz o mínimo e não cria.
+    dialog->findChild<QLineEdit*>("slabThickness")->setText("12");
+    click(dialog, "slabFlat");
+    EXPECT_TRUE(s.doc().model().slabs().empty());
+    dialog->findChild<QLineEdit*>("slabThickness")->setText("18");
+    dialog->findChild<QLineEdit*>("slabLive")->setText("3");
+    click(dialog, "slabFlat");
+    ASSERT_EQ(s.doc().model().slabs().size(), 2u);
+    // Até a face de fora dos pilares.
+    const auto& m = s.doc().model();
+    const auto region = viga::slabs::region(m, m.slabs().begin()->second);
+    ASSERT_TRUE(region.has_value());
+    EXPECT_NEAR(region->box().lx(), 16.5 + 0.35, 1e-6);
+    EXPECT_NEAR(region->box().ly(), 10 + 0.35, 1e-6);
+    // De novo não faz nada: os pisos já têm laje.
+    click(dialog, "slabFlat");
+    EXPECT_EQ(s.doc().model().slabs().size(), 2u);
+    ASSERT_TRUE(s.doc().analyze());
+    // Todo o peso chega aos apoios.
+    double up = 0, load = 0;
+    for (const auto& [node, range] : s.doc().columnFeet()) up += range[0];
+    for (const auto& d : s.doc().slabDesigns()) {
+        for (const auto& why : d.failures) ADD_FAILURE() << why;
+        EXPECT_EQ(d.columns.size(), 12u);
+        load += d.reaction;
+    }
+    EXPECT_GT(up, load);  // mais o peso dos pilares
+    EXPECT_LT(up, load * 1.15);
+    dialog->select(1);
+    EXPECT_TRUE(s.text("slabReport").contains(QString::fromUtf8("Punção")));
+    EXPECT_TRUE(s.text("slabReport").contains(QString::fromUtf8("colapso progressivo")));
+    shot(dialog, "laje_lisa");
+    dialog->close();
+    // Sem vigas, é a laje que separa os pavimentos do pilar.
+    viga::concrete::BeamDetail detail;
+    detail.column = true;
+    for (const auto& [id, e] : m.elements())
+        if (std::abs(m.point3d(e.start).x) < 1e-9 && std::abs(m.point3d(e.start).y) < 1e-9) detail.elements.push_back(id);
+    ASSERT_EQ(detail.elements.size(), 2u);
+    const auto design = s.doc().columnFor(detail);
+    ASSERT_TRUE(design.errors.empty()) << design.errors.front();
+    ASSERT_EQ(design.lances.size(), 2u);
+    for (const auto& l : design.lances) {
+        EXPECT_NEAR(l.le, 3, 1e-9);
+        EXPECT_FALSE(l.cantilever);
+    }
+    EXPECT_TRUE(design.ok()) << design.failures.front();
+    // Pranchas, lista de aço, planilha e memorial.
+    std::set<std::string> texts;
+    for (const auto& sheet : sheetsOf(s.doc())) {
+        const auto box = sheet.drawing.bounds();
+        EXPECT_GE(box.x0, -1e-6);
+        EXPECT_LE(box.x1, sheet.width + 1e-6);
+        for (const auto& t : sheet.drawing.texts) texts.insert(t.text);
+    }
+    const auto has = [&](const char* piece) { return std::any_of(texts.begin(), texts.end(), [&](const auto& t) { return t.find(piece) != std::string::npos; }); };
+    EXPECT_TRUE(has("Punção: P") && has("contorno C'") && has("passando entre as barras do pilar"));
+    const auto takeoff = s.doc().takeoff();
+    double listed = 0, designed = 0;
+    int studs = 0;
+    for (const auto& p : takeoff.pieces)
+        if (p.owner == viga::concrete::Owner::Slab) listed += p.mass() - p.lapMass();
+    for (const auto& d : s.doc().slabDesigns()) {
+        designed += d.steelMass;
+        for (const auto& c : d.columns) studs += c.result.studs.count();
+    }
+    EXPECT_NEAR(listed, designed, 1e-6 * designed);
+    double counted = 0;
+    for (const auto& supply : takeoff.supplies)
+        if (supply.name.starts_with("Conector de punção")) counted += supply.quantity;
+    EXPECT_NEAR(counted, studs, 1e-9);
+    EXPECT_TRUE(resultsCsv(s.doc()).contains("PUNÇÃO NAS LAJES"));
+    EXPECT_TRUE(reportHtml(s.doc(), {}, 700).contains(QString::fromUtf8("Punção")));
+    // Um Ctrl+Z tira as duas lajes.
+    s.doc().undoStack()->undo();
+    EXPECT_TRUE(s.doc().model().slabs().empty());
 }

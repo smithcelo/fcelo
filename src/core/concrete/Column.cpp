@@ -3,6 +3,7 @@
 #include "core/concrete/Formulas.h"
 #include "core/concrete/Supports.h"
 #include "core/sections/Shapes.h"
+#include "core/slabs/Slabs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -395,6 +396,11 @@ void passages(const StructuralModel& m, const Params& p, ColumnDesign& out) {
         t.floor = m.supports().count(node) > 0;
         for (ElementId id : m.elementsOf(node))
             if (m.level(id)) t.floor = true, t.depth = std::max(t.depth, beamDepth(m, id));
+        if (!t.floor && slabs::touchesSlab(m, node)) {
+            t.floor = true;
+            for (const auto& [id, slab] : m.slabs())
+                if (const auto r = slabs::region(m, slab); r && std::abs(r->z - low.z1) < 1e-4) t.depth = std::max(t.depth, slab.thickness);
+        }
         if (low.shape != ColumnShape::Angle && up.shape != ColumnShape::Angle)
             t.shift = {out.alignB * (low.b - up.b) / 2, out.alignH * (low.h - up.h) / 2};
         const auto below = barsOf(low, p.cover), above = barsOf(up, p.cover);
@@ -527,7 +533,7 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     const auto held = [&](NodeId node, ElementId below, ElementId above) {
         if (m.supports().count(node)) return true;
         const auto around = m.elementsOf(node);
-        return std::any_of(around.begin(), around.end(), [&](ElementId id) { return id != below && id != above; });
+        return std::any_of(around.begin(), around.end(), [&](ElementId id) { return id != below && id != above; }) || slabs::touchesSlab(m, node);
     };
     const auto topNode = [&](ElementId id) {
         const auto& e = m.elements().at(id);
@@ -537,7 +543,7 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         const auto& e = m.elements().at(id);
         return upward(m, id) ? e.start : e.end;
     };
-    // Só viga ou apoio trava o pilar: onde apenas a seção muda começa outro lance, mas o
+    // Só viga, laje ou apoio trava o pilar: onde apenas a seção muda começa outro lance, mas o
     // pavimento, que é o comprimento de flambagem, continua.
     std::vector<std::vector<ElementId>> spans, storeys;
     std::vector<int> storeyOf;
@@ -552,8 +558,8 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
         spans.back().push_back(id), storeys.back().push_back(id);
     }
     out.base = zOf(m, bottomNode(out.elements.front()));
-    // Topo solto (sem viga nem apoio): o último pavimento fica em balanço.
-    bool freeTop = !m.supports().count(topNode(out.elements.back()));
+    // Topo solto (sem viga, laje nem apoio): o último pavimento fica em balanço.
+    bool freeTop = !m.supports().count(topNode(out.elements.back())) && !slabs::touchesSlab(m, topNode(out.elements.back()));
     for (const auto& [id, e] : m.elements())
         if (id != out.elements.back() && (e.start == topNode(out.elements.back()) || e.end == topNode(out.elements.back())))
             freeTop = false;
