@@ -5940,6 +5940,296 @@
       "gtest": "CostStudy.DoesNotWorsenWhatAlreadyExceeds",
       "criterion": "γz acima de 1,10 no projeto não aumenta na solução",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-006-01",
+      "name": "2ª camada pelas pernas do estribo",
+      "objective": "2ª camada pelas pernas do estribo",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-006",
+      "gtest": "BarPatterns.SecondLayerStartsAtTheStirrupLegs",
+      "criterion": "5 = 3 + 2; 4 + 1 só como último recurso, com a barra na perna; centro de gravidade igual ao feito à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-006-02",
+      "name": "Vão para o vibrador",
+      "objective": "Vão para o vibrador",
+      "type": "unitario",
+      "featureId": "DIM-006",
+      "gtest": "BarPatterns.TheVibratorPassesBetweenTheTopBars",
+      "criterion": "Sobra um vão do tamanho da agulha, ou cabem menos barras",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-006-03",
+      "name": "Negativas nos cantos",
+      "objective": "Negativas nos cantos",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-006",
+      "gtest": "BeamBars.NegativeBarsTakeTheCornersAndHangersOnlyTheRest",
+      "criterion": "Bitola principal nos cantos sobre os apoios, porta-estribo fora deles e aço suficiente em todo ponto",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-007-01",
+      "name": "Grossas nos cantos",
+      "objective": "Grossas nos cantos",
+      "type": "unitario",
+      "featureId": "DIM-007",
+      "gtest": "BarPatterns.ThickBarsGoToTheCornersWhenTwoDiametersMix",
+      "criterion": "Arranjo simétrico, com as grossas nos cantos do estribo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-007-02",
+      "name": "Só quando compensa",
+      "objective": "Só quando compensa",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-007",
+      "gtest": "BeamBars.TwoDiametersOnlyWhenTheyPayAndTheUserDecides",
+      "criterion": "Poupa 5% ou uma camada; desligada não mistura; à mão vale a escolha",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-007-03",
+      "name": "Escolha na janela",
+      "objective": "Escolha na janela",
+      "type": "interface",
+      "featureId": "DIM-007",
+      "gtest": "NodeUi.BeamDialogMixesDiametersAndDrawsItsNodes",
+      "criterion": "Segunda bitola entre as vizinhas, vibrador, nível do topo e botão Nós",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-008-01",
+      "name": "Comprimento com gancho",
+      "objective": "Comprimento com gancho",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-008",
+      "gtest": "EndAnchorage.FollowsTheRealWidthOfTheColumn",
+      "criterion": "al/d·Vd e 0,7·lb·As,nec/As,ef iguais aos feitos à mão; barra até o cobrimento da face de fora",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-008-02",
+      "name": "Apoio estreito e apoio largo",
+      "objective": "Apoio estreito e apoio largo",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-008",
+      "gtest": "EndAnchorage.NarrowColumnFailsOrGetsHairpinsAndAWideOneShelters",
+      "criterion": "φ20 em 14 cm pede grampos ou reprova; com 7 cm de concreto ao lado basta o mínimo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-008-03",
+      "name": "Grampos na lista de aço",
+      "objective": "Grampos na lista de aço",
+      "type": "integracao",
+      "featureId": "DIM-008",
+      "gtest": "EndAnchorage.HairpinsEnterTheScheduleWithTheirWeight",
+      "criterion": "Peso e forma na relação",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-009-01",
+      "name": "Trechos rígidos",
+      "objective": "Trechos rígidos",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-009",
+      "gtest": "ColumnWidth.RigidEndsMatchTheClosedForm",
+      "criterion": "Viga engastada com trechos rígidos: q·ℓ²/12 e q·ℓ²/24 do vão flexível, a 1%",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-009-02",
+      "name": "Momento na face",
+      "objective": "Momento na face",
+      "type": "validacao_estrutural",
+      "featureId": "DIM-009",
+      "gtest": "ColumnWidth.TheBeamIsDesignedForTheMomentAtTheFace",
+      "criterion": "Vale o da face, nunca menos que 0,65 do eixo",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-DIM-009-03",
+      "name": "Opção no menu",
+      "objective": "Opção no menu",
+      "type": "interface",
+      "featureId": "DIM-009",
+      "gtest": "NodeUi.ColumnWidthIsAnOptionOfTheAnalysis",
+      "criterion": "Liga, recalcula, aparece no memorial e volta igual",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-009-01",
+      "name": "Seção que muda no meio do andar",
+      "objective": "Seção que muda no meio do andar",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-009",
+      "gtest": "SteppedColumn.BucklingUsesTheWholeStorey",
+      "criterion": "le, λ e excentricidade de 2ª ordem iguais aos feitos à mão, nos dois trechos",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-009-02",
+      "name": "Último andar em balanço",
+      "objective": "Último andar em balanço",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-009",
+      "gtest": "SteppedColumn.TheLastStoreyWithAFreeTopIsACantilever",
+      "criterion": "le = 2 vezes a altura",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-010-01",
+      "name": "Momento e flecha do desvio (3D)",
+      "objective": "Momento e flecha do desvio (3D)",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-010",
+      "gtest": "SteppedColumn.AlignedFacePutsTheOffsetInTheFrame",
+      "criterion": "P·e na base, zero em cima, e flecha para o lado do desvio",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-010-02",
+      "name": "Momento e flecha do desvio (2D)",
+      "objective": "Momento e flecha do desvio (2D)",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-010",
+      "gtest": "SteppedColumn.PlaneModelAgreesWithTheHandCalculation",
+      "criterion": "P·e na base e flecha iguais aos feitos à mão",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-010-03",
+      "name": "Escolha na janela do pilar",
+      "objective": "Escolha na janela do pilar",
+      "type": "interface",
+      "featureId": "PIL-010",
+      "gtest": "NodeUi.ColumnWithAnAlignedFaceRecalculatesTheBuilding",
+      "criterion": "Avisa, recalcula ao salvar, mostra a passagem e desfaz",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-011-01",
+      "name": "O que cada barra faz",
+      "objective": "O que cada barra faz",
+      "type": "validacao_estrutural",
+      "featureId": "PIL-011",
+      "gtest": "ColumnPassage.BarsContinueStopOrBendByTheirPlace",
+      "criterion": "Contas à mão de 40 × 40 para 20 × 40 e de 30 para 25; aço no pé de cima nunca menor que o dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-011-02",
+      "name": "Lista de aço",
+      "objective": "Lista de aço",
+      "type": "integracao",
+      "featureId": "PIL-011",
+      "gtest": "ColumnPassage.TheScheduleWeighsWhatTheDesignShows",
+      "criterion": "Peso da relação igual ao do detalhamento, com arranques e barras que param",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PIL-011-03",
+      "name": "Sem mudança, nada muda",
+      "objective": "Sem mudança, nada muda",
+      "type": "regressao",
+      "featureId": "PIL-011",
+      "gtest": "ColumnPassage.SameSectionAndSteelStaysAsItWas",
+      "criterion": "Lances iguais continuam como antes",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-LIG-002-01",
+      "name": "Barras que se cruzam",
+      "objective": "Barras que se cruzam",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-002",
+      "gtest": "NodeCheck.BeamBarsMustPassBetweenTheColumnBars",
+      "criterion": "Quatro φ25 por camada não passam em pilar de 20 cm; as do cálculo passam",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-LIG-002-02",
+      "name": "Desenho do nó e da passagem",
+      "objective": "Desenho do nó e da passagem",
+      "type": "unitario",
+      "featureId": "LIG-002",
+      "gtest": "NodeDrawing.ShowsBarsColumnAndAnchorage",
+      "criterion": "Barras, pilar, ancoragem e planta no desenho",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-LIG-002-03",
+      "name": "Vista 3D",
+      "objective": "Vista 3D",
+      "type": "unitario",
+      "featureId": "LIG-002",
+      "gtest": "NodeDrawing.SolidsFollowTheAlignedFaceAndTheBeamLevel",
+      "criterion": "Face alinhada no mesmo prumo e viga rebaixada no nível dela",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-LIG-002-04",
+      "name": "Pranchas e memorial",
+      "objective": "Pranchas e memorial",
+      "type": "integracao",
+      "featureId": "LIG-002",
+      "gtest": "NodeUi.SheetsAndReportBringNodesAndPassages",
+      "criterion": "Folha de nós, passagens e tabela de ancoragem",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-SUS-002-01",
+      "name": "Nível da viga apoiada",
+      "objective": "Nível da viga apoiada",
+      "type": "validacao_estrutural",
+      "featureId": "SUS-002",
+      "gtest": "BeamOnBeam.LevelsChangeTheHangingSteel",
+      "criterion": "40/60, 50/60 e 1 conforme o rebaixo, e aviso se o fundo passa",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PRJ-001-01",
+      "name": "Formato 13.0",
+      "objective": "Formato 13.0",
+      "type": "integracao",
+      "featureId": "PRJ-001",
+      "gtest": "JointsFile.NewChoicesAreSavedAndOldFilesKeepTheirMeaning",
+      "criterion": "Só quem usa as escolhas novas muda de formato; ida e volta iguais",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-PRJ-001-02",
+      "name": "Lista do que mudou",
+      "objective": "Lista do que mudou",
+      "type": "interface",
+      "featureId": "PRJ-001",
+      "gtest": "NodeUi.OldProjectsListWhatChangedOnce",
+      "criterion": "Aparece uma vez no projeto antigo, leva à peça e some depois de salvar",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-VAL-027-01",
+      "name": "Abrir o exemplo dos pilares, ver os nós e as passagens e exportar as pranchas",
+      "objective": "Abrir o exemplo dos pilares, ver os nós e as passagens e exportar as pranchas",
+      "type": "manual",
+      "featureId": "VAL-027",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
+    },
+    {
+      "id": "T-VAL-027-02",
+      "name": "Abrir um projeto antigo, calcular e conferir a lista do que mudou",
+      "objective": "Abrir um projeto antigo, calcular e conferir a lista do que mudou",
+      "type": "manual",
+      "featureId": "VAL-027",
+      "gtest": null,
+      "criterion": "O usuário confirma no computador dele",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.36.0)"
     }
   ]
 }

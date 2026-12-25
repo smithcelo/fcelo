@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <future>
 #include <thread>
+#include <tuple>
 
 namespace viga::ui {
 namespace {

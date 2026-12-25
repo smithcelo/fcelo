@@ -3350,6 +3350,178 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "DIM-006",
+      "name": "Barras da viga arrumadas por regras de obra",
+      "description": "2ª camada pelas pernas do estribo, espaço para o vibrador e negativas nos cantos, com porta-estribos no resto.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-006-01",
+        "T-DIM-006-02",
+        "T-DIM-006-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-007",
+      "name": "Duas bitolas por face",
+      "description": "No máximo duas, vizinhas, com as grossas nos cantos, só quando compensa ou a pedido.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-007-01",
+        "T-DIM-007-02",
+        "T-DIM-007-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-008",
+      "name": "Ancoragem nas pontas da viga",
+      "description": "Conferida com a largura real do pilar ou da viga de apoio: gancho, mais barras, grampos ou dobra comprida.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-008-01",
+        "T-DIM-008-02",
+        "T-DIM-008-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-009",
+      "name": "Largura dos pilares no cálculo",
+      "description": "Trechos rígidos nos nós e armadura da viga com o momento na face; desligada de fábrica.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-009-01",
+        "T-DIM-009-02",
+        "T-DIM-009-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-009",
+      "name": "Flambagem do andar inteiro",
+      "description": "Mudança de seção sem viga não trava o pilar; topo solto deixa o último andar em balanço.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-009-01",
+        "T-PIL-009-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-010",
+      "name": "Pilar com uma face alinhada",
+      "description": "O desvio entre os eixos entra no cálculo do prédio, no 2D e no 3D.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-010-01",
+        "T-PIL-010-02",
+        "T-PIL-010-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PIL-011",
+      "name": "Passagem das barras entre lances",
+      "description": "Cada barra segue, desvia ou para; arranques completam o pé do lance de cima; estribos mais juntos.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PIL-011-01",
+        "T-PIL-011-02",
+        "T-PIL-011-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-002",
+      "name": "Nó de viga e pilar",
+      "description": "As barras da viga passam entre as do pilar, e o nó é desenhado em corte e em planta.",
+      "category": "Visualização",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-002-01",
+        "T-LIG-002-02",
+        "T-LIG-002-03",
+        "T-LIG-002-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SUS-002",
+      "name": "Viga em viga com topos em níveis diferentes",
+      "description": "A armadura de suspensão usa a altura real entre o topo de uma e o fundo da outra.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SUS-002-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PRJ-001",
+      "name": "Projetos de versões anteriores",
+      "description": "O arquivo guarda as escolhas novas e, em projeto antigo, o programa lista o que mudou e por quê.",
+      "category": "Persistência",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PRJ-001-01",
+        "T-PRJ-001-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-027",
+      "name": "Conferência do usuário da 0.36.0",
+      "description": "Barras, nós e pilares que mudam de seção, conferidos no Windows.",
+      "category": "Validação",
+      "introducedIn": "0.36.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-027-01",
+        "T-VAL-027-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
