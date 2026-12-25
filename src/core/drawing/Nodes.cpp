@@ -89,6 +89,11 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         // Face de fora, onde a viga termina.
         if (!left) out.line(Layer::Concrete, {z(low), z(bottom)}, {z(low), 0});
         if (!right) out.line(Layer::Concrete, {z(high), z(bottom)}, {z(high), 0});
+        // Viga rebaixada: a face do pilar aparece entre o topo dela e o piso.
+        if (top < -1e-6) {
+            if (left) out.line(Layer::Concrete, {z(low), z(top)}, {z(low), 0});
+            if (right) out.line(Layer::Concrete, {z(high), z(top)}, {z(high), 0});
+        }
         const concrete::Lance* next = lance && s.below ? lanceAbove(*column_, lance) : nullptr;
         std::pair<double, double> upper{low, high};
         if (next) upper = extent(concrete::columnPlan(m, next->elements.front()), ux, uy);

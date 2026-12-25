@@ -111,6 +111,9 @@ ChangesDialog::ChangesDialog(const Document& document, QWidget* parent) : QDialo
         row->setForeground(0, c.level == Change::Level::Fails ? QColor(200, 30, 30) : c.level == Change::Level::Safety ? QColor(170, 105, 0) : QColor(30, 95, 200));
         for (int k = 0; k < 4; ++k) row->setTextAlignment(k, Qt::AlignLeft | Qt::AlignTop), row->setToolTip(k, row->text(k));
     }
+    // A altura das linhas acompanha a largura das colunas.
+    tree->setTextElideMode(Qt::ElideNone);
+    connect(tree->header(), &QHeaderView::sectionResized, tree, [tree] { tree->doItemsLayout(); });
     connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) { emit goTo(item->data(0, Qt::UserRole).toInt()); });
     auto* buttons = new QDialogButtonBox;
     buttons->addButton(tr("Fechar"), QDialogButtonBox::RejectRole);

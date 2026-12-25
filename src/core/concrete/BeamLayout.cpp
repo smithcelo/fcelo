@@ -165,15 +165,15 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
         double best = 0;
         for (const auto& candidate : mixedPatterns(space, phi, thin)) {
             const double value = candidate.area * (1 + 0.05 * (candidate.layers - 1));
-            if (!pattern.slots.empty() && value >= best) continue;
+            if (!pattern.bars.empty() && value >= best) continue;
             if (serves(candidate) == 1) pattern = candidate, best = value;
         }
-        if (pattern.slots.empty()) {
+        if (pattern.bars.empty()) {
             out.option.reason = "as duas bitolas juntas não cabem em duas camadas";
             return out;
         }
     } else {
-        for (int n = 2; pattern.slots.empty(); ++n) {
+        for (int n = 2; pattern.bars.empty(); ++n) {
             const auto candidates = patternsOf(space, phi, n);
             if (candidates.empty()) {
                 out.option.reason = "exigiria mais de três camadas";
@@ -205,7 +205,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
     const auto thickest = [&](int k) {
         double most = 0;
         for (int i = 0; i < (k > 0 ? pattern.count[static_cast<std::size_t>(k) - 1] : 0); ++i)
-            most = std::max(most, pattern.slots[static_cast<std::size_t>(i)].diameter);
+            most = std::max(most, pattern.bars[static_cast<std::size_t>(i)].diameter);
         return most;
     };
     const double webLeft = (g.box() - g.bw) / 2;
@@ -240,7 +240,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
     const auto place = [&](int unit, const Region& r) {
         const int first = unit > 0 ? pattern.count[static_cast<std::size_t>(unit) - 1] : 0;
         for (int i = first; i < pattern.count[static_cast<std::size_t>(unit)]; ++i) {
-            const Slot& slot = pattern.slots[static_cast<std::size_t>(i)];
+            const Slot& slot = pattern.bars[static_cast<std::size_t>(i)];
             const double x0 = r.end0 ? limit(0, straightPast(0, slot.diameter, r.anchorage0)) : r.x0;
             const double x1 = r.end1 ? limit(1, straightPast(1, slot.diameter, r.anchorage1)) : r.x1;
             put(slot, x0, x1, std::min(r.from, x0 + r.anchorage0), std::max(r.to, x1 - r.anchorage1), r.end0, r.end1, false);
@@ -251,7 +251,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
 
     // Trechos em que o par "unit" (a partir de 1) é necessário, mais a ancoragem.
     const auto regionsOf = [&](int unit, const std::vector<int>& need) {
-        const double diameter = pattern.slots[static_cast<std::size_t>(pattern.count[static_cast<std::size_t>(unit) - 1]) - 1].diameter;
+        const double diameter = pattern.bars[static_cast<std::size_t>(pattern.count[static_cast<std::size_t>(unit) - 1]) - 1].diameter;
         const double basic = anchorageLength(p, diameter, bottom);  // em cima: má aderência
         const double least = std::max({0.3 * basic, 10 * diameter, 0.1});
         std::vector<Region> regions;
@@ -453,7 +453,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
         }
     }
 
-    out.option.bars = static_cast<int>(pattern.slots.size());
+    out.option.bars = static_cast<int>(pattern.bars.size());
     out.option.layers = pattern.layers;
     out.option.area = pattern.area;
     if (!bottom && !carries && largest <= hangers + kEps) out.option.bars = 2, out.option.layers = 1, out.option.area = hangers;

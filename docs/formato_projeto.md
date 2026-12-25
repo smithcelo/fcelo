@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar) e 12.0 (fundações de divisa, associadas e blocos)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos) e 13.0 (ligações)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -165,3 +165,15 @@ anteriores as abririam como sapatas isoladas. Só com isoladas, o formato não m
   sentido do outro pilar), `beamWidth` e `beamHeight` (m); `piles` (1 a 5), `pileDiameter`,
   `pileSpacing`, `pileEmbed`, `pileMargin` (m), `pileLoad` (N) e `turned`. Nos blocos, `a` e `b`
   não são usados.
+
+## Ligações (13.0)
+
+Só passa a 13.0 o projeto que usa uma destas escolhas; os outros continuam no formato que tinham.
+
+- `analysis.rigidJoints`: largura dos pilares no cálculo (falso).
+- Em `details`, vigas: `mixed` (verdadeiro: o programa pode misturar duas bitolas), `phiBottom2` e
+  `phiTop2` (segunda bitola escolhida, m), `vibrator` (0,035 m) e `drop` (topo abaixo do piso, m).
+- Em `details`, pilares: `alignB` e `alignH`, −1, 0 ou 1: face alinhada onde a seção muda, no eixo z
+  (largura b) e no eixo y (altura h) da barra de baixo.
+- `detailingRules` (raiz): regras de armação com que o arquivo foi gravado; 36 a partir da 0.36.0. Sem
+  o campo, o programa mostra a lista do que mudou depois do primeiro cálculo.

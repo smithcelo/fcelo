@@ -15,7 +15,7 @@ struct Slot {
 };
 
 struct BarPattern {
-    std::vector<Slot> slots;   // na ordem em que entram: as últimas são as primeiras a parar
+    std::vector<Slot> bars;   // na ordem em que entram: as últimas são as primeiras a parar
     // Pares simétricos (ou uma barra no eixo): quantas barras e que área há até o fim de cada um.
     std::vector<int> count;
     std::vector<double> reach;

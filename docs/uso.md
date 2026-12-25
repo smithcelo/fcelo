@@ -1,4 +1,4 @@
-SIGMA 0.35.0
+SIGMA 0.36.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -310,10 +310,13 @@ ARQUIVOS
     QCAD, LibreCAD e outros: 1 unidade = 1 cm, para plotar em 1:50 (cortes, estribos e
     sapatas em 1:25, com as medidas reais escritas). O PDF sai no tamanho da folha.
     Só entra o que atende; a mensagem no fim diz o que ficou de fora. Não traz formas,
-    locação, emendas desenhadas nem arranques. Confira antes de mandar para a obra.
+    locação, emendas desenhadas nem arranques da fundação. "Detalhes dos nós" traz as pontas das
+    vigas nos apoios, e os pilares, as passagens entre lances. Confira antes de mandar para a obra.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).
+  Projeto gravado antes da 0.36.0: ao calcular, uma janela lista as peças em que as regras de
+  armação mudaram, e por quê (também em Analisar > O que mudou na 0.36.0). Nada do desenho muda.
   Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
   anteriores à 0.21.0 não os abrem.
   A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
@@ -535,8 +538,35 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
     estribos e momento e cortante atuantes e permitidos. Barra vazada no
     desenho: ainda em ancoragem, não conta na resistência;
   - embaixo, a relação de aço, o peso e as observações.
-  Porta-estribos: duas barras de até 8 mm em cima, de ponta a ponta, sempre
-  presentes; onde há momento negativo, entram na conta da armadura de cima.
+  Como as barras são arrumadas:
+  - Uma camada só, se couber com os espaçamentos da norma. Em cima sobra também um vão
+    para a agulha do vibrador ("Vibrador (mm)", 35 de fábrica; 0 não verifica).
+  - A 2ª camada começa pelas pernas do estribo, onde há em que amarrar: cinco barras saem
+    3 + 2. Só saem 4 + 1 quando 3 + 2 não dá altura útil, e aí a barra solta vai numa perna.
+  - Até duas bitolas por face, vizinhas na tabela e com as grossas nos cantos ("Duas
+    bitolas"): só quando poupam 5% do aço longitudinal da viga ou uma camada. "Não misturar"
+    desliga; escolhendo a bitola na tabela, "2ª bitola" põe a outra à mão.
+  - Em cima, sobre os apoios, as barras da negativa ficam nos cantos do estribo; no resto do
+    vão entram porta-estribos de 8 mm, emendados com elas (20 cm, ou o traspasse inteiro onde
+    ainda há tração). Trechos sem negativa com menos de 1 m ficam com as mesmas barras.
+  - Fora as que correm a viga toda, no máximo três comprimentos por face.
+  Ancoragem nas pontas (NBR 6118, 18.3.2.4 e 9.4.2): quando a viga termina num pilar ou em
+  outra viga, as barras vão até o cobrimento da face de fora do apoio e o programa confere, com
+  a largura real:
+  - embaixo, o gancho para a força al/d·Vd (ou 1/3 a 1/4 da armadura do vão). Com 7 cm ou mais
+    de concreto ao lado do gancho, basta o mínimo (raio + 5,5φ, 6 cm). Se não couber, mais
+    barras vão até ali; depois, até 3 grampos (barras em U deitadas);
+  - em cima, o gancho para o momento da ponta; se não couber, dobra comprida de 35φ;
+  - se nada resolve, a viga reprova e diz quanto falta.
+  Em apoio sem peça (o símbolo do 2D, por exemplo) a largura não é conhecida: fica o aviso.
+  Botão "Nós...": o desenho de cada apoio, em corte e em planta, com as barras da viga, os
+  ganchos e as barras do pilar. A roda do mouse amplia. As barras da viga que não passam entre
+  as do pilar aparecem na aba "O que falta para aprovar", como atenção.
+  "Topo abaixo do piso": viga rebaixada (ou invertida, com número negativo). Entra na armadura
+  de suspensão e nos desenhos; o cálculo dos esforços não muda.
+  Largura dos pilares nas vigas (menu Analisar, desligada de fábrica): o encontro de viga e
+  pilar vira trecho rígido (14.6.2.1) e a armadura de cima usa o momento na face do pilar, nunca
+  menos que 0,65 do momento no eixo. Vale para o prédio todo e muda os esforços de todas as peças.
   Sem armadura que atenda, o trecho fica vermelho e o motivo aparece embaixo.
   Armadura dupla ("Se precisar" ou "Não usar"): onde o momento passa do que a
   armadura simples aguenta (x/d = 0,45), entra aço também no lado comprimido, com
@@ -545,8 +575,9 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   sair mais cara que uma viga mais alta, e a flecha pode reprovar antes.
   Armadura de suspensão (NBR 6118, 18.3.6): onde outra viga se apoia nesta (nó sem
   pilar nem apoio), entram estribos a mais, em roxo na elevação: As = Rd·(h1/h2)/fywd,
-  com h1 a altura da viga apoiada e h2 a desta, em h/2 para cada lado. Supõe os topos
-  das duas no mesmo nível. Só em estruturas 3D, onde o programa vê o cruzamento.
+  com h1 do topo desta viga ao fundo da apoiada e h2 a altura desta, em h/2 para cada lado.
+  Os níveis vêm de "Topo abaixo do piso" de cada uma. Se o fundo da apoiada passa do fundo
+  desta, o programa avisa. Só em estruturas 3D, onde ele vê o cruzamento.
   "Salvar detalhamento" grava no projeto (Ctrl+Z desfaz). Fechar sem salvar
   não muda nada. Se a viga mudar, o detalhamento é refeito no próximo cálculo.
   As cargas informadas são as características: o programa aplica os coeficientes
@@ -607,7 +638,16 @@ DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   - Esforços: flexo-compressão reta e oblíqua com momento mínimo e 2ª ordem
     local (pilar-padrão com curvatura aproximada, NBR 6118, 15.8.3.3.2).
     Comprimento de flambagem: a distância entre pavimentos (em balanço, o
-    dobro). Vale até λ = 90.
+    dobro). Só viga ou apoio trava o pilar: se a seção muda no meio do andar, vale o
+    andar inteiro nos dois trechos; topo solto deixa o último andar em balanço. Vale até
+    λ = 90.
+  - Seção que muda: em "Mudança de b" e "Mudança de h", escolha centralizada (de fábrica) ou
+    com uma face no mesmo prumo. Com a face alinhada, os eixos se afastam e o cálculo do
+    prédio passa a ter o momento desse desvio; ao salvar, tudo é recalculado.
+  - Passagem de um lance ao de cima (botão "Passagens..."): cada barra de baixo segue reta, se
+    cabe na seção de cima; desvia, inclinada no máximo 1:6 e até 7,5 cm; ou para no piso, com
+    gancho. As que faltam em cima entram como arranques. O pé do lance de cima sempre recebe
+    pelo menos a armadura dele. Onde a seção muda, os estribos ficam a 0,6 do espaçamento.
   - Casos verificados: nas pontas, o momento de lá, nunca abaixo do mínimo numa direção;
     no meio, αb vezes o maior momento das pontas, também nunca abaixo do mínimo, mais a 2ª
     ordem; e a envoltória mínima fora dos eixos ("mínimo", 11.3.3.4.3). Até a 0.32.0 o meio
@@ -911,7 +951,9 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   - Sem detalhamento, a flecha de uma viga de concreto é a da seção bruta, MENOR
     que a real: não serve para aprovar a viga. Os Resultados avisam.
   - Projetos sem combinações usam o carregamento lançado inteiro nas duas contas.
-  Não faz: fck acima de 50 MPa, posição das emendas, comprimento de apoio, e flecha e fissuras de vigas em flexão composta.
+  Não faz: fck acima de 50 MPa, posição das emendas, comprimento de apoio em peça de largura desconhecida, resistência
+  do nó ao cortante, a perda de altura útil onde as barras de cima de duas vigas se cruzam, e flecha e fissuras de vigas em
+  flexão composta.
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 

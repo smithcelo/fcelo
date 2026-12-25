@@ -31,9 +31,12 @@ meio do pilar corrigida por apostilas de universidades (0.33.0). Blocos sobre es
 de divisa e associada, vigas baldrame, teclas das vistas no 3D, botão do painel de
 propriedades e rolagem no detalhamento (0.34.0). Otimização do custo do prédio inteiro, com o
 prédio recalculado a cada troca, e dimensionamento de pilares e vigas mais rápido (0.35.0).
+Arranjo das barras das vigas por regras de obra, até duas bitolas por face, ancoragem conferida na
+largura real dos apoios, pilares que mudam de seção (flambagem do andar inteiro, face alinhada,
+passagem das barras), largura dos pilares no cálculo e desenho dos nós (0.36.0).
 
-Próxima etapa combinada: comparar com um projeto real (ver `referencias.md`), sem
-funções novas antes disso.
+Próxima etapa combinada (0.37.0): estudo de custo com pilares menores nos andares de cima e com a
+altura das lajes treliçadas.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, punção, estacas em si, sapata corrida e radier, pilar-parede composto e lajes com lados

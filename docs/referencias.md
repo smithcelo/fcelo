@@ -127,3 +127,26 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Diferença de preço entre classes de concreto: SINAPI de 10/2026, média nacional, sem
   bombeamento: C25 a R$ 511,52, C35 a R$ 545,62 e C40 a R$ 569,18 por m³
   (https://orcamentor.com/insumo/34493/, /34495/ e /34496/). Dá cerca de R$ 20 a cada 5 MPa.
+
+## Barras, ancoragem e pilares que mudam de seção (0.36.0)
+
+- Bastos, UNESP, Flexão simples: https://wwwp.feb.unesp.br/pbastos/concreto1/FlexaoSimples.pdf. Cinco
+  φ16 em 3 + 2 para passar o vibrador, barra da 2ª camada amarrada na perna do estribo, 3 φ16 + 2 φ12,5.
+- Bastos, cópia na UNICAMP, Ancoragem:
+  https://www.fec.unicamp.br/~almeida/ec802/Vigas/UNESP_Bauru/Ancoragem-04.pdf. Apoios extremos: al/d·Vd,
+  1/3 e 1/4 da armadura do vão, raio + 5,5φ e 6 cm, exceção com 7 cm de concreto ao lado, grampos com
+  95φ, 10φ nos apoios intermediários, e traspasse com barras afastadas mais de 4φ.
+- Bastos, UNESP, Torção (exemplo de marquise): https://wwwp.feb.unesp.br/pbastos/concreto2/Torcao.pdf.
+  Negativa na ponta com gancho (0,7) ou dobra de 35φ com pino de 15φ.
+- Gloria, UFSC, momento na face do pilar: https://gap.ufsc.br/arquivos/dissertacoes/GAPDIS%2001%2009.pdf.
+  Fontes, EESC-USP (2005), trechos rígidos e pilar que muda de eixo.
+- Inclinação de 1:6 e desvio de até 7,5 cm nas barras de pilar: ACI 318, 10.7.4, em
+  https://theconstructor.org/practical-guide/offset-bent-columns/31589/. Não achei regra
+  brasileira equivalente.
+- Estribos a 0,6 do espaçamento junto às vigas e nas emendas: EN 1992-1-1, 9.5.3 (4), no guia
+  https://issuu.com/ericrazanabola/docs/designer_guide_ec2/207. Aqui só onde a seção muda.
+- De memória, sem fonte conferida: mínimo de 0,65 do momento no eixo quando se usa o da face
+  (EN 1992-1-1, 5.3.2.2).
+- Exemplos feitos à mão nos testes: centro de gravidade das camadas, ancoragem do φ20 em pilares de 14,
+  30 e 60 cm, λ de um andar com seção que muda, momento e flecha do pilar com face alinhada, viga com
+  trechos rígidos e suspensão com topos em níveis diferentes (`tests/unit/node_test.cpp`).

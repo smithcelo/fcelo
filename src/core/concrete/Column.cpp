@@ -887,8 +887,8 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
                         "aderência; no último, dobra de 12φ no topo. Arranques da fundação não são detalhados.");
     if (std::any_of(out.transitions.begin(), out.transitions.end(), [](const Transition& t) { return t.resized; })) {
         out.notes.push_back("Onde a seção muda, as barras que cabem na seção de cima seguem retas; as que ficam perto dela "
-                            "desviam com inclinação de até 1:6 (limite do ACI 318, 10.7.4.1, usado pelos manuais "
-                            "brasileiros); as outras param com gancho e as que faltam entram como arranques. Os estribos "
+                            "desviam com inclinação de até 1:6 (limite do ACI 318, 10.7.4.1; a NBR 6118 não fixa um); "
+                            "as outras param com gancho e as que faltam entram como arranques. Os estribos "
                             "ficam a 0,6 do espaçamento junto à passagem (EN 1992-1-1, 9.5.3 (4)).");
         for (const auto& l : out.lances)
             if (std::count_if(out.lances.begin(), out.lances.end(), [&](const Lance& o) { return o.storey == l.storey; }) > 1) {

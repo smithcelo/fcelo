@@ -149,10 +149,10 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
         const auto way = k ? axes.y : axes.z;
         const auto side = [&](int sign) {
             const double x = way.x * sign, y = way.y * sign;
-            if (model.spatial() && std::abs(x) > 0.99) return x > 0 ? tr("Face do lado +X alinhada") : tr("Face do lado −X alinhada");
-            if (model.spatial() && std::abs(y) > 0.99) return y > 0 ? tr("Face do lado +Y alinhada") : tr("Face do lado −Y alinhada");
-            return k ? (sign > 0 ? tr("Face de cima do corte alinhada") : tr("Face de baixo do corte alinhada"))
-                     : (sign > 0 ? tr("Face direita do corte alinhada") : tr("Face esquerda do corte alinhada"));
+            if (model.spatial() && std::abs(x) > 0.99) return x > 0 ? tr("Face +X alinhada") : tr("Face −X alinhada");
+            if (model.spatial() && std::abs(y) > 0.99) return y > 0 ? tr("Face +Y alinhada") : tr("Face −Y alinhada");
+            return k ? (sign > 0 ? tr("Face de cima alinhada") : tr("Face de baixo alinhada"))
+                     : (sign > 0 ? tr("Face direita alinhada") : tr("Face esquerda alinhada"));
         };
         auto* box = align_[k] = new QComboBox;
         box->setObjectName(k ? "columnAlignH" : "columnAlignB");
@@ -160,7 +160,9 @@ ColumnDialog::ColumnDialog(Document* document, std::vector<int> elements, QWidge
         for (int sign : {-1, 1}) box->addItem(side(sign), sign);
         box->setCurrentIndex(std::max(0, box->findData(k ? draft_.alignH : draft_.alignB)));
         box->setToolTip(tr("Como a seção de cima fica sobre a de baixo onde ela muda. Com uma face alinhada, os eixos se afastam e "
-                           "o cálculo passa a ter o momento desse desvio."));
+                           "o cálculo passa a ter o momento desse desvio. Direita, esquerda, cima e baixo: como no corte ao lado."));
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        box->setMinimumContentsLength(12);
         form->addRow(k ? tr("Mudança de h") : tr("Mudança de b"), box);
         form->setRowVisible(box, stepped);
         connect(box, &QComboBox::currentIndexChanged, this, [this, box, k] {

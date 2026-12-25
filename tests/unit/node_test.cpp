@@ -11,6 +11,7 @@
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
+#include "visualization/Solids.h"
 
 #include <gtest/gtest.h>
 
@@ -33,7 +34,7 @@ BarSpace space(double bw, double passage = 0) { return {bw, 0.03, 0.005, 0.019, 
 
 std::vector<int> layersOf(const BarPattern& p) {
     std::vector<int> out(static_cast<std::size_t>(p.layers), 0);
-    for (const auto& s : p.slots) ++out[static_cast<std::size_t>(s.layer) - 1];
+    for (const auto& s : p.bars) ++out[static_cast<std::size_t>(s.layer) - 1];
     return out;
 }
 
@@ -93,15 +94,15 @@ TEST(BarPatterns, SecondLayerStartsAtTheStirrupLegs) {
     EXPECT_EQ(layersOf(five[0]), (std::vector<int>{3, 2}));
     EXPECT_EQ(layersOf(five[1]), (std::vector<int>{4, 1}));
     const double leg = 0.03 + 0.005 + 0.0125 / 2;
-    for (const auto& slot : five[0].slots)
+    for (const auto& slot : five[0].bars)
         if (slot.layer == 2) EXPECT_TRUE(std::abs(slot.across - leg) < 1e-9 || std::abs(slot.across - (0.20 - leg)) < 1e-9) << slot.across;
     // Sozinha na 2ª camada, a barra vai numa perna, e não no meio.
-    EXPECT_NEAR(five[1].slots.back().across, leg, 1e-9);
-    EXPECT_EQ(five[1].slots.back().layer, 2);
+    EXPECT_NEAR(five[1].bars.back().across, leg, 1e-9);
+    EXPECT_EQ(five[1].bars.back().layer, 2);
     // Com três em cima, aí sim uma fica entre as duas das pernas, no prumo de uma de baixo.
     const auto seven = patternsOf(s, 0.0125, 7);
     EXPECT_EQ(layersOf(seven.front()), (std::vector<int>{4, 3}));
-    const double third = seven.front().slots.back().across;
+    const double third = seven.front().bars.back().across;
     EXPECT_GT(third, leg + 0.0125);
     EXPECT_LT(third, 0.20 - leg - 0.0125);
     // Centro de gravidade da 3 + 2: (3 × 4,125 + 2 × 7,375) / 5 cm, com 2 cm livres entre camadas.
@@ -117,7 +118,7 @@ TEST(BarPatterns, TheVibratorPassesBetweenTheTopBars) {
     ASSERT_FALSE(four.empty());
     if (four.front().layers == 1) {
         std::vector<double> at;
-        for (const auto& slot : four.front().slots) at.push_back(slot.across);
+        for (const auto& slot : four.front().bars) at.push_back(slot.across);
         std::sort(at.begin(), at.end());
         double widest = 0;
         for (std::size_t i = 1; i < at.size(); ++i) widest = std::max(widest, at[i] - at[i - 1] - 0.0125);
@@ -135,7 +136,7 @@ TEST(BarPatterns, TheVibratorPassesBetweenTheTopBars) {
 TEST(BarPatterns, ThickBarsGoToTheCornersWhenTwoDiametersMix) {
     for (const auto& p : mixedPatterns(space(0.20), 0.016, 0.0125)) {
         int thick = 0, thin = 0;
-        for (const auto& slot : p.slots) {
+        for (const auto& slot : p.bars) {
             (slot.diameter > 0.015 ? thick : thin) += 1;
             const bool corner = slot.layer == 1 && (slot.across < 0.045 || slot.across > 0.155);
             if (corner) EXPECT_GT(slot.diameter, 0.015);
@@ -144,7 +145,7 @@ TEST(BarPatterns, ThickBarsGoToTheCornersWhenTwoDiametersMix) {
         EXPECT_GE(thin, 1);
         // Simétrico: o momento das áreas em relação ao eixo é nulo.
         double moment = 0;
-        for (const auto& slot : p.slots) moment += barArea(slot.diameter) * (slot.across - 0.10);
+        for (const auto& slot : p.bars) moment += barArea(slot.diameter) * (slot.across - 0.10);
         if (thin % 2 == 0 || p.layers == 1) EXPECT_NEAR(moment, 0, 1e-9);
     }
 }
@@ -452,6 +453,13 @@ TEST(SteppedColumn, AlignedFacePutsTheOffsetInTheFrame) {
         const auto shift = solver::columnShifts(t.m);
         ASSERT_EQ(shift.size(), 1u);
         EXPECT_NEAR(std::hypot(shift.begin()->second[0], shift.begin()->second[1]), 0.10, 1e-9);
+        // A carga puxa o pilar para o lado em que saiu: δ = P e L² / (2 E I) no nível da mudança.
+        const double sway = 300e3 * 0.10 * 4 / (2 * 25e9 * 0.4 * std::pow(0.4, 3) / 12);
+        for (const auto& moved : r->displacements) {
+            if (std::abs(t.m.point3d(moved.node).z - 2) > 1e-9) continue;
+            EXPECT_NEAR(moved.value[0], sway * shift.begin()->second[0] / 0.10, sway * 1e-3);
+            EXPECT_NEAR(moved.value[1], sway * shift.begin()->second[1] / 0.10, sway * 1e-3);
+        }
     }
 }
 
@@ -479,6 +487,11 @@ TEST(SteppedColumn, PlaneModelAgreesWithTheHandCalculation) {
     ASSERT_EQ(r->reactions.size(), 1u);
     EXPECT_NEAR(std::abs(r->reactions[0].moment), 200e3 * 0.10, 1);
     EXPECT_NEAR(r->reactions[0].force, 200e3, 1);
+    const auto shift = solver::columnShifts(m);
+    ASSERT_EQ(shift.size(), 1u);
+    const double sway = 200e3 * 0.10 * 9 / (2 * 25e9 * 0.2 * std::pow(0.4, 3) / 12);
+    for (const auto& moved : r->displacements)
+        if (moved.node == 2) EXPECT_NEAR(moved.u, sway * shift.begin()->second[0] / 0.10, sway * 1e-3);
 }
 
 TEST(ColumnPassage, BarsContinueStopOrBendByTheirPlace) {
@@ -683,6 +696,30 @@ TEST(NodeDrawing, ShowsBarsColumnAndAnchorage) {
     const auto passage = drawing::transitionDrawing(columns.at(cid), columns.at(cid).transitions.front());
     EXPECT_TRUE(has(passage, "de 40 × 40 para 20 × 40"));
     EXPECT_TRUE(has(passage, "arranques") || has(passage, "seguem retas"));
+}
+
+TEST(NodeDrawing, SolidsFollowTheAlignedFaceAndTheBeamLevel) {
+    Frame f;
+    std::vector<ElementId> column{f.bar({0, 0, 0}, {0, 0, 3}, 0.40, 0.40), f.bar({0, 0, 3}, {0, 0, 6}, 0.20, 0.40)};
+    const ElementId beam = f.bar({0, 0, 3}, {5, 0, 3}, 0.20, 0.50);
+    const auto limits = [&](ElementId id) {
+        std::array<double, 4> out{1e9, -1e9, 1e9, -1e9};  // y e z
+        for (const auto& face : view::barSolid(f.m, id).faces)
+            for (const auto& p : face.corners)
+                out = {std::min(out[0], p.y), std::max(out[1], p.y), std::min(out[2], p.z), std::max(out[3], p.z)};
+        return out;
+    };
+    EXPECT_NEAR(limits(beam)[3], 3.0, 1e-9);
+    BeamDetail c{0, column, {}, true}, b{0, {beam}, {}};
+    c.alignB = 1, b.params.drop = 0.15;
+    ASSERT_FALSE(f.m.setDetail(c));
+    ASSERT_FALSE(f.m.setDetail(b));
+    const auto low = limits(column[0]), high = limits(column[1]), hung = limits(beam);
+    // Uma face no mesmo prumo; a outra, 20 cm para dentro.
+    EXPECT_NEAR(std::min(std::abs(low[0] - high[0]), std::abs(low[1] - high[1])), 0, 1e-9);
+    EXPECT_NEAR(std::max(std::abs(low[0] - high[0]), std::abs(low[1] - high[1])), 0.20, 1e-9);
+    EXPECT_NEAR(hung[3], 2.85, 1e-9);
+    EXPECT_NEAR(hung[2], 2.35, 1e-9);
 }
 
 // ---------------------------------------------------------------- arquivo
