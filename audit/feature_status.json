@@ -3279,7 +3279,7 @@
       "description": "Seções, lajes, classe do concreto e fundações, com o prédio recalculado a cada troca.",
       "category": "Dimensionamento",
       "introducedIn": "0.35.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DIM-002-01",
         "T-DIM-002-02",
@@ -3287,7 +3287,8 @@
         "T-DIM-002-04",
         "T-DIM-002-05",
         "T-DIM-002-06",
-        "T-DIM-002-07"
+        "T-DIM-002-07",
+        "T-DIM-002-08"
       ],
       "lastRun": "2026-12-25T02:06:01Z",
       "testedCommit": "038a244604d0dba9452ec3097bdba818d64d8b20",

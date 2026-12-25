@@ -177,6 +177,7 @@ private:
     std::vector<Item> items_;
     std::vector<Group> groups_;
     std::set<std::string> known_;
+    double gammaBefore_ = 0, driftBefore_ = 0;
     std::vector<std::string> outside_;
     double stairConcrete_ = 0, stairSteel_ = 0;
     int superstructure_ = 0;
@@ -431,8 +432,11 @@ StudyPoint Study::measure() {
     // Sem 2ª ordem no cálculo, a estrutura precisa ser de nós fixos; com ela, γz vai até 1,3.
     const double most = doc_.analysisOptions().type == solver::AnalysisType::Linear ? 1.1 : 1.3;
     if (out.gammaZ > most + 1e-9) fail("γz", "γz acima de " + std::string(most < 1.2 ? "1,10 com cálculo de 1ª ordem" : "1,30"));
+    // Se já passava do limite, pelo menos não pode piorar.
+    if (known_.count("γz") && out.gammaZ > gammaBefore_ + 1e-6) fail("γz pior", "γz maior que o de hoje");
     if (doc_.combined())
         for (const auto& d : doc_.combined()->drift) out.drift = std::max(out.drift, d.ratio());
+    if (known_.count("vento") && out.drift > driftBefore_ + 1e-6) fail("vento pior", "deslocamento do vento maior que o de hoje");
     if (out.drift > 1 + 1e-9) fail("vento", "deslocamento horizontal do vento acima do limite");
     for (const auto& w : doc_.deflectionWarnings()) {
         std::string key = "F";
@@ -712,7 +716,7 @@ void Study::pinFor(const State& now, const StudyPoint& here) {
     const auto changed = [&](std::size_t i) { return !items_[i].fixed && !items_[i].pinned && !same(shapeOf(now, i), items_[i].member.current); };
     for (const auto& f : here.failing) {
         if (known_.count(f.key)) continue;
-        if (f.key == "γz" || f.key == "vento") {
+        if (f.key.starts_with("γz") || f.key.starts_with("vento")) {
             // As que mais perderam rigidez, um quarto por vez.
             std::vector<std::pair<double, std::size_t>> lost;
             for (std::size_t i = 0; i < items_.size(); ++i)
@@ -1019,6 +1023,7 @@ StudyResult Study::run() {
     out.before = measure();
     out.before.name = "Hoje";
     for (const auto& f : out.before.failing) known_.insert(f.key);
+    gammaBefore_ = out.before.gammaZ, driftBefore_ = out.before.drift;
     history_.clear();
     record_ = meritOf(out.before);
     history_.push_back(record_.cost);

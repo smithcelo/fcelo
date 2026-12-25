@@ -84,6 +84,15 @@ void building(Document& d, bool footings = false, double slabThickness = 0.12) {
         ASSERT_EQ(d.createFootings(f), 6);
     }
 }
+// Os mesmos apoios, sem travar os giros: o prédio balança mais.
+std::map<int, model::Support> looseFeet(const model::StructuralModel& m) {
+    std::map<int, model::Support> out;
+    for (const auto& [node, support] : m.supports()) {
+        out[node] = support;
+        out[node].rx = out[node].rz = false;
+    }
+    return out;
+}
 StudySettings quick() {
     StudySettings s;
     s.refineSeconds = 0;
@@ -263,6 +272,30 @@ TEST(CostStudy, KeepsTheBuildingStable) {
     EXPECT_GT(r.after.drift, 0);
     EXPECT_LE(r.after.drift, 1);
     EXPECT_FALSE(std::any_of(r.notes.begin(), r.notes.end(), [](const auto& n) { return n.find("sem vento") != std::string::npos; }));
+}
+
+TEST(CostStudy, DoesNotWorsenWhatAlreadyExceeds) {
+    // Pés sem engaste e pisos pesados: γz já passa de 1,10 hoje. O estudo não pode aumentá-lo.
+    Document d;
+    building(d);
+    auto m = d.model();
+    std::vector<int> columns;
+    for (const auto& [id, e] : m.elements())
+        if (m.vertical(id)) columns.push_back(id);
+    ASSERT_FALSE(m.assign(columns, std::nullopt, sizing::sectionFor(m, {0.25, 0.35})));
+    for (const auto& [node, support] : looseFeet(m)) ASSERT_FALSE(m.setSupport(node, support));
+    for (const auto& [id, slab] : m.slabs()) {
+        auto heavy = slab;
+        heavy.finishes = 10e3;
+        ASSERT_FALSE(m.putSlab(heavy));
+    }
+    d.restore(m);
+    ASSERT_TRUE(d.applyWind(d.windSettings()));
+    auto s = quick();
+    s.columns = false;  // só vigas: sem aumentar pilares, γz não volta ao limite
+    const auto r = studyCost(d.project(), s);
+    ASSERT_GT(r.before.gammaZ, 1.1);
+    EXPECT_LE(r.after.gammaZ, r.before.gammaZ + 1e-6);
 }
 
 TEST(CostStudy, ConcreteClassFollowsItsPrice) {

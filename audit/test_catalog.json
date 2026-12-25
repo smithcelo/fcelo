@@ -5930,6 +5930,16 @@
       "gtest": null,
       "criterion": "O usuário confirma no computador dele",
       "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
+    },
+    {
+      "id": "T-DIM-002-08",
+      "name": "Limite já ultrapassado hoje",
+      "objective": "Limite já ultrapassado hoje",
+      "type": "integracao",
+      "featureId": "DIM-002",
+      "gtest": "CostStudy.DoesNotWorsenWhatAlreadyExceeds",
+      "criterion": "γz acima de 1,10 no projeto não aumenta na solução",
+      "reference": "Pedido do usuário de 24/12/2026 (versão 0.35.0)"
     }
   ]
 }
