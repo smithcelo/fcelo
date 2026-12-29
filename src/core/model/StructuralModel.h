@@ -1,6 +1,7 @@
 #pragma once
 #include "core/slabs/Slab.h"
 #include "core/stairs/Stair.h"
+#include "core/works/Work.h"
 #include "core/foundations/Footing.h"
 #include "core/concrete/Params.h"
 #include "core/loads/Load.h"
@@ -165,6 +166,12 @@ public:
     std::optional<std::string> putElevator(Elevator elevator, int* created = nullptr);
     void removeElevator(int id) { elevators_.erase(id); }
     bool insertElevator(const Elevator& elevator);  // ao abrir arquivos
+    // Muros de arrimo, reservatórios e consolos.
+    const std::map<int, Work>& works() const { return works_; }
+    std::optional<std::string> putWork(Work work, int* created = nullptr);
+    void removeWork(int id) { works_.erase(id); }
+    bool insertWork(const Work& work);  // ao abrir arquivos
+    Point3 workOrigin(const Work& work) const;  // o nó de referência e o afastamento
     // Sapatas (S1, S2...), uma por nó de apoio. id 0 cria (ou substitui a do nó); outro
     // id altera. Sai junto com o apoio.
     const std::map<int, Footing>& footings() const { return footings_; }
@@ -272,6 +279,7 @@ private:
     std::map<int, Footing> footings_;
     std::map<int, Stair> stairs_;
     std::map<int, Elevator> elevators_;
+    std::map<int, Work> works_;
     std::map<int, std::string> groups_;
     std::map<int, FloorType> floorTypes_;
 };

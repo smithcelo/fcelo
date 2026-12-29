@@ -379,6 +379,7 @@ int StructuralModel::materialUse(int id) const {
     for (const auto& [key, slab] : slabs_) n += slab.material == id;
     for (const auto& [key, footing] : footings_) n += footing.material == id;
     for (const auto& [key, stair] : stairs_) n += stair.material == id;
+    for (const auto& [key, work] : works_) n += work.material == id;
     return n;
 }
 
@@ -576,6 +577,29 @@ bool StructuralModel::insertElevator(const Elevator& e) {
     if (!putElevator(e)) return true;
     elevators_.erase(e.id);
     return false;
+}
+
+std::optional<std::string> StructuralModel::putWork(Work w, int* created) {
+    if (w.node && !nodes_.count(w.node)) return "O nó de referência não existe.";
+    if (!materials_.count(w.material)) return "Escolha o concreto.";
+    if (auto error = workError(w); !error.empty()) return error;
+    if (w.id && !works_.count(w.id)) return "Peça inexistente.";
+    store(works_, w, created);
+    return std::nullopt;
+}
+
+bool StructuralModel::insertWork(const Work& w) {
+    if (w.id <= 0 || works_.count(w.id)) return false;
+    works_[w.id] = w;
+    if (!putWork(w)) return true;
+    works_.erase(w.id);
+    return false;
+}
+
+Point3 StructuralModel::workOrigin(const Work& w) const {
+    Point3 out;
+    if (w.node && nodes_.count(w.node)) out = point3d(w.node);
+    return {out.x + w.dx, out.y + w.dy, out.z + w.dz};
 }
 
 int StructuralModel::footingAt(NodeId node) const {
