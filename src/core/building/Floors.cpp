@@ -329,7 +329,8 @@ void add(const StructuralModel& m, const Content& from, const Content& to, const
     };
     const auto put = [](const auto& key, const auto& item, auto& out) { out.insert_or_assign(key, item); };
     merge(from.bars, to.bars, sum.bars, [&](const BarKey& key, const Bar& bar, auto& out) {
-        const auto first = start.bars.find(key), now = out.find(key);
+        const auto first = start.bars.find(key);
+        const auto now = out.find(key);
         if (now != out.end() && first != start.bars.end() && !(now->second == first->second) && now->second.properties.section != bar.properties.section) {
             const auto size = [&](int section) {
                 const auto s = m.sections().find(section);
