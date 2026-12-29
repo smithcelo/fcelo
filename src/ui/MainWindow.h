@@ -43,6 +43,8 @@ public:
     bool spatialView() const;
     bool setSpatialView(bool on);
     bool openProject(const QString& path);
+    // Abre um arquivo do Robot como projeto novo e mostra o que veio e o que falta conferir.
+    bool importRobot(QString path = {});
     // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
     bool exportReport(QString path = {});
     bool exportCsv(QString path = {});

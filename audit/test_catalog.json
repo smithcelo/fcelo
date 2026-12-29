@@ -6990,6 +6990,126 @@
       "gtest": null,
       "criterion": "O usuário confirma que as abas, o botão do solo, a busca e a tabela funcionam e estão claros",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-RBT-001-01",
+      "name": "Leitura do recipiente",
+      "objective": "Leitura do recipiente",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.CompoundFileReadsSmallAndLargeParts",
+      "criterion": "Partes pequenas, grandes e vazias iguais ao gravado, nos dois tamanhos de setor",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-02",
+      "name": "Estrutura completa",
+      "objective": "Estrutura completa",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.BringsGeometrySectionsMaterialAndSupports",
+      "criterion": "36 nós, 63 trechos sem repetir a barra inteira, seções, C30, 9 engastes e peso próprio",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-03",
+      "name": "Resultados iguais aos do Robot",
+      "objective": "Resultados iguais aos do Robot",
+      "type": "validacao_estrutural",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.ResultsMatchTheOnesRobotSaved",
+      "criterion": "Reações, deslocamentos e esforços iguais aos calculados pelo Robot 2027 na mesma estrutura",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-04",
+      "name": "Nome que não bate com a medida",
+      "objective": "Nome que não bate com a medida",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.SaysWhenTheSectionNameDoesNotMatchTheSizes",
+      "criterion": "Seção chamada 30x40 que mede 20 × 30 gera aviso e ganha a medida no nome",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-05",
+      "name": "Outras formas",
+      "objective": "Outras formas",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.OtherShapesKeepTheirStiffness",
+      "criterion": "Perfil vem com A, as duas inércias e J; circular é reconhecida",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-06",
+      "name": "Avisos",
+      "objective": "Avisos",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.WhatIsNotReadBecomesAWarning",
+      "criterion": "Outra carga, giro, rótula e apoio desconhecido viram aviso com o número",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-07",
+      "name": "Cópia .rtb",
+      "objective": "Cópia .rtb",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.TheBackupFileOpensTheSameWay",
+      "criterion": "Mesma estrutura do .rtd",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-08",
+      "name": "Salvar em .viga",
+      "objective": "Salvar em .viga",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.TheProjectSavesAndOpensAgain",
+      "criterion": "O modelo importado volta igual",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-09",
+      "name": "Arquivo estragado",
+      "objective": "Arquivo estragado",
+      "type": "unitario",
+      "featureId": "RBT-001",
+      "gtest": "RobotImport.BadFilesAreRefusedWithoutHarm",
+      "criterion": "Cortado ou alterado ao acaso, abre ou é recusado, sem derrubar o programa",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-10",
+      "name": "Pela janela",
+      "objective": "Pela janela",
+      "type": "interface",
+      "featureId": "RBT-001",
+      "gtest": "RobotUi.ImportsAsANewProjectAndTellsWhatToCheck",
+      "criterion": "Projeto novo por salvar, resumo com avisos e correspondência das barras",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-RBT-001-11",
+      "name": "Recusa",
+      "objective": "Recusa",
+      "type": "interface",
+      "featureId": "RBT-001",
+      "gtest": "RobotUi.ARefusedFileKeepsTheCurrentProject",
+      "criterion": "O projeto aberto não se perde",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-VAL-033-01",
+      "name": "Importação do Robot no PC do usuário",
+      "objective": "Importação do Robot no PC do usuário",
+      "type": "manual",
+      "featureId": "VAL-033",
+      "gtest": null,
+      "criterion": "O usuário confirma que o arquivo dele abre e que os números batem com os do Robot",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
     }
   ]
 }

@@ -2174,6 +2174,26 @@ bool Document::writeCopy(const QString& path) const {
     return true;
 }
 
+std::optional<persistence::RobotImport> Document::importRobot(const QString& path) {
+    try {
+        auto imported = persistence::importRobot(toPath(path));
+        reset();
+        project_.model = imported.model;
+        project_.analysis.selfWeight = imported.selfWeight;
+        settingsModified_ = true;
+        shownNodes_.reset();
+        footingDesigns_.reset();
+        forgetFloors();
+        emit analysisChanged();
+        emit changed();
+        emit selectionChanged();
+        return imported;
+    } catch (const std::exception& e) {
+        refuse(e.what());
+        return std::nullopt;
+    }
+}
+
 bool Document::recover(const QString& copy, const QString& original) {
     if (!open(copy)) return false;
     path_ = original;

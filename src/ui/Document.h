@@ -15,6 +15,7 @@
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
+#include "persistence/RobotFile.h"
 
 #include <QObject>
 #include <QSet>
@@ -304,6 +305,9 @@ public:
     bool writeCopy(const QString& path) const;
     // Abre uma cópia de recuperação no lugar do projeto original (vazio: nunca salvo), ainda por salvar.
     bool recover(const QString& copy, const QString& original);
+    // Projeto novo, ainda por salvar, com a estrutura de um arquivo do Robot (.rtd ou .rtb). O que
+    // veio e o que não veio ficam em notes e warnings.
+    std::optional<persistence::RobotImport> importRobot(const QString& path);
 
     // Perguntas ao usuário; os testes substituem.
     std::function<bool(const QString&)> confirm = [](const QString&) { return true; };

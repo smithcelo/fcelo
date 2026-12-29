@@ -370,13 +370,18 @@ void MainWindow::buildActions() {
         // Começa na pasta do último projeto.
         const QStringList recent = session_ ? session_->recent() : QStringList();
         const QString from = recent.isEmpty() ? QString() : QFileInfo(recent.first()).absolutePath();
-        const QString path = QFileDialog::getOpenFileName(this, tr("Abrir projeto"), from, tr("Projeto (*.viga)"));
-        if (!path.isEmpty()) openProject(path);
+        const QString path = QFileDialog::getOpenFileName(this, tr("Abrir projeto"), from,
+                                                          tr("Projeto (*.viga);;Robot (*.rtd *.rtb)"));
+        if (path.endsWith(".rtd", Qt::CaseInsensitive) || path.endsWith(".rtb", Qt::CaseInsensitive)) importRobot(path);
+        else if (!path.isEmpty()) openProject(path);
     }));
     recentMenu_ = file->addMenu(tr("Abrir &recentes"));
     recentMenu_->setObjectName("recentMenu");
     recentMenu_->setEnabled(false);
     connect(recentMenu_, &QMenu::aboutToShow, this, [this] { fillRecent(); });
+    file->addAction(action(tr("&Importar do Robot..."), "actionImportRobot", {}, [this, discardOk] {
+        if (discardOk()) importRobot();
+    }));
     file->addAction(action(tr("&Salvar"), "actionSave", {QKeySequence(Qt::CTRL | Qt::Key_S)},
                            [this] { saveProject(false); }));
     file->addAction(action(tr("Salvar &como..."), "actionSaveAs", {}, [this] { saveProject(true); }));
@@ -1982,6 +1987,55 @@ bool MainWindow::openProject(const QString& path) {
     adaptToModel(true);
     canvas_->fitToModel();
     view3d_->canvas()->fit();
+    return true;
+}
+
+bool MainWindow::importRobot(QString path) {
+    if (path.isEmpty())
+        path = QFileDialog::getOpenFileName(this, tr("Importar do Robot"), {}, tr("Robot (*.rtd *.rtb)"));
+    if (path.isEmpty()) return false;
+    const QString name = QFileInfo(path).fileName();
+    QString refusal;
+    const auto listen = connect(document_, &Document::message, this, [&refusal](const QString& text) { refusal = text; });
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto imported = document_->importRobot(path);
+    QGuiApplication::restoreOverrideCursor();
+    disconnect(listen);
+    const auto show = [this](QMessageBox::Icon icon, const QString& text, const QString& more, const char* object) {
+        auto* box = new QMessageBox(icon, tr("Importar do Robot"), text, QMessageBox::Ok, this);
+        box->setTextFormat(Qt::RichText);
+        box->setInformativeText(more);
+        box->setObjectName(object);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    };
+    if (!imported) {
+        show(QMessageBox::Warning, tr("Não foi possível importar %1.").arg(name.toHtmlEscaped()), refusal.toHtmlEscaped(), "robotRefused");
+        return false;
+    }
+    adaptToModel(true);
+    canvas_->fitToModel();
+    view3d_->canvas()->fit();
+
+    const auto listed = [this](const std::vector<std::string>& lines) {
+        QString out = "<ul>";
+        for (const auto& line : lines) {
+            const QString text = QString::fromStdString(line);
+            out += "<li>" + text.toHtmlEscaped() + "</li>";
+            emit document_->message(text);
+        }
+        return out + "</ul>";
+    };
+    QString more = "<p><b>" + tr("O que veio") + "</b></p>" + listed(imported->notes);
+    if (!imported->warnings.empty()) more += "<p><b>" + tr("Confira") + "</b></p>" + listed(imported->warnings);
+    // Os nomes mudam (V1, P1...): a correspondência fica nas mensagens, para comparar os resultados.
+    QStringList names;
+    for (const auto& [id, number] : imported->bars)
+        names << tr("%1 = %2").arg(QString::fromStdString(document_->model().elementName(id))).arg(number);
+    emit document_->message(tr("Nome no SIGMA = número da barra no Robot: %1.").arg(names.join(", ")));
+    more += "<p>" + tr("Os nós têm o mesmo número do Robot. Os nomes das barras mudam: a lista está na aba Mensagens.") + "</p>";
+    show(imported->warnings.empty() ? QMessageBox::Information : QMessageBox::Warning,
+         tr("<b>%1</b> virou um projeto novo. Salve (Ctrl+S) para guardar.").arg(name.toHtmlEscaped()), more, "robotSummary");
     return true;
 }
 

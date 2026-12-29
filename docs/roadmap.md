@@ -45,6 +45,8 @@ sapata corrida e radier sobre base elástica (0.38.0).
 Interface por etapas (Modelar a Entregar), considerações do cálculo numa tela só com o botão do solo,
 recuperação do trabalho não salvo, projetos recentes, busca e tabela de resultados (0.42.0).
 
+Importação de projetos do Robot: geometria, seções, materiais, apoios e peso próprio (0.43.0).
+
 Próxima etapa sugerida, ainda não combinada: o recalque do radier e da sapata corrida voltando para o
 cálculo do prédio (interação solo-estrutura) e a laje lisa ajudando contra o vento, como pórtico
 equivalente.

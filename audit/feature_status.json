@@ -3975,6 +3975,44 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "RBT-001",
+      "name": "Importar do Robot",
+      "description": "Abre .rtd e .rtb como projeto novo: nós, barras, seções, materiais, engastes e peso próprio; avisa o que não veio.",
+      "category": "Persistência",
+      "introducedIn": "0.43.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-RBT-001-01",
+        "T-RBT-001-02",
+        "T-RBT-001-03",
+        "T-RBT-001-04",
+        "T-RBT-001-05",
+        "T-RBT-001-06",
+        "T-RBT-001-07",
+        "T-RBT-001-08",
+        "T-RBT-001-09",
+        "T-RBT-001-10",
+        "T-RBT-001-11"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-033",
+      "name": "Teste da 0.43.0 pelo usuário",
+      "description": "Importar no seu PC um arquivo do Robot.",
+      "category": "Validação",
+      "introducedIn": "0.43.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-033-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

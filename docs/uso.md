@@ -1,4 +1,4 @@
-SIGMA 0.42.0
+SIGMA 0.43.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -367,6 +367,19 @@ ARQUIVOS
   anteriores à 0.21.0 não os abrem.
   A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
   para experimentar a vista 3D.
+
+IMPORTAR DO ROBOT (Arquivo > Importar do Robot)
+  Abre um projeto do Robot (.rtd, ou a cópia .rtb) como projeto novo do SIGMA. O arquivo do Robot não é alterado,
+  e o Robot não precisa estar instalado.
+  - Vêm: nós (com o mesmo número), barras, seções, materiais, apoios engastados e o peso próprio.
+  - Depois de importar, uma janela lista o que veio e o que você precisa conferir.
+  - Os nomes das barras mudam (P1, V1...). A aba Mensagens mostra a barra do Robot de cada uma. Uma barra que
+    passa por vários nós vira um trecho entre cada par de nós.
+  - Ainda não vêm: as outras cargas, combinações, lajes e paredes, rótulas nas pontas, excentricidades e o giro da
+    seção. O programa avisa quando o arquivo tem algum deles.
+  - Apoios que não são engaste entram pelo nome (rotulado, articulado) ou como engaste, sempre com aviso.
+  - Seção em forma de perfil vem com a área e as inércias, sem o desenho: calcula, mas não detalha.
+  Para comparar os dois programas, use as mesmas cargas e olhe a combinação "Característico" (sem coeficientes).
 
 MATERIAIS E SEÇÕES
   Menu Propriedades: criar, alterar e excluir materiais (E) e seções (A, I).
