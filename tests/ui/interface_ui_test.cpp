@@ -334,6 +334,10 @@ TEST(View3DUi, TheTopIsOneRowAndTheRestIsInTheMenu) {
     ASSERT_TRUE(QTest::qWaitForWindowExposed(&w));
     w.findChild<QAction*>("actionView3d")->trigger();
     QTest::qWait(20);
+    if (w.minimumSizeHint().width() > 1100)  // quem alarga a janela
+        for (const auto* part : w.findChildren<QWidget*>())
+            if (const int wide = part->minimumSizeHint().width(); wide > 500 && part->isVisible())
+                std::printf("largura %d: %s %s\n", wide, part->metaObject()->className(), qPrintable(part->objectName()));
     EXPECT_LE(w.minimumSizeHint().width(), 1100);
     auto* view = w.view3d();
     auto* more = view->findChild<QToolButton*>("view3dMore");
