@@ -464,6 +464,7 @@ TEST(View3dUi, SupportsAndLoadsAreAppliedInTheSpatialViewAndCalculated) {
     EXPECT_GT(s.view().deformedScale(), 0);
     // O nó apoiado mostra as reações; a barra, os esforços.
     s.action("toolSelect");
+    s.view().setShowLoads(false);  // o valor escrito de uma carga também recebe o clique, e o tamanho dele muda com a letra
     s.click({0, 0, 0});
     ASSERT_EQ(s.doc().selectedNodes(), QSet<int>{1});
     ASSERT_TRUE(s.w.findChild<QLabel*>("reactionFY"));
