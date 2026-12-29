@@ -87,12 +87,12 @@ std::string masonryName(int type) {
 std::optional<ReferencePrice> referenceFor(const std::string& region, const std::string& name, const model::StructuralModel& m) {
     const int at = column(region);
     if (at < 0) return {};
-    const model::Material* found = nullptr;
+    std::optional<model::Material> found;  // cópia: a lista dos predefinidos é temporária
     for (const auto& [id, material] : m.materials())
-        if (material.name == name) found = &material;
+        if (material.name == name) found = material;
     // Os predefinidos que o projeto ainda não usa também têm preço.
     for (const auto& material : model::presetMaterials())
-        if (!found && material.name == name) found = &material;
+        if (!found && material.name == name) found = material;
     if (found) {
         const auto& material = *found;
         if (!model::looksConcrete(material)) return {};
