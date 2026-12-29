@@ -199,3 +199,11 @@ Só passa a 15.0 o projeto que usa uma das duas: versões anteriores calculariam
 - `footings[]`: `sloped`, só na isolada: verdadeiro = face de cima inclinada. A altura da borda não é gravada: sai das medidas.
 - `loads[]` com `origin` "wall": `wall`: {`name` (tipo da alvenaria), `height` (m), `openings` (fração de vãos)}. Serve só à lista de
   materiais, não muda o cálculo nem a versão do formato. Ausente nas paredes lançadas antes da 0.40.0.
+
+## Solo ignorado (16.0)
+
+- `settings.analysis.soil` (verdadeiro ou falso): se o kv das sapatas isoladas vira mola no cálculo.
+  Ausente = verdadeiro quando alguma sapata isolada tem kv (como nos arquivos anteriores à 0.42.0), e falso
+  quando nenhuma tem. O campo só é gravado quando diz o contrário disso.
+- Só passa a 16.0 o projeto que tem kv em sapata isolada e o manda ignorar: versões anteriores o
+  pendurariam em molas. O kv continua gravado.

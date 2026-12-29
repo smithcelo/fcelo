@@ -54,6 +54,8 @@ struct Options {
     bool rigidJoints = false;
     // Lajes pelas charneiras: armadura em cima também nas bordas sem laje vizinha (a malha já põe).
     bool slabEdgeSteel = false;
+    // O kv informado nas sapatas isoladas vira mola no cálculo do prédio. Desligado: apoios indeslocáveis.
+    bool soil = true;
     CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };

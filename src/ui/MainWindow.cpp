@@ -3,6 +3,10 @@
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
+#include "core/foundations/FootingDesign.h"
+#include "ui/ConsiderationsPanel.h"
+#include "ui/ResultsTable.h"
+#include "ui/Session.h"
 #include "ui/Changes.h"
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
@@ -61,6 +65,11 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
+#include <QTabBar>
+#include <QMenu>
+#include <QTimer>
+#include <QDir>
 
 // Fora do namespace: exigência do Q_INIT_RESOURCE em biblioteca estática.
 static void loadResources() { Q_INIT_RESOURCE(app); }
@@ -75,6 +84,9 @@ static void keepOldLibrary(const QString& data) {
     QDir().mkpath(data);
     QFile::copy(old, now);
 }
+
+// Muda quando os painéis mudam: um leiaute antigo não é aplicado sobre os novos.
+static constexpr int kLayout = 42;
 
 MainWindow::MainWindow(QString auditDir, QWidget* parent)
     : QMainWindow(parent), auditDir_(std::move(auditDir)),
@@ -181,6 +193,24 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     addDockWidget(Qt::RightDockWidgetArea, groupDock_);
     tabifyDockWidget(properties, groupDock_);
     properties->raise();
+    considerationsDock_ = new QDockWidget(tr("Considerações"), this);
+    considerationsDock_->setObjectName("considerationsDock");
+    auto* considerations = new ConsiderationsPanel(
+        document_, {[this](const std::function<void(solver::Options&)>& edit) { changeOptions(edit); },
+                    [this](solver::AnalysisType type) { chooseAnalysis(type); },
+                    [this](const char* name) {
+                        if (auto* a = findChild<QAction*>(name)) a->trigger();
+                    }});
+    considerations->setObjectName("considerations");
+    auto* sheet = new QScrollArea;
+    sheet->setWidgetResizable(true);
+    sheet->setFrameShape(QFrame::NoFrame);
+    sheet->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sheet->setWidget(considerations);
+    considerationsDock_->setWidget(sheet);
+    addDockWidget(Qt::RightDockWidgetArea, considerationsDock_);
+    tabifyDockWidget(groupDock_, considerationsDock_);
+    properties->raise();
     connect(panel_, &PropertiesPanel::newGroupRequested, this, [this] {
         groupDock_->show();
         groupDock_->raise();
@@ -208,6 +238,16 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     results_->setReadOnly(true);
     bottom_->addTab(log, tr("Mensagens"));
     bottom_->addTab(results_, tr("Resultados"));
+    table_ = new ResultsTable(document_, [this](const Pending& item) { goToPending(item); });
+    table_->setObjectName("tableTab");
+    bottom_->addTab(table_, tr("Tabela"));
+    // A tabela só é montada quando está à vista.
+    const auto fillTable = [this] {
+        if (bottom_->currentWidget() == table_) table_->refresh();
+    };
+    connect(document_, &Document::resultsChanged, this, fillTable);
+    connect(document_, &Document::changed, this, fillTable);
+    connect(bottom_, &QTabWidget::currentChanged, this, fillTable);
     pending_ = new PendingPanel(document_);
     bottom_->addTab(pending_, tr("O que falta"));
     connect(pending_, &PendingPanel::countChanged, this, [this](int fails, int others) {
@@ -314,6 +354,7 @@ void MainWindow::buildActions() {
         a->setObjectName(name);
         a->setShortcuts(keys);
         connect(a, &QAction::triggered, this, [run] { run(); });
+        addAction(a);  // o atalho vale mesmo com a barra da etapa escondida
         return a;
     };
     const auto discardOk = [this] { return !document_->isModified() || confirmDiscard(); };
@@ -326,9 +367,16 @@ void MainWindow::buildActions() {
     }));
     file->addAction(action(tr("&Abrir..."), "actionOpen", {QKeySequence(Qt::CTRL | Qt::Key_O)}, [this, discardOk] {
         if (!discardOk()) return;
-        const QString path = QFileDialog::getOpenFileName(this, tr("Abrir projeto"), {}, tr("Projeto (*.viga)"));
-        if (!path.isEmpty() && openProject(path)) return;
+        // Começa na pasta do último projeto.
+        const QStringList recent = session_ ? session_->recent() : QStringList();
+        const QString from = recent.isEmpty() ? QString() : QFileInfo(recent.first()).absolutePath();
+        const QString path = QFileDialog::getOpenFileName(this, tr("Abrir projeto"), from, tr("Projeto (*.viga)"));
+        if (!path.isEmpty()) openProject(path);
     }));
+    recentMenu_ = file->addMenu(tr("Abrir &recentes"));
+    recentMenu_->setObjectName("recentMenu");
+    recentMenu_->setEnabled(false);
+    connect(recentMenu_, &QMenu::aboutToShow, this, [this] { fillRecent(); });
     file->addAction(action(tr("&Salvar"), "actionSave", {QKeySequence(Qt::CTRL | Qt::Key_S)},
                            [this] { saveProject(false); }));
     file->addAction(action(tr("Salvar &como..."), "actionSaveAs", {}, [this] { saveProject(true); }));
@@ -348,9 +396,11 @@ void MainWindow::buildActions() {
     auto* undo = document_->undoStack()->createUndoAction(this, tr("Desfazer"));
     undo->setObjectName("actionUndo");
     undo->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Z));
+    addAction(undo);
     auto* redo = document_->undoStack()->createRedoAction(this, tr("Refazer"));
     redo->setObjectName("actionRedo");
     redo->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)});
+    addAction(redo);
     auto* remove = action(tr("Excluir"), "actionDelete", {QKeySequence(Qt::Key_Delete)},
                           [this] { document_->deleteSelection(); });
     // Texto fixo na barra, com o atalho; o menu mostra a ação a desfazer.
@@ -395,6 +445,9 @@ void MainWindow::buildActions() {
     });
     turn->setIconText(tr("Girar apoio (G)"));
     edit->addAction(turn);
+    edit->addSeparator();
+    edit->addAction(action(tr("Buscar peça ou comando..."), "actionSearch", {QKeySequence(Qt::CTRL | Qt::Key_F)},
+                           [this] { search_->open(); }));
 
     auto* view = menuBar()->addMenu(tr("E&xibir"));
     auto* zoomIn = action(tr("Ampliar"), "actionZoomIn", {QKeySequence(Qt::CTRL | Qt::Key_Plus),
@@ -474,6 +527,11 @@ void MainWindow::buildActions() {
     bottom->setObjectName("actionMessages");
     bottom->setText(tr("Painel de mensagens e resultados"));
     view->addActions({propertiesAction_, bottom});
+    view->addAction(action(tr("Tabela de resultados"), "actionResultsTable", {}, [this] {
+        findChild<QDockWidget*>("messagesDock")->show();
+        bottom_->setCurrentWidget(table_);
+    }));
+    view->addAction(action(tr("Restaurar os painéis"), "actionResetLayout", {}, [this] { resetLayout(); }));
     view->addAction(action(tr("Grupos de barras..."), "actionGroups", {QKeySequence(Qt::CTRL | Qt::Key_G)}, [this] {
         groupDock_->show();
         groupDock_->raise();
@@ -514,7 +572,7 @@ void MainWindow::buildActions() {
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     };
-    props->addAction(action(tr("&Materiais..."), "actionMaterials", {},
+    props->addAction(action(tr("&Materiais..."), "actionLibraryMaterials", {},
                             [library] { library(LibraryDialog::Kind::Materials); }));
     props->addAction(action(tr("&Seções..."), "actionSections", {},
                             [library] { library(LibraryDialog::Kind::Sections); }));
@@ -524,6 +582,10 @@ void MainWindow::buildActions() {
     calculate->setIconText(tr("Calcular (F5)"));
     auto* analyzeMenu = menuBar()->addMenu(tr("A&nalisar"));
     analyzeMenu->addAction(calculate);
+    analyzeMenu->addAction(action(tr("Considerações do cálculo"), "actionConsiderations", {}, [this] {
+        considerationsDock_->show();
+        considerationsDock_->raise();
+    }));
     auto* detail = action(tr("Detalhar viga ou pilar..."), "actionDetail", {QKeySequence(Qt::Key_D)},
                           [this] { openDetail(); });
     detail->setIconText(tr("Detalhar (D)"));
@@ -681,8 +743,6 @@ void MainWindow::buildActions() {
         box->open();
     }));
 
-    auto* toolbar = addToolBar(tr("Principal"));
-    toolbar->setObjectName("mainToolBar");
     auto* tools = new QActionGroup(this);
     const auto tool = [&](const QString& text, const char* name, Qt::Key key, Canvas::Tool t) {
         auto* a = action(text, name, {QKeySequence(key)}, [this, t] {
@@ -693,35 +753,126 @@ void MainWindow::buildActions() {
         });
         a->setCheckable(true);
         tools->addAction(a);
-        toolbar->addAction(a);
         return a;
     };
     tool(tr("Selecionar (S)"), "toolSelect", Qt::Key_S, Canvas::Tool::Select)->setChecked(true);
     tool(tr("Nó (N)"), "toolNode", Qt::Key_N, Canvas::Tool::AddNode);
     tool(tr("Elemento (E)"), "toolElement", Qt::Key_E, Canvas::Tool::AddElement);
     tool(tr("Laje livre (C)"), "toolSlab", Qt::Key_C, Canvas::Tool::AddSlab)
-        ->setToolTip(tr("Desenhar uma laje de qualquer contorno: em L, em balanço, com borda sem viga. Dentro de outra laje, abre um vão."));
-    toolbar->addSeparator();
+        ->setToolTip(tr("Desenhar uma laje de qualquer contorno: em L, em balanço, com borda sem viga. Dentro de outra laje, abre um vão. (C)"));
     tool(tr("Apoio (A)"), "toolSupport", Qt::Key_A, Canvas::Tool::AddSupport);
     tool(tr("Rótula (R)"), "toolHinge", Qt::Key_R, Canvas::Tool::AddHinge);
     tool(tr("Força (P)"), "toolForce", Qt::Key_P, Canvas::Tool::AddForce);
     tool(tr("Momento (M)"), "toolMoment", Qt::Key_M, Canvas::Tool::AddMoment);
     tool(tr("Distribuída (Q)"), "toolDistributed", Qt::Key_Q, Canvas::Tool::AddDistributed);
 
-    toolbar->addSeparator();
-    toolbar->addAction(calculate);
-    toolbar->addWidget(analysisBox_);
-    toolbar->addSeparator();
-    toolbar->addAction(propertiesAction_);
+    // Na barra, o nome curto; o nome inteiro e o atalho aparecem ao parar o mouse.
+    const auto brief = [this](const char* name, const QString& text) {
+        auto* a = findChild<QAction*>(name);
+        QString tip = a->toolTip();
+        if (!a->shortcut().isEmpty() && !tip.contains('('))
+            tip += " (" + a->shortcut().toString(QKeySequence::NativeText) + ")";
+        a->setToolTip(tip);
+        a->setIconText(text);
+    };
+    const std::pair<const char*, QString> names[] = {
+        {"toolSelect", tr("Selecionar")}, {"toolNode", tr("Nó")}, {"toolElement", tr("Elemento")},
+        {"toolSlab", tr("Laje livre")}, {"toolSupport", tr("Apoio")}, {"toolHinge", tr("Rótula")},
+        {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
+        {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
+        {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
+        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")},
+        {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
+        {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
+        {"actionAnalysisOptions", tr("Imperfeições")}, {"actionPending", tr("O que falta")},
+        {"actionDetail", tr("Detalhar")}, {"actionDetailAll", tr("Detalhar tudo")},
+        {"actionFootings", tr("Fundações")}, {"actionGroundBeams", tr("Baldrames")},
+        {"actionSizing", tr("Sugerir seções")}, {"actionStudy", tr("Otimizar custo")},
+        {"actionChanges", tr("O que mudou")}, {"actionReport", tr("Memorial (PDF)")},
+        {"actionSheets", tr("Pranchas")}, {"actionMaterials", tr("Materiais e custos")},
+        {"actionCsv", tr("Planilha (CSV)")}, {"actionPurchase", tr("Preços")}, {"actionSave", tr("Salvar")},
+        {"actionSaveAs", tr("Salvar como")}, {"actionSkeleton", tr("Esqueleto")},
+        {"actionSolids", tr("Seção real")}, {"actionReactions", tr("Reações")},
+        {"actionResultsTable", tr("Tabela")}};
+    for (const auto& [name, text] : names) brief(name, text);
+
+    // Barra de cima: uma aba por etapa do projeto; embaixo, só os botões da etapa.
+    const auto bar = [this](const char* name, const QString& title) {
+        auto* b = new QToolBar(title, this);
+        b->setObjectName(name);
+        b->setMovable(false);
+        b->toggleViewAction()->setVisible(false);  // quem escolhe a barra são as abas
+        addToolBar(b);
+        return b;
+    };
+    auto* toolbar = bar("mainToolBar", tr("Etapas"));
+    tabs_ = new QTabBar;
+    tabs_->setObjectName("stageTabs");
+    tabs_->setExpanding(false);
+    tabs_->setDrawBase(false);
+    tabs_->setFocusPolicy(Qt::NoFocus);
+    tabs_->setStyleSheet("QTabBar::tab { padding: 5px 16px; border: 0; border-bottom: 3px solid transparent; }"
+                         "QTabBar::tab:hover { background: #e6edf8; }"
+                         "QTabBar::tab:selected { border-bottom: 3px solid #2563c9; color: #14438c; "
+                         "background: #dbe7fa; }");
+    for (const QString& name : {tr("Modelar"), tr("Cargas"), tr("Calcular"), tr("Resultados"), tr("Dimensionar"),
+                                tr("Entregar")})
+        tabs_->addTab(name);
+    toolbar->addWidget(tabs_);
+    auto* room = new QWidget;
+    room->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolbar->addWidget(room);
+    toolbar->addActions({spatialAction_, fit, calculate, propertiesAction_});
 
     addToolBarBreak();
-    toolbar = addToolBar(tr("Edição"));
-    toolbar->setObjectName("editToolBar");
-    toolbar->addActions({undo, redo, remove, copy, paste});
-    toolbar->addSeparator();
-    toolbar->addActions({turn, fit, skeletonAction_, findChild<QAction*>("actionSolids"), reactions, values, warnings});
-    toolbar->addSeparator();
+    const std::pair<const char*, QString> stageNames[] = {
+        {"stageModel", tr("Modelar")},   {"stageLoads", tr("Cargas")},       {"stageCalc", tr("Calcular")},
+        {"stageResults", tr("Resultados")}, {"stageDesign", tr("Dimensionar")}, {"stageDeliver", tr("Entregar")}};
+    for (std::size_t i = 0; i < stages_.size(); ++i) stages_[i] = bar(stageNames[i].first, stageNames[i].second);
+    // nullptr: separador.
+    const auto fill = [this](Stage stage, std::initializer_list<const char*> actions) {
+        auto* to = stages_[static_cast<std::size_t>(stage)];
+        for (const char* name : actions)
+            if (name) to->addAction(findChild<QAction*>(name));
+            else to->addSeparator();
+    };
+    fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
+                        "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
+                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs"});
+    fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
+    fill(Stage::Calculate, {"actionConsiderations", "actionAnalyze"});
+    fill(Stage::Results, {"plotStructure", "plotShear", "plotMoment", "plotAxial", "plotDeformed", "plotRotation",
+                          "plotBuckling", nullptr, "actionReactions", "actionValues", "actionAlerts",
+                          "actionSkeleton", "actionSolids", nullptr, "actionResultsTable"});
+    fill(Stage::Design, {"actionDetail", "actionDetailAll", "actionSlabs", "actionFootings", "actionGroundBeams",
+                         "actionStairs", nullptr, "actionSizing", "actionStudy", nullptr, "actionPending",
+                         "actionChanges", "plotDetailing"});
+    fill(Stage::Deliver, {"actionReport", "actionSheets", "actionMaterials", "actionCsv", "actionPurchase", nullptr,
+                          "actionSave", "actionSaveAs"});
 
+    weightBox_ = new QCheckBox(tr("Peso próprio"));
+    weightBox_->setObjectName("selfWeight");
+    weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
+    auto* loads = stages_[static_cast<std::size_t>(Stage::Loads)];
+    loads->addWidget(weightBox_);
+    loads->addActions({walls, wind, combinations});
+
+    auto* calc = stages_[static_cast<std::size_t>(Stage::Calculate)];
+    calc->addWidget(analysisBox_);
+    calc->addSeparator();
+    deflectionEdit_ = new QLineEdit;
+    deflectionEdit_->setObjectName("deflectionRatio");
+    deflectionEdit_->setMaximumWidth(56);
+    deflectionEdit_->setToolTip(tr("Aviso quando a flecha passa do vão dividido por este número. "
+                                   "Vazio: não verificar."));
+    calc->addWidget(new QLabel(tr(" Flecha máx.: L/")));
+    calc->addWidget(deflectionEdit_);
+    connect(deflectionEdit_, &QLineEdit::editingFinished, this, [this] { applyDeflectionLimit(); });
+    calc->addSeparator();
+    fill(Stage::Calculate, {"actionPending", nullptr, "actionVibration", "actionJoints", "actionReduceTorsion",
+                            "actionAnalysisOptions"});
+
+    // O encaixe e a grade valem em qualquer etapa: ficam no rodapé.
     snapBox_ = new QCheckBox(tr("Snap"));
     snapBox_->setObjectName("snapEnabled");
     spacingBox_ = new QComboBox;
@@ -729,51 +880,36 @@ void MainWindow::buildActions() {
     spacingBox_->setEditable(true);
     spacingBox_->setInsertPolicy(QComboBox::NoInsert);
     spacingBox_->addItems({"1", "0,5", "0,25", "0,1"});
-    toolbar->addWidget(snapBox_);
-    toolbar->addWidget(new QLabel(tr("  Grade (m): ")));
-    toolbar->addWidget(spacingBox_);
-    toolbar->addSeparator();
-    deflectionEdit_ = new QLineEdit;
-    deflectionEdit_->setObjectName("deflectionRatio");
-    deflectionEdit_->setMaximumWidth(56);
-    deflectionEdit_->setToolTip(tr("Aviso quando a flecha passa do vão dividido por este número. "
-                                   "Vazio: não verificar."));
-    toolbar->addWidget(new QLabel(tr(" Flecha máx.: L/")));
-    toolbar->addWidget(deflectionEdit_);
-    connect(deflectionEdit_, &QLineEdit::editingFinished, this, [this] { applyDeflectionLimit(); });
-    syncAnalysis();
+    statusBar()->addPermanentWidget(snapBox_);
+    statusBar()->addPermanentWidget(new QLabel(tr("Grade (m):")));
+    statusBar()->addPermanentWidget(spacingBox_);
 
+    // Terceira barra, só quando há o que mostrar: a carga que se está lançando, o modo ou a escala.
+    addToolBarBreak();
+    contextBar_ = bar("contextToolBar", tr("Opções"));
     auto* slider = new QSlider(Qt::Horizontal);
     slider->setObjectName("diagramScale");
     slider->setRange(25, 300);
     slider->setValue(100);
     slider->setMaximumWidth(160);
-    scaleOptions_ = {toolbar->addSeparator(), toolbar->addWidget(new QLabel(tr("  Escala do diagrama: "))),
-                     toolbar->addWidget(slider)};
+    scaleOptions_ = {contextBar_->addWidget(new QLabel(tr("  Escala do diagrama: "))),
+                     contextBar_->addWidget(slider)};
     for (auto* a : scaleOptions_) a->setVisible(false);
     connect(slider, &QSlider::valueChanged, this, [this](int v) { canvas_->setDiagramScale(v / 100.0); });
-
-    // Terceira barra: vistas e, com uma ferramenta de carga, as opções dela.
-    addToolBarBreak();
-    toolbar = addToolBar(tr("Vistas e cargas"));
-    toolbar->setObjectName("viewToolBar");
-    toolbar->addAction(spatialAction_);
-    toolbar->addSeparator();
-    toolbar->addActions(plots->actions());
     modeBox_ = new QComboBox;
     modeBox_->setObjectName("bucklingMode");
     modeBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    modeOptions_ = {toolbar->addSeparator(), toolbar->addWidget(modeBox_)};
+    modeOptions_ = {contextBar_->addWidget(modeBox_)};
     for (auto* a : modeOptions_) a->setVisible(false);
     connect(modeBox_, &QComboBox::currentIndexChanged, this, [this](int index) { showMode(index); });
     animateBox_ = new QCheckBox(tr("Animar"));
     animateBox_->setObjectName("animateMode");
     animateBox_->setChecked(true);
-    animateOption_ = toolbar->addWidget(animateBox_);
+    animateOption_ = contextBar_->addWidget(animateBox_);
     animateOption_->setVisible(false);
     connect(animateBox_, &QCheckBox::toggled, this,
             [this](bool on) { view3d_->canvas()->setAnimated(on); });
-    loadOptions_ = {toolbar->addSeparator()};
+    loadOptions_ = {};
     loadEdit_ = new QLineEdit("10");
     loadEdit_->setObjectName("newLoadValue");
     loadEdit_->setMaximumWidth(70);
@@ -789,31 +925,48 @@ void MainWindow::buildActions() {
     axisBox_->setObjectName("newLoadAxis");
     auto* unit = new QLabel;
     unit->setObjectName("newLoadUnit");
-    loadOptions_ << toolbar->addWidget(new QLabel(tr(" Valor: "))) << toolbar->addWidget(loadEdit_);
-    endOptions_ = {toolbar->addWidget(new QLabel(tr(" a "))), toolbar->addWidget(endEdit_)};
-    unitLabel_ = toolbar->addWidget(unit);
-    axisOptions_ = {toolbar->addWidget(axisBox_)};
+    loadOptions_ << contextBar_->addWidget(new QLabel(tr(" Valor: "))) << contextBar_->addWidget(loadEdit_);
+    endOptions_ = {contextBar_->addWidget(new QLabel(tr(" a "))), contextBar_->addWidget(endEdit_)};
+    unitLabel_ = contextBar_->addWidget(unit);
+    axisOptions_ = {contextBar_->addWidget(axisBox_)};
     actionBox_ = new QComboBox;
     actionBox_->setObjectName("newLoadAction");
     actionBox_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     actionBox_->setToolTip(tr("Natureza da carga: decide em que combinações ela entra."));
     fillActions(actionBox_, false);
-    loadOptions_ << unitLabel_ << toolbar->addWidget(senseBox_) << toolbar->addWidget(actionBox_);
-    weightBox_ = new QCheckBox(tr("Peso próprio"));
-    weightBox_->setObjectName("selfWeight");
-    weightBox_->setToolTip(tr("Soma o peso das barras (peso específico do material × área) às cargas."));
-    // Na barra das vistas, onde sobra espaço em telas estreitas.
-    toolbar->addSeparator();
-    toolbar->addAction(detail);
-    toolbar->addAction(all);
-    toolbar->addAction(floors);
-    toolbar->addAction(footings);
-    toolbar->addAction(stairs);
-    toolbar->addActions({walls, wind, combinations});
-    toolbar->addSeparator();
-    toolbar->addWidget(weightBox_);
+    loadOptions_ << unitLabel_ << contextBar_->addWidget(senseBox_) << contextBar_->addWidget(actionBox_);
     connect(weightBox_, &QCheckBox::toggled, this, [this](bool on) { setSelfWeight(on); });
+    for (auto* a : contextBar_->actions()) connect(a, &QAction::changed, this, [this] { syncContext(); });
     syncAnalysis();
+
+    // Desfazer, refazer e a busca ficam na linha dos menus, sempre à mão.
+    auto* corner = new QWidget;
+    auto* line = new QHBoxLayout(corner);
+    line->setContentsMargins(0, 0, 6, 0);
+    line->setSpacing(2);
+    for (auto* a : {undo, redo}) {
+        auto* button = new QToolButton;
+        button->setDefaultAction(a);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setAutoRaise(true);
+        line->addWidget(button);
+    }
+    search_ = new SearchBox([this] { return searchEntries(); }, [this] { focusDrawing(); });
+    line->addWidget(search_);
+    menuBar()->setCornerWidget(corner);
+
+    // A ferramenta ou o diagrama escolhido leva à sua aba (Selecionar e Estrutura ficam onde estão).
+    const auto leads = [this](std::initializer_list<const char*> actions, Stage stage) {
+        for (const char* name : actions)
+            connect(findChild<QAction*>(name), &QAction::triggered, this, [this, stage] { showStage(stage); });
+    };
+    leads({"toolNode", "toolElement", "toolSlab", "toolSupport", "toolHinge", "actionRotateSupport"}, Stage::Model);
+    leads({"toolForce", "toolMoment", "toolDistributed"}, Stage::Loads);
+    leads({"plotShear", "plotMoment", "plotAxial", "plotDeformed", "plotRotation", "plotBuckling"}, Stage::Results);
+    leads({"plotDetailing"}, Stage::Design);
+    connect(tabs_, &QTabBar::currentChanged, this, [this](int at) { showStage(static_cast<Stage>(at)); });
+    showStage(Stage::Model);
+    syncContext();
     // Escolher uma ferramenta de desenho volta para a estrutura.
     connect(tools, &QActionGroup::triggered, this, [this] {
         document_->cancelPaste();
@@ -838,6 +991,162 @@ void MainWindow::buildActions() {
     };
     connect(spacingBox_, &QComboBox::textActivated, this, applySpacing);
     connect(spacingBox_->lineEdit(), &QLineEdit::editingFinished, this, applySpacing);
+}
+
+MainWindow::Stage MainWindow::stage() const { return static_cast<Stage>(tabs_->currentIndex()); }
+
+void MainWindow::showStage(Stage stage) {
+    const int at = static_cast<int>(stage);
+    {
+        const QSignalBlocker block(tabs_);
+        tabs_->setCurrentIndex(at);
+    }
+    for (std::size_t i = 0; i < stages_.size(); ++i) stages_[i]->setVisible(static_cast<int>(i) == at);
+}
+
+void MainWindow::syncContext() {
+    const auto all = contextBar_->actions();
+    contextBar_->setVisible(std::any_of(all.begin(), all.end(), [](const QAction* a) { return a->isVisible(); }));
+}
+
+std::vector<SearchBox::Entry> MainWindow::searchEntries() {
+    std::vector<SearchBox::Entry> out;
+    const auto& m = document_->model();
+    const auto piece = [&](const QString& name, Pending::Target target, int id) {
+        out.push_back({name, [this, target, id] {
+                           Pending item;
+                           item.target = target;
+                           item.ids = {id};
+                           goToPending(item);
+                       }});
+    };
+    for (const auto& [id, e] : m.elements())
+        piece(QString::fromStdString(m.elementName(id)), Pending::Target::Bars, id);
+    for (const auto& [id, s] : m.slabs()) piece(QString("L%1").arg(id), Pending::Target::Slabs, id);
+    for (const auto& [id, f] : m.footings())
+        piece(QString::fromStdString(foundations::nameOf(f)), Pending::Target::Footings, id);
+    for (const auto& [id, s] : m.stairs()) piece(QString("ESC%1").arg(id), Pending::Target::Stairs, id);
+    for (const auto& [id, e] : m.elevators()) piece(QString("EL%1").arg(id), Pending::Target::Stairs, -id);
+    for (const auto& [id, n] : m.nodes()) piece(QString("N%1").arg(id), Pending::Target::Nodes, id);
+    for (auto* a : actions()) {
+        const QString name = a->objectName();
+        if (!a->isEnabled() || name == "actionSearch" || name == "actionUndo" || name == "actionRedo") continue;
+        QString text = a->text();
+        text.remove('&');
+        if (text.endsWith("...")) text.chop(3);
+        out.push_back({text, [a] { a->trigger(); }});
+    }
+    return out;
+}
+
+void MainWindow::fillRecent() {
+    recentMenu_->clear();
+    const QStringList recent = session_ ? session_->recent() : QStringList();
+    recentMenu_->setEnabled(!recent.isEmpty());
+    int at = 0;
+    for (const QString& path : recent) {
+        const QFileInfo file(path);
+        QString label = QString("%1  —  %2").arg(file.fileName(), QDir::toNativeSeparators(file.absolutePath()));
+        label.replace('&', "&&");
+        auto* a = recentMenu_->addAction(QString("&%1  %2").arg(at + 1).arg(label));
+        a->setObjectName(QString("recent%1").arg(at++));
+        // Na fila: abrir refaz este menu.
+        connect(a, &QAction::triggered, this, [this, path] {
+            if (document_->isModified() && !confirmDiscard()) return;
+            if (!QFileInfo::exists(path)) {
+                session_->forget(path);
+                emit document_->message(tr("O arquivo %1 não está mais lá; saiu da lista de recentes.")
+                                            .arg(QDir::toNativeSeparators(path)));
+                return;
+            }
+            openProject(path);
+        }, Qt::QueuedConnection);
+    }
+}
+
+void MainWindow::remembered(const QString& path) {
+    if (!session_ || path.isEmpty()) return;
+    session_->remember(path);
+    recentMenu_->setEnabled(true);
+}
+
+void MainWindow::enableSession(const QString& dir) {
+    if (session_ || dir.isEmpty()) return;
+    QDir().mkpath(dir);
+    session_ = new Session(dir, document_, this);
+    auto& saved = session_->settings();
+    if (const auto geometry = saved.value("window/geometry").toByteArray(); !geometry.isEmpty())
+        restoreGeometry(geometry);
+    if (const auto state = saved.value("window/state").toByteArray(); !state.isEmpty())
+        restoreState(state, kLayout);
+    showStage(static_cast<Stage>(std::clamp(saved.value("window/stage", 0).toInt(), 0, 5)));
+    syncContext();
+    recentMenu_->setEnabled(!session_->recent().isEmpty());
+    QTimer::singleShot(0, this, [this] { offerRecovery(); });
+}
+
+void MainWindow::offerRecovery() {
+    const auto found = session_->orphans();
+    if (found.empty()) return;
+    const Session::Recovery item = found.front();
+    const QString what = item.original.isEmpty()
+                             ? tr("um projeto que nunca foi salvo")
+                             : tr("o projeto %1").arg(QFileInfo(item.original).fileName());
+    auto* box = new QMessageBox(
+        QMessageBox::Question, tr("Recuperar trabalho"),
+        tr("O SIGMA não foi fechado normalmente. Há uma cópia de %1, com alterações que não foram salvas, "
+           "de %2.\n\nRecuperar abre essa cópia. O seu arquivo só muda quando você salvar.")
+            .arg(what, item.when.toString("dd/MM/yyyy HH:mm")),
+        QMessageBox::NoButton, this);
+    box->setObjectName("recoveryBox");
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    auto* recover = box->addButton(tr("Recuperar"), QMessageBox::AcceptRole);
+    recover->setObjectName("recoveryAccept");
+    auto* discard = box->addButton(tr("Descartar"), QMessageBox::DestructiveRole);
+    discard->setObjectName("recoveryDiscard");
+    box->addButton(tr("Depois"), QMessageBox::RejectRole)->setObjectName("recoveryLater");
+    connect(recover, &QPushButton::clicked, this, [this, item] {
+        if (document_->isModified() && !confirmDiscard()) return;
+        if (!document_->recover(item.file, item.original)) return;
+        adaptToModel(true);
+        canvas_->fitToModel();
+        view3d_->canvas()->fit();
+        // A cópia antiga só sai depois que a nova está gravada.
+        session_->keep();
+        if (QFileInfo::exists(session_->copyFile())) Session::erase(item);
+        emit document_->message(tr("Trabalho recuperado. Salve (Ctrl+S) para gravar no arquivo."));
+    });
+    connect(discard, &QPushButton::clicked, this, [this, item] {
+        Session::erase(item);
+        QTimer::singleShot(0, this, [this] { offerRecovery(); });  // pode haver outra
+    });
+    box->open();
+}
+
+void MainWindow::resetLayout() {
+    auto* properties = findChild<QDockWidget*>("propertiesDock");
+    auto* messages = findChild<QDockWidget*>("messagesDock");
+    for (auto* dock : {properties, groupDock_, considerationsDock_, messages}) dock->setFloating(false);
+    addDockWidget(Qt::RightDockWidgetArea, properties);
+    addDockWidget(Qt::RightDockWidgetArea, groupDock_);
+    addDockWidget(Qt::RightDockWidgetArea, considerationsDock_);
+    tabifyDockWidget(properties, groupDock_);
+    tabifyDockWidget(groupDock_, considerationsDock_);
+    addDockWidget(Qt::BottomDockWidgetArea, messages);
+    for (auto* dock : {properties, groupDock_, considerationsDock_, messages}) dock->show();
+    properties->raise();
+    resizeDocks({properties}, {330}, Qt::Horizontal);
+    resizeDocks({messages}, {170}, Qt::Vertical);
+}
+
+void MainWindow::changeOptions(const std::function<void(solver::Options&)>& edit) {
+    auto options = document_->analysisOptions();
+    edit(options);
+    if (options == document_->analysisOptions()) return;
+    const bool had = document_->solved() || document_->overload().has_value();
+    const Plot plot = currentPlot();
+    document_->setAnalysisOptions(options);
+    if (had && document_->analyze()) showPlot(plot);
 }
 
 void MainWindow::calculate() {
@@ -870,23 +1179,11 @@ void MainWindow::applyDeflectionLimit() {
 }
 
 void MainWindow::setSelfWeight(bool on) {
-    auto options = document_->analysisOptions();
-    if (options.selfWeight == on) return;
-    const bool had = document_->solved() || document_->overload().has_value();
-    const Plot plot = currentPlot();
-    options.selfWeight = on;
-    document_->setAnalysisOptions(options);
-    if (had && document_->analyze()) showPlot(plot);
+    changeOptions([on](solver::Options& o) { o.selfWeight = on; });
 }
 
 void MainWindow::setDiaphragm(bool on) {
-    auto options = document_->analysisOptions();
-    if (options.diaphragm == on) return;
-    const bool had = document_->solved() || document_->overload().has_value();
-    const Plot plot = currentPlot();
-    options.diaphragm = on;
-    document_->setAnalysisOptions(options);
-    if (had && document_->analyze()) showPlot(plot);
+    changeOptions([on](solver::Options& o) { o.diaphragm = on; });
 }
 
 void MainWindow::openDetail() {
@@ -1217,6 +1514,7 @@ void MainWindow::showVibration(const solver::VibrationSettings& settings) {
     for (auto* a : modeOptions_) a->setVisible(true);
     animateOption_->setVisible(true);
     showMode(0);
+    showStage(Stage::Results);
     bottom_->setCurrentWidget(results_);
 }
 
@@ -1680,6 +1978,7 @@ void MainWindow::reportProblems() {
 
 bool MainWindow::openProject(const QString& path) {
     if (!document_->open(path)) return false;
+    remembered(path);
     adaptToModel(true);
     canvas_->fitToModel();
     view3d_->canvas()->fit();
@@ -1820,7 +2119,9 @@ bool MainWindow::saveProject(bool askPath) {
         if (path.isEmpty()) return false;
         if (!path.endsWith(".viga", Qt::CaseInsensitive)) path += ".viga";
     }
-    return document_->save(path);
+    if (!document_->save(path)) return false;
+    remembered(path);
+    return true;
 }
 
 void MainWindow::updateState() {
@@ -1835,7 +2136,15 @@ void MainWindow::updateState() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (!document_->isModified() || confirmDiscard()) event->accept();
-    else event->ignore();
+    if (document_->isModified() && !confirmDiscard()) return event->ignore();
+    if (session_) {
+        auto& saved = session_->settings();
+        saved.setValue("window/geometry", saveGeometry());
+        saved.setValue("window/state", saveState(kLayout));
+        saved.setValue("window/stage", static_cast<int>(stage()));
+        saved.sync();
+        session_->drop();  // fechou como devia: a cópia de recuperação não é mais necessária
+    }
+    event->accept();
 }
 }

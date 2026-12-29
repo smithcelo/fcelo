@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QTimer>
 
 int main(int argc, char** argv) {
@@ -24,6 +25,9 @@ int main(int argc, char** argv) {
         screenshot = args.takeAt(i + 1);
         args.removeAt(i);
     }
+    // Recentes, janela e recuperação; o teste de fumaça não toca nos dados do usuário.
+    if (screenshot.isEmpty())
+        window.enableSession(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
     const bool opened = args.isEmpty() || window.openProject(args.first());
     if (!screenshot.isEmpty()) {
         // Com um projeto, o teste também calcula: o pacote precisa chegar aos resultados.

@@ -297,8 +297,17 @@ void PropertiesPanel::refresh() {
         }
         row("footingPanelDepth", tr("Profundidade da base (cm)"), &model::Footing::depth, 1e-2);
         if (shallow) row("footingPanelSoil", tr("Tensão admissível (kPa)"), &model::Footing::soil, 1e3);
-        if (every([](const auto& f) { return f.kind == FootingKind::Isolated || f.elastic(); }))
+        if (every([](const auto& f) { return f.kind == FootingKind::Isolated || f.elastic(); })) {
             row("footingPanelSubgrade", tr("Reação do solo kv (kN/m³)"), &model::Footing::subgrade, 1e3);
+            if (!document_->analysisOptions().soil &&
+                every([](const auto& f) { return f.kind == FootingKind::Isolated; })) {
+                form->itemAt(form->rowCount() - 1, QFormLayout::FieldRole)->widget()->setEnabled(false);
+                auto* off = new QLabel(tr("Solo ignorado. Para usar o kv, ligue em Considerações."));
+                off->setObjectName("footingPanelSoilOff");
+                off->setWordWrap(true);
+                form->addRow(off);
+            }
+        }
         QSet<int> materials, groups;
         for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
         concreteRow("footingPanelMaterial", materials, [this, chosen](int material) {

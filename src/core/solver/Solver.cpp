@@ -872,6 +872,7 @@ Expanded expand(const StructuralModel& original, const Options& options) {
         if (!weighted.unknown.empty()) out.withoutWeight = original.elementNames(weighted.unknown);
     }
     out.joints = softenJoints(out.model, options);
+    if (!options.soil) out.model.forgetSoil();
     return out;
 }
 

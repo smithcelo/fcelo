@@ -6,6 +6,7 @@
 #include "persistence/ProjectSerializer.h"
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include <cmath>
 #include <numbers>
@@ -236,4 +237,58 @@ TEST(Soil, SubgradeIsSavedAndInvalidatesTheAnalysis) {
     EXPECT_TRUE(larger.sameAnalysis(rigid));
     f.subgrade = 5;
     EXPECT_TRUE(larger.putFooting(f));
+}
+
+TEST(Soil, IgnoringTheSoilGivesTheRigidSupportResults) {
+    solver::Options options;
+    options.soil = false;
+    const auto sprung = frame(20e6);
+    const auto off = solver::analyze(sprung, options), rigid = solver::analyze(frame(0), {});
+    ASSERT_TRUE(off.results && rigid.results);
+    for (int node : {1, 3, 5}) EXPECT_DOUBLE_EQ(reaction(*off.results, node), reaction(*rigid.results, node));
+    EXPECT_DOUBLE_EQ(sunk(*off.results, 3), 0);
+    for (const auto& note : off.results->notes) EXPECT_EQ(note.find("Solo elástico"), std::string::npos) << note;
+    EXPECT_DOUBLE_EQ(sprung.footings().at(2).subgrade, 20e6) << "o kv fica guardado no projeto";
+    // No espaço também.
+    auto m = column(35e6);
+    force(m, 2, -400e3, model::LoadDirection::Y);
+    force(m, 2, 10e3, model::LoadDirection::Depth);  // fora do plano: cálculo 3D
+    options.type = solver::AnalysisType::Linear;
+    const auto spatial = solver::analyze(m, options);
+    ASSERT_TRUE(spatial.spatial);
+    EXPECT_DOUBLE_EQ(moved(*spatial.spatial, 1)[2], 0);
+}
+
+TEST(Soil, TheSwitchIsSavedOnlyWhenItSaysSomething) {
+    const auto field = [](const std::string& text) {
+        const auto j = nlohmann::json::parse(text);
+        const auto& a = j.at("settings").at("analysis");
+        return a.contains("soil") ? std::optional<bool>(a.at("soil").get<bool>()) : std::nullopt;
+    };
+    const auto version = [](const std::string& text) {
+        return nlohmann::json::parse(text).at("formatVersion").get<std::string>();
+    };
+    persistence::Project p;
+    p.model = column(35e6);
+    // Com kv e o solo considerado, o arquivo fica como sempre foi, e um antigo abre assim.
+    const std::string as_before = persistence::toJson(p);
+    EXPECT_FALSE(field(as_before));
+    EXPECT_NE(version(as_before), "16.0");
+    EXPECT_TRUE(persistence::fromJson(as_before).analysis.soil);
+    // Ignorado: versões anteriores não podem abrir e pendurar o prédio em molas.
+    p.analysis.soil = false;
+    const std::string off = persistence::toJson(p);
+    EXPECT_EQ(field(off), false);
+    EXPECT_EQ(version(off), "16.0");
+    EXPECT_FALSE(persistence::fromJson(off).analysis.soil);
+    // Sem kv: ignorado é o natural; considerar é o que se escreve.
+    persistence::Project plain;
+    plain.model = column(0);
+    plain.analysis.soil = false;
+    EXPECT_FALSE(field(persistence::toJson(plain)));
+    EXPECT_NE(version(persistence::toJson(plain)), "16.0");
+    EXPECT_FALSE(persistence::fromJson(persistence::toJson(plain)).analysis.soil);
+    plain.analysis.soil = true;
+    EXPECT_EQ(field(persistence::toJson(plain)), true);
+    EXPECT_TRUE(persistence::fromJson(persistence::toJson(plain)).analysis.soil);
 }

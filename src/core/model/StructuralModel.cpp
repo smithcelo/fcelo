@@ -555,6 +555,11 @@ std::map<NodeId, SoilSpring> StructuralModel::soilSprings() const {
     return out;
 }
 
+void StructuralModel::forgetSoil() {
+    for (auto& [id, f] : footings_)
+        if (f.kind == FootingKind::Isolated) f.subgrade = 0;
+}
+
 std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) {
     if (!nodes_.count(f.node)) return "Nó inexistente.";
     if (!supports_.count(f.node)) return "A sapata precisa de um apoio no nó N" + std::to_string(f.node) + ".";

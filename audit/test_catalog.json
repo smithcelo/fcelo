@@ -6850,6 +6850,146 @@
       "gtest": "ReferencePrices.WallsWithoutTypeAreEstimatedFromTheLoad",
       "criterion": "Carga dividida pelo peso por m² do tipo escolhido; triângulo, acidental e opção conferidos à mão",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.41.0)"
+    },
+    {
+      "id": "T-VIS-026-01",
+      "name": "Só os botões da etapa",
+      "objective": "Só os botões da etapa",
+      "type": "interface",
+      "featureId": "VIS-026",
+      "gtest": "InterfaceUi.TabsShowOnlyTheButtonsOfTheStage",
+      "criterion": "Cada aba mostra só a sua barra; ferramenta e diagrama abrem a aba certa; opções aparecem só quando há",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-026-02",
+      "name": "Diagrama com escala",
+      "objective": "Diagrama com escala",
+      "type": "interface",
+      "featureId": "VIS-026",
+      "gtest": "InterfaceUi.DiagramGoesToResultsWithItsScale",
+      "criterion": "Pedir o diagrama abre Resultados com a escala; voltar à estrutura a esconde",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-026-03",
+      "name": "Teclas em qualquer aba",
+      "objective": "Teclas em qualquer aba",
+      "type": "interface",
+      "featureId": "VIS-026",
+      "gtest": "InterfaceUi.ShortcutsWorkWithTheirBarHidden",
+      "criterion": "N e Ctrl+F funcionam com a aba da ferramenta escondida",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-027-01",
+      "name": "Botão do solo",
+      "objective": "Botão do solo",
+      "type": "interface",
+      "featureId": "VIS-027",
+      "gtest": "InterfaceUi.SoilButtonUnlocksTheSubgrade",
+      "criterion": "Projeto novo ignora o solo e o kv fica travado; o botão libera",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-027-02",
+      "name": "Painel e barra juntos",
+      "objective": "Painel e barra juntos",
+      "type": "interface",
+      "featureId": "VIS-027",
+      "gtest": "InterfaceUi.ConsiderationsAndToolbarStayTogether",
+      "criterion": "Peso próprio, tipo de análise, flecha e sobrecarga alternada iguais nos dois lugares, recalculando",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-027-03",
+      "name": "Solo ignorado é apoio rígido",
+      "objective": "Solo ignorado é apoio rígido",
+      "type": "validacao_estrutural",
+      "featureId": "VIS-027",
+      "gtest": "Soil.IgnoringTheSoilGivesTheRigidSupportResults",
+      "criterion": "Reações e recalque iguais aos do apoio que não cede, no plano e no espaço; o kv fica guardado",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-027-04",
+      "name": "Escolha no arquivo",
+      "objective": "Escolha no arquivo",
+      "type": "unitario",
+      "featureId": "VIS-027",
+      "gtest": "Soil.TheSwitchIsSavedOnlyWhenItSaysSomething",
+      "criterion": "Arquivo antigo com kv abre com o solo ligado; desligado com kv grava 16.0; sem kv o arquivo não muda",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-028-01",
+      "name": "Peça e comando",
+      "objective": "Peça e comando",
+      "type": "interface",
+      "featureId": "VIS-028",
+      "gtest": "InterfaceUi.SearchSelectsThePieceAndRunsCommands",
+      "criterion": "V2 e N1 selecionam; nome de comando abre; texto desconhecido não faz nada; Enter pelo teclado",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-029-01",
+      "name": "Números conferidos",
+      "objective": "Números conferidos",
+      "type": "validacao_estrutural",
+      "featureId": "VIS-029",
+      "gtest": "InterfaceUi.TableShowsTheNumbersAndGoesToThePiece",
+      "criterion": "Viga biapoiada de 8 m com 10 kN/m: V = 40 kN, M = 80 kN·m e reações de 40 kN; o clique seleciona",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VIS-029-02",
+      "name": "Ordem pelos números",
+      "objective": "Ordem pelos números",
+      "type": "interface",
+      "featureId": "VIS-029",
+      "gtest": "InterfaceUi.TableOrdersByNumber",
+      "criterion": "V2 vem antes de V10",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-PRJ-002-01",
+      "name": "Recupera sem gravar por cima",
+      "objective": "Recupera sem gravar por cima",
+      "type": "interface",
+      "featureId": "PRJ-002",
+      "gtest": "InterfaceUi.RecoversTheUnsavedWork",
+      "criterion": "Fim sem fechar: a cópia é oferecida, o arquivo salvo não muda e outra janela aberta não a pega",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-PRJ-002-02",
+      "name": "Descartar e fechar",
+      "objective": "Descartar e fechar",
+      "type": "interface",
+      "featureId": "PRJ-002",
+      "gtest": "InterfaceUi.DiscardedRecoveryAndNormalCloseLeaveNothing",
+      "criterion": "Descartada ou fechada normalmente, nada é oferecido depois",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-PRJ-003-01",
+      "name": "Recentes e janela",
+      "objective": "Recentes e janela",
+      "type": "interface",
+      "featureId": "PRJ-003",
+      "gtest": "InterfaceUi.RemembersRecentProjectsAndTheWindow",
+      "criterion": "Até 8 recentes, a aba e os painéis voltam numa janela nova; restaurar mostra os painéis",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
+    },
+    {
+      "id": "T-VAL-032-01",
+      "name": "Uso da interface nova no PC do usuário",
+      "objective": "Uso da interface nova no PC do usuário",
+      "type": "manual",
+      "featureId": "VAL-032",
+      "gtest": null,
+      "criterion": "O usuário confirma que as abas, o botão do solo, a busca e a tabela funcionam e estão claros",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.42.0)"
     }
   ]
 }

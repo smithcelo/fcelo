@@ -78,6 +78,8 @@ private:
     DrawingView* steel_;                    // armadura do radier e da sapata corrida
     std::vector<drawing::Drawing> sheets_;
     QLineEdit *soil_, *depth_, *friction_, *backfill_, *cover_, *subgrade_, *a_, *b_, *h_;
+    QLabel* soilOff_;
+    void syncSoil();
     QTableWidget* table_;
     FootingDrawing* drawing_;
     QTextEdit* report_;

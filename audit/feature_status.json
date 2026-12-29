@@ -3870,6 +3870,111 @@
       "lastRun": "2026-12-29T10:25:31Z",
       "testedCommit": "fb642a5b25c1bb2894dd26a75621ae894d0993a0",
       "notes": ""
+    },
+    {
+      "id": "VIS-026",
+      "name": "Barra de cima em abas por etapa",
+      "description": "Modelar, Cargas, Calcular, Resultados, Dimensionar e Entregar; atalhos valem em qualquer aba.",
+      "category": "Interface",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-026-01",
+        "T-VIS-026-02",
+        "T-VIS-026-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-027",
+      "name": "Considerações do cálculo e botão do solo",
+      "description": "Numa tela só o que o cálculo leva em conta; o recalque do solo nas sapatas liga e desliga.",
+      "category": "Interface",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-027-01",
+        "T-VIS-027-02",
+        "T-VIS-027-03",
+        "T-VIS-027-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-028",
+      "name": "Busca de peça e de comando",
+      "description": "Ctrl+F: vai até a peça pelo nome ou abre o comando.",
+      "category": "Interface",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-028-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-029",
+      "name": "Tabela de resultados na tela",
+      "description": "Vigas, pilares, barras, lajes, fundações e reações, com clique até a peça.",
+      "category": "Interface",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-029-01",
+        "T-VIS-029-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PRJ-002",
+      "name": "Recuperação do trabalho não salvo",
+      "description": "Cópia a cada minuto enquanto há alterações; oferecida depois de um fechamento inesperado.",
+      "category": "Persistência",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PRJ-002-01",
+        "T-PRJ-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PRJ-003",
+      "name": "Projetos recentes e janela lembrada",
+      "description": "Abrir recentes, painéis e aba como ficaram, e voltar ao arranjo de fábrica.",
+      "category": "Persistência",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PRJ-003-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-032",
+      "name": "Teste da 0.42.0 pelo usuário",
+      "description": "Conferir no seu PC as abas, o botão do solo, a busca, a tabela e a recuperação.",
+      "category": "Validação",
+      "introducedIn": "0.42.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-032-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

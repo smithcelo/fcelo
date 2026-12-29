@@ -300,6 +300,10 @@ public:
     void reset();
     bool open(const QString& path);
     bool save(const QString& path);
+    // Cópia em outro arquivo, sem mudar o nome do projeto nem a situação de "não salvo".
+    bool writeCopy(const QString& path) const;
+    // Abre uma cópia de recuperação no lugar do projeto original (vazio: nunca salvo), ainda por salvar.
+    bool recover(const QString& copy, const QString& original);
 
     // Perguntas ao usuário; os testes substituem.
     std::function<bool(const QString&)> confirm = [](const QString&) { return true; };

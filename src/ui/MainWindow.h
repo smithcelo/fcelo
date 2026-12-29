@@ -2,8 +2,10 @@
 #include "ui/Canvas.h"
 #include "ui/View3D.h"
 #include "ui/Document.h"
+#include "ui/SearchBox.h"
 
 #include <QMainWindow>
+#include <array>
 #include <functional>
 
 class QLabel;
@@ -15,8 +17,14 @@ class QTabWidget;
 class QTextEdit;
 class QTextBrowser;
 class QLineEdit;
+class QMenu;
+class QTabBar;
+class QToolBar;
 
 namespace viga::ui {
+class ConsiderationsPanel;
+class ResultsTable;
+class Session;
 class PropertiesPanel;
 class GroupPanel;
 class PasteBar;
@@ -45,6 +53,13 @@ public:
     bool showPlot(Plot plot);
     // Pergunta se pode descartar alterações não salvas; os testes substituem.
     std::function<bool()> confirmDiscard;
+    // As abas da barra de cima, na ordem em que o projeto anda.
+    enum class Stage { Model, Loads, Calculate, Results, Design, Deliver };
+    Stage stage() const;
+    void showStage(Stage stage);
+    // Liga a memória do programa na pasta: recentes, janela e cópia de recuperação.
+    void enableSession(const QString& dir);
+    Session* session() { return session_; }
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -52,6 +67,14 @@ protected:
 private:
     bool showSpatialPlot(Plot plot);
     void buildActions();
+    // Muda opções do cálculo; se já havia resultado, calcula de novo e mantém a vista.
+    void changeOptions(const std::function<void(solver::Options&)>& edit);
+    void syncContext();  // a terceira barra aparece só com o que mostrar
+    std::vector<SearchBox::Entry> searchEntries();
+    void fillRecent();
+    void remembered(const QString& path);
+    void offerRecovery();
+    void resetLayout();
     bool saveProject(bool askPath);
     void updateState();
     void updateToolOptions();
@@ -147,5 +170,13 @@ private:
     bool showingVibration_ = false;
     solver::VibrationSettings vibration_;
     QList<QAction*> scaleOptions_;
+    QTabBar* tabs_ = nullptr;
+    std::array<QToolBar*, 6> stages_{};
+    QToolBar* contextBar_ = nullptr;
+    QDockWidget* considerationsDock_ = nullptr;
+    ResultsTable* table_ = nullptr;
+    SearchBox* search_ = nullptr;
+    Session* session_ = nullptr;
+    QMenu* recentMenu_ = nullptr;
 };
 }

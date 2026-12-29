@@ -183,6 +183,9 @@ TEST(SizingUi, ColumnsAndFootingsInFewTypes) {
 TEST(SizingUi, ElasticSoilKeepsTheAnalysisAndShowsSettlements) {
     Screen s;
     s.building();
+    // Projeto novo ignora o solo: o botão de Considerações é que libera o kv.
+    s.w.findChild<QCheckBox*>("considerSoil")->click();
+    ASSERT_TRUE(s.doc().analysisOptions().soil);
     ASSERT_TRUE(s.doc().analyze());
     s.act("actionFootings");
     auto* dialog = s.w.findChild<FootingDialog*>();

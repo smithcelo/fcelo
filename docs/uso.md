@@ -1,8 +1,47 @@
-SIGMA 0.41.0
+SIGMA 0.42.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
 "Executar assim mesmo". Só faça isso se o arquivo veio do repositório do projeto.
+
+A TELA
+  Barra de cima em etapas: Modelar, Cargas, Calcular, Resultados, Dimensionar,
+  Entregar. Cada aba mostra só os botões daquela etapa. Ao escolher uma ferramenta
+  ou um diagrama pelo teclado, a aba certa se abre sozinha. As teclas de sempre
+  valem em qualquer aba. Passe o mouse sobre um botão para ver o atalho dele.
+  Sempre à mão: Vista 3D (T), Enquadrar (F), Calcular (F5), Propriedades (F4),
+  Desfazer, Refazer e a busca. Uma terceira barra aparece só quando a ferramenta
+  ou o diagrama tem opções (valor da carga, escala, modo de flambagem).
+  Snap e grade ficam embaixo, à direita.
+
+  Considerações do cálculo (aba Calcular, ou a aba ao lado de Propriedades): numa
+  tela só, o que o cálculo leva em conta neste projeto: recalque do solo, peso
+  próprio, combinações, sobrecarga alternada, laje como diafragma, malha das
+  lajes, armadura de borda, largura dos pilares, ligações, torção, tipo de
+  análise, flecha limite e imperfeições.
+  - "Recalque do solo nas sapatas": desligado, o prédio é calculado com apoios que
+    não cedem, e o campo kv das sapatas isoladas fica apagado. O kv já informado
+    continua guardado. Ligado, o kv vira mola no cálculo, como antes. Projeto novo
+    começa desligado; projeto salvo com kv abre ligado, com os mesmos resultados.
+    Radier e sapata corrida usam o kv nos dois casos, porque dependem dele.
+
+  Busca (Ctrl+F): digite o nome de uma peça (V12, P3, L2, N7) para ir até ela, ou
+  o nome de um comando (parede, vento, memorial) para abri-lo.
+
+  Tabela (aba Resultados > Tabela): vigas, pilares, outras barras, lajes,
+  fundações e reações, com os maiores esforços, a flecha, o aço e a situação.
+  Clique no título de uma coluna para ordenar e numa linha para ir até a peça.
+  Peças com o mesmo detalhamento ficam numa linha só.
+
+  Projetos recentes: Arquivo > Abrir recentes. O programa lembra o tamanho da
+  janela, os painéis e a última aba. "Exibir > Restaurar os painéis" volta ao
+  arranjo de fábrica.
+
+  Recuperação: com alterações não salvas, o programa guarda uma cópia a cada
+  minuto, no seu computador. Se fechar sem querer (queda de energia, travamento),
+  ao abrir de novo ele oferece "Recuperar", "Descartar" ou "Deixar para depois".
+  Recuperar não grava por cima do seu arquivo: só Salvar faz isso. A cópia não
+  substitui o Salvar: o que foi feito no último minuto pode não estar nela.
 
 PASSO A PASSO
   1. Nó (N): clique para criar os nós (no desenho 2D: X na horizontal, Z na
@@ -11,9 +50,9 @@ PASSO A PASSO
   3. Selecione os elementos e escolha material e seção no painel da direita.
   4. Apoio (A), Rótula (R), Força (P), Momento (M), Distribuída (Q).
      Cada carga tem uma natureza (permanente, acidental ou vento), escolhida na
-     barra ao desenhar ou no painel da direita, em "Natureza".
-     Botões "Paredes" e "Vento": o programa calcula essas cargas.
-  5. Escolha o tipo de análise ao lado de Calcular e tecle F5. Depois, DEC (2),
+     terceira barra ao desenhar ou no painel da direita, em "Natureza".
+     Aba Cargas, botões "Paredes" e "Vento": o programa calcula essas cargas.
+  5. Na aba Calcular, escolha o tipo de análise e tecle F5. Depois, DEC (2),
      DMF (3), DEN (4), Elástica (5), Rotações (6) e Flambagem (7).
   6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
   7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas, ou C para desenhar
@@ -24,7 +63,7 @@ PASSO A PASSO
   inclinadas E.
 
 PAINÉIS E TECLAS DAS VISTAS
-  - Fechou o painel da direita? Botão "Propriedades (F4)" na primeira barra, tecla F4 ou
+  - Fechou o painel da direita? Botão "Propriedades (F4)" na barra de cima, tecla F4 ou
     menu Exibir. É nele que se mudam seção, material, apoio e cargas do que está
     selecionado. O de mensagens e resultados volta pelo menu Exibir.
   - As teclas 1 a 8 trocam a vista (Estrutura, DEC, DMF, DEN...) também no 3D, com a
@@ -45,7 +84,7 @@ DESENHAR E EDITAR
   Ctrl+Z / Ctrl+Y   desfazer / refazer
   Painel da direita: digite X, Y e Z para criar ou mover um nó. Vírgula ou
   ponto decimal. Z é a cota; Y é a profundidade (0 no desenho 2D).
-  Snap e espaçamento da grade ficam na segunda barra.
+  Snap e espaçamento da grade ficam embaixo, à direita.
 
 COPIAR E COLAR
   Selecione o que quer copiar e tecle Ctrl+C. Ctrl+V mostra a cópia em azul
@@ -398,7 +437,7 @@ ESCALA DE CORES ANTES DO DETALHAMENTO
   tiver as medidas, a comparação é pelo próprio esforço (a legenda diz).
 
 TELA MAIS LIMPA E RÁPIDA
-  Botões "Valores" e "Avisos" na segunda barra (ou no menu Exibir):
+  Botões "Valores" e "Avisos" na aba Resultados (ou no menu Exibir):
   - Valores desligado: os diagramas ficam só com as formas e as cores, sem
     números. É o que mais alivia em estruturas grandes.
   - Avisos desligado: some o que não passou (faixas, barras destacadas e caixas);
@@ -414,7 +453,7 @@ AVISOS NA TELA
   (soma de N/A e M/I). Exige seção com tipo e medidas (a "Personalizada" não tem
   altura) e resistência no material. Não considera cisalhamento.
   MARROM: flecha acima do limite L/250. Troque o número no campo "Flecha máx.:
-  L/" da segunda barra; vazio ou zero desliga. O valor é salvo no projeto.
+  L/" da aba Calcular (ou em Considerações); vazio ou zero desliga. O valor é salvo no projeto.
   L é o vão entre apoios (ou entre pilares), mesmo que a viga tenha vários
   elementos; num balanço, o comprimento dele. Em Analisar > Imperfeições e
   opções dá para usar o dobro do balanço como vão (critério da NBR 6118).
@@ -894,8 +933,8 @@ SAPATA ISOLADA
   pilar detalhado, ou 12,5 mm); momento na seção S1, a 0,15 do lado do pilar para
   dentro da face; As = Md / (0,85·d·fyd), com barras de 10 a 25 mm a cada 10 a 20 cm,
   de face a face e com ganchos; compressão diagonal no contorno do pilar.
-  Recalque: informe o coeficiente de reação do solo, kv (kN/m³), do relatório
-  geotécnico. Com ele o apoio deixa de ser rígido: a vertical vira uma mola kv·A e,
+  Recalque: ligue "Recalque do solo nas sapatas" nas Considerações do cálculo e informe o
+  coeficiente de reação do solo, kv (kN/m³), do relatório geotécnico. Com ele o apoio deixa de ser rígido: a vertical vira uma mola kv·A e,
   onde o apoio é engastado, os giros viram molas kv·I. Os esforços da estrutura são
   recalculados com isso, em toda análise. kv = 0 mantém o apoio que não cede.
   - "Estimar kv" usa kv = 120·σadm (Bowles), só para sentir o efeito.

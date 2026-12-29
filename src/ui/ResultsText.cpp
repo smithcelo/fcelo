@@ -1050,7 +1050,7 @@ static QString raftReportHtml(const model::StructuralModel& m, const model::Foot
 }
 
 QString footingReportHtml(const model::StructuralModel& m, const model::Footing& f,
-                          const foundations::FootingDesign& d) {
+                          const foundations::FootingDesign& d, bool soil) {
     const bool linked = f.kind == model::FootingKind::Boundary || f.kind == model::FootingKind::Combined;
     QString out = QString("<p><b>%1</b>").arg(QString::fromStdString(foundations::nameOf(f)));
     if (!d.errors.empty()) {
@@ -1111,7 +1111,11 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
             for (const auto& z : b.zones) zones << places(z.x0, 2) + " a " + places(z.x1, 2) + " m c/ " + number(std::round(z.spacing * 1000) / 10);
             out += QString::fromUtf8("Estribos φ%1, %2 ramos: ").arg(number(std::round(b.phiStirrup * 1e4) / 10)).arg(b.legs) + zones.join("; ") + ".</p>";
         }
-    } else if (f.subgrade > 0)
+    } else if (f.subgrade > 0 && !soil)
+        out += "<p><b>Recalque</b> — estimado em " + places(d.settlement * 1000, 1) + " mm (" + text(d.settlementCase) +
+               "), com kv = " + number(std::round(f.subgrade / 1000)) + " kN/m³. Só informativo: o solo está ignorado "
+               "em Considerações, e o prédio foi calculado com apoio que não cede.</p>";
+    else if (f.subgrade > 0)
         out += "<p><b>Recalque</b> — " + places(d.settlement * 1000, 1) + " mm em " + text(d.settlementCase) +
                ", com kv = " + number(std::round(f.subgrade / 1000)) + " kN/m³: carga do pilar / (kv · área). O apoio é "
                "uma mola de " + places(f.subgrade * f.a * f.b / 1e6, 0) + " MN/m na vertical, e o giro da base também "

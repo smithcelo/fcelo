@@ -419,6 +419,11 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         criteria << "Sobrecarga também em vãos alternados e em vãos vizinhos (NBR 6118, 14.6.6.3).";
     if (options.physicalNonlinearity)
         criteria << "Não linearidade física aproximada (NBR 6118, 15.7.3): EI reduzido (0,8 pilares, 0,4 demais).";
+    if (std::any_of(m.footings().begin(), m.footings().end(), [](const auto& f) {
+            return f.second.kind == model::FootingKind::Isolated && f.second.subgrade > 0;
+        }))
+        criteria << (options.soil ? "Sapatas isoladas sobre molas: o recalque e o giro delas entram nos esforços."
+                                  : "Efeito do solo no prédio ignorado: apoios indeslocáveis, mesmo nas sapatas com kv informado.");
     if (options.plumb > 0) criteria << "Desaprumo de 1/" + trimmed(std::round(1 / options.plumb)) + ".";
     if (options.combinations.enabled) {
         const auto& c = options.combinations;
@@ -547,7 +552,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (!m.footings().empty()) {
         out += QString("<h2 style='page-break-before:always'>%1. Fundações</h2>").arg(chapter++);
         out += footingsHtml(m, doc.footingDesigns());
-        for (const auto& [id, d] : doc.footingDesigns()) out += footingReportHtml(m, m.footings().at(id), d);
+        for (const auto& [id, d] : doc.footingDesigns()) out += footingReportHtml(m, m.footings().at(id), d, options.soil);
     }
 
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);

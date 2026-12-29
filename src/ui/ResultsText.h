@@ -42,7 +42,7 @@ QString slabSteelChoice(const slabs::SlabSteel& steel);
 // Resumo das sapatas (vazio se não houver) e o cálculo detalhado de uma.
 QString footingsHtml(const model::StructuralModel& model, const std::map<int, foundations::FootingDesign>& designs);
 QString footingReportHtml(const model::StructuralModel& model, const model::Footing& footing,
-                          const foundations::FootingDesign& design);
+                          const foundations::FootingDesign& design, bool soil = true);
 QString footingSteelChoice(const foundations::Direction& steel);  // "11 φ12,5 c/ 19"
 // "P1, P2, P3" da sapata corrida e do radier.
 QString foundationColumns(const model::StructuralModel& m, const model::Footing& f);

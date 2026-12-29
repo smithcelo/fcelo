@@ -43,6 +43,7 @@ Document::Document(QObject* parent) : QObject(parent) {
     project_.analysis.combinations.enabled = true;
     project_.analysis.diaphragm = true;
     project_.analysis.slabEdgeSteel = true;
+    project_.analysis.soil = false;
     connect(&undo_, &QUndoStack::cleanChanged, this, &Document::changed);
 }
 
@@ -507,6 +508,7 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     settings.rigidJoints = project_.analysis.rigidJoints;
     auto model = project_.model;
     solver::softenJoints(model, project_.analysis);
+    if (!project_.analysis.soil) model.forgetSoil();
     auto result = solver::vibrate(model, settings);
     for (const auto& error : result.errors)
         emit message(tr("Não calculado: %1").arg(QString::fromStdString(error)));
@@ -2120,6 +2122,7 @@ void Document::reset() {
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
     project_.analysis.diaphragm = true;             // com as lajes travando os pisos
     project_.analysis.slabEdgeSteel = true;         // e com armadura nas bordas das lajes
+    project_.analysis.soil = false;                 // e apoios indeslocáveis, até o usuário pedir o solo
     path_.clear();
     hiddenGroups_.clear();
     hiddenKinds_.clear();
@@ -2160,6 +2163,23 @@ bool Document::open(const QString& path) {
     } catch (const std::exception& e) {
         return refuse(e.what());
     }
+}
+
+bool Document::writeCopy(const QString& path) const {
+    try {
+        persistence::save(toPath(path), project_);
+    } catch (const std::exception&) {
+        return false;  // a cópia é um extra: falhar aqui não interrompe o trabalho
+    }
+    return true;
+}
+
+bool Document::recover(const QString& copy, const QString& original) {
+    if (!open(copy)) return false;
+    path_ = original;
+    settingsModified_ = true;
+    emit changed();
+    return true;
 }
 
 bool Document::save(const QString& path) {

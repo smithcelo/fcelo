@@ -154,6 +154,8 @@ public:
     void removeFooting(int id) { footings_.erase(id); }
     // Apoios elásticos das sapatas com coeficiente de reação informado.
     std::map<NodeId, SoilSpring> soilSprings() const;
+    // Numa cópia de cálculo: tira o kv das sapatas isoladas, que passam a apoios indeslocáveis.
+    void forgetSoil();
     bool insertFooting(const Footing& footing);  // ao abrir arquivos
     int footingAt(NodeId node) const;            // 0 = sem sapata
     int footingUnder(NodeId node) const;         // conta também os outros pilares de uma fundação comum

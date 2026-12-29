@@ -587,6 +587,11 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
             subgrade_->setText(plain(std::round(foundations::estimatedSubgrade(*soil * 1000) / 1000)));
     });
     form->addRow(QString(), estimate);
+    soilOff_ = new QLabel(tr("Solo ignorado: o prédio é calculado com apoios que não cedem. Para usar o kv, ligue "
+                             "“Recalque do solo” em Considerações."));
+    soilOff_->setObjectName("footingSoilOff");
+    soilOff_->setWordWrap(true);
+    form->addRow(soilOff_);
     phi_ = new QComboBox;
     phi_->setObjectName("footingPhi");
     phi_->addItem(tr("Automática"), 0.0);
@@ -774,6 +779,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
             loadForm(found->second);
         showCurrent();
     });
+    connect(document_, &Document::analysisChanged, this, [this] { syncSoil(); });
     connect(kind_, &QComboBox::currentIndexChanged, this, [this] { showKind(); });
     connect(kind_, &QComboBox::activated, this, [this] {
         // A borda usual muda com o tipo; o que já foi digitado fica.
@@ -830,6 +836,7 @@ void FootingDialog::showKind() {
     form_->setRowVisible(friction_, !cap);
     form_->setRowVisible(subgrade_, now == FootingKind::Isolated || elastic);
     form_->setRowVisible(findChild<QPushButton*>("footingEstimate"), now == FootingKind::Isolated || elastic);
+    syncSoil();
     for (QWidget* w : {a_, b_}) sizes_->setRowVisible(w, !cap);
     for (QWidget* w : {beamWidth_, beamHeight_}) sizes_->setRowVisible(w, strap || joint || strip);
     sizes_->setRowVisible(turned_, cap);
@@ -839,6 +846,14 @@ void FootingDialog::showKind() {
                      : !nodes_.isEmpty()  ? tr("Criar nos apoios selecionados")
                      : strap              ? tr("Criar nos pilares da divisa")
                                           : tr("Criar em todos os apoios livres"));
+}
+
+// Sapata isolada com o solo desligado: o kv fica guardado, mas não se edita aqui.
+void FootingDialog::syncSoil() {
+    const bool ignored = !document_->analysisOptions().soil && kind() == model::FootingKind::Isolated;
+    subgrade_->setEnabled(!ignored);
+    findChild<QPushButton*>("footingEstimate")->setEnabled(!ignored);
+    form_->setRowVisible(soilOff_, ignored);
 }
 
 bool FootingDialog::readForm(model::Footing& f, bool sizes) {
@@ -1012,6 +1027,6 @@ void FootingDialog::showCurrent() {
     for (const auto& s : sheets_) sheet_->addItem(design.raft ? QString::fromStdString(s.texts.back().text) : tr("Planta e corte transversal"));
     if (!sheets_.empty()) sheet_->setCurrentIndex(kept >= 0 && kept < sheet_->count() ? kept : 0);
     drawings_->setTabVisible(2, !sheets_.empty());
-    report_->setHtml(footingReportHtml(m, found->second, design));
+    report_->setHtml(footingReportHtml(m, found->second, design, document_->analysisOptions().soil));
 }
 }
