@@ -11,8 +11,8 @@
       "testIds": [
         "T-APP-001"
       ],
-      "lastRun": "2026-12-29T18:55:31Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -25,8 +25,8 @@
       "testIds": [
         "T-APP-002"
       ],
-      "lastRun": "2026-12-29T18:55:31Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -43,8 +43,8 @@
         "T-AUD-009",
         "T-AUD-001-05"
       ],
-      "lastRun": "2026-12-29T18:55:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -57,8 +57,8 @@
       "testIds": [
         "T-AUD-004"
       ],
-      "lastRun": "2026-12-29T18:55:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -72,8 +72,8 @@
         "T-AUD-005",
         "T-AUD-010"
       ],
-      "lastRun": "2026-12-29T18:56:15Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:27Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -88,8 +88,8 @@
         "T-AUD-007",
         "T-AUD-008"
       ],
-      "lastRun": "2026-12-29T18:55:31Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -103,8 +103,8 @@
         "T-DIST-001",
         "T-DIST-002"
       ],
-      "lastRun": "2026-12-29T18:58:18Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -120,8 +120,8 @@
         "T-GEO-001-03",
         "T-GEO-001-04"
       ],
-      "lastRun": "2026-12-29T18:55:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -134,8 +134,8 @@
       "testIds": [
         "T-GEO-002-01"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -148,8 +148,8 @@
       "testIds": [
         "T-GEO-003-01"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -163,8 +163,8 @@
         "T-GEO-004-01",
         "T-GEO-004-02"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -178,8 +178,8 @@
         "T-GEO-005-01",
         "T-GEO-005-02"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -192,8 +192,8 @@
       "testIds": [
         "T-GEO-006-01"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -207,8 +207,8 @@
         "T-VIS-001-01",
         "T-VIS-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -222,8 +222,8 @@
         "T-SNAP-001-01",
         "T-SNAP-001-02"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -236,8 +236,8 @@
       "testIds": [
         "T-SEL-001-01"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -250,8 +250,8 @@
       "testIds": [
         "T-SEL-002-01"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -264,8 +264,8 @@
       "testIds": [
         "T-EDIT-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -279,8 +279,8 @@
         "T-PER-001-01",
         "T-PER-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -294,8 +294,8 @@
         "T-PER-002-01",
         "T-PER-002-02"
       ],
-      "lastRun": "2026-12-29T18:55:31Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -309,8 +309,8 @@
         "T-MAT-001-01",
         "T-MAT-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:05Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -324,8 +324,8 @@
         "T-SEC-001-01",
         "T-SEC-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:05Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -338,8 +338,8 @@
       "testIds": [
         "T-UNIT-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:05Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -353,8 +353,8 @@
         "T-PROP-001-01",
         "T-PROP-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:05Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -367,8 +367,8 @@
       "testIds": [
         "T-LIB-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -382,8 +382,8 @@
         "T-PER-003-01",
         "T-PER-003-02"
       ],
-      "lastRun": "2026-12-29T18:56:06Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -396,8 +396,8 @@
       "testIds": [
         "T-APP-003"
       ],
-      "lastRun": "2026-12-29T18:56:00Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Pedido do usuário no Marco 2."
     },
     {
@@ -415,8 +415,8 @@
         "T-SEC-002-05",
         "T-SEC-002-06"
       ],
-      "lastRun": "2026-12-29T18:56:06Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Antecipado a pedido do usuário."
     },
     {
@@ -431,8 +431,8 @@
         "T-SUP-001-02",
         "T-SUP-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -446,8 +446,8 @@
         "T-HIN-001-01",
         "T-HIN-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -462,8 +462,8 @@
         "T-LOAD-001-02",
         "T-LOAD-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -476,8 +476,8 @@
       "testIds": [
         "T-LOAD-002-04"
       ],
-      "lastRun": "2026-12-29T18:56:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -490,8 +490,8 @@
       "testIds": [
         "T-LOAD-003-04"
       ],
-      "lastRun": "2026-12-29T18:56:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -507,8 +507,8 @@
         "T-LOAD-004-03",
         "T-LOAD-004-04"
       ],
-      "lastRun": "2026-12-29T18:56:08Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -528,8 +528,8 @@
         "T-SOL-001-07",
         "T-SOL-001-08"
       ],
-      "lastRun": "2026-12-29T18:56:51Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:02Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -546,8 +546,8 @@
         "T-SOL-002-04",
         "T-SOL-002-05"
       ],
-      "lastRun": "2026-12-29T18:56:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:21Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -565,8 +565,8 @@
         "T-SOL-003-05",
         "T-SOL-003-06"
       ],
-      "lastRun": "2026-12-29T18:56:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:21Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -581,8 +581,8 @@
         "T-SOL-004-02",
         "T-SOL-004-03"
       ],
-      "lastRun": "2026-12-29T18:56:08Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:21Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -596,8 +596,8 @@
         "T-SOL-005-01",
         "T-SOL-005-02"
       ],
-      "lastRun": "2026-12-29T18:56:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -615,8 +615,8 @@
         "T-DIA-001-05",
         "T-DIA-001-06"
       ],
-      "lastRun": "2026-12-29T18:56:43Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:54Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -631,8 +631,8 @@
         "T-DIA-002-02",
         "T-DIA-002-03"
       ],
-      "lastRun": "2026-12-29T18:56:15Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -646,8 +646,8 @@
         "T-DIA-003-01",
         "T-DIA-003-02"
       ],
-      "lastRun": "2026-12-29T18:56:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -663,8 +663,8 @@
         "T-SUP-002-03",
         "T-SUP-002-04"
       ],
-      "lastRun": "2026-12-29T18:56:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Pedido do usuário."
     },
     {
@@ -693,8 +693,8 @@
         "T-VAL-002-01",
         "T-VAL-002-02"
       ],
-      "lastRun": "2026-12-29T18:56:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Relatório em evidence/validacao.md."
     },
     {
@@ -707,8 +707,8 @@
       "testIds": [
         "T-DOC-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -723,8 +723,8 @@
         "T-LOAD-005-02",
         "T-LOAD-005-03"
       ],
-      "lastRun": "2026-12-29T18:56:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -733,7 +733,7 @@
       "description": "Deslocamentos, rotações e extremos ao longo das barras.",
       "category": "Resultados",
       "introducedIn": "0.10.0",
-      "status": "PARTIAL",
+      "status": "PASS",
       "testIds": [
         "T-DEF-001-01",
         "T-DEF-001-02",
@@ -744,8 +744,8 @@
         "T-DEF-001-07",
         "T-DEF-001-08"
       ],
-      "lastRun": "2026-12-29T18:56:17Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -762,8 +762,8 @@
         "T-REL-001-04",
         "T-REL-001-05"
       ],
-      "lastRun": "2026-12-29T18:56:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -776,8 +776,8 @@
       "testIds": [
         "T-MAT-002-01"
       ],
-      "lastRun": "2026-12-29T18:56:17Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -791,8 +791,8 @@
         "T-AXI-001-01",
         "T-AXI-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:12Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:25Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -807,8 +807,8 @@
         "T-FRM-001-02",
         "T-FRM-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:25Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -823,8 +823,8 @@
         "T-GEO-007-02",
         "T-GEO-007-03"
       ],
-      "lastRun": "2026-12-29T18:56:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -838,8 +838,8 @@
         "T-LOAD-006-01",
         "T-LOAD-006-02"
       ],
-      "lastRun": "2026-12-29T18:56:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -852,8 +852,8 @@
       "testIds": [
         "T-PER-004-01"
       ],
-      "lastRun": "2026-12-29T18:56:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:25Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -881,8 +881,8 @@
         "T-APP-004-01",
         "T-APP-004-02"
       ],
-      "lastRun": "2026-12-29T18:58:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -898,8 +898,8 @@
         "T-BUC-001-03",
         "T-BUC-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:17Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -916,8 +916,8 @@
         "T-PDL-001-04",
         "T-PDL-001-05"
       ],
-      "lastRun": "2026-12-29T18:56:17Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -931,8 +931,8 @@
         "T-IMP-001-01",
         "T-IMP-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:17Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -948,8 +948,8 @@
         "T-NLG-001-03",
         "T-NLG-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:14Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:26Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -963,8 +963,8 @@
         "T-CON-001-01",
         "T-CON-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:18Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:30Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -979,8 +979,8 @@
         "T-FRM-002-03",
         "T-FRM-002-06"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "O gerador de pórticos foi retirado da interface na 0.12.0, a pedido do usuário."
     },
     {
@@ -993,8 +993,8 @@
       "testIds": [
         "T-PER-005-01"
       ],
-      "lastRun": "2026-12-29T18:56:15Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:27Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1024,8 +1024,8 @@
         "T-SUP-003-03",
         "T-SUP-003-04"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1039,8 +1039,8 @@
         "T-LOAD-007-01",
         "T-LOAD-007-02"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1053,8 +1053,8 @@
       "testIds": [
         "T-DIA-004-01"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1071,8 +1071,8 @@
         "T-BUC-002-04",
         "T-BUC-002-05"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1102,8 +1102,8 @@
         "T-CHK-001-03",
         "T-CHK-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:20Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1119,8 +1119,8 @@
         "T-CHK-002-03",
         "T-CHK-002-04"
       ],
-      "lastRun": "2026-12-29T18:56:20Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1133,8 +1133,8 @@
       "testIds": [
         "T-CHK-003-01"
       ],
-      "lastRun": "2026-12-29T18:56:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1164,8 +1164,8 @@
         "T-SW-001-03",
         "T-SW-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:32Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1183,8 +1183,8 @@
         "T-DET-001-05",
         "T-DET-001-06"
       ],
-      "lastRun": "2026-12-29T18:56:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1203,8 +1203,8 @@
         "T-DET-002-06",
         "T-DET-002-07"
       ],
-      "lastRun": "2026-12-29T18:55:28Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:30Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1218,8 +1218,8 @@
         "T-DET-003-01",
         "T-DET-003-02"
       ],
-      "lastRun": "2026-12-29T18:56:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1235,8 +1235,8 @@
         "T-DET-004-03",
         "T-DET-004-04"
       ],
-      "lastRun": "2026-12-29T18:56:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:34Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1249,8 +1249,8 @@
       "testIds": [
         "T-DET-005-01"
       ],
-      "lastRun": "2026-12-29T18:56:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1264,8 +1264,8 @@
         "T-DET-006-01",
         "T-DET-006-02"
       ],
-      "lastRun": "2026-12-29T18:56:23Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:34Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "A 0.14.0 pintava de verde o trecho sem armadura definida; corrigido na 0.15.0."
     },
     {
@@ -1296,8 +1296,8 @@
         "T-DET-007-03",
         "T-DET-007-04"
       ],
-      "lastRun": "2026-12-29T18:56:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:34Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1313,8 +1313,8 @@
         "T-QT-001-03",
         "T-QT-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:23Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Aço só das vigas detalhadas que atendem; sem perdas."
     },
     {
@@ -1329,8 +1329,8 @@
         "T-G3D-001-02",
         "T-G3D-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:23Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1344,8 +1344,8 @@
         "T-G3D-002-01",
         "T-G3D-002-02"
       ],
-      "lastRun": "2026-12-29T18:56:24Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1358,8 +1358,8 @@
       "testIds": [
         "T-G3D-003-01"
       ],
-      "lastRun": "2026-12-29T18:56:24Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Até a 0.17.0 o cálculo também era recusado."
     },
     {
@@ -1377,8 +1377,8 @@
         "T-G3D-004-05",
         "T-G3D-004-06"
       ],
-      "lastRun": "2026-12-29T18:56:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:38Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1395,8 +1395,8 @@
         "T-G3D-005-04",
         "T-G3D-005-05"
       ],
-      "lastRun": "2026-12-29T18:56:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:37Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Desde a 0.18.0 o snap em objetos vale mais que a cota Z travada (G3D-009)."
     },
     {
@@ -1415,8 +1415,8 @@
         "T-G3D-006-06",
         "T-G3D-006-07"
       ],
-      "lastRun": "2026-12-29T18:56:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:37Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1429,8 +1429,8 @@
       "testIds": [
         "T-G3D-007-01"
       ],
-      "lastRun": "2026-12-29T18:56:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:37Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1444,8 +1444,8 @@
         "T-G3D-008-01",
         "T-G3D-008-02"
       ],
-      "lastRun": "2026-12-29T18:56:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:38Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1474,8 +1474,8 @@
         "T-G3D-009-01",
         "T-G3D-009-02"
       ],
-      "lastRun": "2026-12-29T18:56:25Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:37Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1490,8 +1490,8 @@
         "T-G3D-010-02",
         "T-G3D-010-03"
       ],
-      "lastRun": "2026-12-29T18:56:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:39Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1506,8 +1506,8 @@
         "T-G3D-011-02",
         "T-G3D-011-03"
       ],
-      "lastRun": "2026-12-29T18:56:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:39Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1527,8 +1527,8 @@
         "T-G3D-012-07",
         "T-G3D-012-08"
       ],
-      "lastRun": "2026-12-29T18:55:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1541,8 +1541,8 @@
       "testIds": [
         "T-G3D-013-01"
       ],
-      "lastRun": "2026-12-29T18:55:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:13Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1556,8 +1556,8 @@
         "T-G3D-014-01",
         "T-G3D-014-02"
       ],
-      "lastRun": "2026-12-29T18:56:01Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1570,8 +1570,8 @@
       "testIds": [
         "T-G3D-015-01"
       ],
-      "lastRun": "2026-12-29T18:56:24Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1601,8 +1601,8 @@
         "T-G3D-016-02",
         "T-G3D-016-03"
       ],
-      "lastRun": "2026-12-29T18:56:28Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:39Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1615,8 +1615,8 @@
       "testIds": [
         "T-G3D-017-01"
       ],
-      "lastRun": "2026-12-29T18:56:28Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:39Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1629,8 +1629,8 @@
       "testIds": [
         "T-G3D-018-01"
       ],
-      "lastRun": "2026-12-29T18:56:28Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:39Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1659,8 +1659,8 @@
         "T-SEL-003-01",
         "T-SEL-003-02"
       ],
-      "lastRun": "2026-12-29T18:56:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:40Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1682,8 +1682,8 @@
         "T-EDIT-002-09",
         "T-EDIT-002-10"
       ],
-      "lastRun": "2026-12-29T18:56:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:40Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1696,8 +1696,8 @@
       "testIds": [
         "T-VIS-002-01"
       ],
-      "lastRun": "2026-12-29T18:56:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:40Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1710,8 +1710,8 @@
       "testIds": [
         "T-VIS-003-01"
       ],
-      "lastRun": "2026-12-29T18:56:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:41Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1724,8 +1724,8 @@
       "testIds": [
         "T-CHK-004-01"
       ],
-      "lastRun": "2026-12-29T18:55:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1738,8 +1738,8 @@
       "testIds": [
         "T-DET-008-01"
       ],
-      "lastRun": "2026-12-29T18:56:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:41Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1754,8 +1754,8 @@
         "T-DET-009-02",
         "T-DET-009-03"
       ],
-      "lastRun": "2026-12-29T18:55:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1768,8 +1768,8 @@
       "testIds": [
         "T-DET-010-01"
       ],
-      "lastRun": "2026-12-29T18:55:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:30Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": "Comportamento alterado na 0.21.0: antes, toda viga acima de 0,1 Ac fcd era reprovada."
     },
     {
@@ -1782,8 +1782,8 @@
       "testIds": [
         "T-SOL-006-01"
       ],
-      "lastRun": "2026-12-29T18:55:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:29Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1796,8 +1796,8 @@
       "testIds": [
         "T-SEC-003-01"
       ],
-      "lastRun": "2026-12-29T18:55:27Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1813,8 +1813,8 @@
         "T-DET-011-03",
         "T-DET-011-04"
       ],
-      "lastRun": "2026-12-29T18:56:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:41Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1843,8 +1843,8 @@
       "testIds": [
         "T-VIS-004-01"
       ],
-      "lastRun": "2026-12-29T18:56:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:41Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1858,8 +1858,8 @@
         "T-VIS-005-01",
         "T-VIS-005-02"
       ],
-      "lastRun": "2026-12-29T18:56:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:42Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1872,8 +1872,8 @@
       "testIds": [
         "T-GEO-008-01"
       ],
-      "lastRun": "2026-12-29T18:55:30Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:31Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1889,8 +1889,8 @@
         "T-G3D-019-03",
         "T-G3D-019-04"
       ],
-      "lastRun": "2026-12-29T18:55:48Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:01Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1905,8 +1905,8 @@
         "T-G3D-020-02",
         "T-G3D-020-03"
       ],
-      "lastRun": "2026-12-29T18:55:48Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:01Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1919,8 +1919,8 @@
       "testIds": [
         "T-G3D-021-01"
       ],
-      "lastRun": "2026-12-29T18:55:11Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1933,8 +1933,8 @@
       "testIds": [
         "T-G3D-022-01"
       ],
-      "lastRun": "2026-12-29T18:55:11Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1949,8 +1949,8 @@
         "T-DYN-001-02",
         "T-DYN-001-03"
       ],
-      "lastRun": "2026-12-29T18:55:48Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:01Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1963,8 +1963,8 @@
       "testIds": [
         "T-EDIT-003-01"
       ],
-      "lastRun": "2026-12-29T18:55:48Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:01Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -1980,8 +1980,8 @@
         "T-DET-012-03",
         "T-DET-012-04"
       ],
-      "lastRun": "2026-12-29T18:55:12Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2000,8 +2000,8 @@
         "T-PIL-001-06",
         "T-PIL-001-07"
       ],
-      "lastRun": "2026-12-29T18:55:12Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:15Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2017,8 +2017,8 @@
         "T-PIL-002-03",
         "T-PIL-002-04"
       ],
-      "lastRun": "2026-12-29T18:55:50Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:03Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2031,8 +2031,8 @@
       "testIds": [
         "T-DET-013-01"
       ],
-      "lastRun": "2026-12-29T18:55:29Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:30Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2045,8 +2045,8 @@
       "testIds": [
         "T-DET-014-01"
       ],
-      "lastRun": "2026-12-29T18:55:49Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:02Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2062,8 +2062,8 @@
         "T-LAJ-001-03",
         "T-LAJ-001-04"
       ],
-      "lastRun": "2026-12-29T18:55:51Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:04Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2078,8 +2078,8 @@
         "T-LAJ-002-02",
         "T-LAJ-002-03"
       ],
-      "lastRun": "2026-12-29T18:55:51Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:04Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2093,8 +2093,8 @@
         "T-LAJ-003-01",
         "T-LAJ-003-02"
       ],
-      "lastRun": "2026-12-29T18:55:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:16Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2107,8 +2107,8 @@
       "testIds": [
         "T-LAJ-004-01"
       ],
-      "lastRun": "2026-12-29T18:55:14Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2122,8 +2122,8 @@
         "T-REL-002-01",
         "T-REL-002-02"
       ],
-      "lastRun": "2026-12-29T18:55:55Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:08Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2154,8 +2154,8 @@
       "testIds": [
         "T-ACO-001-01"
       ],
-      "lastRun": "2026-12-29T18:55:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:24Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2172,8 +2172,8 @@
         "T-ACO-002-04",
         "T-ACO-002-05"
       ],
-      "lastRun": "2026-12-29T18:55:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:24Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2189,8 +2189,8 @@
         "T-ACO-003-03",
         "T-ACO-003-04"
       ],
-      "lastRun": "2026-12-29T18:55:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2204,8 +2204,8 @@
         "T-ACO-004-01",
         "T-ACO-004-02"
       ],
-      "lastRun": "2026-12-29T18:55:20Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2219,8 +2219,8 @@
         "T-ACO-005-01",
         "T-ACO-005-02"
       ],
-      "lastRun": "2026-12-29T18:55:24Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:26Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2239,8 +2239,8 @@
         "T-ACO-006-06",
         "T-ACO-006-07"
       ],
-      "lastRun": "2026-12-29T18:55:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:24Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2253,8 +2253,8 @@
       "testIds": [
         "T-ACO-007-01"
       ],
-      "lastRun": "2026-12-29T18:55:22Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:24Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2269,8 +2269,8 @@
         "T-ACO-008-02",
         "T-ACO-008-03"
       ],
-      "lastRun": "2026-12-29T18:55:26Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:28Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2303,8 +2303,8 @@
         "T-VIS-006-02",
         "T-VIS-006-03"
       ],
-      "lastRun": "2026-12-29T18:56:31Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:43Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2320,8 +2320,8 @@
         "T-GRP-001-03",
         "T-GRP-001-04"
       ],
-      "lastRun": "2026-12-29T18:56:33Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:44Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2334,8 +2334,8 @@
       "testIds": [
         "T-VIS-007-01"
       ],
-      "lastRun": "2026-12-29T18:56:33Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:44Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2348,8 +2348,8 @@
       "testIds": [
         "T-REL-003-01"
       ],
-      "lastRun": "2026-12-29T18:55:59Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:12Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2387,8 +2387,8 @@
         "T-FUN-001-09",
         "T-FUN-001-10"
       ],
-      "lastRun": "2026-12-29T18:56:35Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:46Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2403,8 +2403,8 @@
         "T-FUN-002-02",
         "T-FUN-002-03"
       ],
-      "lastRun": "2026-12-29T18:56:49Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:00Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2418,8 +2418,8 @@
         "T-LIB-010-01",
         "T-LIB-010-02"
       ],
-      "lastRun": "2026-12-29T18:56:46Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:57Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2432,8 +2432,8 @@
       "testIds": [
         "T-LAJ-010-01"
       ],
-      "lastRun": "2026-12-29T18:56:47Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:58Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2446,8 +2446,8 @@
       "testIds": [
         "T-VIS-008-01"
       ],
-      "lastRun": "2026-12-29T18:56:47Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:58Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2484,8 +2484,8 @@
         "T-SRV-001-07",
         "T-SRV-001-08"
       ],
-      "lastRun": "2026-12-29T18:56:42Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:53Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2499,8 +2499,8 @@
         "T-ACO-010-01",
         "T-ACO-010-02"
       ],
-      "lastRun": "2026-12-29T18:55:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2513,8 +2513,8 @@
       "testIds": [
         "T-PER-010-01"
       ],
-      "lastRun": "2026-12-29T18:55:21Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2549,8 +2549,8 @@
         "T-DUP-001-06",
         "T-DUP-001-07"
       ],
-      "lastRun": "2026-12-29T18:56:51Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:02Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2564,8 +2564,8 @@
         "T-SUS-001-01",
         "T-SUS-001-02"
       ],
-      "lastRun": "2026-12-29T18:56:41Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:52Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2583,8 +2583,8 @@
         "T-DIM-001-05",
         "T-DIM-001-06"
       ],
-      "lastRun": "2026-12-29T18:56:51Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:02Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2615,8 +2615,8 @@
         "T-QTD-010-02",
         "T-QTD-010-03"
       ],
-      "lastRun": "2026-12-29T18:58:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:15Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2634,8 +2634,8 @@
         "T-COR-001-05",
         "T-COR-001-06"
       ],
-      "lastRun": "2026-12-29T18:58:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2650,8 +2650,8 @@
         "T-DXF-001-02",
         "T-DXF-001-03"
       ],
-      "lastRun": "2026-12-29T18:58:06Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2685,8 +2685,8 @@
         "T-ESC-001-05",
         "T-ESC-001-06"
       ],
-      "lastRun": "2026-12-29T18:56:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2700,8 +2700,8 @@
         "T-ESC-002-01",
         "T-ESC-002-02"
       ],
-      "lastRun": "2026-12-29T18:56:11Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2714,8 +2714,8 @@
       "testIds": [
         "T-ELV-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:11Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2731,8 +2731,8 @@
         "T-ESC-003-03",
         "T-ESC-003-04"
       ],
-      "lastRun": "2026-12-29T18:56:12Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:24Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2745,8 +2745,8 @@
       "testIds": [
         "T-ARQ-010-01"
       ],
-      "lastRun": "2026-12-29T18:56:11Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:23Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2777,8 +2777,8 @@
         "T-LIG-001-04",
         "T-LIG-001-05"
       ],
-      "lastRun": "2026-12-29T18:56:43Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:54Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2793,8 +2793,8 @@
         "T-TOR-001-02",
         "T-TOR-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:44Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:55Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2808,8 +2808,8 @@
         "T-QTD-011-01",
         "T-QTD-011-02"
       ],
-      "lastRun": "2026-12-29T18:56:41Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:52Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2822,8 +2822,8 @@
       "testIds": [
         "T-DUP-002-01"
       ],
-      "lastRun": "2026-12-29T18:56:41Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:52Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2850,8 +2850,8 @@
       "testIds": [
         "T-CST-001-01"
       ],
-      "lastRun": "2026-12-29T18:56:41Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:52Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2870,8 +2870,8 @@
         "T-VIS-020-06",
         "T-VIS-020-07"
       ],
-      "lastRun": "2026-12-29T18:56:45Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:56Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2886,8 +2886,8 @@
         "T-PEN-001-02",
         "T-PEN-001-03"
       ],
-      "lastRun": "2026-12-29T18:56:46Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:57Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2924,8 +2924,8 @@
         "T-LAJ-011-10",
         "T-LAJ-011-11"
       ],
-      "lastRun": "2026-12-29T18:55:16Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2947,8 +2947,8 @@
         "T-LAJ-012-09",
         "T-LAJ-012-10"
       ],
-      "lastRun": "2026-12-29T18:55:20Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -2961,8 +2961,8 @@
       "testIds": [
         "T-VIS-021-01"
       ],
-      "lastRun": "2026-12-29T18:55:20Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:22Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3006,8 +3006,8 @@
         "T-LAJ-013-17",
         "T-LAJ-013-18"
       ],
-      "lastRun": "2026-12-29T18:55:18Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3021,8 +3021,8 @@
         "T-LAJ-014-01",
         "T-LAJ-014-02"
       ],
-      "lastRun": "2026-12-29T18:55:19Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:21Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3050,8 +3050,8 @@
         "T-PIL-003-01",
         "T-PIL-003-02"
       ],
-      "lastRun": "2026-12-29T18:55:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:15Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3065,8 +3065,8 @@
         "T-PIL-004-01",
         "T-PIL-004-02"
       ],
-      "lastRun": "2026-12-29T18:55:12Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:15Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3080,8 +3080,8 @@
         "T-PIL-005-01",
         "T-PIL-005-02"
       ],
-      "lastRun": "2026-12-29T18:55:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:16Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3095,8 +3095,8 @@
         "T-PIL-006-01",
         "T-PIL-006-02"
       ],
-      "lastRun": "2026-12-29T18:55:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:16Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3110,8 +3110,8 @@
         "T-PIL-007-01",
         "T-PIL-007-02"
       ],
-      "lastRun": "2026-12-29T18:55:13Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:16Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3124,8 +3124,8 @@
       "testIds": [
         "T-PIL-008-01"
       ],
-      "lastRun": "2026-12-29T18:55:50Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:03Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3156,8 +3156,8 @@
         "T-FUN-003-04",
         "T-FUN-003-05"
       ],
-      "lastRun": "2026-12-29T18:56:35Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:47Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3173,8 +3173,8 @@
         "T-FUN-004-03",
         "T-FUN-004-04"
       ],
-      "lastRun": "2026-12-29T18:56:39Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:50Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3188,8 +3188,8 @@
         "T-FUN-005-01",
         "T-FUN-005-02"
       ],
-      "lastRun": "2026-12-29T18:56:36Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:47Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3203,8 +3203,8 @@
         "T-FUN-006-01",
         "T-FUN-006-02"
       ],
-      "lastRun": "2026-12-29T18:56:39Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:50Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3219,8 +3219,8 @@
         "T-FUN-007-02",
         "T-FUN-007-03"
       ],
-      "lastRun": "2026-12-29T18:56:37Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:48Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3233,8 +3233,8 @@
       "testIds": [
         "T-VIS-022-01"
       ],
-      "lastRun": "2026-12-29T18:56:39Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:50Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3247,8 +3247,8 @@
       "testIds": [
         "T-VIS-023-01"
       ],
-      "lastRun": "2026-12-29T18:56:39Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:50Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3261,8 +3261,8 @@
       "testIds": [
         "T-VIS-024-01"
       ],
-      "lastRun": "2026-12-29T18:56:23Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3296,8 +3296,8 @@
         "T-DIM-002-07",
         "T-DIM-002-08"
       ],
-      "lastRun": "2026-12-29T18:57:58Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:09Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3310,8 +3310,8 @@
       "testIds": [
         "T-DIM-003-01"
       ],
-      "lastRun": "2026-12-29T18:58:03Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3325,8 +3325,8 @@
         "T-DIM-004-01",
         "T-DIM-004-02"
       ],
-      "lastRun": "2026-12-29T18:56:54Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:06Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3339,8 +3339,8 @@
       "testIds": [
         "T-DIM-005-01"
       ],
-      "lastRun": "2026-12-29T18:56:55Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:06Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3369,8 +3369,8 @@
         "T-DIM-006-02",
         "T-DIM-006-03"
       ],
-      "lastRun": "2026-12-29T18:56:55Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:06Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3385,8 +3385,8 @@
         "T-DIM-007-02",
         "T-DIM-007-03"
       ],
-      "lastRun": "2026-12-29T18:57:08Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3401,8 +3401,8 @@
         "T-DIM-008-02",
         "T-DIM-008-03"
       ],
-      "lastRun": "2026-12-29T18:56:55Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:06Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3417,8 +3417,8 @@
         "T-DIM-009-02",
         "T-DIM-009-03"
       ],
-      "lastRun": "2026-12-29T18:57:08Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3432,8 +3432,8 @@
         "T-PIL-009-01",
         "T-PIL-009-02"
       ],
-      "lastRun": "2026-12-29T18:56:56Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:07Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3448,8 +3448,8 @@
         "T-PIL-010-02",
         "T-PIL-010-03"
       ],
-      "lastRun": "2026-12-29T18:57:08Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3464,8 +3464,8 @@
         "T-PIL-011-02",
         "T-PIL-011-03"
       ],
-      "lastRun": "2026-12-29T18:56:56Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:07Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3481,8 +3481,8 @@
         "T-LIG-002-03",
         "T-LIG-002-04"
       ],
-      "lastRun": "2026-12-29T18:57:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:19Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3495,8 +3495,8 @@
       "testIds": [
         "T-SUS-002-01"
       ],
-      "lastRun": "2026-12-29T18:56:56Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:07Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3511,8 +3511,8 @@
         "T-PRJ-001-02",
         "T-PRJ-001-03"
       ],
-      "lastRun": "2026-12-29T18:57:09Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3543,8 +3543,8 @@
         "T-LIG-003-03",
         "T-LIG-003-04"
       ],
-      "lastRun": "2026-12-29T18:57:10Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:20Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3557,8 +3557,8 @@
       "testIds": [
         "T-DIM-010-01"
       ],
-      "lastRun": "2026-12-29T18:57:45Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:55Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3571,8 +3571,8 @@
       "testIds": [
         "T-DIM-011-01"
       ],
-      "lastRun": "2026-12-29T18:57:45Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:55Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3585,8 +3585,8 @@
       "testIds": [
         "T-FUN-008-01"
       ],
-      "lastRun": "2026-12-29T18:56:38Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:49Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3599,8 +3599,8 @@
       "testIds": [
         "T-FUN-009-01"
       ],
-      "lastRun": "2026-12-29T18:56:38Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:49Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3634,8 +3634,8 @@
         "T-LAJ-015-06",
         "T-LAJ-015-07"
       ],
-      "lastRun": "2026-12-29T18:56:58Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:08Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3652,8 +3652,8 @@
         "T-LAJ-016-04",
         "T-LAJ-016-05"
       ],
-      "lastRun": "2026-12-29T18:57:07Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3668,8 +3668,8 @@
         "T-FUN-010-02",
         "T-FUN-010-03"
       ],
-      "lastRun": "2026-12-29T18:56:58Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:09Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3688,8 +3688,8 @@
         "T-FUN-011-06",
         "T-FUN-011-07"
       ],
-      "lastRun": "2026-12-29T18:57:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3704,8 +3704,8 @@
         "T-FUN-012-02",
         "T-FUN-012-03"
       ],
-      "lastRun": "2026-12-29T18:57:06Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3735,8 +3735,8 @@
         "T-DET-015-02",
         "T-DET-015-03"
       ],
-      "lastRun": "2026-12-29T18:56:02Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:15Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3750,8 +3750,8 @@
         "T-VIS-025-01",
         "T-VIS-025-02"
       ],
-      "lastRun": "2026-12-29T18:56:01Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:14Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3779,8 +3779,8 @@
         "T-LAJ-017-01",
         "T-LAJ-017-02"
       ],
-      "lastRun": "2026-12-29T18:55:14Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3796,8 +3796,8 @@
         "T-LAJ-018-03",
         "T-LAJ-018-04"
       ],
-      "lastRun": "2026-12-29T18:56:05Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:18Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3812,8 +3812,8 @@
         "T-FUN-013-02",
         "T-FUN-013-03"
       ],
-      "lastRun": "2026-12-29T18:56:35Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:46Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3829,8 +3829,8 @@
         "T-QTD-012-03",
         "T-QTD-012-04"
       ],
-      "lastRun": "2026-12-29T18:56:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3859,8 +3859,8 @@
         "T-QTD-013-02",
         "T-QTD-013-03"
       ],
-      "lastRun": "2026-12-29T18:56:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3873,8 +3873,8 @@
       "testIds": [
         "T-QTD-014-01"
       ],
-      "lastRun": "2026-12-29T18:56:04Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:17Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3889,8 +3889,8 @@
         "T-VIS-026-02",
         "T-VIS-026-03"
       ],
-      "lastRun": "2026-12-29T18:55:32Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3906,8 +3906,8 @@
         "T-VIS-027-03",
         "T-VIS-027-04"
       ],
-      "lastRun": "2026-12-29T18:56:40Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:51Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3920,8 +3920,8 @@
       "testIds": [
         "T-VIS-028-01"
       ],
-      "lastRun": "2026-12-29T18:55:32Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:33Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3935,8 +3935,8 @@
         "T-VIS-029-01",
         "T-VIS-029-02"
       ],
-      "lastRun": "2026-12-29T18:55:32Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:34Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3950,8 +3950,8 @@
         "T-PRJ-002-01",
         "T-PRJ-002-02"
       ],
-      "lastRun": "2026-12-29T18:55:33Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -3964,8 +3964,8 @@
       "testIds": [
         "T-PRJ-003-01"
       ],
-      "lastRun": "2026-12-29T18:55:33Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:34Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4002,8 +4002,8 @@
         "T-RBT-001-10",
         "T-RBT-001-11"
       ],
-      "lastRun": "2026-12-29T18:55:47Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:00Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4031,8 +4031,8 @@
         "T-DIST-002-01",
         "T-DIST-002-02"
       ],
-      "lastRun": "2026-12-29T18:58:43Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:59:53Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4056,8 +4056,8 @@
         "T-PLT-001-11",
         "T-PLT-001-12"
       ],
-      "lastRun": "2026-12-29T18:55:47Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:00Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4071,8 +4071,8 @@
         "T-GRP-002-01",
         "T-GRP-002-02"
       ],
-      "lastRun": "2026-12-29T18:56:32Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:57:44Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4085,8 +4085,8 @@
       "testIds": [
         "T-VIS-030-01"
       ],
-      "lastRun": "2026-12-29T18:55:33Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:35Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4099,8 +4099,8 @@
       "testIds": [
         "T-QTD-015-01"
       ],
-      "lastRun": "2026-12-29T18:56:54Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:05Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4113,8 +4113,8 @@
       "testIds": [
         "T-DIM-012-01"
       ],
-      "lastRun": "2026-12-29T18:56:50Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:58:01Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4145,8 +4145,8 @@
         "T-PLR-001-04",
         "T-PLR-001-05"
       ],
-      "lastRun": "2026-12-29T18:55:37Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:44Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4161,8 +4161,8 @@
         "T-PLR-002-02",
         "T-PLR-002-03"
       ],
-      "lastRun": "2026-12-29T18:55:38Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:45Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4182,8 +4182,8 @@
         "T-PAV-001-07",
         "T-PAV-001-08"
       ],
-      "lastRun": "2026-12-29T18:55:46Z",
-      "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
+      "lastRun": "2026-12-29T20:56:54Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4206,7 +4206,7 @@
       "description": "A fundação elástica entra inteira no cálculo da estrutura, no plano e em 3D, e o recalque de um pilar passa carga aos vizinhos.",
       "category": "Cálculo",
       "introducedIn": "0.46.0",
-      "status": "NOT_TESTED",
+      "status": "PASS",
       "testIds": [
         "T-SOL-007-01",
         "T-SOL-007-02",
@@ -4214,8 +4214,8 @@
         "T-SOL-007-04",
         "T-SOL-007-05"
       ],
-      "lastRun": null,
-      "testedCommit": null,
+      "lastRun": "2026-12-29T20:56:56Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
@@ -4224,7 +4224,7 @@
       "description": "A placa entre os pilares sem viga trava o prédio, e a armadura e a punção somam os momentos do vento.",
       "category": "Lajes",
       "introducedIn": "0.46.0",
-      "status": "NOT_TESTED",
+      "status": "PASS",
       "testIds": [
         "T-LAJ-019-01",
         "T-LAJ-019-02",
@@ -4234,8 +4234,8 @@
         "T-LAJ-019-06",
         "T-LAJ-019-07"
       ],
-      "lastRun": null,
-      "testedCommit": null,
+      "lastRun": "2026-12-29T20:56:58Z",
+      "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
       "notes": ""
     },
     {
