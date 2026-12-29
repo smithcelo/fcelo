@@ -113,6 +113,9 @@ anteriores somariam os dois sentidos do vento.
 - `settings.purchase` (0.27.0): `{stock (m; barra comercial), useful (m; sobra que se
   aproveita), materials: [{name, price}], steel: [{diameter (m), grade (MPa), price}]}`.
   `price` em R$/m³ para concretos e R$/kg para o resto. Só existe se algo foi informado.
+  Desde a 0.41.0: `region` ("SP", "RJ" ou "" = sem tabela), `work: [{name, price}]` (lançamento, R$/m³),
+  `steelWork` (montagem, R$/kg), `wallType` (tipo das paredes sem tipo) e `typedWalls` (cargas digitadas contam
+  como parede). Só guarda o que difere da tabela. Sem `region`: "" se já havia preços próprios, "SP" se não havia.
 - `settings.wind`: os últimos dados usados no vento: `{v0 (m/s), s1, category (1 a
   5), s3, drag: [X, Y] (0 = tabela), influence (m), facade (m), directions}`.
 

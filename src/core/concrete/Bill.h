@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Purchase.h"
+#include "core/concrete/Reference.h"
 #include "core/concrete/Takeoff.h"
 
 #include <optional>
@@ -34,7 +35,12 @@ struct BillItem {
     double length = 0;      // aço em barras: m cortados
     double bars = 0;        // aço em barras: parte das barras comerciais que cabe a este elemento
     std::optional<double> price;  // R$ por unidade
-    std::optional<double> cost() const { return price ? std::optional(*price * quantity) : std::nullopt; }
+    std::optional<double> work;   // mão de obra à parte (concreto e barras), R$ por unidade
+    std::string source;           // de onde vem o preço, se não é do usuário
+    bool derived = false, own = false, ownWork = false;  // aproximado; preço e mão de obra do usuário
+    // A sobra se compra, mas não se monta.
+    double worked() const { return diameter > 0 ? net : quantity; }
+    std::optional<double> cost() const { return price ? std::optional(*price * quantity + work.value_or(0) * worked()) : std::nullopt; }
 };
 
 // Todas as barras de mesma bitola e comprimento, na estrutura inteira.
@@ -56,13 +62,13 @@ struct Bill {
     };
     std::vector<Bought> bought;
     double stock = 12;                 // m, da barra comercial
-    int unknownWalls = 0;              // paredes sem o tipo gravado: ficam fora
+    int unknownWalls = 0;              // paredes sem o tipo gravado: área estimada pela carga
+    int typedLoads = 0;                // cargas lineares digitadas sobre vigas
+    double typedArea = 0;              // m² de parede que elas dariam
     double total = 0;                  // R$, do que tem preço
     int unpriced = 0;                  // preços que faltam (sem repetir)
 };
 
-// Nome da fôrma na lista de preços (R$/m²).
-inline constexpr const char* kFormName = "Fôrma";
 Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector<CutGroup>& cuts, const Purchase& p,
             const std::vector<slabs::SlabDesign>& floors, const std::map<int, foundations::FootingDesign>& footings,
             const std::vector<stairs::StairDesign>& stairs);

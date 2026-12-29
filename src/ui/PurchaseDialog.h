@@ -3,13 +3,15 @@
 
 #include <QDialog>
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QTableWidget;
 
 namespace viga::ui {
-// Preço de cada concreto e de cada bitola de aço, e o comprimento da barra que se compra.
-// Os preços ficam no projeto.
+// Preço de cada concreto, bitola, fôrma e alvenaria, já preenchidos com a tabela do estado escolhido,
+// e o comprimento da barra que se compra. Só o que o usuário muda fica no projeto.
 class PurchaseDialog : public QDialog {
     Q_OBJECT
 public:
@@ -18,6 +20,10 @@ public:
 private:
     void edited(int row, int column);
     void repeatSteel();
+    void fill(const concrete::Purchase& p);
+    void mark(QTableWidget* table, int row, int column);
+    void perBar(int row);
+    bool collect(concrete::Purchase& next);
     bool apply();
 
     Document* document_;
@@ -25,6 +31,8 @@ private:
     std::vector<concrete::SteelKey> steel_;
     bool filling_ = false;
     QLineEdit *stock_, *useful_;
+    QComboBox *region_, *walls_;
+    QCheckBox* typed_;
     QTableWidget *materialTable_, *steelTable_;
     QLabel* status_;
 };

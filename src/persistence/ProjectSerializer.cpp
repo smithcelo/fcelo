@@ -122,6 +122,16 @@ Project fromJson(const std::string& text) {
             for (const auto& item : w.value("steel", Json::array()))
                 p.purchase.steel[concrete::steelKey(item.at("diameter").get<double>(), item.at("grade").get<int>())] =
                     item.at("price").get<double>();
+            for (const auto& item : w.value("work", Json::array()))
+                p.purchase.work[item.at("name").get<std::string>()] = item.at("price").get<double>();
+            for (const auto& item : w.value("steelWork", Json::array()))
+                p.purchase.steelWork[concrete::steelKey(item.at("diameter").get<double>(), item.at("grade").get<int>())] =
+                    item.at("price").get<double>();
+            // Até a versão 0.40 não havia tabela: quem já tinha preços continua só com os seus.
+            const bool own = !p.purchase.materials.empty() || !p.purchase.steel.empty();
+            p.purchase.region = w.value("region", own ? std::string() : p.purchase.region);
+            p.purchase.wallType = w.value("wallType", p.purchase.wallType);
+            p.purchase.typedWalls = w.value("typedWalls", p.purchase.typedWalls);
             if (const auto wrong = concrete::checkPurchase(p.purchase); !wrong.empty()) throw std::runtime_error(wrong);
         }
         if (!j.contains("materials") && !j.contains("sections")) {
@@ -423,8 +433,14 @@ std::string toJson(const Project& p) {
         for (const auto& [name, price] : p.purchase.materials) materials.push_back({{"name", name}, {"price", price}});
         for (const auto& [key, price] : p.purchase.steel)
             steel.push_back({{"diameter", key.first / 1e4}, {"grade", key.second}, {"price", price}});
+        Json work = Json::array(), steelWork = Json::array();
+        for (const auto& [name, price] : p.purchase.work) work.push_back({{"name", name}, {"price", price}});
+        for (const auto& [key, price] : p.purchase.steelWork)
+            steelWork.push_back({{"diameter", key.first / 1e4}, {"grade", key.second}, {"price", price}});
         j["settings"]["purchase"] = {{"stock", p.purchase.stock}, {"useful", p.purchase.useful},
-                                     {"materials", materials}, {"steel", steel}};
+                                     {"materials", materials}, {"steel", steel}, {"region", p.purchase.region},
+                                     {"work", work}, {"steelWork", steelWork}, {"wallType", p.purchase.wallType},
+                                     {"typedWalls", p.purchase.typedWalls}};
     }
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {

@@ -12,8 +12,11 @@ std::string checkPurchase(const Purchase& p) {
     const auto good = [](double v) { return v >= 0 && v <= 1e6; };
     for (const auto& [name, price] : p.materials)
         if (!good(price)) return "Preço inválido: " + name + ".";
-    for (const auto& [key, price] : p.steel)
-        if (!good(price)) return "Preço inválido no aço.";
+    for (const auto& [name, price] : p.work)
+        if (!good(price)) return "Preço da mão de obra inválido: " + name + ".";
+    for (const auto* list : {&p.steel, &p.steelWork})
+        for (const auto& [key, price] : *list)
+            if (!good(price)) return "Preço inválido no aço.";
     return {};
 }
 

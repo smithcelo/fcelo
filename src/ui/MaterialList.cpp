@@ -133,15 +133,42 @@ QStringList warnings(const Document& doc, const Bill& bill) {
     if (t.undetailedBeams + t.columns)
         out << QString("Falta o aço de %1 barra(s) sem detalhamento: aperte F6 para detalhar todas.").arg(t.undetailedBeams + t.columns);
     if (t.incomplete) out << QString("%1 barra(s) sem material ou seção ficaram de fora.").arg(t.incomplete);
+    const QString usual = QString::fromStdString(concrete::masonryName(doc.purchase().wallType));
     if (bill.unknownWalls)
-        out << QString("%1 parede(s) lançada(s) antes da versão 0.40 ficaram de fora, porque o tipo delas não foi gravado: aplique-as de novo em "
-                       "Analisar > Paredes sobre vigas.").arg(bill.unknownWalls);
+        out << QString("%1 parede(s) sem o tipo gravado (lançadas antes da versão 0.40): a área foi estimada pela carga, como %2 com revestimento de 2 cm por "
+                       "face. Troque o tipo em Analisar > Preços e barra comercial, ou aplique as paredes de novo.").arg(bill.unknownWalls).arg(usual);
+    if (bill.typedLoads && doc.purchase().typedWalls)
+        out << QString("%1 carga(s) digitada(s) sobre vigas contam como parede: a área foi estimada pela carga, como %2 com revestimento de 2 cm por face.")
+                   .arg(bill.typedLoads).arg(usual);
+    else if (bill.typedLoads)
+        out << QString("Há %1 carga(s) permanente(s) digitada(s) sobre vigas, que ainda não estão no custo. Se forem paredes, dariam uns %2 m² de "
+                       "alvenaria (marque em Analisar > Preços e barra comercial).").arg(bill.typedLoads).arg(decimal(bill.typedArea, 0));
+    if (std::none_of(bill.items.begin(), bill.items.end(), [](const BillItem& i) { return i.part == BillPart::Walls; }) && !bill.typedLoads)
+        out << "Nenhuma parede foi lançada (Analisar > Paredes sobre vigas): o custo está sem alvenaria.";
+    const auto has = [&](BillPart part) { return std::any_of(bill.items.begin(), bill.items.end(), [&](const BillItem& i) { return i.part == part; }); };
+    if (has(BillPart::Columns) && !has(BillPart::Foundations)) out << "Nenhuma fundação foi dimensionada (tecla B): o custo está sem ela.";
     return out;
 }
 const char* const kBasis =
     "Quantidades do quantitativo do SIGMA. Concreto: vigas e pilares de eixo a eixo, e lajes até o eixo das vigas, sem descontar onde se cruzam. Aço: barras "
     "inteiras, com as sobras do corte, divididas entre os elementos na proporção da massa (por isso há frações de barra em cada um). Fôrma: área de contato, sem reaproveitamento; nas vigas, fundo e duas "
-    "laterais inteiras. Não entram mão de obra, escavação, lastro, impermeabilização, revestimento nem acabamento.";
+    "laterais inteiras. A mão de obra do concreto é o lançamento, e a do aço, o corte, a dobra e a montagem, sobre a massa sem perda. Fôrma e alvenaria já vêm com material e mão de "
+    "obra. Não entram a montagem e o escoramento das lajes treliçadas, escavação, estacas, lastro, impermeabilização, revestimento, acabamento, instalações, projeto, frete, "
+    "impostos nem o lucro da construtora (BDI).";
+}
+
+QString priceBasis(const Document& doc, const Bill& bill) {
+    const auto& p = doc.purchase();
+    int table = 0, own = 0, derived = 0;
+    std::set<std::string> seen;
+    for (const auto& i : bill.items)
+        if (i.price && seen.insert(i.name + std::to_string(i.steel)).second) table += !i.source.empty(), own += i.own || i.ownWork, derived += i.derived;
+    if (!table) return "Os preços são os informados no projeto.";
+    QString out = QString("Preços de referência: %1, %2, com desoneração da folha, na capital e sem frete.")
+                      .arg(QString::fromUtf8(concrete::kReferenceName), QString::fromUtf8(concrete::regionName(p.region)));
+    if (derived) out += QString(" %1 preço(s) saíram de itens parecidos da tabela, que não tem o item exato.").arg(derived);
+    if (own) out += QString(" %1 item(ns) usam o preço informado no projeto.").arg(own);
+    return out + " É um pré-orçamento: confirme com cotações antes de contratar.";
 }
 
 Bill materialBill(const Document& doc) {
@@ -156,28 +183,37 @@ std::string materialsXlsx(const Document& doc) {
     const std::string stock = utf(decimal(bill.stock, bill.stock == std::floor(bill.stock) ? 0 : 1));
 
     // Preços: um por item que se compra. As outras abas buscam daqui.
-    Sheet prices{"Preços", {66, 12, 16}, {}, 3};
+    Sheet prices{"Preços", {66, 12, 16, 18, 40}, {}, 3};
     prices.rows.push_back({{words("Preços", Look::Title)}});
-    prices.rows.push_back({{words("Mude os preços nas células amarelas: o resto da planilha se atualiza.", Look::Note)}});
-    prices.rows.push_back({{words("Item", Look::Head), words("Unidade", Look::Head), Cell{"Preço", {}, {}, Look::Head, Format::Money}}});
+    prices.rows.push_back({{words("Mude os preços nas células amarelas: o resto da planilha se atualiza. " + utf(priceBasis(doc, bill)), Look::Note)}});
+    prices.rows.push_back({{words("Item", Look::Head), words("Unidade", Look::Head), Cell{"Preço", {}, {}, Look::Head, Format::Money},
+                            Cell{"Mão de obra", {}, {}, Look::Head, Format::Money}, words("De onde vem", Look::Head)}});
     std::map<std::string, int> priceRow;
     const auto keyOf = [](const BillItem& i) { return i.diameter > 0 ? i.name + " " + i.grade : i.name; };
+    const auto worked = [](const BillItem& i) { return i.diameter > 0 || i.kind == BillKind::Concrete; };
     for (const BillKind kind : kKinds)
         for (const auto& i : bill.items) {
             if (i.kind != kind || priceRow.count(keyOf(i))) continue;
             Cell cell = words({}, Look::Input);
             cell.format = Format::Money, cell.number = i.price;
-            prices.rows.push_back({{words(keyOf(i)), words("R$/" + i.unit), cell}});
+            Cell labour = words({});
+            if (worked(i)) labour = words({}, Look::Input), labour.format = Format::Money, labour.number = i.work;
+            const std::string table = i.source + (i.derived ? " (aproximado)" : "");
+            const std::string from = i.source.empty() ? i.price ? "informado no projeto" : ""
+                                     : i.own          ? "preço informado no projeto; mão de obra: " + table
+                                     : i.ownWork      ? table + "; mão de obra informada no projeto"
+                                                      : table;
+            prices.rows.push_back({{words(keyOf(i)), words("R$/" + i.unit), cell, labour, words(from)}});
             priceRow[keyOf(i)] = static_cast<int>(prices.rows.size());
         }
     const std::string priceList = "'Preços'!$C$4:$C$" + std::to_string(std::max<std::size_t>(4, prices.rows.size()));
 
     // Detalhe: cada elemento, aberto até a bitola.
-    Sheet detail{"Detalhe", {64, 14, 8, 15, 18, 16, 14, 18}, {}, 3};
+    Sheet detail{"Detalhe", {64, 14, 8, 15, 15, 18, 16, 14, 18}, {}, 3};
     detail.rows.push_back({{words("Detalhe por elemento", Look::Title)}});
     detail.rows.push_back({{words("Clique nos sinais de + à esquerda (ou em 1, 2, 3 e 4 no alto) para abrir cada grupo.", Look::Note)}});
     const auto head = [](const char* text) { return Cell{text, {}, {}, Look::Head, Format::Money}; };
-    detail.rows.push_back({{words("Item", Look::Head), head("Quantidade"), words("Un.", Look::Head), head("Preço"), head("Custo"), head("Comprimento (m)"),
+    detail.rows.push_back({{words("Item", Look::Head), head("Quantidade"), words("Un.", Look::Head), head("Preço"), head("Mão de obra"), head("Custo"), head("Comprimento (m)"),
                             head(("Barras de " + stock + " m").c_str()), head("Massa sem perda (kg)")}});
     const int first = static_cast<int>(detail.rows.size()) + 1;
     for (std::size_t k = 0; k < nodes.size(); ++k) {
@@ -204,8 +240,12 @@ std::string materialsXlsx(const Document& doc) {
                                                      : calc(childSum(2), amount.value, Format::Two, look));
         line.cells.push_back(words(amount.unit, look));
         line.cells.push_back(n.item ? calc("'Preços'!$C$" + std::to_string(priceRow.at(keyOf(*n.item))), n.item->price.value_or(0), Format::Money, look) : blank());
-        line.cells.push_back(n.item ? calc(address(row, 2) + "*" + address(row, 4), n.item->cost().value_or(0), Format::Money, look)
-                                    : calc(childSum(5), costOf(n.all), Format::Money, look));
+        const bool labour = n.item && worked(*n.item);
+        line.cells.push_back(labour ? calc("'Preços'!$D$" + std::to_string(priceRow.at(keyOf(*n.item))), n.item->work.value_or(0), Format::Money, look) : blank());
+        // A sobra das barras se compra, mas não se monta: a mão de obra vai sobre a massa sem perda.
+        line.cells.push_back(n.item ? calc(address(row, 2) + "*" + address(row, 4) + (labour ? "+" + address(row, n.item->diameter > 0 ? 9 : 2) + "*" + address(row, 5) : ""),
+                                           n.item->cost().value_or(0), Format::Money, look)
+                                    : calc(childSum(6), costOf(n.all), Format::Money, look));
         const bool steel = n.level > 0 && std::all_of(n.all.begin(), n.all.end(), [](const BillItem* i) { return i->kind == BillKind::Steel; });
         if (steel) {
             const double metres = sum(n.all, [](const BillItem& i) { return i.length; }), bars = sum(n.all, [](const BillItem& i) { return i.bars; });
@@ -231,9 +271,9 @@ std::string materialsXlsx(const Document& doc) {
     };
     const auto topLine = [](const Node& n) { return n.level == 0; };
     Row total;
-    total.cells = {words("CUSTO TOTAL DA OBRA", Look::Total)};
+    total.cells = {words("CUSTO TOTAL (ESTRUTURA E ALVENARIA)", Look::Total)};
     for (int i = 0; i < 4; ++i) total.cells.push_back(words({}, Look::Total));
-    const std::string all = refs(topLine, 5);
+    const std::string all = refs(topLine, 6);
     total.cells.push_back(all.empty() ? value(0, Format::Money, Look::Total) : calc(all, bill.total, Format::Money, Look::Total));
     total.cells.push_back(words({}, Look::Total));
     brief.rows.push_back({});
@@ -254,7 +294,11 @@ std::string materialsXlsx(const Document& doc) {
     brief.rows.push_back({{words("Por elemento", Look::Head), head("Concreto (m³)"), head("Aço (kg)"), head("Fôrma (m²)"), head("Alvenaria (m²)"), head("Custo"), head("%")}});
     for (const BillPart part : kParts) {
         const auto own = pick(bill, [&](const BillItem& i) { return i.part == part; });
-        if (own.empty()) continue;
+        if (own.empty()) {
+            if (part == BillPart::Walls && !bill.items.empty())
+                brief.rows.push_back({{words(concrete::billPartName(part), Look::Sub), words({}), words({}), words({}), value(0, Format::One), value(0, Format::Money, Look::Sub), value(0, Format::One)}});
+            continue;
+        }
         const int row = static_cast<int>(brief.rows.size()) + 1;
         Row line;
         line.cells.push_back(words(concrete::billPartName(part), Look::Sub));
@@ -263,7 +307,7 @@ std::string materialsXlsx(const Document& doc) {
             line.cells.push_back(some.empty() ? words({}) : value(amountOf(some).value, kind == BillKind::Concrete ? Format::Two : Format::One));
         }
         const QString label = concrete::billPartName(part);
-        line.cells.push_back(calc(refs([&](const Node& n) { return n.level == 0 && n.label == label; }, 5), costOf(own), Format::Money, Look::Sub));
+        line.cells.push_back(calc(refs([&](const Node& n) { return n.level == 0 && n.label == label; }, 6), costOf(own), Format::Money, Look::Sub));
         line.cells.push_back(shareOf(costOf(own), row, Look::Plain));
         brief.rows.push_back(std::move(line));
     }
@@ -271,7 +315,7 @@ std::string materialsXlsx(const Document& doc) {
     brief.rows.push_back({{words("Por material", Look::Head), head("Quantidade"), words("Un.", Look::Head), words({}, Look::Head), words({}, Look::Head), head("Custo"), head("%")}});
     // Só as linhas de baixo somam: as folhas da classe, em qualquer elemento.
     const auto leaves = [&](BillKind kind, const std::string& grade) {
-        return refs([&](const Node& n) { return n.item && n.item->kind == kind && (grade.empty() || n.item->grade == grade); }, 5);
+        return refs([&](const Node& n) { return n.item && n.item->kind == kind && (grade.empty() || n.item->grade == grade); }, 6);
     };
     for (const BillKind kind : kKinds) {
         const auto own = pick(bill, [&](const BillItem& i) { return i.kind == kind; });
@@ -287,7 +331,6 @@ std::string materialsXlsx(const Document& doc) {
         };
         line(concrete::billKindName(kind), own, {}, Look::Group, 0);
         const auto grades = gradesOf(bill, kind);
-        if (kind == BillKind::Form) continue;
         for (const auto& grade : grades) line(grade, pick(bill, [&](const BillItem& i) { return i.kind == kind && i.grade == grade; }), grade, Look::Plain, 1);
     }
     brief.rows.push_back({});
@@ -297,21 +340,22 @@ std::string materialsXlsx(const Document& doc) {
         brief.rows.push_back(std::move(out));
     };
     for (const auto& text : warnings(doc, bill)) across(words(utf(text), Look::Warning));
+    across(words(utf(priceBasis(doc, bill)), Look::Note));
     across(words(kBasis, Look::Note));
 
     // Aço: categoria, bitola e, em cada uma, os comprimentos.
-    Sheet steel{"Aço", {30, 14, 18, 16, 18, 20, 15, 18}, {}, 3};
+    Sheet steel{"Aço", {30, 14, 18, 16, 18, 20, 15, 17, 18}, {}, 3};
     steel.rows.push_back({{words("Aço por bitola e comprimento", Look::Title)}});
     steel.rows.push_back({{words("Clique no + de cada bitola para ver as barras por comprimento de corte.", Look::Note)}});
     steel.rows.push_back({{words("Aço", Look::Head), head("Peças"), head("Comprimento (m)"), head("Massa (kg)"), head(("Barras de " + stock + " m").c_str()), head("Massa a comprar (kg)"),
-                           head("Preço/kg"), head("Custo")}});
+                           head("Preço/kg"), head("Mão de obra/kg"), head("Custo")}});
     std::set<int> categories;
     for (const auto& l : bill.lengths) categories.insert(l.steel);
     for (const int category : categories) {
         const std::size_t at = steel.rows.size();
         steel.rows.emplace_back();
-        std::array<std::string, 7> refsOf;
-        std::array<double, 7> sums{};
+        std::array<std::string, 8> refsOf;
+        std::array<double, 8> sums{};
         std::vector<double> diameters;
         for (const auto& l : bill.lengths)
             if (l.steel == category && (diameters.empty() || std::abs(diameters.back() - l.diameter) > 1e-6)) diameters.push_back(l.diameter);
@@ -331,24 +375,25 @@ std::string materialsXlsx(const Document& doc) {
             line.cells = {words(own.front()->name, Look::Group, 1), value(count, Format::Integer, Look::Group), value(metres, Format::One, Look::Group), value(net, Format::One, Look::Group),
                           value(bars, Format::Integer, Look::Group), value(buy, Format::One, Look::Group),
                           calc("'Preços'!$C$" + std::to_string(priceRow.at(keyOf(*own.front()))), own.front()->price.value_or(0), Format::Money, Look::Group),
-                          calc(address(row, 6) + "*" + address(row, 7), costOf(own), Format::Money, Look::Group)};
+                          calc("'Preços'!$D$" + std::to_string(priceRow.at(keyOf(*own.front()))), own.front()->work.value_or(0), Format::Money, Look::Group),
+                          calc(address(row, 6) + "*" + address(row, 7) + "+" + address(row, 4) + "*" + address(row, 8), costOf(own), Format::Money, Look::Group)};
             steel.rows.push_back(std::move(line));
-            const std::array<double, 7> values{static_cast<double>(count), metres, net, static_cast<double>(bars), buy, 0, costOf(own)};
-            for (std::size_t c = 0; c < 7; ++c) refsOf[c] += (refsOf[c].empty() ? "" : "+") + address(row, static_cast<int>(c) + 2), sums[c] += values[c];
+            const std::array<double, 8> values{static_cast<double>(count), metres, net, static_cast<double>(bars), buy, 0, 0, costOf(own)};
+            for (std::size_t c = 0; c < 8; ++c) refsOf[c] += (refsOf[c].empty() ? "" : "+") + address(row, static_cast<int>(c) + 2), sums[c] += values[c];
             for (const auto& l : bill.lengths) {
                 if (l.steel != category || std::abs(l.diameter - phi) > 1e-6) continue;
                 Row one;
                 one.level = 2, one.closed = true;
                 one.cells = {words(utf(length(l.length)), Look::Plain, 2), value(l.quantity, Format::Integer), value(l.quantity * l.length / 100.0, Format::One), value(l.mass, Format::One),
-                             words({}), words({}), words({}), words({})};
+                             words({}), words({}), words({}), words({}), words({})};
                 steel.rows.push_back(std::move(one));
             }
         }
         Row& line = steel.rows[at];
         line.cells = {words("CA-" + std::to_string(category / 10), Look::Total)};
-        for (std::size_t c = 0; c < 7; ++c)
-            line.cells.push_back(c == 5 ? words({}, Look::Total)
-                                        : calc(refsOf[c], sums[c], c == 6 ? Format::Money : c == 0 || c == 3 ? Format::Integer : Format::One, Look::Total));
+        for (std::size_t c = 0; c < 8; ++c)
+            line.cells.push_back(c == 5 || c == 6 ? words({}, Look::Total)
+                                        : calc(refsOf[c], sums[c], c == 7 ? Format::Money : c == 0 || c == 3 ? Format::Integer : Format::One, Look::Total));
     }
     std::vector<Sheet> sheets{brief, detail};
     if (!categories.empty()) sheets.push_back(steel);
@@ -390,7 +435,7 @@ QString materialsHtml(const Document& doc) {
 
     QString out = "<h1>Lista de materiais e custos</h1><p>" + project + " · " + QDate::currentDate().toString("dd/MM/yyyy") + " · SIGMA " + QString::fromUtf8(build::kVersion) + "</p>";
     if (bill.items.empty()) return out + "<p>Não há materiais: desenhe a estrutura e defina materiais e seções.</p>";
-    out += "<table width='100%' cellspacing='0' cellpadding='8'><tr><td style='background-color:#05203f;color:#ffffff;font-size:14pt;font-weight:bold'>Custo total da obra</td>"
+    out += "<table width='100%' cellspacing='0' cellpadding='8'><tr><td style='background-color:#05203f;color:#ffffff;font-size:14pt;font-weight:bold'>Custo total (estrutura e alvenaria)</td>"
            "<td align='right' style='background-color:#05203f;color:#ffffff;font-size:14pt;font-weight:bold'>" +
            (bill.total > 0 ? "R$ " + money(bill.total) : QString("sem preços")) + "</td></tr></table>";
     if (bill.unpriced)
@@ -400,7 +445,7 @@ QString materialsHtml(const Document& doc) {
     out += "<h2>Por elemento</h2>" + open({"Elemento", "Concreto (m³)", "Aço (kg)", "Fôrma (m²)", "Alvenaria (m²)", "Custo", "%"});
     for (const BillPart part : kParts) {
         const auto own = pick(bill, [&](const BillItem& i) { return i.part == part; });
-        if (own.empty()) continue;
+        if (own.empty() && part != BillPart::Walls) continue;
         QStringList cells{concrete::billPartName(part)};
         for (const BillKind kind : {BillKind::Concrete, BillKind::Steel, BillKind::Form, BillKind::Masonry}) {
             const auto some = pick(bill, [&](const BillItem& i) { return i.part == part && i.kind == kind; });
@@ -414,7 +459,6 @@ QString materialsHtml(const Document& doc) {
         if (own.empty()) continue;
         const auto [q, unit] = amount(own);
         out += row({concrete::billKindName(kind), q, unit, cost(own), share(own)}, light);
-        if (kind == BillKind::Form) continue;
         for (const auto& grade : gradesOf(bill, kind)) {
             const auto some = pick(bill, [&](const BillItem& i) { return i.kind == kind && i.grade == grade; });
             const auto [each, of] = amount(some);
@@ -422,12 +466,13 @@ QString materialsHtml(const Document& doc) {
         }
     }
     const QString bars = "Barras de " + decimal(bill.stock, bill.stock == std::floor(bill.stock) ? 0 : 1) + " m";
-    out += "</table><h2>Detalhe por elemento</h2>" + open({"Item", "Quantidade", "Un.", "Comprimento (m)", bars, "Preço", "Custo"});
+    out += "</table><h2>Detalhe por elemento</h2>" + open({"Item", "Quantidade", "Un.", "Comprimento (m)", bars, "Preço", "Mão de obra", "Custo"});
     for (const Node& n : tree(bill)) {
         const auto [q, unit] = n.level == 0 ? std::pair{QString(), QString()} : n.item ? std::pair{decimal(n.item->quantity, n.item->unit == "m³" ? 2 : 1), QString::fromStdString(n.item->unit)} : amount(n.all);
         const double metres = sum(n.all, [](const BillItem& i) { return i.length; }), count = sum(n.all, [](const BillItem& i) { return i.bars; });
         out += row({n.label.toHtmlEscaped(), q, unit, n.level > 0 && metres > 0 ? decimal(metres, 1) : QString(), n.level > 0 && count > 0 ? decimal(count, 1) : QString(),
-                    n.item ? n.item->price ? "R$ " + money(*n.item->price) : QString("—") : QString(), cost(n.all)},
+                    n.item ? n.item->price ? "R$ " + money(*n.item->price) : QString("—") : QString(),
+                    n.item && n.item->work ? "R$ " + money(*n.item->work) : QString(), cost(n.all)},
                    n.level == 0 ? dark : n.level == 1 ? light : n.level == 2 && !n.item ? bold : QString(), n.level);
     }
     out += "</table>";
@@ -450,7 +495,43 @@ QString materialsHtml(const Document& doc) {
         }
         out += "</table><p><i>Comprimento de corte de cada peça, arredondado para o centímetro de cima, sem os traspasses das barras maiores que a comercial.</i></p>";
     }
-    return out + "<p><i>" + QString::fromUtf8(kBasis) + " Os preços são os informados no projeto.</i></p>";
+    return out + "<p><i>" + priceBasis(doc, bill) + " " + QString::fromUtf8(kBasis) + "</i></p>";
+}
+
+QString budgetHtml(const Document& doc) {
+    if (doc.model().elements().empty()) return {};
+    const Bill bill = materialBill(doc);
+    if (bill.items.empty()) return {};
+    QString out = "<h3>Pré-orçamento: R$ " + money(bill.total) + "</h3><p>" + priceBasis(doc, bill) +
+                  " <a href='precos'>Ver e mudar os preços</a> · <a href='lista'>Lista completa (Excel ou PDF)</a></p>";
+    // Uma linha por elemento e uma coluna por tipo de custo.
+    const std::pair<BillKind, const char*> kinds[] = {{BillKind::Concrete, "Concreto"}, {BillKind::Steel, "Aço"}, {BillKind::Form, "Fôrma"}, {BillKind::Masonry, "Alvenaria"}, {BillKind::Other, "Outros"}};
+    const auto line = [&](const QString& name, const auto& mine, const char* tag) {
+        const auto cell = [&](const QString& text) { return QString("<%1 align='right'>%2</%1>").arg(tag, text); };
+        out += QString("<tr><%1 align='left'>%2</%1>").arg(tag, name);
+        for (const auto& [kind, title] : kinds) {
+            const auto part = pick(bill, [&, k = kind](const BillItem& i) { return mine(i) && i.kind == k; });
+            out += cell(part.empty() ? QString("—") : money(costOf(part)) + (lacking(part) ? "*" : ""));
+        }
+        const double v = costOf(pick(bill, mine));
+        out += cell(money(v)) + cell(bill.total > 0 ? decimal(100 * v / bill.total, 1) : QString("—")) + "</tr>";
+    };
+    out += "<table cellspacing='0' cellpadding='4'><tr><th align='left'>Custo em R$</th>";
+    for (const auto& [kind, title] : kinds) out += QString("<th align='right'>%1</th>").arg(QString::fromUtf8(title));
+    out += "<th align='right'>Total</th><th align='right'>%</th></tr>";
+    for (const BillPart part : kParts) {
+        const auto mine = [part](const BillItem& i) { return i.part == part; };
+        if (pick(bill, mine).empty() && part != BillPart::Walls) continue;
+        line(concrete::billPartName(part), mine, "td");
+    }
+    line("Total", [](const BillItem&) { return true; }, "th");
+    out += "</table>";
+    if (bill.unpriced) out += QString("<p><b style='color:#c81e1e'>Faltam %1 preço(s): o total está sem eles (itens com *).</b></p>").arg(bill.unpriced);
+    if (bill.typedLoads)
+        out += doc.purchase().typedWalls ? "<p><a href='paredes'>Não contar as cargas digitadas como alvenaria</a></p>"
+                                         : "<p><a href='paredes'>Contar as cargas digitadas como alvenaria</a></p>";
+    for (const auto& text : warnings(doc, bill)) out += "<p><b>" + text.toHtmlEscaped() + "</b></p>";
+    return out;
 }
 
 QString writeMaterials(const Document& doc, const QString& path) {

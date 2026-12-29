@@ -2,6 +2,7 @@
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Formulas.h"
 #include "core/concrete/Purchase.h"
+#include <nlohmann/json.hpp>
 #include "core/materials/Presets.h"
 #include "persistence/ProjectSerializer.h"
 
@@ -179,5 +180,18 @@ TEST(Purchase, PricesAreSavedInTheProject) {
     p.purchase.materials["Concreto C25"] = 512.35;
     p.purchase.steel[rc::steelKey(0.0125, 500)] = 7.89;
     p.purchase.steel[rc::steelKey(0.005, 600)] = 8.1;
-    EXPECT_TRUE(persistence::fromJson(persistence::toJson(p)).purchase == p.purchase);
+    p.purchase.region = "RJ", p.purchase.wallType = 6, p.purchase.typedWalls = true;
+    p.purchase.work["Concreto C25"] = 70, p.purchase.steelWork[rc::steelKey(0.010, 500)] = 3.5;
+    const auto text = persistence::toJson(p);
+    EXPECT_TRUE(persistence::fromJson(text).purchase == p.purchase);
+    // Projeto da versão 0.40 com preços próprios: nada da tabela entra sem o usuário pedir. Sem preços, entra.
+    const auto old = [&](bool priced) {
+        auto j = nlohmann::json::parse(text);
+        auto& w = j["settings"]["purchase"];
+        for (const char* key : {"region", "work", "steelWork", "wallType", "typedWalls"}) w.erase(key);
+        if (!priced) w["materials"] = w["steel"] = nlohmann::json::array();
+        return persistence::fromJson(j.dump()).purchase.region;
+    };
+    EXPECT_EQ(old(true), "");
+    EXPECT_EQ(old(false), "SP");
 }

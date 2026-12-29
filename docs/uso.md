@@ -1,4 +1,4 @@
-SIGMA 0.40.0
+SIGMA 0.41.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1076,30 +1076,47 @@ QUANTITATIVO DE MATERIAIS
   - Lajes: volume (área x espessura) e aço, somados aos totais.
   O aço vem só das vigas, pilares e lajes calculados que atendem. Barras sem
   detalhamento entram no volume, mas não no aço; a aba avisa.
-  Preços: clique em "informar" (ou Analisar > Preços e barra comercial). Cada
-  concreto tem o seu R$/m³; cada bitola, o seu R$/kg ou R$/barra (um calcula o outro);
-  perfis de aço e madeira, R$/kg. O que ficar em branco sai do custo, com aviso. O
-  aço é cobrado pelas barras inteiras. Os preços ficam gravados no projeto e nenhum vem
-  do programa. Não entram fôrma, mão de obra nem perdas de concreto.
+
+PRÉ-ORÇAMENTO E PREÇOS (alto da aba Quantitativo; Analisar > Preços e barra comercial)
+  O pré-orçamento já sai pronto, sem preencher nada: um quadro com lajes, vigas, pilares, fundações, escadas e
+  alvenaria nas linhas, e concreto, aço, fôrma e alvenaria nas colunas.
+  - De onde vêm os preços: SINAPI, da Caixa e do IBGE, novembro de 2026 (publicada em 11/12/2026, a mais nova em
+    29/12/2026), com desoneração da folha. Cada linha mostra o código da tabela.
+  - Estados: São Paulo e Rio de Janeiro. Em outro lugar, escolha o mais parecido e troque os preços que tiver, ou
+    "Nenhuma" para usar só os seus. Os seus não mudam ao trocar de estado.
+  - Em cinza, a referência; em preto, os seus. Digite por cima para mudar; apague para voltar à referência.
+  - Concreto: usinado e bombeado, por m³, mais o lançamento. Aço: a barra, por kg, sobre as barras inteiras
+    compradas, mais corte, dobra e montagem sobre o que fica na obra. Fôrma e alvenaria: por m², com material e mão
+    de obra; a fôrma já conta o reaproveitamento.
+  - "Aproximado": a tabela não tem o item exato, e o preço vem do mais parecido (bloco de concreto de 11,5 cm, φ32,
+    algumas treliças).
+  - Sem preço de referência: lajota cerâmica das treliçadas, conectores de punção, perfis de aço e alumínio. Ficam
+    fora do total, com aviso, até você informar.
+  - Não entram: lucro e despesas da construtora (BDI), frete, projeto, escavação, lastro, estacas, impermeabilização,
+    revestimento, acabamento, e a montagem e o escoramento das lajes treliçadas.
+  - Os preços não se atualizam sozinhos: uma tabela mais nova vem com uma versão nova do programa.
+  - Projeto antigo que já tinha preços: continua só com eles, até você escolher um estado.
 
 LISTA DE MATERIAIS E CUSTOS (Arquivo > Exportar lista de materiais e custos)
   Em Excel ou PDF, começando pelo total e abrindo aos poucos:
   1. Custo total, com tudo somado.
-  2. Por elemento: lajes, vigas, pilares, fundações, escadas e paredes.
+  2. Por elemento: lajes, vigas, pilares, fundações, escadas e alvenaria.
   3. Por material: concreto, aço, alvenaria e fôrma, e as classes de cada um (C25, CA-50...).
   4. Detalhe de cada elemento: concreto por classe (m³), aço por bitola (kg, metros e barras de 12 m),
-     fôrma e alvenaria (m²), com o preço e o custo de cada linha.
+     fôrma e alvenaria (m²), com o preço, a mão de obra e o custo de cada linha.
   5. Aço por bitola e por comprimento de corte.
   No Excel, clique nos sinais de + à esquerda para abrir cada grupo. Os preços ficam na aba "Preços", nas
   células amarelas: mude um, e a planilha inteira se atualiza. Isso não muda o preço no projeto: para isso,
   use Analisar > Preços e barra comercial, onde também estão a fôrma e a alvenaria (R$/m²).
   - Sem algum preço, o total sai sem ele, e a lista diz quantos faltam.
   - Peças que não atendem ou sem detalhamento ficam sem o aço, com aviso.
-  - Paredes: valem as lançadas por Analisar > Paredes sobre vigas a partir da 0.40.0, que guarda o tipo, a
-    altura e o desconto de vãos. As antigas ficam de fora, com aviso: aplique-as de novo.
-  - Fôrma: área de contato, sem reaproveitamento. Nas vigas, fundo e as duas laterais inteiras, sem
+  - Alvenaria: as paredes de Analisar > Paredes sobre vigas, com o tipo, a altura e o desconto de vãos. As lançadas
+    antes da 0.40.0 não guardaram o tipo: a área sai da carga, com o tipo escolhido na janela de preços.
+    Cargas permanentes digitadas à mão sobre vigas podem ser paredes ou não: o pré-orçamento diz quantos m² dariam,
+    e "Contar as cargas digitadas como alvenaria" soma ou tira.
+  - Fôrma: área de contato. Nas vigas, fundo e as duas laterais inteiras, sem
     descontar a laje. As treliçadas não levam fôrma.
-  - Não entram mão de obra, escavação, lastro, impermeabilização, revestimento nem acabamento.
+  - O que não entra: veja em Pré-orçamento e preços.
 
 CORTE DO AÇO (aba ao lado do quantitativo)
   Quantas barras inteiras comprar de cada bitola e como cortar cada uma.

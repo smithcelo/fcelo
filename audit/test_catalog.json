@@ -6810,6 +6810,46 @@
       "gtest": null,
       "criterion": "O usuário confirma a sapata inclinada, as setas, a laje biapoiada e a planilha no Excel dele",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-QTD-013-01",
+      "name": "Tabela completa",
+      "objective": "Tabela completa",
+      "type": "unitario",
+      "featureId": "QTD-013",
+      "gtest": "ReferencePrices.EveryItemHasAPriceInBothStates",
+      "criterion": "Concretos, aço, fôrmas, alvenarias e treliças têm preço nos dois estados; valores conferem com a tabela publicada; sem estado, nada é preenchido",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.41.0)"
+    },
+    {
+      "id": "T-QTD-013-02",
+      "name": "Conta à mão",
+      "objective": "Conta à mão",
+      "type": "unitario",
+      "featureId": "QTD-013",
+      "gtest": "ReferencePrices.TheBudgetIsReadyWithoutTypingAnything",
+      "criterion": "O total bate com volumes, áreas e massas vezes os preços, com a mão de obra sobre o que fica na obra",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.41.0)"
+    },
+    {
+      "id": "T-QTD-013-03",
+      "name": "Janela de preços",
+      "objective": "Janela de preços",
+      "type": "unitario",
+      "featureId": "QTD-013",
+      "gtest": "ReferencePrices.TheWindowComesFilledAndKeepsWhatIsTyped",
+      "criterion": "Vem preenchida; aceitar sem mexer não grava nada; trocar de estado mantém o digitado; apagar volta à referência",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.41.0)"
+    },
+    {
+      "id": "T-QTD-014-01",
+      "name": "Área pela carga",
+      "objective": "Área pela carga",
+      "type": "unitario",
+      "featureId": "QTD-014",
+      "gtest": "ReferencePrices.WallsWithoutTypeAreEstimatedFromTheLoad",
+      "criterion": "Carga dividida pelo peso por m² do tipo escolhido; triângulo, acidental e opção conferidos à mão",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.41.0)"
     }
   ]
 }

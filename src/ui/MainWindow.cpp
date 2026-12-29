@@ -10,6 +10,7 @@
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
 #include "ui/Pending.h"
+#include "core/concrete/Reference.h"
 #include "ui/MaterialList.h"
 #include "ui/PurchaseDialog.h"
 #include "ui/SheetExport.h"
@@ -222,7 +223,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     bottom_->addTab(cutting_, tr("Corte do aço"));
     for (auto* view : {takeoff_, cutting_}) {
         view->setOpenLinks(false);  // os atalhos abrem a janela de preços
-        connect(view, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) { link.toString() == "lista" ? void(exportMaterials()) : openPurchase(); });
+        connect(view, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) {
+            if (link.toString() == "lista") return void(exportMaterials());
+            if (link.toString() != "paredes") return openPurchase();
+            auto p = document_->purchase();
+            p.typedWalls = !p.typedWalls;
+            document_->setPurchase(p);
+        });
     }
     messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
@@ -1354,7 +1361,8 @@ void MainWindow::showTakeoff() {
     if (wanted) QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto& cuts = wanted ? document_->cutting(takeoff) : none;
     if (wanted) QGuiApplication::restoreOverrideCursor();
-    set(takeoff_, takeoffHtml(document_->model(), takeoff, document_->purchase(), cuts, true));
+    set(takeoff_, (wanted ? budgetHtml(*document_) : QString()) +
+                      takeoffHtml(document_->model(), takeoff, concrete::completed(document_->purchase(), takeoff, document_->model()), cuts, true));
     if (wanted) set(cutting_, cuttingHtml(cuts, document_->purchase(), true));
 }
 

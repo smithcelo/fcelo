@@ -220,3 +220,15 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Sapata com face inclinada: Bastos, UNESP, Sapatas de Fundação, https://wwwp.feb.unesp.br/pbastos/concreto3/Sapatas.pdf: borda de
   pelo menos h/3 e 15 cm, rampa de até 30° e mesa de pelo menos 3 cm em volta do pilar. O exemplo 1 dá 25 cm, como o programa.
   Ponta de 8φ nos ganchos da borda: escolha do programa.
+
+## Preços de referência (0.41.0)
+
+- SINAPI, Caixa e IBGE, novembro de 2026, com desoneração, São Paulo e Rio de Janeiro, lidos em 29/12/2026 em
+  https://buscadorsinapi.com.br (site independente que republica a tabela da Caixa; o portal da Caixa não abriu daqui).
+  O código de cada item está em `src/core/concrete/Reference.cpp` e na janela de preços.
+- Mês mais novo publicado: IBGE, https://ftp.ibge.gov.br/Precos_Custos_e_Indices_da_Construcao_Civil/Fasciculo_Indicadores_IBGE/sinapi_202611caderno.pdf.
+- Aproximados: bloco de concreto de 11,5 cm (média dos de 9 e 14 cm); bloco estrutural de 19 cm (composição do comum, com o bloco
+  estrutural); φ32 (coeficiente fixo da própria tabela sobre a φ12,5 e a φ16: 11,43/9,02, de um anexo do pregão 90011/2024 em
+  gov.br/inss; o mesmo relatório reproduz os preços da φ10 e da φ20; montagem da φ25); treliças diferentes da TR 12646 (pelo quilo).
+- Escolhas do programa: fôrmas de 6 usos nas lajes, vigas e pilares e de 4 usos nas fundações e escadas; montagem do aço das lajes e
+  fundações igual à de vigas e pilares; a montagem da tabela já traz alguma perda e aqui incide na massa líquida.

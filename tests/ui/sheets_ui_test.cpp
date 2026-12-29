@@ -10,6 +10,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QImage>
@@ -160,7 +161,9 @@ TEST(SheetsUi, PricesAndCutsShowInTheTabs) {
     auto* takeoff = b.w.findChild<QTextBrowser*>("takeoff");
     auto* cuts = b.w.findChild<QTextBrowser*>("cutting");
     tabs->setCurrentWidget(takeoff);
-    EXPECT_TRUE(takeoff->toPlainText().contains("informar"));
+    // Sem ninguém preencher nada: pré-orçamento com os preços de referência.
+    EXPECT_TRUE(takeoff->toPlainText().contains(QString::fromUtf8("Pré-orçamento: R$")));
+    EXPECT_FALSE(takeoff->toPlainText().contains("informar"));
     EXPECT_TRUE(takeoff->toPlainText().contains("CA-60"));
     // O atalho do preço abre a janela.
     emit takeoff->anchorClicked(QUrl("precos"));
@@ -170,6 +173,11 @@ TEST(SheetsUi, PricesAndCutsShowInTheTabs) {
     auto* materials = dialog->findChild<QTableWidget*>("purchaseMaterials");
     auto* steel = dialog->findChild<QTableWidget*>("purchaseSteel");
     ASSERT_TRUE(materials->item(0, 0)->text().contains("C25"));  // o que está em uso vem primeiro
+    // Sem a tabela, só valem os preços digitados.
+    EXPECT_EQ(materials->item(0, 1)->text(), "543,76");
+    auto* region = dialog->findChild<QComboBox*>("purchaseRegion");
+    region->setCurrentIndex(region->findData(QString()));
+    for (int r = 0; r < steel->rowCount(); ++r) EXPECT_TRUE(steel->item(r, 1)->text().isEmpty() && steel->item(r, 2)->text().isEmpty() && steel->item(r, 3)->text().isEmpty());
     materials->item(0, 1)->setText("500");
     // Preço por barra vira preço por quilo: φ5 tem 0,154 kg/m, 1,85 kg por barra.
     ASSERT_TRUE(steel->item(0, 0)->text().contains("CA-60"));

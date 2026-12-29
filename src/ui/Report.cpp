@@ -1,5 +1,7 @@
 #include "ui/Report.h"
 
+#include "core/concrete/Reference.h"
+
 #include "BuildInfo.h"
 #include "core/concrete/Takeoff.h"
 #include "core/units/Number.h"
@@ -551,7 +553,7 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
     const auto materials = doc.takeoff();
     const auto& cuts = doc.cutting(materials);
-    out += takeoffHtml(m, materials, doc.purchase(), cuts, false);
+    out += takeoffHtml(m, materials, concrete::completed(doc.purchase(), materials, m), cuts, false);
     if (!cuts.empty()) {
         out += QString("<h2>%1. Corte do aço</h2>").arg(chapter++);
         out += cuttingHtml(cuts, doc.purchase(), false);
@@ -880,7 +882,7 @@ QString resultsCsv(const Document& doc) {
     }
 
     const auto t = doc.takeoff();
-    const auto& purchase = doc.purchase();
+    const auto purchase = concrete::completed(doc.purchase(), t, m);
     title("CONCRETO E OUTROS MATERIAIS");
     line({"Material", "Volume (m3)", "Massa (t)", "Preço (R$)", "Unidade", "Custo (R$)"});
     for (const auto& item : t.materials) {

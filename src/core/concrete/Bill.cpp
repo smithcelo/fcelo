@@ -1,5 +1,6 @@
 #include "core/concrete/Bill.h"
 
+#include "core/actions/Walls.h"
 #include "core/concrete/Formulas.h"
 #include "core/materials/Material.h"
 #include "core/sections/Shapes.h"
@@ -54,7 +55,7 @@ double formOf(const stairs::StairDesign& d) {
 }
 
 const char* billPartName(BillPart p) {
-    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Paredes"};
+    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Alvenaria"};
     return names[static_cast<int>(p)];
 }
 const char* billKindName(BillKind k) {
@@ -82,7 +83,8 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         else item(part, BillKind::Other, name, name, "kg").quantity += volume * found->second.unitWeight / 9.81;
     };
     const auto form = [&](BillPart part, double area) {
-        if (area > 0) item(part, BillKind::Form, kFormName, kFormName, "m²").quantity += area;
+        const char* name = kFormNames[part == BillPart::Beams ? 1 : part == BillPart::Columns ? 2 : part == BillPart::Foundations ? 3 : part == BillPart::Stairs ? 4 : 0];
+        if (area > 0) item(part, BillKind::Form, name, name, "m²").quantity += area;
     };
     const auto studs = [&](BillPart part, const slabs::StudLayout& s) {
         if (!s.layers) return;
@@ -136,10 +138,22 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
     for (const auto& [id, d] : footings)
         if (d.ok() && d.raft)
             for (const auto& c : d.raft->columns) studs(BillPart::Foundations, c.result.studs);
+    // Sem o tipo, a área sai da carga e do peso da parede escolhida, com 2 cm de revestimento por face.
+    const auto& usual = actions::masonryTable()[static_cast<std::size_t>(std::clamp(p.wallType, 0, static_cast<int>(actions::masonryTable().size()) - 1))];
+    const std::string guessed = masonryName(p.wallType) + " (área estimada pela carga)";
     for (const auto& [id, load] : m.loads()) {
-        if (load.origin != model::LoadOrigin::Wall) continue;
+        const bool typed = load.origin == model::LoadOrigin::User && load.type == model::LoadType::Distributed && load.action == model::Action::Permanent &&
+                           load.direction == model::LoadDirection::Y && load.value <= 0 && load.valueEnd.value_or(load.value) <= 0 && !load.segments.empty() &&
+                           std::all_of(load.segments.begin(), load.segments.end(), [&](const auto& s) { return m.level(s.element); });
+        if (load.origin != model::LoadOrigin::Wall && !typed) continue;
         if (load.wall.name.empty()) {
-            ++out.unknownWalls;
+            double length = 0;
+            for (const auto& s : load.segments) length += std::abs(s.b - s.a);
+            const double area = -(load.value + load.valueEnd.value_or(load.value)) / 2 * length / usual.weight[2];
+            if (!(area > 0)) continue;
+            if (typed) ++out.typedLoads, out.typedArea += area;
+            else ++out.unknownWalls;
+            if (!typed || p.typedWalls) item(BillPart::Walls, BillKind::Masonry, guessed, guessed, "m²").quantity += area;
             continue;
         }
         double length = 0;
@@ -177,10 +191,10 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
     for (auto& [key, at] : all) {
         if (at.diameter > 0) {
             at.mass = at.quantity;
-            if (const auto found = p.steel.find(steelKey(at.diameter, at.steel)); found != p.steel.end()) at.price = found->second;
-        } else if (const auto found = p.materials.find(at.name); found != p.materials.end()) {
-            at.price = found->second;
         }
+        const auto q = at.diameter > 0 ? quoteSteel(p, steelKey(at.diameter, at.steel)) : quoteFor(p, at.name, m);
+        at.price = q.price, at.work = q.work, at.source = q.source, at.derived = q.derived, at.own = q.own, at.ownWork = q.ownWork;
+        if (!at.price) at.work.reset();  // sem o preço do material, o item fica fora do total
         if (const auto cost = at.cost()) out.total += *cost;
         else missing.insert(at.grade + "/" + at.name);
         out.items.push_back(at);

@@ -1313,8 +1313,8 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
     }
     out += cost > 0 || !missing ? "<p><b>Custo dos materiais: R$ " + money(cost) + "</b>" +
                                       (missing ? QString(", sem contar %1 item(ns) sem preço").arg(missing) : QString()) +
-                                      ". O aço é o das barras inteiras, com as sobras. Aqui não entram fôrma nem alvenaria" +
-                                      QString(links ? ": elas estão na <a href='lista'>lista de materiais e custos (Excel ou PDF)</a>.</p>" : ".</p>")
+                                      ". O aço é o das barras inteiras, com as sobras. Aqui não entram mão de obra, fôrma nem alvenaria" +
+                                      QString(links ? ": elas estão no pré-orçamento e na <a href='lista'>lista de materiais e custos (Excel ou PDF)</a>.</p>" : ".</p>")
                                 : "<p>Informe os preços para ver o custo" +
                                       QString(links ? ": <a href='precos'>preços e barra comercial</a>.</p>" : ".</p>");
 

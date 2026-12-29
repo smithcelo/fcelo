@@ -1,5 +1,7 @@
 // Lista de materiais e custos: fecha com o quantitativo, em Excel e em PDF. E as setas de apoio das lajes.
 #include "core/actions/Walls.h"
+#include "core/concrete/Reference.h"
+#include "core/slabs/Ribs.h"
 #include "core/export/Xlsx.h"
 #include "core/materials/Presets.h"
 #include "ui/MainWindow.h"
@@ -14,6 +16,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QPushButton>
 #include <QTableWidget>
@@ -24,6 +27,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <numeric>
 
 using namespace viga::ui;
@@ -95,6 +99,7 @@ struct House {
     Document& doc() { return *w.document(); }
     void prices() {
         auto p = doc().purchase();
+        p.region.clear();
         for (const auto& i : materialBill(doc()).items) {
             if (i.diameter > 0) p.steel[concrete::steelKey(i.diameter, i.steel)] = 8;
             else p.materials[i.name] = i.kind == BillKind::Concrete ? 500 : i.kind == BillKind::Form ? 60 : 90;
@@ -153,8 +158,11 @@ TEST(MaterialListUi, TotalsMatchTheTakeoffAndEveryElementIsThere) {
     EXPECT_EQ(listed, pieces);
 
     // Sem preços o total é zero, e a falta é dita; com preços, é a soma.
-    EXPECT_EQ(b.total, 0);
-    EXPECT_GT(b.unpriced, 3);
+    auto none = h.doc().purchase();
+    none.region.clear();
+    ASSERT_TRUE(h.doc().setPurchase(none));
+    EXPECT_EQ(materialBill(h.doc()).total, 0);
+    EXPECT_GT(materialBill(h.doc()).unpriced, 3);
     h.prices();
     const auto full = materialBill(h.doc());
     EXPECT_EQ(full.unpriced, 0);
@@ -176,12 +184,12 @@ TEST(MaterialListUi, ExcelAndPdfAreWrittenFromTheMenu) {
     const auto book = inside(data, "xl/workbook.xml"), brief = inside(data, "xl/worksheets/sheet1.xml"), detail = inside(data, "xl/worksheets/sheet2.xml");
     for (const char* name : {"\"Resumo\"", "\"Detalhe\"", "\"Aço\"", "\"Preços\""}) EXPECT_NE(book.find(name), std::string::npos) << name;
     // Começa pelo total; o detalhe vem recolhido e com fórmulas ligadas aos preços.
-    EXPECT_LT(brief.find("CUSTO TOTAL DA OBRA"), brief.find("Por elemento"));
+    EXPECT_LT(brief.find("CUSTO TOTAL (ESTRUTURA E ALVENARIA)"), brief.find("Por elemento"));
     EXPECT_LT(brief.find("Por elemento"), brief.find("Por material"));
     EXPECT_NE(detail.find("outlineLevel=\"3\" hidden=\"1\""), std::string::npos);
     EXPECT_NE(detail.find("<f>'Preços'!$C$"), std::string::npos);
     const QString html = materialsHtml(h.doc());
-    for (const char* text : {"Custo total da obra", "Lajes", "Vigas", "Pilares", "Paredes", "CA-50", "Alvenaria", "Aço por bitola e comprimento"})
+    for (const char* text : {"Custo total (estrutura e alvenaria)", "Lajes", "Vigas", "Pilares", "Alvenaria", "CA-50", "Alvenaria", "Aço por bitola e comprimento"})
         EXPECT_TRUE(html.contains(QString::fromUtf8(text))) << text;
     EXPECT_FALSE(html.contains("Faltam"));
     if (const char* out = std::getenv("VIGA_SHOTS")) {
@@ -193,7 +201,7 @@ TEST(MaterialListUi, ExcelAndPdfAreWrittenFromTheMenu) {
     QStringList names;
     auto* table = dialog.findChild<QTableWidget*>("purchaseMaterials");
     for (int r = 0; r < table->rowCount(); ++r) names << table->item(r, 0)->text();
-    EXPECT_TRUE(names.contains("Fôrma — por m²"));
+    for (const char* kind : {"laje", "viga", "pilar", "fundação", "escada"}) EXPECT_TRUE(names.contains(QString("Fôrma de %1 — por m²").arg(kind))) << kind;
     EXPECT_TRUE(names.contains("Bloco cerâmico, 14 cm — por m²"));
 }
 
@@ -211,7 +219,190 @@ TEST(MaterialListUi, WhatIsMissingIsSaid) {
     const QString html = materialsHtml(h.doc());
     EXPECT_TRUE(html.contains("sem detalhamento"));
     EXPECT_TRUE(html.contains("antes da versão 0.40"));
-    EXPECT_TRUE(html.contains("Faltam"));
+    // "Bloco cerâmico, 14 cm" não está na tabela de alvenarias: não ganha preço de outra.
+    EXPECT_TRUE(html.contains("Faltam 1 preço"));
+}
+
+TEST(ReferencePrices, EveryItemHasAPriceInBothStates) {
+    model::StructuralModel m;
+    for (const auto& preset : model::presetMaterials()) ASSERT_FALSE(m.putMaterial(preset));
+    concrete::Purchase p;
+    EXPECT_EQ(p.region, "SP");
+    std::map<std::string, double> last;
+    for (const char* region : {"SP", "RJ"}) {
+        p.region = region;
+        double before = 0;
+        for (const auto& [id, material] : m.materials()) {
+            const auto q = concrete::quoteFor(p, material.name, m);
+            if (!model::looksConcrete(material)) continue;
+            ASSERT_TRUE(q.price && q.work) << material.name;
+            EXPECT_GT(*q.price, before);  // mais resistente, mais caro
+            before = *q.price;
+            EXPECT_FALSE(q.source.empty());
+        }
+        for (const char* name : concrete::kFormNames) EXPECT_TRUE(concrete::quoteFor(p, name, m).price) << name;
+        for (std::size_t i = 0; i < viga::actions::masonryTable().size(); ++i) EXPECT_TRUE(concrete::quoteFor(p, concrete::masonryName(static_cast<int>(i)), m).price) << i;
+        for (const auto& truss : viga::slabs::trusses()) EXPECT_TRUE(concrete::quoteFor(p, "Treliça " + truss.name, m).price) << truss.name;
+        EXPECT_TRUE(concrete::quoteSteel(p, concrete::steelKey(0.005, 600)).work);
+        double work = 1e9;
+        for (double phi : {0.0063, 0.008, 0.010, 0.0125, 0.016}) {
+            const auto q = concrete::quoteSteel(p, concrete::steelKey(phi, 500));
+            ASSERT_TRUE(q.price && q.work) << phi;
+            EXPECT_LT(*q.work, work);  // barra fina dá mais trabalho por quilo
+            work = *q.work;
+        }
+        for (double phi : {0.020, 0.025, 0.032}) EXPECT_TRUE(concrete::quoteSteel(p, concrete::steelKey(phi, 500)).price);
+    }
+    // Alguns valores da tabela publicada, digitados de novo: C25, φ10 pronto, fôrma de viga e bloco de 14 cm.
+    p.region = "SP";
+    const auto material = [&](const char* text) {
+        for (const auto& [id, x] : m.materials())
+            if (x.name.find(text) != std::string::npos) return x.name;
+        return std::string();
+    };
+    EXPECT_NEAR(*concrete::quoteFor(p, material("C25"), m).price, 543.76, 1e-9);
+    const auto ten = concrete::quoteSteel(p, concrete::steelKey(0.010, 500));
+    EXPECT_NEAR(*ten.price + *ten.work, 9.97, 1e-9);
+    EXPECT_NEAR(*concrete::quoteFor(p, "Fôrma de viga", m).price, 143.52, 1e-9);
+    EXPECT_NEAR(*concrete::quoteFor(p, "Bloco cerâmico vazado (vedação), 14 cm, revestimento 2 cm por face", m).price, 91.35, 1e-9);
+    p.region = "RJ";
+    EXPECT_NEAR(*concrete::quoteFor(p, material("C25"), m).price, 595.92, 1e-9);
+    EXPECT_NEAR(*concrete::quoteFor(p, "Bloco cerâmico vazado (vedação), 14 cm", m).price, 97.04, 1e-9);
+    // Aço de perfil não está na tabela; sem estado, nada está.
+    EXPECT_FALSE(concrete::quoteFor(p, material("A36"), m).price);
+    p.region.clear();
+    EXPECT_FALSE(concrete::quoteFor(p, material("C25"), m).price);
+    // O preço único de fôrma de um projeto antigo vale para todas.
+    p.materials[concrete::kFormName] = 60;
+    EXPECT_NEAR(*concrete::quoteFor(p, "Fôrma de pilar", m).price, 60, 1e-9);
+}
+
+TEST(ReferencePrices, TheBudgetIsReadyWithoutTypingAnything) {
+    House h;
+    auto m = h.doc().model();
+    std::vector<int> low;
+    for (const auto& [id, e] : m.elements())
+        if (m.level(id) && m.point3d(e.start).z < 4) low.push_back(id);
+    ASSERT_TRUE(viga::actions::applyWalls(m, low, {1900, 0, 0.2, concrete::masonryName(2) + ", revestimento 2 cm por face"}).errors.empty());
+    h.doc().restore(m);
+    ASSERT_TRUE(h.doc().analyze());
+    const auto t = h.doc().takeoff();
+    const auto b = materialBill(h.doc());
+    EXPECT_EQ(b.unpriced, 0);
+    // À mão: concreto com lançamento; fôrmas de 72, 72 e 43,2 m²; 60 m² de parede; aço comprado mais a montagem do que fica.
+    double expected = t.volume * (543.76 + 56.79) + 72 * 49.02 + 72 * 143.52 + 43.2 * 80.24 + 60 * 91.35;
+    const std::map<int, std::array<double, 2>> steel{{50, {6.33, 14.21}}, {63, {7.06, 12.72}}, {80, {7.10, 11.48}}, {100, {6.69, 9.97}}, {125, {5.80, 8.25}}, {160, {5.80, 7.86}}, {200, {6.69, 8.83}}};
+    for (const auto& g : h.doc().cutting(t)) {
+        const auto& [bar, placed] = steel.at(concrete::steelKey(g.diameter, g.grade).first);
+        for (const auto& s : t.steel)
+            if (concrete::steelKey(s.diameter, s.grade) == concrete::steelKey(g.diameter, g.grade)) expected += g.boughtMass * bar + s.mass * (placed - bar);
+    }
+    EXPECT_NEAR(b.total, expected, 0.01);
+    const QString html = materialsHtml(h.doc()), top = budgetHtml(h.doc());
+    EXPECT_TRUE(html.contains("SINAPI, novembro de 2026") && html.contains("São Paulo"));
+    EXPECT_FALSE(html.contains("Faltam"));
+    EXPECT_TRUE(top.contains("Pré-orçamento: R$") && top.contains("Alvenaria"));
+    // O arquivo do projeto não ganha nada: a tabela é do programa.
+    auto rio = h.doc().purchase();
+    rio.region = "RJ";
+    ASSERT_TRUE(h.doc().setPurchase(rio));
+    EXPECT_GT(materialBill(h.doc()).total, b.total);
+}
+
+TEST(ReferencePrices, WallsWithoutTypeAreEstimatedFromTheLoad) {
+    House h;
+    auto m = h.doc().model();
+    for (const auto& [id, load] : std::map(m.loads()))
+        if (load.origin == model::LoadOrigin::Wall) m.remove({}, {}, {id});
+    int beam = 0;
+    for (const auto& [id, e] : m.elements())
+        if (!beam && m.level(id)) beam = id;
+    h.doc().restore(m);
+    ASSERT_TRUE(h.doc().analyze());
+    const auto area = [&] {
+        double out = 0;
+        for (const auto& i : materialBill(h.doc()).items) out += i.part == BillPart::Walls ? i.quantity : 0;
+        return out;
+    };
+    // Sem parede, a linha da alvenaria continua lá, com a explicação.
+    EXPECT_EQ(area(), 0);
+    EXPECT_TRUE(materialsHtml(h.doc()).contains("Nenhuma parede foi lançada"));
+    EXPECT_TRUE(budgetHtml(h.doc()).contains(">Alvenaria<"));
+    // Parede antiga: 4,75 kN/m em 4 m, com 1,9 kN/m², dão 10 m².
+    model::Load old;
+    old.type = model::LoadType::Distributed, old.value = -4750, old.origin = model::LoadOrigin::Wall;
+    ASSERT_FALSE(m.addLoadOnElement(old, beam, 0, m.length(beam)));
+    const double wall = 4.75 * m.length(beam) / 1.9;
+    // Carga digitada em triângulo, de 0 a 3,8 kN/m: média de 1,9, um m² por metro. A acidental não é parede.
+    model::Load typed = old, live = old;
+    typed.origin = live.origin = model::LoadOrigin::User, typed.value = 0, typed.valueEnd = -3800, live.action = model::Action::Live;
+    ASSERT_FALSE(m.addLoadOnElement(typed, beam, 0, m.length(beam)));
+    ASSERT_FALSE(m.addLoadOnElement(live, beam, 0, m.length(beam)));
+    h.doc().restore(m);
+    ASSERT_TRUE(h.doc().analyze());
+    EXPECT_NEAR(area(), wall, 1e-9);
+    const auto b = materialBill(h.doc());
+    EXPECT_EQ(b.unknownWalls, 1);
+    EXPECT_EQ(b.typedLoads, 1);
+    EXPECT_NEAR(b.typedArea, m.length(beam), 1e-9);
+    auto p = h.doc().purchase();
+    p.typedWalls = true;
+    ASSERT_TRUE(h.doc().setPurchase(p));
+    EXPECT_NEAR(area(), wall + m.length(beam), 1e-9);
+    EXPECT_TRUE(budgetHtml(h.doc()).contains("href='paredes'"));
+    p.wallType = 3;  // 19 cm: 2,3 kN/m²
+    ASSERT_TRUE(h.doc().setPurchase(p));
+    EXPECT_NEAR(area(), (wall + m.length(beam)) * 1.9 / 2.3, 1e-9);
+}
+
+TEST(ReferencePrices, TheWindowComesFilledAndKeepsWhatIsTyped) {
+    House h;
+    const auto text = [](QTableWidget* t, int r, int c) { return t->item(r, c)->text(); };
+    const auto close = [](PurchaseDialog& d) { d.findChild<QDialogButtonBox*>("purchaseButtons")->button(QDialogButtonBox::Ok)->click(); };
+    const concrete::Purchase untouched = h.doc().purchase();
+    {
+        PurchaseDialog dialog(&h.doc());
+        dialog.show();
+        auto* materials = dialog.findChild<QTableWidget*>("purchaseMaterials");
+        auto* steel = dialog.findChild<QTableWidget*>("purchaseSteel");
+        EXPECT_EQ(text(materials, 0, 1), "543,76");
+        EXPECT_EQ(text(materials, 0, 2), "56,79");
+        for (int r = 0; r < steel->rowCount(); ++r)
+            for (int c = 1; c < 4; ++c) EXPECT_FALSE(text(steel, r, c).isEmpty()) << r << c;
+        // Todos os concretos e todas as alvenarias, usados ou não.
+        QStringList named;
+        for (int r = 0; r < materials->rowCount(); ++r)
+            if (!text(materials, r, 1).isEmpty()) named << text(materials, r, 0);
+        for (const char* fck : {"C20", "C25", "C30", "C35", "C40", "C45", "C50"}) EXPECT_EQ(named.filter(fck).size(), 1) << fck;
+        EXPECT_GE(named.filter("Bloco").size(), static_cast<int>(viga::actions::masonryTable().size()));
+        shot(&dialog, "precos_prontos");
+        close(dialog);
+    }
+    EXPECT_TRUE(h.doc().purchase() == untouched);  // só abrir e aceitar não grava nada
+    {
+        PurchaseDialog dialog(&h.doc());
+        auto* materials = dialog.findChild<QTableWidget*>("purchaseMaterials");
+        auto* steel = dialog.findChild<QTableWidget*>("purchaseSteel");
+        auto* region = dialog.findChild<QComboBox*>("purchaseRegion");
+        materials->item(0, 1)->setText("510");
+        steel->item(1, 3)->setText("4");
+        region->setCurrentIndex(region->findData("RJ"));
+        EXPECT_EQ(text(materials, 0, 1), "510,00");   // o digitado fica
+        EXPECT_EQ(text(materials, 0, 2), "60,47");  // o resto muda de estado
+        EXPECT_EQ(text(steel, 1, 1), "8,78");
+        EXPECT_EQ(text(steel, 1, 3), "4,00");
+        steel->item(1, 1)->setText("8,780");  // escrever o mesmo preço não é mudar
+        materials->item(0, 2)->setText("");  // apagar volta à referência
+        EXPECT_EQ(text(materials, 0, 2), "60,47");
+        close(dialog);
+    }
+    const auto& p = h.doc().purchase();
+    EXPECT_EQ(p.region, "RJ");
+    EXPECT_EQ(p.materials.size(), 1u);
+    EXPECT_NEAR(p.materials.begin()->second, 510, 1e-9);
+    EXPECT_TRUE(p.work.empty() && p.steel.empty());
+    EXPECT_EQ(p.steelWork.size(), 1u);
+    EXPECT_TRUE(materialsHtml(h.doc()).contains("usam o preço informado no projeto"));
 }
 
 TEST(Xlsx, IsAWellFormedZipWithTheRightChecksums) {

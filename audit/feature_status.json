@@ -3840,6 +3840,36 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "QTD-013",
+      "name": "Preços de referência prontos (SP e RJ)",
+      "description": "Pré-orçamento sem preencher nada, com a tabela SINAPI de novembro de 2026; os preços do usuário valem mais.",
+      "category": "Quantitativo",
+      "introducedIn": "0.41.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-013-01",
+        "T-QTD-013-02",
+        "T-QTD-013-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "QTD-014",
+      "name": "Alvenaria sem tipo e cargas digitadas",
+      "description": "Área estimada pela carga; as cargas digitadas só contam se o usuário pedir.",
+      "category": "Quantitativo",
+      "introducedIn": "0.41.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-014-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
