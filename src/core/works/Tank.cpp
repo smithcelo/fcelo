@@ -364,7 +364,7 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
                     view = 0;
                     for (const double s : {1.0, -1.0}) {
                         const double x = s > 0 ? (side ? off : t.wall - off) : wy - (side ? off : t.wall - off);
-                        lines.push_back({{x + s * h0, cover}, {x, cover}, {x, outer - cover}, {x + s * h1, outer - cover}});
+                        lines.push_back({{x + s * h0, cover}, {x, cover}, {x, outer - cover}, {x + (t.covered || side ? s : -s) * h1, outer - cover}});  // sem tampa, dobra para dentro da parede
                     }
                 } else if (!wall) {
                     view = 0;
@@ -409,18 +409,26 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
 }
 
 bool suggestTank(Tank& t, const Concrete& c, const Factors& factors) {
+    const auto up = [](double v) { return std::ceil(v * 20 - 1e-6) / 20; };
     double best = 1e300;
     Tank chosen = t;
-    for (double wall = 0.15; wall <= 0.60 + 1e-9; wall += 0.05)
-        for (double bottom = std::max(0.15, wall - 0.05); bottom <= 0.80 + 1e-9; bottom += 0.05) {
+    int worse = 0;
+    // De 15 cm ou 1/17 da altura para cima: mais fina, a parede até passa, mas com aço demais para concretar bem.
+    for (double wall = std::max(0.15, up(t.height / 17)); wall <= 0.80 + 1e-9 && worse < 2; wall += 0.05) {
+        double here = 1e300;
+        for (double bottom = std::max(0.15, wall - 0.05); bottom <= 1.0 + 1e-9; bottom += 0.05) {
             Tank one = t;
             one.wall = wall, one.bottom = bottom;
-            const double volume = tankWeight(one, 1);
-            if (volume * 500 > best) break;
+            if (one.covered) one.lid = std::max(one.lid, std::ceil(std::min(t.lx, t.ly) / 35 * 100 - 1e-6) / 100);
+            if (tankWeight(one, 1) * 500 > best) break;
             const WorkDesign d = designTank(one, c, factors);
             if (!d.ok()) continue;
-            if (const double cost = d.volume * 500 + d.steelMass * 10; cost < best) best = cost, chosen = one;
+            here = d.volume * 500 + d.steelMass * 10;
+            if (here < best) best = here, chosen = one, worse = -1;
+            break;  // mais fundo só encarece
         }
+        if (best < 1e299) ++worse;
+    }
     if (best > 1e299) return false;
     t = chosen;
     return true;

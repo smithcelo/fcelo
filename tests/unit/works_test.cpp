@@ -4,6 +4,7 @@
 #include "core/works/Box.h"
 #include "core/works/Common.h"
 #include "core/works/Earth.h"
+#include "core/works/Fields.h"
 #include "core/works/Retaining.h"
 #include "core/works/TankAnalysis.h"
 #include "core/works/WorkDesign.h"
@@ -377,6 +378,62 @@ TEST(TankDesign, SteelCarriesMomentAndPull) {
         }
     }
     EXPECT_NEAR(serviceStress(h, d, 5e-4, 0, 100e3, 24e9), 100e3 / 2 / 5e-4, 1) << "tração pura: metade em cada face";
+}
+
+// Medidas ao acaso: nada de número inválido, e toda barra do desenho fica dentro do concreto.
+TEST(WorksStress, RandomPiecesNeverBreakTheRules) {
+    unsigned seed = 12345;
+    const auto random = [&seed](double low, double high) {
+        seed = seed * 1664525u + 1013904223u;
+        return low + (high - low) * (seed >> 8) / 16777216.0;
+    };
+    for (int kind = 0; kind < 3; ++kind) {
+        int valid = 0;
+        for (int i = 0; i < (kind == 1 ? 150 : 3000); ++i) {
+            model::Work w;
+            if (kind == 1) w.data = model::Tank{};
+            if (kind == 2) w.data = model::Corbel{};
+            for (auto& field : fieldsOf(w)) {
+                if (random(0, 1) < 0.4 || field.key == "phi") continue;
+                if (auto* const* flag = std::get_if<bool*>(&field.at)) **flag = random(0, 1) < 0.5;
+                else if (auto* const* choice = std::get_if<int*>(&field.at)) **choice = std::max(field.choices.front().empty() ? 1 : 0, static_cast<int>(random(0, static_cast<double>(field.choices.size()) - 0.001)));
+                else if (double& v = **std::get_if<double*>(&field.at); v > 0) v *= std::exp(random(-0.6, 0.6));
+                else if (field.unit == "m" || field.unit == "cm") v = random(0, 1.2);
+            }
+            if (!model::workError(w).empty()) continue;
+            ++valid;
+            Concrete c;
+            c.cover = w.cover, c.modulus = 25e9;
+            const auto d = std::visit([&](const auto& data) {
+                using T = std::decay_t<decltype(data)>;
+                if constexpr (std::is_same_v<T, RetainingWall>) return designWall(data, c);
+                else if constexpr (std::is_same_v<T, Tank>) return designTank(data, c);
+                else return designCorbel(data, c);
+            }, w.data);
+            ASSERT_GT(d.volume, 0);
+            ASSERT_TRUE(std::isfinite(d.steelMass));
+            for (const auto& check : d.checks) ASSERT_TRUE(std::isfinite(check.value) && std::isfinite(check.limit)) << check.name;
+            if (!d.ok()) continue;
+            for (const auto& bar : d.bars) {
+                ASSERT_GT(bar.count, 0) << bar.label;
+                ASSERT_GT(bar.length, 0.05) << bar.label;
+                if (bar.view < 0) continue;
+                const auto inside = [&](const works::Point& p) {
+                    bool in = false;
+                    for (const auto& line : d.views[static_cast<std::size_t>(bar.view)].outlines)
+                        for (std::size_t a = 0, b = line.size() - 1; a < line.size(); b = a++)
+                            if ((line[a].y > p.y) != (line[b].y > p.y) && p.x < (line[b].x - line[a].x) * (p.y - line[a].y) / (line[b].y - line[a].y) + line[a].x) in = !in;
+                    return in;
+                };
+                for (const auto& line : bar.lines)
+                    for (std::size_t j = 1; j < line.size(); ++j)
+                        for (int t = 0; t <= 10; ++t)
+                            ASSERT_TRUE(inside({line[j - 1].x + (line[j].x - line[j - 1].x) * t / 10, line[j - 1].y + (line[j].y - line[j - 1].y) * t / 10})) << d.name << " " << bar.label;
+                for (const auto& q : bar.dots) ASSERT_TRUE(inside(q)) << bar.label;
+            }
+        }
+        EXPECT_GT(valid, 30) << kind;
+    }
 }
 
 TEST(TankDesign, CommonTanksCloseAndReportFailures) {

@@ -7892,6 +7892,16 @@
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
     },
     {
+      "id": "T-OBR-001-07",
+      "name": "Milhares de peças ao acaso",
+      "objective": "Milhares de peças ao acaso",
+      "type": "validacao_estrutural",
+      "featureId": "OBR-001",
+      "gtest": "WorksStress.RandomPiecesNeverBreakTheRules",
+      "criterion": "Nenhum número inválido e nenhuma barra fora do concreto",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
       "id": "T-OBR-002-01",
       "name": "Muro na janela",
       "objective": "Muro na janela",

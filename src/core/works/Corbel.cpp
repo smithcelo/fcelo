@@ -23,6 +23,8 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     }
     const auto p = paramsOf(c, 0);
     const double cover = c.cover, area = b.reach * (b.height + b.edge) / 2;
+    out.volume = area * b.width;
+    out.form = 2 * area + b.width * (b.edge + std::hypot(b.reach, b.height - b.edge));
     const double own = area * b.width * c.weight;
     out.dead = b.dead + own, out.live = b.live;
     const double vertical = b.dead + b.live, sideways = b.share ? 0.2 * vertical : b.horizontal;
@@ -196,8 +198,6 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     lower.shape = lower.lines.front(), lower.length = lengthOf(lower.shape);
     out.bars.push_back(lower);
 
-    out.volume = area * b.width;
-    out.form = 2 * area + b.width * (b.edge + std::hypot(b.reach, b.height - b.edge));
     out.notes.push_back("O pilar precisa ser calculado com a força fora do eixo dele: " + centimetres(a + hc / 2) + " cm até o centro do pilar.");
     if (b.share) out.notes.push_back("Força horizontal de 20% da vertical, por falta de um valor. Com apoio rígido ou soldado ela é maior: informe a de projeto.");
     if (b.joint) out.notes.push_back("Consolo concretado depois do pilar: as barras têm de atravessar a junta já ancoradas, e a junta precisa ser " + std::string(b.joint == 1 ? "rugosa (rugosidade de 5 mm)." : "limpa."));

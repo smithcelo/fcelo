@@ -347,7 +347,7 @@ WorkDesign designWall(const RetainingWall& w, const Concrete& c, const Factors& 
         bar("horizontal, lado da terra", across, rows, {}, stack(true));
         bar("horizontal, face livre", across, rows, {}, stack(false));
         // Base: de ponta a ponta, com as pontas dobradas.
-        const double hook = std::max(0.10, w.base - 2 * cover - 0.02);
+        const double hook = std::min(std::max(0.10, w.base - 2 * cover - 0.02), w.base - 2 * cover - 0.01);
         const Mesh none = pick(std::max(concrete::minimumRatio(c.fck) * w.base / 2, 0.9e-4), 0.20, 0, 0.0063, 0.0125);
         const Mesh under = toe ? toe : none, over = heel ? heel : none;
         const double y0 = cover + under.diameter / 2, y1 = w.base - cover - over.diameter / 2;
