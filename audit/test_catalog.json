@@ -7110,6 +7110,26 @@
       "gtest": null,
       "criterion": "O usuário confirma que o arquivo dele abre e que os números batem com os do Robot",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.0)"
+    },
+    {
+      "id": "T-DIST-002-01",
+      "name": "Só o que é do programa",
+      "objective": "Só o que é do programa",
+      "type": "distribuicao",
+      "featureId": "DIST-002",
+      "gtest": null,
+      "criterion": "Sem arquivos de desenvolvimento; todo .exe e .dll de terceiros com assinatura válida",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.1)"
+    },
+    {
+      "id": "T-DIST-002-02",
+      "name": "Exame rigoroso do Defender",
+      "objective": "Exame rigoroso do Defender",
+      "type": "distribuicao",
+      "featureId": "DIST-002",
+      "gtest": null,
+      "criterion": "Depois de acusar o arquivo de teste dos antivírus, o Defender não acusa nenhum arquivo do pacote",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.1)"
     }
   ]
 }

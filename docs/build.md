@@ -19,5 +19,11 @@ Para registrar as execuções na auditoria, com o código já commitado:
 
 Com `--audit-dir`, os testes também gravam `audit/evidence/validacao.md`.
 
-O pacote para Windows é gerado por `.github/workflows/windows.yml`, que só o publica se a
-varredura do Microsoft Defender não encontrar ameaças.
+O pacote para Windows é gerado por `.github/workflows/windows.yml`, que só o publica se:
+
+- não houver arquivo de desenvolvimento dentro dele, e todo programa de terceiros tiver assinatura válida;
+- o Microsoft Defender não acusar nada (`tools/ci/defender.ps1`): com a proteção em tempo real e a consulta à
+  nuvem ligadas, depois de provar que enxerga o arquivo de teste dos antivírus, arquivo por arquivo e no ZIP.
+
+Isso não garante que o Defender de outro computador concorde: `SIGMA.exe` não tem assinatura digital, e um programa
+novo e sem assinatura pode ser barrado por suspeita automática (nomes terminados em `!ml`).

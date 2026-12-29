@@ -102,6 +102,34 @@ jobs:
           build/Release/audit_tool.exe record audit T-APP-004-02 $result "GitHub Actions windows-2022" "$env:RUN_URL" "sigma R=$($c.R) G=$($c.G) B=$($c.B); fundo R=$($f.R) G=$($f.G) B=$($f.B)"
           if ($result -ne 'PASS') { exit 1 }
 
+      - name: Conferir o conteúdo do pacote
+        id: conteudo
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Nada de ferramenta de desenvolvimento, e todo programa de terceiros com assinatura válida.
+          $arquivos = Get-ChildItem dist -Recurse -File
+          $raiz = (Resolve-Path dist/SIGMA).Path
+          $sobra = $arquivos | Where-Object { $_.Extension -in '.h', '.hpp', '.lib', '.pdb', '.cmake', '.pc', '.exp', '.obj' -or $_.FullName -notlike "$raiz\*" }
+          $semAssinatura = $arquivos | Where-Object { $_.Extension -in '.exe', '.dll' -and $_.FullName -ne "$raiz\SIGMA.exe" -and
+            (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' }
+          Write-Output "Arquivos: $($arquivos.Count)"
+          $sobra + $semAssinatura | ForEach-Object { Write-Output "NAO DEVERIA ESTAR AQUI: $($_.FullName)" }
+          $result = if ($arquivos.Count -and -not $sobra -and -not $semAssinatura) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-DIST-002-01 $result "GitHub Actions windows-2022" "$env:RUN_URL" "$($arquivos.Count) arquivos; a mais: $(@($sobra).Count); de terceiros sem assinatura: $(@($semAssinatura).Count)"
+          if ($result -ne 'PASS') { exit 1 }
+
+      - name: Exame rigoroso do Defender, arquivo por arquivo
+        id: exame
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tools/ci/defender.ps1 -Preparar -Alvos (Get-ChildItem dist -Recurse -File).FullName
+          $code = $LASTEXITCODE
+          $result = if ($code -eq 0) { 'PASS' } else { 'FAIL' }
+          build/Release/audit_tool.exe record audit T-DIST-002-02 $result "GitHub Actions windows-2022" "$env:RUN_URL" "$(Get-Content "$env:RUNNER_TEMP/defender.txt")"
+          if ($result -ne 'PASS') { exit 1 }
+
       - name: Atualizar e conferir a auditoria
         if: always()
         run: |
@@ -111,20 +139,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (Test-Path dist/SIGMA) { Copy-Item -Recurse audit dist/SIGMA/audit }
 
+      # O que se publica, já com a auditoria dentro e no mesmo formato do download.
       - name: Verificar o pacote com o Microsoft Defender
         id: defender
         run: |
-          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          try { Update-MpSignature -ErrorAction Stop } catch { Write-Output "Assinaturas nao atualizadas: $_" }
-          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          Compress-Archive dist/SIGMA "$env:RUNNER_TEMP/SIGMA-windows.zip" -Force
           Get-FileHash dist/SIGMA/SIGMA.exe -Algorithm SHA256 | Format-List Hash
-          & $mp -Scan -ScanType 3 -File "$pwd\dist" -DisableRemediation
-          $code = $LASTEXITCODE
-          Write-Output "DEFENDER_EXIT=$code"
-          if ($code -ne 0) { exit 1 }
+          tools/ci/defender.ps1 -Alvos "$pwd\dist", "$env:RUNNER_TEMP\SIGMA-windows.zip"
+          if ($LASTEXITCODE) { exit 1 }
 
       - uses: actions/upload-artifact@v4
-        if: always() && steps.defender.outcome != 'failure'   # pacote reprovado não é publicado
+        # Pacote reprovado, ou com arquivo que não é do programa, não é publicado.
+        if: always() && steps.defender.outcome != 'failure' && steps.exame.outcome != 'failure' && steps.conteudo.outcome != 'failure'
         with:
           name: SIGMA-windows
           path: dist/

@@ -4013,6 +4013,21 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "DIST-002",
+      "name": "Pacote limpo e examinado",
+      "description": "O download só leva o que é do programa e passa pelo Defender com a nuvem ligada.",
+      "category": "Distribuição",
+      "introducedIn": "0.43.1",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIST-002-01",
+        "T-DIST-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.43.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.43.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,6 +85,7 @@ if(VIGA_BUILD_TESTS)
   find_package(GTest QUIET)
   if(NOT GTest_FOUND)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)  # senão os arquivos dele vão para o pacote
     FetchContent_Declare(googletest
       URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz)
     FetchContent_MakeAvailable(googletest)
