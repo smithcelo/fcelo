@@ -208,6 +208,70 @@ concrete::ColumnDesign Document::columnWith(const model::StructuralModel& m, con
     return none;
 }
 
+// Viga de pavimento-tipo: os esforços da mesma viga nos outros pisos entram como mais combinações, e
+// a armadura sai para o pior deles. A flecha continua sendo a de cada piso.
+template <class R>
+struct Document::Borrowed {
+    std::list<R> store;  // endereços que não mudam
+    std::vector<concrete::LoadCase<R>> cases;
+    concrete::ServiceLoads<R> service;
+};
+
+template <class R>
+Document::Borrowed<R> Document::borrow(const model::StructuralModel& m, const concrete::BeamDetail& detail,
+                                       const std::vector<concrete::LoadCase<R>>& cases, const concrete::ServiceLoads<R>& service) const {
+    Borrowed<R> out{{}, cases, service};
+    if (m.floorTypes().empty()) return out;
+    for (const auto& twin : building::twins(m, detail.elements)) {
+        // As barras da viga e as que cruzam com ela, com os números deste piso.
+        std::map<int, int> same;
+        for (std::size_t i = 0; i < twin.bars.size(); ++i) same[twin.bars[i]] = detail.elements[i];
+        for (int bar : detail.elements)
+            for (int node : {m.elements().at(bar).start, m.elements().at(bar).end})
+                for (int other : m.elementsOf(node)) {
+                    if (!m.level(other) || std::any_of(same.begin(), same.end(), [other](const auto& s) { return s.second == other; })) continue;
+                    for (const auto& pair : building::twins(m, {other}))
+                        if (std::abs(pair.z - twin.z) < 1e-6) same[pair.bars.front()] = other;
+                }
+        const auto take = [&](const std::vector<concrete::LoadCase<R>>& from, std::vector<concrete::LoadCase<R>>& to) {
+            const QString floor = tr("piso %1").arg(QString::number(twin.z, 'f', 2).replace('.', ','));
+            const std::vector<concrete::LoadCase<R>> source = from;  // "to" pode ser a mesma lista
+            for (const auto& c : source) {
+                R& part = out.store.emplace_back();
+                part.rigidJoints = c.results->rigidJoints;
+                for (const auto& [there, here] : same) {
+                    const auto& all = c.results->pieces;  // em ordem de elemento
+                    auto at = std::lower_bound(all.begin(), all.end(), there, [](const auto& piece, int id) { return piece.element < id; });
+                    for (; at != all.end() && at->element == there; ++at) {
+                        part.pieces.push_back(*at);
+                        part.pieces.back().element = here;
+                    }
+                }
+                to.push_back({&part, c.factor, (c.name.empty() ? floor : QString::fromStdString(c.name) + " (" + floor + ")").toStdString()});
+            }
+        };
+        take(cases, out.cases);
+        take(service.crack, out.service.crack);
+    }
+    return out;
+}
+
+void Document::evenTwins() {
+    if (project_.model.floorTypes().empty()) return;
+    const auto& m = project_.model;
+    for (auto& [id, design] : designs_) {
+        if (!m.details().count(id) || !design.errors.empty()) continue;
+        auto least = design.most;
+        for (const auto& twin : building::twins(m, m.details().at(id).elements))
+            if (const auto other = designs_.find(m.detailOf(twin.bars.front())); other != designs_.end())
+                for (std::size_t face = 0; face < 2; ++face)
+                    if (const int most = other->second.most[face]; most > 0) least[face] = least[face] > 0 ? std::min(least[face], most) : most;
+        if (least == design.most) continue;
+        auto tight = designWith(m, m.details().at(id), 1, least);
+        if (tight.ok() || !design.ok()) design = std::move(tight);
+    }
+}
+
 concrete::Design Document::designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch,
                                       std::array<int, 2> most) const {
     concrete::Design none;
@@ -219,17 +283,14 @@ concrete::Design Document::designWith(const model::StructuralModel& m, const con
         loads.stretch = stretch;
         return loads;
     };
-    if (combined_ && results_) 
-        return concrete::design(m, designCases<solver::Results>(), detail, service(serviceLoads<solver::Results>()), most);
-    if (combined_ && spatial_) 
-        return concrete::design(m, designCases<solver::Results3d>(), detail, service(serviceLoads<solver::Results3d>()), most);
-    // Um conjunto só, com o γf do detalhamento.
-    if (results_)
-        return concrete::design(m, {{&*results_, detail.params.gammaF, {}}}, detail,
-                                service(serviceLoads<solver::Results>()), most);
-    if (spatial_)
-        return concrete::design(m, {{&*spatial_, detail.params.gammaF, {}}}, detail,
-                                service(serviceLoads<solver::Results3d>()), most);
+    // Sem combinações, um conjunto só, com o γf do detalhamento.
+    const auto run = [&]<class R>(const R& single) {
+        const auto cases = combined_ ? designCases<R>() : std::vector<concrete::LoadCase<R>>{{&single, detail.params.gammaF, {}}};
+        const auto all = borrow<R>(m, detail, cases, service(serviceLoads<R>()));
+        return concrete::design(m, all.cases, detail, all.service, most);
+    };
+    if (results_) return run(*results_);
+    if (spatial_) return run(*spatial_);
     none.errors.push_back("Não há resultados para esta viga: calcule a estrutura.");
     return none;
 }
@@ -350,7 +411,7 @@ bool Document::applySections(const std::vector<std::pair<concrete::BeamDetail, s
         own.barsB = own.barsH = 0;
         if (const auto error = next.setDetail(own)) return refuse(*error);
     }
-    return commit(next, tr("Aplicar seções sugeridas")) && analyze();
+    return commit(next, tr("Aplicar seções sugeridas"), true) && analyze();
 }
 
 std::map<int, model::Footing> Document::standardFootings(const QSet<int>& ids, int types) {
@@ -482,6 +543,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
                 }));
             for (auto& r : running) r.get();
         }
+        evenTwins();
         mergeBeamDeflections();
     }
     emit resultsChanged();
@@ -1650,7 +1712,7 @@ void Document::restore(const model::StructuralModel& m) {
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     project_.model = m;
     footingDesigns_.reset();
-    shownNodes_.reset(), hidden_.reset(), views_.reset();
+    shownNodes_.reset(), hidden_.reset(), views_.reset(), lines_.reset(), positions_.reset();
     // Um conjunto que deixou de existir não pode continuar escondendo, nem deixar a tela vazia.
     if (hidingAny()) {
         QSet<QString> alive;
@@ -1695,17 +1757,25 @@ void Document::adopt(const persistence::Project& project) {
 
 bool Document::applyStudy(const model::StructuralModel& from, const model::StructuralModel& to) {
     if (!(from == project_.model)) return refuse("O projeto mudou depois do estudo: rode o estudo de novo.");
-    return commit(to, tr("Aplicar otimização do prédio")) && analyze();
+    return commit(to, tr("Aplicar otimização do prédio"), true) && analyze();
 }
 
-bool Document::commit(const model::StructuralModel& next, const QString& text) {
-    if (next == project_.model) return true;
+bool Document::commit(const model::StructuralModel& given, const QString& text, bool solution) {
+    if (given == project_.model) return true;
+    auto next = given;
+    const auto settled = building::settleColumns(project_.model, next, !solution);
+    const auto synced = next.floorTypes().empty() ? building::Synced{} : building::syncFloors(project_.model, next);
     const auto before = hidingAny() ? std::optional(project_.model) : std::nullopt;
     const auto lost = project_.model.footings().size() > next.footings().size() &&
                       project_.model.supports().size() > next.supports().size();
     undo_.push(new Snapshot(this, project_.model, next, text));
     if (before) reveal(*before);
     if (lost) emit message(tr("A sapata saiu junto com o apoio."));
+    if (settled.changed) emit message(tr("%1 trecho(s) de pilar vinculado acompanharam a seção de baixo.").arg(settled.changed));
+    if (settled.released) emit message(tr("%1 trecho(s) de pilar ficaram com seção própria; os de cima seguem a partir deles.").arg(settled.released));
+    if (synced.floors) emit message(tr("Pavimento-tipo: a mudança foi repetida em %1 piso(s).").arg(synced.floors));
+    for (const auto& note : synced.notes) emit message(QString::fromStdString(note));
+    for (const auto& problem : synced.problems) emit message(tr("Pavimento-tipo: %1.").arg(QString::fromStdString(problem)));
     return true;
 }
 
@@ -2068,6 +2138,143 @@ bool Document::setDetail(const concrete::BeamDetail& detail) {
     auto columns = columns_;
     if (!commit(next, tr("Detalhamento"))) return false;
     if (had && !solved()) analyzeAgain(before, std::move(beams), std::move(columns));
+    return true;
+}
+
+const std::vector<building::ColumnLine>& Document::columnLines() const {
+    if (!lines_) lines_ = building::columnLines(project_.model);
+    return *lines_;
+}
+
+const std::vector<building::Position>& Document::columnPositions() const {
+    if (!positions_) positions_ = building::positions(project_.model, columnLines());
+    return *positions_;
+}
+
+const building::ColumnLine* Document::columnLine(int bar) const {
+    for (const auto& line : columnLines())
+        if (std::find(line.bars.begin(), line.bars.end(), bar) != line.bars.end()) return &line;
+    return nullptr;
+}
+
+bool Document::setStretch(const QSet<int>& columns, double z, int section, bool carry) {
+    auto next = project_.model;
+    if (section) section = adoptSection(next, section);
+    int count = 0;
+    for (const auto& line : columnLines()) {
+        const auto* stretch = columns.contains(line.bars.front()) ? line.at(z) : nullptr;
+        if (!stretch || (!section && stretch == &line.stretches.front())) continue;
+        ++count;
+        const auto first = static_cast<std::size_t>(std::find(line.bars.begin(), line.bars.end(), stretch->bars.front()) - line.bars.begin());
+        const std::size_t above = first + stretch->bars.size();
+        if (carry) building::linkEqual(next, line, above);
+        else if (above < line.bars.size()) next.setFollow(line.bars[above], false);
+        for (std::size_t i = first; i < line.bars.size(); ++i) {
+            const int bar = line.bars[i];
+            if (i < above) {
+                next.setFollow(bar, i > first || !section);
+                if (section)
+                    if (const auto error = next.assign({bar}, std::nullopt, section)) return refuse(*error);
+            }
+            if (!i || !next.elements().at(bar).follow) continue;
+            const auto& below = next.elements().at(line.bars[i - 1]);
+            if (!below.section) continue;
+            const double roll = below.roll;
+            next.assign({bar}, std::nullopt, below.section);
+            next.setRoll(bar, roll);
+        }
+    }
+    if (!count) return refuse(section ? "Nenhum pilar escolhido passa por esta altura." : "O trecho mais baixo não tem outro embaixo para seguir.");
+    return commit(next, tr("Seção do pilar"));
+}
+
+bool Document::linkColumns(const QSet<int>& columns, bool link) {
+    auto next = project_.model;
+    int count = 0, lines = 0;
+    for (const auto& line : columnLines()) {
+        if (!columns.contains(line.bars.front())) continue;
+        ++lines;
+        if (link) count += building::linkEqual(next, line);
+        else building::unlink(next, line);
+    }
+    if (!lines) return refuse("Escolha pelo menos um pilar.");
+    if (!commit(next, link ? tr("Vincular pilares") : tr("Desvincular pilares"))) return false;
+    if (link) emit message(tr("%1 pilar(es) vinculado(s): %2 trecho(s) passam a seguir o de baixo. Nenhuma seção mudou.").arg(lines).arg(count));
+    return true;
+}
+
+bool Document::alignColumns(const std::map<int, std::array<int, 2>>& wanted) {
+    auto next = project_.model;
+    int done = 0;
+    QStringList refused;
+    for (const auto& line : columnLines()) {
+        const auto found = wanted.find(line.bars.front());
+        if (found == wanted.end()) continue;
+        if (const auto error = building::align(next, line, building::facesFromPlan(next, line, found->second)))
+            refused << tr("%1: %2").arg(QString::fromStdString(next.elementName(line.bars.front())), QString::fromStdString(*error));
+        else ++done;
+    }
+    for (const auto& text : refused) emit message(text);
+    return done > 0 && commit(next, tr("Alinhar pilares"));
+}
+
+int Document::makeFloorType(double from, const std::vector<double>& to, const QString& name) {
+    auto next = project_.model;
+    std::vector<std::string> problems;
+    for (double z : to)
+        if (std::abs(z - from) > 1e-4) building::copyFloor(next, from, z, problems);
+    model::FloorType type;
+    type.name = name.trimmed().toStdString();
+    type.levels = to;
+    type.levels.push_back(from);
+    // O piso-modelo pode já ser de um tipo: então ele cresce.
+    for (const auto& [id, other] : next.floorTypes())
+        if (std::any_of(other.levels.begin(), other.levels.end(), [from](double z) { return std::abs(z - from) < 1e-4; })) {
+            type.id = id, type.sameSteel = other.sameSteel;
+            if (type.name.empty()) type.name = other.name;
+            type.levels.insert(type.levels.end(), other.levels.begin(), other.levels.end());
+            break;
+        }
+    int made = type.id;
+    if (const auto error = next.putFloorType(type, &made)) {
+        refuse(*error);
+        return 0;
+    }
+    for (const auto& problem : problems) emit message(QString::fromStdString(problem) + ".");
+    return commit(next, tr("Pavimento-tipo")) ? made : 0;
+}
+
+bool Document::detachFloor(double z) {
+    auto next = project_.model;
+    for (const auto& [id, given] : project_.model.floorTypes()) {
+        auto type = given;
+        if (!std::erase_if(type.levels, [z](double l) { return std::abs(l - z) < 1e-4; })) continue;
+        if (type.levels.size() < 2) next.removeFloorType(id);
+        else if (const auto error = next.putFloorType(type)) return refuse(*error);
+        return commit(next, tr("Soltar piso do tipo"));
+    }
+    return refuse("Este piso não faz parte de um pavimento-tipo.");
+}
+
+bool Document::changeFloorType(int id, const std::function<void(model::FloorType&)>& change) {
+    auto next = project_.model;
+    if (!next.floorTypes().count(id)) return refuse("Pavimento-tipo inexistente.");
+    auto type = next.floorTypes().at(id);
+    change(type);
+    if (const auto error = next.putFloorType(type)) return refuse(*error);
+    const bool had = solved();
+    if (!commit(next, tr("Pavimento-tipo"))) return false;
+    if (had && !solved()) analyze();
+    return true;
+}
+
+bool Document::removeFloorType(int id) {
+    auto next = project_.model;
+    if (!next.floorTypes().count(id)) return refuse("Pavimento-tipo inexistente.");
+    next.removeFloorType(id);
+    const bool had = solved();
+    if (!commit(next, tr("Desfazer pavimento-tipo"))) return false;
+    if (had && !solved()) analyze();
     return true;
 }
 

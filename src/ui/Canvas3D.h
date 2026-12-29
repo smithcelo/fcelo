@@ -131,6 +131,16 @@ public:
     void zoom(double factor);
     void reset();  // projeto novo ou aberto
     QPointF screenOf(model::Point3 p) const { return camera_.toScreen(p); }
+    // Face alinhada de cada pilar, enquanto a janela dos pilares está aberta: a de agora, cheia, e a
+    // sugerida, tracejada, quando não é a mesma. Lados em planta, de −1 a 1.
+    struct FaceMark {
+        double x = 0, y = 0, z0 = 0, z1 = 0;
+        double halfX = 0, halfY = 0;
+        std::array<int, 2> now{}, advised{};
+        bool doubt = false, chosen = false;
+    };
+    void setFaceMarks(std::vector<FaceMark> marks);
+    const std::vector<FaceMark>& faceMarks() const { return faceMarks_; }
 
 signals:
     void stateChanged();
@@ -183,6 +193,8 @@ private:
 
     void drawGrid(QPainter& p) const;
     void drawUnderlays(QPainter& p) const;
+    void drawFaceMarks(QPainter& p) const;
+    std::vector<FaceMark> faceMarks_;
     std::optional<view::Placed> onPlan(QPointF screen, double level) const;
     Pick pick_;
     double pickLevel_ = 0;

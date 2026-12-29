@@ -11,6 +11,8 @@
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
+#include "ui/ColumnLinesDialog.h"
+#include "ui/FloorTypeDialog.h"
 #include "ui/UnderlayDialog.h"
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
@@ -618,6 +620,8 @@ void MainWindow::buildActions() {
     auto* stairs = action(tr("Escadas e elevadores..."), "actionStairs", {QKeySequence(Qt::Key_U)}, [this] { openStairs(); });
     stairs->setIconText(tr("Escadas (U)"));
     analyzeMenu->addAction(stairs);
+    analyzeMenu->addAction(action(tr("Pilares do térreo ao topo..."), "actionColumnLines", {}, [this] { showColumnLines(); }));
+    analyzeMenu->addAction(action(tr("Pavimento-tipo..."), "actionFloorType", {}, [this] { showFloorTypes(); }));
     analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
                                   {QKeySequence(Qt::CTRL | Qt::Key_D)}, [this] { openSizing(); }));
     analyzeMenu->addAction(action(tr("Otimizar o custo do prédio..."), "actionStudy",
@@ -792,6 +796,7 @@ void MainWindow::buildActions() {
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
         {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionUnderlay", tr("Planta")},
+        {"actionColumnLines", tr("Pilares")}, {"actionFloorType", tr("Pavimento-tipo")},
         {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
         {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
         {"actionAnalysisOptions", tr("Imperfeições")}, {"actionPending", tr("O que falta")},
@@ -849,7 +854,7 @@ void MainWindow::buildActions() {
     fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
                         "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
                         "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs",
-                        "actionUnderlay"});
+                        "actionColumnLines", "actionFloorType", "actionUnderlay"});
     fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
     fill(Stage::Calculate, {"actionConsiderations", "actionAnalyze"});
     fill(Stage::Results, {"plotStructure", "plotShear", "plotMoment", "plotAxial", "plotDeformed", "plotRotation",
@@ -1994,6 +1999,23 @@ bool MainWindow::openProject(const QString& path) {
     canvas_->fitToModel();
     view3d_->canvas()->fit();
     return true;
+}
+
+ColumnLinesDialog* MainWindow::showColumnLines() {
+    if (!spatialView()) spatialAction_->trigger();
+    auto* dialog = findChild<ColumnLinesDialog*>("columnLinesDialog");
+    if (!dialog) dialog = new ColumnLinesDialog(document_, view3d_, this);
+    dialog->show();
+    dialog->raise();
+    return dialog;
+}
+
+FloorTypeDialog* MainWindow::showFloorTypes() {
+    auto* dialog = findChild<FloorTypeDialog*>("floorTypeDialog");
+    if (!dialog) dialog = new FloorTypeDialog(document_, this);
+    dialog->show();
+    dialog->raise();
+    return dialog;
 }
 
 UnderlayDialog* MainWindow::showUnderlays() {

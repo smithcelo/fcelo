@@ -1,4 +1,6 @@
 #pragma once
+#include "core/building/Facade.h"
+#include "core/building/Floors.h"
 #include "core/actions/Walls.h"
 #include "core/actions/Wind.h"
 #include "core/combinations/Combinations.h"
@@ -378,6 +380,24 @@ public:
         return columnWith(m, detail);
     }
 
+    // Pilares de baixo a cima. O número de um pilar é o da barra mais baixa dele.
+    const std::vector<building::ColumnLine>& columnLines() const;
+    // Fachada, canto, junto ao elevador ou interno, e o alinhamento sugerido, na mesma ordem.
+    const std::vector<building::Position>& columnPositions() const;
+    const building::ColumnLine* columnLine(int bar) const;  // o que tem esta barra
+    // A seção do trecho que passa na cota, em cada pilar; 0 = a do trecho de baixo. carry: os de cima
+    // que tinham a mesma seção acompanham (e ficam vinculados); senão, só este trecho muda.
+    bool setStretch(const QSet<int>& columns, double z, int section, bool carry = true);
+    // Vincular só liga o que já é igual ao de baixo: nada muda na estrutura.
+    bool linkColumns(const QSet<int>& columns, bool link);
+    // Alinhamento do pilar inteiro, em planta (x para a direita, y para cima, −1 a 1).
+    bool alignColumns(const std::map<int, std::array<int, 2>>& wanted);
+    // Pavimento-tipo: os pisos dados ficam iguais ao modelo e passam a mudar juntos.
+    int makeFloorType(double from, const std::vector<double>& to, const QString& name = {});  // 0 se recusado
+    bool detachFloor(double z);
+    bool changeFloorType(int id, const std::function<void(model::FloorType&)>& change);  // nome e armadura
+    bool removeFloorType(int id);
+
 signals:
     void changed();
     void selectionChanged();
@@ -390,7 +410,13 @@ signals:
 
 private:
     std::optional<model::Slab> slabTemplate_;
-    bool commit(const model::StructuralModel& next, const QString& text);
+    // Pilares vinculados e pavimentos-tipo acompanham a mudança no mesmo passo. solution: as seções
+    // já vêm escolhidas uma a uma (estudo, sugestão), e pilar nenhum segue o de baixo.
+    bool commit(const model::StructuralModel& next, const QString& text, bool solution = false);
+    template <class R> struct Borrowed;  // esforços dos pisos iguais, com os números deste
+    template <class R> Borrowed<R> borrow(const model::StructuralModel& m, const concrete::BeamDetail& detail,
+                                          const std::vector<concrete::LoadCase<R>>& cases, const concrete::ServiceLoads<R>& service) const;
+    void evenTwins();  // o mesmo limite de barras por camada em todos os pisos iguais
     bool refuse(const std::string& reason);
     template <class R> std::vector<concrete::LoadCase<R>> designCases() const;
     template <class R> concrete::ServiceLoads<R> serviceLoads() const;
@@ -437,6 +463,8 @@ private:
     const Pieces& hidden() const;  // o que não aparece, com a visibilidade de agora
     Visibility visibility_;
     mutable std::optional<Pieces> hidden_;
+    mutable std::optional<std::vector<building::ColumnLine>> lines_;
+    mutable std::optional<std::vector<building::Position>> positions_;
     mutable std::optional<std::vector<GroupView>> views_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;

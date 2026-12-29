@@ -58,7 +58,20 @@ struct Element {
     int group = 0;    // grupo de exibição; 0 = Padrão. Não entra no cálculo
     double roll = 0;  // giro da seção em torno da barra (rad), usado no cálculo 3D
     std::vector<int> moreGroups = {};  // os outros grupos da barra (Membership.h)
+    // Pilar vinculado: a seção e o giro são os do trecho de baixo, até o usuário mudar este
+    // (core/building/Columns.h). section e roll já trazem o valor herdado.
+    bool follow = false;
     bool operator==(const Element&) const = default;
+};
+
+// Pavimento-tipo: os pisos destas cotas têm as mesmas vigas, lajes e cargas
+// (core/building/Floors.h).
+struct FloorType {
+    int id = 0;
+    std::string name;
+    std::vector<double> levels;  // cotas, de baixo para cima
+    bool sameSteel = true;       // vigas iguais com a mesma armadura, a do pior piso
+    bool operator==(const FloorType&) const = default;
 };
 
 // Cada operação é atômica: se for recusada, devolve o motivo e nada muda.
@@ -223,6 +236,12 @@ public:
     // Precisa do cálculo 3D: geometria fora do plano ou cargas fora do plano.
     bool spatial() const;
     std::optional<std::string> setRoll(ElementId id, double radians);
+    void setFollow(ElementId id, bool follow);
+    const std::map<int, FloorType>& floorTypes() const { return floorTypes_; }
+    // id 0 cria. As cotas são ordenadas, e uma cota só fica num tipo.
+    std::optional<std::string> putFloorType(FloorType type, int* created = nullptr);
+    void removeFloorType(int id) { floorTypes_.erase(id); }
+    bool insertFloorType(int id, FloorType type);  // ao abrir arquivos
 
     // Carga direta usada ao abrir arquivos; valide com validate().
     bool insertNode(const Node& node);
@@ -254,5 +273,6 @@ private:
     std::map<int, Stair> stairs_;
     std::map<int, Elevator> elevators_;
     std::map<int, std::string> groups_;
+    std::map<int, FloorType> floorTypes_;
 };
 }

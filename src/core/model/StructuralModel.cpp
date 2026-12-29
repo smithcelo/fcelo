@@ -132,7 +132,8 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
     const auto plain = [](StructuralModel m) {
         m.groups_.clear();
         m.footings_.clear();
-        for (auto& [id, e] : m.elements_) clearGroups(e);
+        for (auto& [id, e] : m.elements_) clearGroups(e), e.follow = false;
+        for (auto& [id, type] : m.floorTypes_) type.name.clear();
         for (auto& [id, slab] : m.slabs_) clearGroups(slab);
         for (auto& [id, stair] : m.stairs_) clearGroups(stair);
         for (auto& [id, elevator] : m.elevators_) clearGroups(elevator);
@@ -142,6 +143,39 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
         return m;
     };
     return soilSprings() == other.soilSprings() && plain(*this) == plain(other);
+}
+
+void StructuralModel::setFollow(ElementId id, bool follow) {
+    if (const auto found = elements_.find(id); found != elements_.end()) found->second.follow = follow;
+}
+
+std::optional<std::string> StructuralModel::putFloorType(FloorType type, int* created) {
+    if (type.id && !floorTypes_.count(type.id)) return "Pavimento-tipo inexistente.";
+    std::sort(type.levels.begin(), type.levels.end());
+    type.levels.erase(std::unique(type.levels.begin(), type.levels.end(), [](double a, double b) { return std::abs(a - b) < 1e-4; }),
+                      type.levels.end());
+    if (type.levels.size() < 2) return "O pavimento-tipo precisa de pelo menos dois pisos.";
+    for (const auto& [id, other] : floorTypes_)
+        for (double a : other.levels)
+            for (double b : type.levels)
+                if (id != type.id && std::abs(a - b) < 1e-4) return "Este piso já faz parte de \"" + other.name + "\".";
+    if (!type.id) type.id = floorTypes_.empty() ? 1 : floorTypes_.rbegin()->first + 1;
+    if (type.name.find_first_not_of(" \t") == std::string::npos) type.name = type.id == 1 ? "Pavimento-tipo" : "Pavimento-tipo " + std::to_string(type.id);
+    if (created) *created = type.id;
+    floorTypes_[type.id] = std::move(type);
+    return std::nullopt;
+}
+
+bool StructuralModel::insertFloorType(int id, FloorType type) {
+    if (floorTypes_.count(id)) return false;
+    type.id = 0;
+    StructuralModel trial;  // as mesmas regras, sem mudar o número
+    trial.floorTypes_ = floorTypes_;
+    int made = 0;
+    if (trial.putFloorType(type, &made)) return false;
+    auto checked = trial.floorTypes_.at(made);
+    checked.id = id;
+    return floorTypes_.emplace(id, std::move(checked)).second;
 }
 
 std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, ElementId* created) {

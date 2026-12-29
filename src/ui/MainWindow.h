@@ -47,6 +47,9 @@ public:
     bool importRobot(QString path = {});
     // Planta de arquitetura em DXF atrás do desenho 3D; devolve a janela dela.
     class UnderlayDialog* showUnderlays();
+    // A seção e o alinhamento de cada pilar, de baixo a cima; e os pisos que se repetem.
+    class ColumnLinesDialog* showColumnLines();
+    class FloorTypeDialog* showFloorTypes();
     // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
     bool exportReport(QString path = {});
     bool exportCsv(QString path = {});

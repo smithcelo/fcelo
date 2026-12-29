@@ -213,6 +213,13 @@ Project fromJson(const std::string& text) {
             model::Element grouped;
             readGroups(grouped, e, p.model);
             for (int group : groupsOf(grouped)) p.model.joinGroup({e.at("id")}, group);
+            if (e.value("follow", false)) p.model.setFollow(e.at("id"), true);
+        }
+        for (const auto& t : j.value("floorTypes", Json::array())) {
+            const int number = t.at("id");
+            model::FloorType type{0, t.value("name", ""), t.at("levels").get<std::vector<double>>(), t.value("sameSteel", true)};
+            if (number <= 0 || !std::all_of(type.levels.begin(), type.levels.end(), [](double z) { return std::isfinite(z); }) || !p.model.insertFloorType(number, type))
+                throw std::runtime_error("Pavimento-tipo inválido ou repetido.");
         }
         for (const auto& s : j.value("supports", Json::array())) {
             if (!p.model.insertSupport(s.at("node"), {s.at("ux"), s.at("uy"), s.at("rz"), s.value("ud", false),
@@ -516,6 +523,8 @@ std::string toJson(const Project& p) {
         if (e.group) item["group"] = e.group;
         else item.erase("group");
         writeMore(item, e.moreGroups);
+        if (e.follow) item["follow"] = true;
+        else item.erase("follow");
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();
@@ -620,6 +629,9 @@ std::string toJson(const Project& p) {
     j["details"] = details;
     j.erase("groups");
     for (const auto& [id, name] : p.model.groups()) j["groups"].push_back({{"id", id}, {"name", name}});
+    j.erase("floorTypes");
+    for (const auto& [id, t] : p.model.floorTypes())
+        j["floorTypes"].push_back({{"id", id}, {"name", t.name}, {"levels", t.levels}, {"sameSteel", t.sameSteel}});
     // Sem isto, lajes excluídas voltariam do arquivo lido.
     j.erase("slabs");
     if (!p.model.slabs().empty()) {

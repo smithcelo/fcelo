@@ -136,6 +136,9 @@ private:
 
     bool prepare();
     StructuralModel build(const State& s) const;
+    // Vigas iguais de um pavimento-tipo têm uma seção só: a maior das escolhidas.
+    State even(State s) const;
+    State after(const State& s, const Move& move) const;  // o movimento vale em todos os pisos do tipo
     StudyPoint evaluate(const State& s);
     StudyPoint measure();
     Merit meritOf(const StudyPoint& p) const;
@@ -187,6 +190,7 @@ private:
     Document doc_;
     StructuralModel original_, base_;
     std::vector<Item> items_;
+    std::vector<std::vector<std::size_t>> twins_;  // por peça: ela e as iguais nos outros pisos; vazio = nenhuma
     std::vector<Group> groups_;
     std::set<std::string> known_;
     double gammaBefore_ = 0, driftBefore_ = 0;
@@ -277,10 +281,43 @@ bool Study::prepare() {
     }
     for (const auto& item : items_)
         superstructure_ = std::max(superstructure_, static_cast<int>(std::lround(item.member.detail.params.fck / 1e6)));
+    twins_.assign(items_.size(), {});
+    std::map<int, std::size_t> owner;
+    for (std::size_t i = 0; i < items_.size(); ++i)
+        if (!items_[i].column)
+            for (int bar : items_[i].member.detail.elements) owner[bar] = i;
+    for (std::size_t i = 0; i < items_.size(); ++i) {
+        if (items_[i].column) continue;
+        const auto& bars = items_[i].member.detail.elements;
+        for (const auto& twin : building::twins(base_, bars, false))
+            if (const auto k = owner.find(twin.bars.front()); k != owner.end() && items_[k->second].member.detail.elements.size() == bars.size()) {
+                if (twins_[i].empty()) twins_[i].push_back(i);
+                twins_[i].push_back(k->second);
+            }
+    }
     return !items_.empty() || !groups_.empty();
 }
 
-StructuralModel Study::build(const State& s) const {
+State Study::even(State s) const {
+    for (const auto& same : twins_) {
+        if (same.empty() || std::all_of(same.begin(), same.end(), [&](std::size_t i) { return kept(s, i); })) continue;
+        const auto size = [&](std::size_t i) { return std::pair(shapeOf(s, i).b * shapeOf(s, i).h, shapeOf(s, i).h); };
+        const Shape most = shapeOf(s, *std::max_element(same.begin(), same.end(), [&](std::size_t a, std::size_t b) { return size(a) < size(b); }));
+        for (std::size_t i : same)
+            if (keyOf(shapeOf(s, i)) != keyOf(most)) s.shapes[i] = most;
+    }
+    return s;
+}
+
+State Study::after(const State& s, const Move& move) const {
+    State next = move.on(s);
+    for (const auto& [i, shape] : move.shapes)
+        for (std::size_t k : twins_[i]) next.shapes[k] = shape;
+    return next;
+}
+
+StructuralModel Study::build(const State& given) const {
+    const State s = even(given);
     StructuralModel m = base_;
     for (std::size_t i = 0; i < items_.size(); ++i) {
         const Step& step = s.steps[i];
@@ -985,7 +1022,7 @@ bool Study::refine(State& best, StudyPoint& point) {
             if (spent() > set_.refineSeconds) return false;
             if (!tell("Busca fina, passada " + std::to_string(pass) + ": troca " + std::to_string(done) + " de " + std::to_string(list.size()), &point))
                 return false;
-            gained = attempt(move.on(best)) || gained;
+            gained = attempt(after(best, move)) || gained;
         }
         if (!gained) return true;
     }
@@ -1282,6 +1319,7 @@ StudyResult Study::run() {
     progress_ = out.stopped ? StudyProgress{} : progress_;
     if (!out.stopped) review(best, out);
     // A solução final: um último cálculo completo, do zero.
+    best = even(best);
     out.after = evaluate(best);
     out.after.name = "Otimizado";
     if (meritOf(out.before) < meritOf(out.after)) {

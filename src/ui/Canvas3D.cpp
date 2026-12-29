@@ -567,6 +567,40 @@ void Canvas3D::stopPicking() {
     update();
 }
 
+void Canvas3D::setFaceMarks(std::vector<FaceMark> marks) {
+    if (marks.empty() && faceMarks_.empty()) return;
+    faceMarks_ = std::move(marks);
+    redraw();
+}
+
+void Canvas3D::drawFaceMarks(QPainter& p) const {
+    for (const auto& mark : faceMarks_) {
+        if (show_ == Show::Plan && (level_ < mark.z0 - 1e-6 || level_ > mark.z1 + 1e-6)) continue;
+        const double z = show_ == Show::Plan ? level_ : mark.z0;
+        // Folga para a marca não sumir embaixo do pilar quando ele é pequeno na tela.
+        const QPointF centre = screenOf({mark.x, mark.y, z});
+        const auto side = [&](std::array<int, 2> plan, const QPen& pen) {
+            p.setPen(pen);
+            const auto corner = [&](double x, double y) {
+                const QPointF q = screenOf({mark.x + x * mark.halfX, mark.y + y * mark.halfY, z}) - centre;
+                const double length = std::hypot(q.x(), q.y());
+                return centre + (length > 0 && length < 9 ? q * (9 / length) : q * 1.12);
+            };
+            if (plan[0]) p.drawLine(corner(plan[0], -1), corner(plan[0], 1));
+            if (plan[1]) p.drawLine(corner(-1, plan[1]), corner(1, plan[1]));
+            if (!plan[0] && !plan[1]) p.drawEllipse(centre, 3.0, 3.0);
+        };
+        p.setBrush(Qt::NoBrush);
+        const QColor strong = mark.chosen ? QColor(214, 96, 0) : QColor(226, 150, 88);
+        if (mark.now != mark.advised) side(mark.advised, QPen(QColor(120, 90, 200), 2, Qt::DotLine));
+        side(mark.now, QPen(strong, mark.chosen ? 4 : 2.5));
+        if (mark.doubt) {
+            p.setPen(QColor(120, 90, 200));
+            p.drawText(centre + QPointF(10, -10), "?");
+        }
+    }
+}
+
 // Atrás de tudo, em cinza. As de "todos os pisos" acompanham a cota de trabalho.
 void Canvas3D::drawUnderlays(QPainter& p) const {
     if (show_ == Show::ElevationX || show_ == Show::ElevationY || std::abs(camera_.forward().z) < 0.02) return;
@@ -1137,6 +1171,7 @@ void Canvas3D::drawScene(QPainter& p) {
     drawStairs(p);
     drawDiagrams(p);
     drawStructure(p);
+    drawFaceMarks(p);
     loadAreas_.clear();
     if (lightFrame()) return drawAxes(p);
     drawResults(p);
