@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <set>
 #include <cmath>
+#include <utility>
 #include <numbers>
 
 namespace viga::ui {
@@ -260,8 +261,12 @@ view::Placed Canvas3D::placeAt(QPointF screen) const {
         if (!objectSnap_) break;
     }
 
+    // 3. Planta de fundo: pontas, cruzamentos e centros, na cota de trabalho.
+    if (objectSnap_ && out.ok)
+        if (const auto on = onPlan(screen, locks.z.value_or(through().z)); on && view::satisfies(on->point, locks, ref)) return *on;
+
     const auto& snap = document_->snap();
-    // 3. Grade, sem desrespeitar as travas.
+    // 4. Grade, sem desrespeitar as travas.
     if (!snap.enabled || !out.ok) return out;
     if (!ref || !locks.polar()) {
         if (!locks.x) out.point.x = snap.apply(out.point.x);
@@ -287,7 +292,7 @@ std::optional<view::Placed> Canvas3D::current() const {
     // Apontando para um objeto, é ele.
     std::optional<view::Placed> pointed;
     if (cursor_) pointed = placeAt(*cursor_);
-    if (hovering_ && pointed && (pointed->node || pointed->element)) return pointed;
+    if (hovering_ && pointed && (pointed->node || pointed->element || pointed->plan)) return pointed;
     // Se as travas já definem o ponto, o mouse não importa.
     const auto locks = absoluteLocks();
     const std::optional<Point3> ref = start_;
@@ -534,8 +539,111 @@ QList<std::pair<int, model::Point3>> Canvas3D::columnMarks() const {
     return out;
 }
 
+std::optional<view::Placed> Canvas3D::onPlan(QPointF screen, double level) const {
+    if (document_->underlays().empty()) return {};
+    const auto ray = camera_.ray(screen);
+    if (std::abs(ray.direction.z) < 0.05) return {};  // de lado não se vê a planta
+    const Point3 at = ray.origin + ray.direction * ((level - ray.origin.z) / ray.direction.z);
+    const auto hit = document_->planPoint(at.x, at.y, level, kNodePx / camera_.scale());
+    if (!hit) return {};
+    using Kind = drawing::PlanSnap::Kind;
+    view::Placed out;
+    out.point = {hit->x, hit->y, level};
+    out.plan = hit->kind == Kind::Centre ? "centro" : hit->kind == Kind::Crossing ? "cruzamento" : "ponta";
+    return out;
+}
+
+void Canvas3D::pickPoint(double level, Pick done) {
+    pick_ = std::move(done), pickLevel_ = level;
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    update();
+}
+
+void Canvas3D::stopPicking() {
+    if (!pick_) return;
+    pick_ = {};
+    unsetCursor();
+    update();
+}
+
+// Atrás de tudo, em cinza. As de "todos os pisos" acompanham a cota de trabalho.
+void Canvas3D::drawUnderlays(QPainter& p) const {
+    if (show_ == Show::ElevationX || show_ == Show::ElevationY || std::abs(camera_.forward().z) < 0.02) return;
+    const QRectF frame = QRectF(rect()).adjusted(-20, -20, 20, 20);
+    for (std::size_t i = 0; i < document_->underlays().size(); ++i) {
+        const auto& u = document_->underlays()[i];
+        const double z = u.level.value_or(pick_ ? pickLevel_ : through().z);
+        if (!u.shown || (show_ == Show::Plan && std::abs(z - level_) > 0.01)) continue;
+        const auto& plan = document_->underlayPlan(i).plan;
+        std::vector<char> off;
+        for (const auto& layer : plan.layers) off.push_back(u.hidden.count(layer.name) > 0);
+        // A projeção é paralela: do desenho à tela basta uma transformação plana.
+        const auto map = [&](drawing::PlanPoint q) {
+            const auto w = u.toProject(q);
+            return camera_.toScreen({w[0], w[1], z});
+        };
+        const QPointF o = map({plan.low[0], plan.low[1]}), ox = map({plan.low[0] + 1, plan.low[1]}) - o, oy = map({plan.low[0], plan.low[1] + 1}) - o;
+        const auto fast = [&](const drawing::PlanPoint& q) {
+            const double x = q[0] - plan.low[0], y = q[1] - plan.low[1];
+            return QPointF(o.x() + ox.x() * x + oy.x() * y, o.y() + ox.y() * x + oy.y() * y);
+        };
+        QVector<QLineF> lines;
+        for (const auto& l : plan.lines) {
+            if (off[static_cast<std::size_t>(l.layer)]) continue;
+            QPointF a = fast(l.points.front());
+            for (std::size_t k = 1; k < l.points.size(); ++k) {
+                const QPointF b = fast(l.points[k]);
+                // Fora da janela, ou menor que um pixel: não faz diferença no desenho.
+                if (std::max(std::abs(b.x() - a.x()), std::abs(b.y() - a.y())) < 0.7 && k + 1 < l.points.size()) continue;
+                if (frame.intersects(QRectF(a, b).normalized().adjusted(-0.5, -0.5, 0.5, 0.5))) lines.push_back({a, b});
+                a = b;
+            }
+        }
+        p.setRenderHint(QPainter::Antialiasing, lines.size() < 20000 && !lightFrame());
+        p.setPen(QPen(QColor(150, 158, 172), 1));
+        p.drawLines(lines);
+        p.setRenderHint(QPainter::Antialiasing);
+        if (lightFrame()) continue;
+        p.setPen(QColor(120, 128, 145));
+        const double pixels = std::hypot(ox.x(), ox.y());
+        const QFont kept = p.font();
+        int written = 0;
+        for (const auto& t : plan.texts) {
+            const double height = t.height * pixels;
+            if (off[static_cast<std::size_t>(t.layer)] || height < 6 || height > 200 || written > 1500) continue;
+            const QPointF at = fast(t.at);
+            if (!frame.contains(at)) continue;
+            const QPointF along = fast({t.at[0] + std::cos(t.angle), t.at[1] + std::sin(t.angle)}) - at;
+            QFont font = kept;
+            font.setPixelSize(std::max(1, static_cast<int>(height * 1.3)));
+            p.save();
+            p.setFont(font);
+            p.translate(at);
+            p.rotate(std::atan2(along.y(), along.x()) * 180 / view::Camera3D::kPi);
+            p.drawText(QPointF(0, 0), QString::fromStdString(t.text));
+            p.restore();
+            ++written;
+        }
+        p.setFont(kept);
+    }
+}
+
 std::vector<model::Point3> Canvas3D::visiblePoints() const {
     std::vector<Point3> out;
+    // Com pouca estrutura desenhada, a planta também define o enquadramento.
+    if (show_ == Show::All || show_ == Show::Plan)
+        for (std::size_t i = 0; i < document_->underlays().size(); ++i) {
+            const auto& u = document_->underlays()[i];
+            const auto& loaded = document_->underlayPlan(i);
+            const double z = u.level.value_or(through().z);
+            if (!u.shown || !loaded.error.isEmpty() || (show_ == Show::Plan && std::abs(z - level_) > 0.01)) continue;
+            const auto &a = loaded.plan.low, &b = loaded.plan.high;
+            for (const drawing::PlanPoint corner : {drawing::PlanPoint{a[0], a[1]}, {b[0], a[1]}, {b[0], b[1]}, {a[0], b[1]}}) {
+                const auto q = u.toProject(corner);
+                out.push_back({q[0], q[1], z});
+            }
+        }
     for (const auto& [id, n] : document_->model().nodes())
         if (visibleNode(id)) out.push_back(document_->model().point3d(id));
     for (const auto& [id, at] : columnMarks()) out.push_back(at);
@@ -843,6 +951,13 @@ void Canvas3D::keyPressEvent(QKeyEvent* event) {
         else QWidget::keyPressEvent(event);
         return;
     }
+    if (key == Qt::Key_Escape && pick_) {
+        const auto done = std::exchange(pick_, {});
+        unsetCursor();
+        update();
+        done(std::nullopt);
+        return;
+    }
     if (key == Qt::Key_Escape) cancel();
     else if (key == Qt::Key_Return || key == Qt::Key_Enter) emit confirmRequested();
     else if (key == Qt::Key_X) toggleLock(X);
@@ -866,7 +981,16 @@ void Canvas3D::mousePressEvent(QMouseEvent* event) {
         pan_ = pressed_;
     else if (event->button() == Qt::RightButton) orbit_ = pressed_;
     else if (event->button() == Qt::LeftButton) {
-        if (document_->pasting()) {
+        if (pick_) {
+            const auto ray = camera_.ray(pressed_);
+            if (std::abs(ray.direction.z) < 0.05) return;
+            Point3 at = ray.origin + ray.direction * ((pickLevel_ - ray.origin.z) / ray.direction.z);
+            if (const auto on = onPlan(pressed_, pickLevel_)) at = on->point;
+            const auto done = std::exchange(pick_, {});
+            unsetCursor();
+            update();
+            done(at);
+        } else if (document_->pasting()) {
             pointPaste(pressed_);
             document_->confirmPaste();
         } else {
@@ -988,6 +1112,7 @@ void Canvas3D::drawScene(QPainter& p) {
         barShares_.clear();
         loadAreas_.clear();
         drawGrid(p);
+        drawUnderlays(p);
         drawStructure(p);
         drawAxes(p);
         return;
@@ -1005,6 +1130,7 @@ void Canvas3D::drawScene(QPainter& p) {
     prepareColors();
     prepareDiagrams();
     drawGrid(p);
+    drawUnderlays(p);
     drawSolids(p);
     drawFootings(p);
     drawSlabs(p);
@@ -1238,7 +1364,7 @@ void Canvas3D::drawStairs(QPainter& p) const {
     };
     for (const auto& d : document_->stairDesigns()) {
         const auto& stair = m.stairs().at(d.id);
-        if (!document_->stairShown(stair.group) || !inView(stair.node)) continue;
+        if (!document_->stairShown(d.id) || !inView(stair.node)) continue;
         const auto plan = d.plan.panels.empty() ? stairs::layout(m, stair, false, false) : d.plan;
         const bool bad = showAlerts_ && !d.ok(), chosen = document_->selectedStairs().contains(d.id);
         const QPen edge(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(150, 120, 75), chosen ? 2.5 : 1.2);
@@ -1277,7 +1403,7 @@ void Canvas3D::drawStairs(QPainter& p) const {
     }
     for (const auto& c : document_->elevatorChecks()) {
         const auto& e = m.elevators().at(c.id);
-        if (!document_->stairShown(e.group) || !inView(e.corners[0]) || !(c.rect.lx() > 0)) continue;
+        if (!document_->stairShown(-c.id) || !inView(e.corners[0]) || !(c.rect.lx() > 0)) continue;
         const bool bad = showAlerts_ && !c.ok(), chosen = document_->selectedStairs().contains(-c.id);
         const auto corner = [&](int k, double z) {
             return camera_.toScreen({k == 0 || k == 3 ? c.rect.x0 : c.rect.x1, k < 2 ? c.rect.y0 : c.rect.y1, z});
@@ -1391,7 +1517,7 @@ void Canvas3D::drawSolids(QPainter& p) const {
     if (solids_ & SolidStairs)
         for (const auto& d : document_->stairDesigns()) {
             const auto& stair = m.stairs().at(d.id);
-            if (!document_->stairShown(stair.group) || !inView(stair.node)) continue;
+            if (!document_->stairShown(d.id) || !inView(stair.node)) continue;
             all.push_back(view::stairSolid(d.id, d.plan.panels.empty() ? stairs::layout(m, stair, false, false) : d.plan,
                                            stair.thickness));
             all.back().colour = shade(document_->selectedStairs().contains(d.id) ? kSelected
@@ -1681,6 +1807,14 @@ void Canvas3D::setShowDeformed(bool on) {
 }
 
 void Canvas3D::drawCursor(QPainter& p) const {
+    if (pick_ && cursor_) {
+        if (const auto on = onPlan(*cursor_, pickLevel_)) {
+            p.setPen(QPen(kSnap, 2.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(camera_.toScreen(on->point), 9, 9);
+        }
+        return;
+    }
     if (!drawing()) return;
     const auto at = current();
     for (std::size_t i = 0; i < path_.size(); ++i) {
@@ -1725,6 +1859,10 @@ void Canvas3D::drawCursor(QPainter& p) const {
         p.setPen(QPen(kSnap, 2.5));
         p.drawPolygon(QPolygonF{c + QPointF(0, -10), c + QPointF(9, 7), c + QPointF(-9, 7)});
         text = tr("sobre %1\n").arg(QString::fromStdString(document_->model().elementName(at->element))) + text;
+    } else if (at->plan) {  // círculo no ponto da planta de fundo
+        p.setPen(QPen(kSnap, 2.5));
+        p.drawEllipse(c, 9, 9);
+        text = tr("%1 da planta\n").arg(QString::fromUtf8(at->plan)) + text;
     } else {
         p.setPen(QPen(kAccent, 1.5));
         p.drawLine(c - QPointF(9, 0), c + QPointF(9, 0));

@@ -156,8 +156,9 @@ QString studyHtml(const StudyResult& r, const StudySettings& s, const QString& p
     const auto figure = [&](int i) { return QString("<p><img src=\"figura%1\" width=\"%2\"></p>").arg(i).arg(width); };
     QString out = "<h1>Estudo de custo do prédio</h1><p>" + project.toHtmlEscaped() + "</p><p style=\"font-size:14pt\"><b>" + headlineOf(r) + "</b></p>";
     for (const auto& note : r.notes) out += "<p>" + QString::fromStdString(note).toHtmlEscaped() + "</p>";
-    out += QString("<p>Preços: concreto C25 a R$ %1/m³, mais R$ %2/m³ a cada 5 MPa; aço a R$ %3/kg; fôrma a R$ %4/m².</p>")
-               .arg(plain(s.prices.concrete), plain(s.classStep), plain(s.prices.steel), plain(s.prices.form));
+    out += QString("<p>Preços: concreto C25 a R$ %1/m³, mais R$ %2/m³ a cada 5 MPa; aço a R$ %3/kg; fôrma a R$ %4/m² nas vigas, R$ %5/m² nos pilares, R$ %6/m² nas lajes e R$ %7/m² nas fundações.</p>")
+               .arg(plain(s.prices.concrete), plain(s.classStep), plain(s.prices.steel), plain(s.prices.form), plain(s.prices.forColumns().form),
+                    plain(s.prices.forSlabs().form), plain(s.prices.forFootings().form));
     out += "<h2>1. Onde está o dinheiro</h2>" + figure(0) + head({"", "Hoje", "Otimizado", "Diferença"}) + rows(amountRows(r)) + "</table>";
     if (!r.after.failing.empty()) {
         out += "<h2>Ainda não atendem</h2><ul>";
@@ -192,7 +193,9 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     resize(want);
     setWindowFlag(Qt::WindowMaximizeButtonHint);
     const auto& m = document->model();
-    settings_.prices = lastPrices();
+    const auto& opening = sessionPrices(*document);
+    settings_.prices = opening.prices, settings_.classStep = opening.classStep, settings_.filler = opening.filler;
+    const auto ownForm = [this](double v) { return v < 0 ? settings_.prices.form : v; };
 
     const auto box = [](const QString& text, const char* name, bool on) {
         auto* out = new QCheckBox(text);
@@ -240,11 +243,15 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     minSlab_ = edit("studyMinSlab", plain(settings_.minSlab * 100), tr("Nenhuma laje maciça fica mais fina que isto. O mínimo da norma é verificado à parte."));
     beamTypes_ = kinds("studyBeamTypes", settings_.beamTypes);
     columnTypes_ = kinds("studyColumnTypes", settings_.columnTypes);
-    concrete_ = edit("studyConcrete", plain(settings_.prices.concrete), tr("Preço do C25 lançado. Troque pelo da sua obra."));
-    step_ = edit("studyStep", plain(settings_.classStep), tr("Quanto o m³ encarece a cada 5 MPa de fck. No SINAPI de 10/2026 fica perto de R$ 20."));
+    concrete_ = edit("studyConcrete", plain(settings_.prices.concrete), tr("Do C25, já com o lançamento."));
+    step_ = edit("studyStep", plain(settings_.classStep), tr("Quanto o m³ encarece a cada 5 MPa de fck."));
     steel_ = edit("studySteel", plain(settings_.prices.steel), tr("Cortado, dobrado e montado."));
-    form_ = edit("studyForm", plain(settings_.prices.form), tr("Por m² de superfície, já com o reaproveitamento."));
-    filler_ = edit("studyFiller", plain(settings_.filler), tr("Enchimento das lajes treliçadas, por m³. É só um valor de partida: troque pelo da sua obra."));
+    const QString formTip = tr("Por m² de superfície, já com o reaproveitamento.");
+    form_ = edit("studyForm", plain(settings_.prices.form), formTip);
+    columnForm_ = edit("studyFormColumn", plain(ownForm(settings_.prices.columnForm)), formTip);
+    slabForm_ = edit("studyFormSlab", plain(ownForm(settings_.prices.slabForm)), formTip);
+    footingForm_ = edit("studyFormFooting", plain(ownForm(settings_.prices.footingForm)), formTip);
+    filler_ = edit("studyFiller", plain(settings_.filler), tr("Enchimento das lajes treliçadas, por m³."));
     minutes_ = edit("studyMinutes", plain(settings_.refineSeconds / 60), tr("Tempo máximo da busca fina, que testa trocas uma a uma depois da busca principal. 0 desliga."));
 
     auto* what = new QGroupBox(tr("O que pode mudar"));
@@ -261,8 +268,15 @@ StudyDialog::StudyDialog(Document* document, QWidget* parent) : QDialog(parent),
     pricesLayout->addRow(tr("Concreto C25 (m³)"), concrete_);
     pricesLayout->addRow(tr("Cada +5 MPa (m³)"), step_);
     pricesLayout->addRow(tr("Aço (kg)"), steel_);
-    pricesLayout->addRow(tr("Fôrma (m²)"), form_);
+    pricesLayout->addRow(tr("Fôrma de viga (m²)"), form_);
+    pricesLayout->addRow(tr("Fôrma de pilar (m²)"), columnForm_);
+    pricesLayout->addRow(tr("Fôrma de laje (m²)"), slabForm_);
+    pricesLayout->addRow(tr("Fôrma de fundação (m²)"), footingForm_);
     pricesLayout->addRow(tr("Enchimento (m³)"), filler_);
+    auto* origin = new QLabel(pricesOrigin(opening));
+    origin->setObjectName("studyOrigin");
+    origin->setWordWrap(true);
+    pricesLayout->addRow(origin);
     auto* grades = new QGroupBox(tr("Testar também o concreto"));
     auto* gradesLayout = new QGridLayout(grades);
     int place = 0;
@@ -425,7 +439,8 @@ bool StudyDialog::readSettings() {
     };
     auto& s = settings_;
     if (!read(concrete_, s.prices.concrete, 1, 0, 1e5) || !read(step_, s.classStep, 1, 0, 1e4) || !read(steel_, s.prices.steel, 1, 0, 1e4) ||
-        !read(form_, s.prices.form, 1, 0, 1e4) || !read(filler_, s.filler, 1, 0, 1e4) || !read(minSlab_, s.minSlab, 0.01, 7, 40) || !read(minutes_, s.refineSeconds, 60, 0, 600))
+        !read(form_, s.prices.form, 1, 0, 1e4) || !read(columnForm_, s.prices.columnForm, 1, 0, 1e4) ||
+        !read(slabForm_, s.prices.slabForm, 1, 0, 1e4) || !read(footingForm_, s.prices.footingForm, 1, 0, 1e4) || !read(filler_, s.filler, 1, 0, 1e4) || !read(minSlab_, s.minSlab, 0.01, 7, 40) || !read(minutes_, s.refineSeconds, 60, 0, 600))
         return false;
     s.maxBeam = 0;
     if (!maxBeam_->text().trimmed().isEmpty() && !read(maxBeam_, s.maxBeam, 0.01, 25, 200)) return false;
@@ -444,7 +459,8 @@ bool StudyDialog::readSettings() {
     s.classes.clear();
     for (const auto* b : classes_)
         if (b->isChecked()) s.classes.push_back(b->property("fck").toInt());
-    lastPrices() = s.prices;
+    auto& session = sessionPrices(*document_);
+    session.prices = s.prices, session.classStep = s.classStep, session.filler = s.filler;
     lastSettings() = s;
     return true;
 }

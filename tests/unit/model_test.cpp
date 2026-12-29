@@ -158,6 +158,22 @@ TEST(Model, GroupsFollowSplitCopyAndTheFile) {
     const auto pasted = viga::model::paste(m, fragment, {0, 0, 3});
     ASSERT_EQ(pasted.elements.size(), 2u);
     for (const auto& [id, e] : m.elements()) EXPECT_EQ(e.group, group);
+    // A mesma barra em vários grupos; sair de um não mexe nos outros.
+    int second = 0, third = 0;
+    ASSERT_FALSE(m.putGroup(0, "Fachada", &second));
+    ASSERT_FALSE(m.putGroup(0, "Revisar", &third));
+    ASSERT_FALSE(m.joinGroup({1}, third));
+    ASSERT_FALSE(m.joinGroup({1}, second));
+    ASSERT_FALSE(m.joinGroup({1}, second)) << "entrar duas vezes não repete";
+    EXPECT_EQ(groupsOf(m.elements().at(1)), (std::vector<int>{group, second, third}));
+    EXPECT_TRUE(other.sameAnalysis(other) && m.sameAnalysis(m));
+    auto fewer = m;
+    ASSERT_FALSE(fewer.joinGroup({1}, group, false));
+    EXPECT_EQ(groupsOf(fewer.elements().at(1)), (std::vector<int>{second, third}));
+    fewer.removeGroup(third);
+    EXPECT_EQ(groupsOf(fewer.elements().at(1)), std::vector<int>{second});
+    EXPECT_TRUE(fewer.sameAnalysis(m));
+    EXPECT_TRUE(m.joinGroup({1}, 99));
     // Ida e volta pelo arquivo.
     const auto file = std::filesystem::temp_directory_path() / "sigma_grupos.viga";
     viga::persistence::save(file, p);

@@ -97,22 +97,30 @@ std::optional<std::string> StructuralModel::putGroup(int id, const std::string& 
 void StructuralModel::removeGroup(int id) {
     if (!groups_.erase(id)) return;
     for (auto& [element, e] : elements_)
-        if (e.group == id) e.group = 0;
+        leave(e, id);
     for (auto& [key, slab] : slabs_)
-        if (slab.group == id) slab.group = 0;
+        leave(slab, id);
     for (auto& [key, footing] : footings_)
-        if (footing.group == id) footing.group = 0;
+        leave(footing, id);
     for (auto& [key, stair] : stairs_)
-        if (stair.group == id) stair.group = 0;
+        leave(stair, id);
     for (auto& [key, elevator] : elevators_)
-        if (elevator.group == id) elevator.group = 0;
+        leave(elevator, id);
 }
 
 std::optional<std::string> StructuralModel::setGroup(const std::vector<ElementId>& elements, int group) {
     if (group && !groups_.count(group)) return "Grupo inexistente.";
     for (ElementId id : elements)
         if (!elements_.count(id)) return "Barra inexistente.";
-    for (ElementId id : elements) elements_.at(id).group = group;
+    for (ElementId id : elements) elements_.at(id).group = group, elements_.at(id).moreGroups.clear();
+    return std::nullopt;
+}
+
+std::optional<std::string> StructuralModel::joinGroup(const std::vector<ElementId>& elements, int group, bool in) {
+    if (!groups_.count(group)) return "Grupo inexistente.";
+    for (ElementId id : elements)
+        if (!elements_.count(id)) return "Barra inexistente.";
+    for (ElementId id : elements) in ? join(elements_.at(id), group) : leave(elements_.at(id), group);
     return std::nullopt;
 }
 
@@ -124,10 +132,10 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
     const auto plain = [](StructuralModel m) {
         m.groups_.clear();
         m.footings_.clear();
-        for (auto& [id, e] : m.elements_) e.group = 0;
-        for (auto& [id, slab] : m.slabs_) slab.group = 0;
-        for (auto& [id, stair] : m.stairs_) stair.group = 0;
-        for (auto& [id, elevator] : m.elevators_) elevator.group = 0;
+        for (auto& [id, e] : m.elements_) clearGroups(e);
+        for (auto& [id, slab] : m.slabs_) clearGroups(slab);
+        for (auto& [id, stair] : m.stairs_) clearGroups(stair);
+        for (auto& [id, elevator] : m.elevators_) clearGroups(elevator);
         // Material ou seção que nada da análise usa também não a altera.
         std::erase_if(m.materials_, [&m](const auto& item) { return m.materialUse(item.first) == 0; });
         std::erase_if(m.sections_, [&m](const auto& item) { return m.sectionUse(item.first) == 0; });
@@ -456,7 +464,7 @@ std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
 std::optional<std::string> StructuralModel::setSlabGroup(int slab, int group) {
     if (!slabs_.count(slab)) return "Laje inexistente.";
     if (group && !groups_.count(group)) return "Grupo inexistente.";
-    slabs_.at(slab).group = group;
+    slabs_.at(slab).group = group, slabs_.at(slab).moreGroups.clear();
     return std::nullopt;
 }
 
@@ -473,7 +481,8 @@ void store(std::map<int, T>& items, T item, int* created) {
 std::optional<std::string> StructuralModel::putStair(Stair s, int* created) {
     if (!nodes_.count(s.node)) return "Escolha o nó de referência da escada.";
     if (!materials_.count(s.material)) return "Escolha o concreto da escada.";
-    if (s.group && !groups_.count(s.group)) return "Grupo inexistente.";
+    for (int group : groupsOf(s))
+        if (!groups_.count(group)) return "Grupo inexistente.";
     if (s.direction < 0 || s.direction > 3) return "Sentido da escada inválido.";
     for (double v : {s.dx, s.dy})
         if (!std::isfinite(v) || std::abs(v) > 1000) return "Posição da escada inválida.";
@@ -515,7 +524,8 @@ std::optional<std::string> StructuralModel::putElevator(Elevator e, int* created
         return "Os quatro cantos do poço têm de ser nós diferentes.";
     for (NodeId id : e.corners)
         if (!nodes_.count(id)) return "Nó de canto inexistente.";
-    if (e.group && !groups_.count(e.group)) return "Grupo inexistente.";
+    for (int group : groupsOf(e))
+        if (!groups_.count(group)) return "Grupo inexistente.";
     if (!(e.height >= 0 && e.height <= 1000)) return "A altura do poço não pode ser negativa.";
     for (double load : {e.machine, e.suspended, e.capacity})
         if (!(load >= 0 && load <= 1e8)) return "As cargas do elevador não podem ser negativas.";
@@ -564,7 +574,8 @@ std::optional<std::string> StructuralModel::putFooting(Footing f, int* created) 
     if (!nodes_.count(f.node)) return "Nó inexistente.";
     if (!supports_.count(f.node)) return "A sapata precisa de um apoio no nó N" + std::to_string(f.node) + ".";
     if (!materials_.count(f.material)) return "Escolha o concreto da sapata.";
-    if (f.group && !groups_.count(f.group)) return "Grupo inexistente.";
+    for (int group : groupsOf(f))
+        if (!groups_.count(group)) return "Grupo inexistente.";
     for (double side : {f.a, f.b})
         if (!(side >= 0.3 && side <= (f.elastic() ? 150 : 20)))
             return f.elastic() ? "Os lados devem ficar entre 30 cm e 150 m." : "Os lados da sapata devem ficar entre 30 cm e 20 m.";

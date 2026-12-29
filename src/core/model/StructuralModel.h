@@ -6,6 +6,7 @@
 #include "core/loads/Load.h"
 #include "core/materials/Material.h"
 #include "core/model/Ids.h"
+#include "core/model/Membership.h"
 #include "core/sections/Section.h"
 #include "core/supports/Support.h"
 #include <array>
@@ -56,6 +57,7 @@ struct Element {
     double springStart = 0, springEnd = 0;
     int group = 0;    // grupo de exibição; 0 = Padrão. Não entra no cálculo
     double roll = 0;  // giro da seção em torno da barra (rad), usado no cálculo 3D
+    std::vector<int> moreGroups = {};  // os outros grupos da barra (Membership.h)
     bool operator==(const Element&) const = default;
 };
 
@@ -119,14 +121,17 @@ public:
     void removeDetail(int id) { details_.erase(id); }
     int detailOf(ElementId element) const;  // 0 = sem detalhamento
     bool insertDetail(const concrete::BeamDetail& detail);  // ao abrir arquivos
-    // Grupos de barras, só para exibir e selecionar (id -> nome). O grupo 0, Padrão,
-    // sempre existe e não está na lista.
+    // Grupos, só para exibir e selecionar (id -> nome). Uma peça pode estar em vários. O grupo 0,
+    // Padrão, é o de quem não está em nenhum e não está na lista.
     const std::map<int, std::string>& groups() const { return groups_; }
     std::string groupName(int id) const;
     // id 0 cria; outro id renomeia. Nomes não se repetem.
     std::optional<std::string> putGroup(int id, const std::string& name, int* created = nullptr);
-    void removeGroup(int id);  // as barras voltam ao Padrão
+    void removeGroup(int id);  // as barras continuam nos outros grupos delas
+    // Deixa as barras só neste grupo (0: em nenhum).
     std::optional<std::string> setGroup(const std::vector<ElementId>& elements, int group);
+    // Põe ou tira, sem mexer nos outros grupos.
+    std::optional<std::string> joinGroup(const std::vector<ElementId>& elements, int group, bool in = true);
     bool insertGroup(int id, const std::string& name);  // ao abrir arquivos
     // Iguais em tudo que entra na análise: só grupos, sapatas e o que
     // não é usado por barras e lajes podem diferir.

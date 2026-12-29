@@ -47,6 +47,13 @@ recuperação do trabalho não salvo, projetos recentes, busca e tabela de resul
 
 Importação de projetos do Robot: geometria, seções, materiais, apoios e peso próprio (0.43.0).
 
+Planta do arquiteto em DXF no fundo, grupos automáticos por tipo, pavimento e seção, peça em vários
+grupos, vista 3D com uma fileira só de botões, plano de corte que não varia e estudo de custo com os
+preços do estado (0.44.0).
+
+Em seguida (0.45.0): pilares vinculados do térreo ao último pavimento, com alinhamento único; pilares
+de fachada e de canto reconhecidos sozinhos; pavimento-tipo.
+
 Próxima etapa sugerida, ainda não combinada: o recalque do radier e da sapata corrida voltando para o
 cálculo do prédio (interação solo-estrutura) e a laje lisa ajudando contra o vento, como pórtico
 equivalente.

@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTreeWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
@@ -227,11 +228,11 @@ TEST(LibraryUi, ListsComeInAlphabeticalOrder) {
     // Grupos, na janela deles: os do usuário também em ordem.
     for (const char* name : {"Grupo 10", "Grupo 2", "Cobertura"}) ASSERT_TRUE(doc.putGroup(0, name));
     GroupPanel groups(&doc);
-    auto* rows = groups.findChild<QListWidget*>();
+    auto* rows = groups.findChild<QTreeWidget*>();
     ASSERT_NE(rows, nullptr);
     QStringList mine;
-    for (int i = 0; i < rows->count(); ++i)
-        if (!rows->item(i)->text().contains("(padrão)")) mine << rows->item(i)->text();
+    ASSERT_EQ(rows->topLevelItem(0)->text(0), "Meus grupos");
+    for (int i = 0; i < rows->topLevelItem(0)->childCount(); ++i) mine << rows->topLevelItem(0)->child(i)->text(0);
     EXPECT_EQ(mine, (QStringList{"Cobertura", "Grupo 2", "Grupo 10"}));
 }
 

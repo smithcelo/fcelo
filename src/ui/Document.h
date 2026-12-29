@@ -249,32 +249,83 @@ public:
     const std::vector<stairs::StairDesign>& stairDesigns() const;
     const std::vector<stairs::ElevatorCheck>& elevatorChecks() const;
     // Grupos de exibição. Ocultar não muda o cálculo; o que está oculto também não é
-    // selecionado. A visibilidade não é gravada no projeto. O que não tem grupo fica
-    // no padrão do seu tipo, com estes números negativos.
+    // selecionado. A visibilidade não é gravada no projeto. Uma peça pode estar em vários grupos:
+    // some se algum deles estiver oculto. O que não tem grupo fica no padrão do seu tipo, com
+    // estes números negativos.
     static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5, kStairs = -6;
     int kindOf(int element) const;                 // viga, pilar ou inclinada
-    int groupOf(int element) const;                // o grupo dela ou o padrão do tipo
+    // Um conjunto de peças com nome: os do usuário e os que o programa mantém sozinho, por tipo,
+    // por pavimento e por seção.
+    struct Pieces {
+        QSet<int> bars, slabs, footings, stairs;  // escadas; poços com número negativo
+        qsizetype count() const { return bars.size() + slabs.size() + footings.size() + stairs.size(); }
+    };
+    enum class Family { Kind, Floor, Section, Own };
+    struct GroupView {
+        QString key, name;  // a chave não muda com o nome
+        Family family = Family::Own;
+        int id = 0;         // Own: o grupo; Kind: kBeams...
+        Pieces pieces;
+    };
+    const std::vector<GroupView>& groupViews() const;
+    // Grupos de mesma família se somam; de famílias diferentes, vale o que está em todas:
+    // V20x40 + V20x50 + cota 3 = as vigas dessas duas seções naquele piso.
+    Pieces cross(const QStringList& keys) const;
+    bool selectPieces(const Pieces& pieces);  // as barras; sem elas, as lajes, sapatas ou escadas
+    // O que está oculto: grupos e tipos inteiros, conjuntos automáticos e "ver só estes".
+    struct Visibility {
+        QSet<int> groups, kinds;
+        QSet<QString> views;
+        QStringList only;
+        bool operator==(const Visibility&) const = default;
+    };
+    const Visibility& visibility() const { return visibility_; }
+    void setVisibility(Visibility wanted);
+    bool viewShown(const GroupView& view) const;
+    void setViewShown(const GroupView& view, bool shown);
+    void showOnly(const QStringList& keys);
     // Liga e desliga um tipo inteiro, qualquer que seja o grupo.
-    bool kindShown(int kind) const { return !hiddenKinds_.contains(kind); }
+    bool kindShown(int kind) const { return !visibility_.kinds.contains(kind); }
     void setKindShown(int kind, bool shown);
-    bool hidingAny() const { return !hiddenGroups_.isEmpty() || !hiddenKinds_.isEmpty(); }
-    void showEverything() { setHidden({}, {}); }
-    void setHidden(QSet<int> groups, QSet<int> kinds);
-    const QSet<int>& hiddenKinds() const { return hiddenKinds_; }
-    bool assignGroup(int group);                   // barras, lajes, sapatas ou escadas selecionadas
+    bool hidingAny() const { return !(visibility_ == Visibility{}); }
+    void showEverything() { setVisibility({}); }
+    // Barras, lajes, sapatas ou escadas selecionadas: põe num grupo ou tira dele, sem mexer nos
+    // outros; assignGroup deixa só nele (0: em nenhum).
+    bool joinGroup(int group, bool in = true);
+    bool assignGroup(int group);
     int putGroup(int id, const QString& name);  // devolve o id; 0 se recusado
     int groupWith(const QString& name, const QSet<int>& elements);  // cria e põe as barras, num passo só
     bool removeGroup(int id);
     bool setGroup(const QSet<int>& elements, int group);
-    bool groupShown(int id) const { return !hiddenGroups_.contains(id); }
-    void setHiddenGroups(QSet<int> hidden) { setHidden(std::move(hidden), hiddenKinds_); }
-    const QSet<int>& hiddenGroups() const { return hiddenGroups_; }
-    void showOnlyGroup(int id);
+    void setHiddenGroups(QSet<int> hidden) {
+        auto wanted = visibility_;
+        wanted.groups = std::move(hidden);
+        setVisibility(std::move(wanted));
+    }
+    const QSet<int>& hiddenGroups() const { return visibility_.groups; }
     bool elementShown(int id) const;
     bool nodeShown(int id) const;  // tem alguma barra visível, ou nenhuma barra
     bool slabShown(const model::Slab& slab) const;
     bool footingShown(const model::Footing& footing) const;
-    bool stairShown(int group) const;  // escada ou elevador deste grupo
+    bool stairShown(int id) const;  // escada; poço de elevador com número negativo
+    // Plantas de arquitetura em DXF, atrás do desenho 3D. Só referência: não mudam o cálculo.
+    struct UnderlayPlan {
+        drawing::Plan plan;
+        std::optional<drawing::PlanSnap> snap;
+        QString error;  // por que não abriu
+    };
+    const std::vector<drawing::Underlay>& underlays() const { return project_.underlays; }
+    const UnderlayPlan& underlayPlan(std::size_t index) const;  // lê o arquivo na primeira vez
+    int addUnderlay(const QString& path, std::optional<double> level);  // posição na lista; -1 se recusada
+    bool changeUnderlay(std::size_t index, const std::function<void(drawing::Underlay&)>& change);
+    bool replaceUnderlayFile(std::size_t index, const QString& path);
+    void removeUnderlay(std::size_t index);
+    // Ponto notável de uma planta visível nesta cota, perto de (x, y).
+    struct PlanHit {
+        double x = 0, y = 0;
+        drawing::PlanSnap::Kind kind = drawing::PlanSnap::Kind::End;
+    };
+    std::optional<PlanHit> planPoint(double x, double y, double level, double radius) const;
     // Vento e paredes: criam cargas comuns, que o usuário vê e pode editar. Refazer
     // troca só as que o programa criou.
     const actions::WindSettings& windSettings() const { return project_.wind; }
@@ -335,6 +386,7 @@ signals:
     void pasteChanged();
     void message(const QString& text);
     void visibilityChanged();
+    void underlaysChanged();
 
 private:
     std::optional<model::Slab> slabTemplate_;
@@ -378,7 +430,14 @@ private:
     // atender, até estabilizar.
     void settleFootings(const QSet<int>& ids);
     mutable std::optional<std::map<int, foundations::FootingDesign>> footingDesigns_;
-    QSet<int> hiddenGroups_, hiddenKinds_;
+    void reveal(const model::StructuralModel& before);
+    void findUnderlays();  // ao abrir: a pasta pode ter mudado de lugar
+    mutable std::map<std::string, std::shared_ptr<UnderlayPlan>> plans_;  // pelo caminho
+    bool changeGroups(const std::function<void(int& group, std::vector<int>& more)>& change, const QString& text);
+    const Pieces& hidden() const;  // o que não aparece, com a visibilidade de agora
+    Visibility visibility_;
+    mutable std::optional<Pieces> hidden_;
+    mutable std::optional<std::vector<GroupView>> views_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;
     QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_, stairs_;

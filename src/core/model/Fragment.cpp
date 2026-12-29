@@ -218,7 +218,8 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             if (p.springStart > 0) m.setSpring(id, true, p.springStart);
             if (p.springEnd > 0) m.setSpring(id, false, p.springEnd);
             m.setRoll(id, p.roll);
-            if (m.groups().count(p.group)) m.setGroup({id}, p.group);
+            for (int group : groupsOf(p))
+                if (m.groups().count(group)) m.joinGroup({id}, group);
         }
 
         for (std::size_t i = 0; i < f.vertices.size(); ++i) {
@@ -283,7 +284,8 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
         for (const auto& floor : f.floors) {
             Slab slab = floor.properties;
             slab.id = 0;
-            if (!m.groups().count(slab.group)) slab.group = 0;
+            for (int group : groupsOf(slab))
+                if (!m.groups().count(group)) leave(slab, group);
             bool whole = m.materials().count(slab.material) > 0;
             for (std::size_t c = 0; c < (slab.freeform() ? 1u : 4u); ++c) {
                 slab.corners[c] = node[floor.corners[c]];
@@ -302,11 +304,12 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
         for (const auto& flight : f.stairs) {
             Stair stair = flight.properties;
             stair.id = 0, stair.node = node[flight.vertex];
-            if (!m.groups().count(stair.group)) stair.group = 0;
+            for (int group : groupsOf(stair))
+                if (!m.groups().count(group)) leave(stair, group);
             if (!stair.node || !m.materials().count(stair.material)) continue;
             const bool exists = std::any_of(m.stairs().begin(), m.stairs().end(), [&](const auto& other) {
                 Stair same = other.second;
-                same.id = 0, same.group = stair.group;
+                same.id = 0, copyGroups(same, stair);
                 return same == stair;
             });
             if (exists) continue;
@@ -316,7 +319,8 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
         for (const auto& shaft : f.elevators) {
             Elevator elevator = shaft.properties;
             elevator.id = 0;
-            if (!m.groups().count(elevator.group)) elevator.group = 0;
+            for (int group : groupsOf(elevator))
+                if (!m.groups().count(group)) leave(elevator, group);
             bool whole = true;
             for (std::size_t c = 0; c < 4; ++c) elevator.corners[c] = node[shaft.corners[c]], whole = whole && elevator.corners[c];
             if (!whole) continue;

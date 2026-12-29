@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolBar>
+#include <QToolButton>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -323,4 +324,38 @@ TEST(InterfaceUi, DiscardedRecoveryAndNormalCloseLeaveNothing) {
     s.w->enableSession(data);
     QCoreApplication::processEvents();
     EXPECT_EQ(s.find<QMessageBox>("recoveryBox"), nullptr);
+}
+
+// O topo da vista 3D é uma fileira só: o que se usa menos fica no botão Exibir.
+TEST(View3DUi, TheTopIsOneRowAndTheRestIsInTheMenu) {
+    viga::ui::MainWindow w("inexistente");
+    w.resize(1100, 700);
+    w.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&w));
+    w.findChild<QAction*>("actionView3d")->trigger();
+    QTest::qWait(20);
+    EXPECT_LE(w.minimumSizeHint().width(), 1100);
+    auto* view = w.view3d();
+    auto* more = view->findChild<QToolButton*>("view3dMore");
+    ASSERT_NE(more, nullptr);
+    ASSERT_NE(more->menu(), nullptr);
+    int top = -1;
+    for (const char* name : {"view3dIso", "view3dTop", "view3dFront", "view3dSide", "view3dMore"}) {
+        auto* b = view->findChild<QWidget*>(name);
+        ASSERT_NE(b, nullptr) << name;
+        EXPECT_TRUE(b->isVisible()) << name;
+        const int middle = b->mapTo(view, b->rect().center()).y();
+        if (top < 0) top = middle;
+        EXPECT_NEAR(middle, top, 3) << name;
+    }
+    for (const char* name : {"showBeams", "showColumns", "showSlabs", "showFootings", "showStairs", "solidBeams", "solidSlabs"}) {
+        auto* box = view->findChild<QCheckBox*>(name);
+        ASSERT_NE(box, nullptr) << name;
+        EXPECT_FALSE(box->isVisible()) << name << " só aparece com o menu aberto";
+    }
+    auto* beams = view->findChild<QCheckBox*>("showBeams");
+    beams->click();
+    EXPECT_FALSE(w.document()->kindShown(viga::ui::Document::kBeams));
+    beams->click();
+    EXPECT_TRUE(w.document()->kindShown(viga::ui::Document::kBeams));
 }

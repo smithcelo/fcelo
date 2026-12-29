@@ -2,6 +2,8 @@
 #include "core/concrete/Takeoff.h"
 #include "ui/DetailViews.h"
 #include "ui/FootingDialog.h"
+#include "ui/GroupPanel.h"
+#include <QTreeWidget>
 #include "ui/MainWindow.h"
 #include "ui/PresetItems.h"
 #include "ui/Report.h"
@@ -235,14 +237,14 @@ TEST(VisibilityUi, BeamsColumnsAndSlabsHaveTheirOwnSwitches) {
         EXPECT_TRUE(s.find<QCheckBox>(name)->isChecked()) << name;
     EXPECT_EQ(shownBars(true), 12);
 
-    // Na aba Grupos, o padrão é um para cada tipo, e lajes entram em grupos.
+    // Na aba Grupos há um conjunto para cada tipo, e lajes entram em grupos.
     QApplication::processEvents();
-    auto* list = s.find<QListWidget>("groupList");
-    ASSERT_EQ(list->count(), 4);
-    EXPECT_EQ(list->item(0)->text(), QString::fromUtf8("Vigas (padrão)"));
-    EXPECT_EQ(list->item(1)->text(), QString::fromUtf8("Pilares (padrão)"));
-    EXPECT_EQ(list->item(2)->text(), QString::fromUtf8("Lajes (padrão)"));
-    list->setCurrentRow(2);
+    auto* panel = s.find<GroupPanel>("groupPanel");
+    for (const auto& [key, name] : {std::pair{"k:vigas", "Vigas"}, {"k:pilares", "Pilares"}, {"k:lajes", "Lajes"}}) {
+        ASSERT_NE(panel->itemOf(key), nullptr);
+        EXPECT_EQ(panel->itemOf(key)->text(0), name);
+    }
+    panel->itemOf("k:lajes")->setSelected(true);
     s.find<QPushButton>("groupOnly")->click();
     EXPECT_EQ(shownBars(true) + shownBars(false), 0);
     EXPECT_TRUE(s.doc().slabShown(slabs.begin()->second));

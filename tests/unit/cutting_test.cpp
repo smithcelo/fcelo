@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <algorithm>
+#include <future>
 #include <random>
 
 using namespace viga;
@@ -171,6 +173,32 @@ TEST(Purchase, CostsFollowThePricesOfEachMaterial) {
     EXPECT_FALSE(rc::checkPurchase(p).empty());
     p.stock = 12, p.steel[rc::steelKey(0.008, 500)] = -1;
     EXPECT_FALSE(rc::checkPurchase(p).empty());
+}
+
+// O plano parava por tempo: num prédio grande, mudava de um cálculo para outro.
+TEST(Cutting, TheSamePlanEveryTimeEvenWhenTheListIsLarge) {
+    std::mt19937 random(11);
+    std::vector<rc::Cut> cuts;
+    for (int i = 0; i < 260; ++i) cuts.push_back({60 + static_cast<int>(random() % 1100), 1 + static_cast<int>(random() % 40)});
+    const auto first = rc::planCuts(cuts, 1200);
+    // Em paralelo, com a máquina ocupada e a ordem trocada: antes, menos tempo dava outro plano.
+    std::vector<std::future<rc::CutPlan>> others;
+    for (int i = 0; i < 4; ++i) others.push_back(std::async(std::launch::async, [cuts, i]() mutable {
+        std::mt19937 shuffle(static_cast<unsigned>(i));
+        std::shuffle(cuts.begin(), cuts.end(), shuffle);
+        return rc::planCuts(cuts, 1200);
+    }));
+    for (auto& f : others) {
+        const auto again = f.get();
+        ASSERT_EQ(again.bars, first.bars);
+        ASSERT_EQ(again.patterns.size(), first.patterns.size());
+        for (std::size_t i = 0; i < first.patterns.size(); ++i) {
+            EXPECT_EQ(again.patterns[i].times, first.patterns[i].times);
+            EXPECT_EQ(again.patterns[i].left, first.patterns[i].left);
+        }
+    }
+    EXPECT_GE(first.bars, first.bound);
+    EXPECT_LE(first.bars, first.bound + 3) << "e continua perto do mínimo possível";
 }
 
 TEST(Purchase, PricesAreSavedInTheProject) {

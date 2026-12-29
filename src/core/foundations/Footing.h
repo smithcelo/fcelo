@@ -27,6 +27,7 @@ struct Footing {
     double cover = 0.04;
     double phi = 0;             // bitola; 0 = o programa escolhe
     int group = 0;              // grupo de exibição
+    std::vector<int> moreGroups = {};  // os outros grupos dela
     // Isolada: a altura diminui do pilar até a borda (tronco de pirâmide). A da borda sai de taperOf.
     bool sloped = false;
     // Coeficiente de reação vertical do solo (N/m³), para o recalque entrar no cálculo da

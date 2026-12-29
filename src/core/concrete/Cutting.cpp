@@ -3,7 +3,6 @@
 #include "core/concrete/Formulas.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <map>
 #include <numeric>
@@ -24,8 +23,18 @@ struct Problem {
     }
 };
 
+// Quanto ainda se pode procurar, em contas feitas e não em segundos: assim o plano é o mesmo
+// em qualquer computador, rápido ou lento, e em todas as vezes.
+struct Budget {
+    long long left = 0;
+    void spend(std::size_t work) { left -= static_cast<long long>(work); }
+    bool over() const { return left <= 0; }
+};
+// Por volta de 1,5 s num computador comum, para cada bitola.
+constexpr long long kWork = 1'500'000'000;
+
 // O corte de maior valor em uma barra, sem passar da demanda de cada medida (mochila).
-double bestPattern(const Problem& p, const Counts& demand, const std::vector<double>& value, Counts& out) {
+double bestPattern(const Problem& p, const Counts& demand, const std::vector<double>& value, Counts& out, Budget& budget) {
     struct Lot { std::size_t item; int count; };
     std::vector<Lot> lots;
     for (std::size_t i = 0; i < p.size(); ++i) {
@@ -38,6 +47,7 @@ double bestPattern(const Problem& p, const Counts& demand, const std::vector<dou
         }
     }
     const auto width = static_cast<std::size_t>(p.stock) + 1;
+    budget.spend(lots.size() * width);
     std::vector<double> best(width, 0);
     std::vector<char> taken(lots.size() * width, 0);
     for (std::size_t j = 0; j < lots.size(); ++j) {
@@ -62,10 +72,8 @@ struct Relaxed {
     double bound = 0;  // limite inferior válido mesmo se parar antes do ótimo
 };
 
-using Clock = std::chrono::steady_clock;
-
 // Relaxação linear por geração de colunas: simplex revisado com a inversa da base.
-Relaxed relax(const Problem& whole, const Counts& demand, Clock::time_point deadline) {
+Relaxed relax(const Problem& whole, const Counts& demand, Budget& budget) {
     // Só as medidas ainda pedidas.
     std::vector<std::size_t> active;
     for (std::size_t i = 0; i < whole.size(); ++i)
@@ -89,12 +97,12 @@ Relaxed relax(const Problem& whole, const Counts& demand, Clock::time_point dead
         for (std::size_t r = 0; r < m; ++r)
             for (std::size_t c = 0; c < m; ++c) dual[c] += inverse[r * m + c];
         Counts entering;
-        const double value = bestPattern(p, need, dual, entering);
+        const double value = bestPattern(p, need, dual, entering, budget);
         // Limite de Farley: preços divididos pelo maior valor de uma barra são viáveis no dual.
         double priced = 0;
         for (std::size_t i = 0; i < m; ++i) priced += std::max(dual[i], 0.0) * need[i];
         if (value > 0) out.bound = std::max(out.bound, priced / std::max(value, 1.0));
-        if (value <= 1 + 1e-9 || Clock::now() > deadline) break;
+        if (value <= 1 + 1e-9 || budget.over()) break;
         for (std::size_t r = 0; r < m; ++r) {
             column[r] = 0;
             for (std::size_t c = 0; c < m; ++c) column[r] += inverse[r * m + c] * entering[c];
@@ -132,7 +140,7 @@ using Bars = std::vector<Counts>;
 
 // A barra mais cheia que as medidas restantes permitem, uma de cada vez; no empate, as
 // mais compridas. Com weights, embaralha as preferências.
-Bars fill(const Problem& p, Counts demand, const std::vector<double>* weights = nullptr) {
+Bars fill(const Problem& p, Counts demand, Budget& budget, const std::vector<double>* weights = nullptr) {
     Bars out;
     std::vector<double> value(p.size());
     for (std::size_t i = 0; i < p.size(); ++i) {
@@ -141,7 +149,7 @@ Bars fill(const Problem& p, Counts demand, const std::vector<double>* weights = 
     }
     while (!finished(demand)) {
         Counts bar;
-        bestPattern(p, demand, value, bar);
+        bestPattern(p, demand, value, bar, budget);
         int times = 1 << 30;
         for (std::size_t i = 0; i < p.size(); ++i)
             if (bar[i]) times = std::min(times, demand[i] / bar[i]);
@@ -168,10 +176,10 @@ Bars bestFit(const Problem& p, const Counts& demand) {
 
 // Mergulho: fica com a parte inteira da relaxação e resolve de novo o que falta; quando
 // nada é inteiro, arredonda para cima o corte mais usado.
-Bars dive(const Problem& p, Counts demand, Relaxed relaxed, Clock::time_point deadline) {
+Bars dive(const Problem& p, Counts demand, Relaxed relaxed, Budget& budget) {
     Bars out;
     while (!finished(demand)) {
-        if (relaxed.patterns.empty()) relaxed = relax(p, demand, deadline);
+        if (relaxed.patterns.empty()) relaxed = relax(p, demand, budget);
         std::sort(relaxed.patterns.begin(), relaxed.patterns.end(), [](const auto& a, const auto& b) {
             return a.second - std::floor(a.second) > b.second - std::floor(b.second);
         });
@@ -191,8 +199,8 @@ Bars dive(const Problem& p, Counts demand, Relaxed relaxed, Clock::time_point de
             for (int t = 0; t < static_cast<int>(std::floor(times + 1e-7)); ++t) take(pattern);
         if (!any) take(relaxed.patterns.front().first);
         relaxed.patterns.clear();
-        if (Clock::now() > deadline) {
-            for (auto& bar : fill(p, demand)) out.push_back(std::move(bar));
+        if (budget.over()) {
+            for (auto& bar : fill(p, demand, budget)) out.push_back(std::move(bar));
             break;
         }
     }
@@ -210,7 +218,7 @@ double concentration(const Problem& p, const Bars& bars) {
 }
 
 // Troca de lugar o que couber, para esvaziar as barras mais vazias e encher as outras.
-void gather(const Problem& p, Bars& bars) {
+void gather(const Problem& p, Bars& bars, Budget& budget) {
     std::vector<int> room;
     for (const auto& bar : bars) room.push_back(p.stock - p.used(bar));
     std::vector<std::size_t> order(bars.size());
@@ -221,6 +229,7 @@ void gather(const Problem& p, Bars& bars) {
         for (std::size_t i = 0; i < p.size(); ++i)
             while (bars[source][i] > 0) {
                 std::size_t target = bars.size();
+                budget.spend(bars.size());
                 for (std::size_t b = 0; b < bars.size(); ++b)
                     if (b != source && room[b] >= p.length[i] && room[b] <= room[source] &&
                         (target == bars.size() || room[b] < room[target]))
@@ -254,8 +263,8 @@ CutPlan planCuts(const std::vector<Cut>& cuts, int stock) {
     for (const auto& [length, quantity] : merged)
         p.length.push_back(length), demand.push_back(quantity), total += static_cast<long long>(length) * quantity;
 
-    const auto deadline = Clock::now() + std::chrono::milliseconds(1500);
-    const Relaxed relaxed = relax(p, demand, deadline);
+    Budget budget{kWork};
+    const Relaxed relaxed = relax(p, demand, budget);
     // Duas medidas acima da metade não dividem a mesma barra.
     int large = 0;
     for (std::size_t i = 0; i < p.size(); ++i)
@@ -263,15 +272,15 @@ CutPlan planCuts(const std::vector<Cut>& cuts, int stock) {
     out.bound = std::max({static_cast<int>(std::ceil(relaxed.bound - 1e-6)), large,
                           static_cast<int>((total + stock - 1) / stock)});
 
-    Bars best = dive(p, demand, relaxed, deadline);
+    Bars best = dive(p, demand, relaxed, budget);
     const auto consider = [&](Bars bars) {
-        gather(p, bars);
+        gather(p, bars, budget);
         if (bars.size() < best.size() ||
             (bars.size() == best.size() && concentration(p, bars) > concentration(p, best)))
             best = std::move(bars);
     };
-    gather(p, best);
-    consider(fill(p, demand));
+    gather(p, best, budget);
+    consider(fill(p, demand, budget));
     if (std::accumulate(demand.begin(), demand.end(), 0LL) < 20000) consider(bestFit(p, demand));
     // Se ainda não chegou ao limite, insiste no que a parte inteira da relaxação deixa.
     if (static_cast<int>(best.size()) > out.bound) {
@@ -285,9 +294,9 @@ CutPlan planCuts(const std::vector<Cut>& cuts, int stock) {
                 for (std::size_t i = 0; i < p.size(); ++i) rest[i] -= pattern[i];
                 kept.push_back(pattern);
             }
-        std::mt19937 random(1);  // sempre a mesma sequência: o plano não muda de uma vez para outra
+        std::mt19937 random(1);  // sempre a mesma sequência
         std::vector<double> weights(p.size());
-        for (int attempt = 0; attempt < 400 && static_cast<int>(best.size()) > out.bound && Clock::now() < deadline;
+        for (int attempt = 0; attempt < 400 && static_cast<int>(best.size()) > out.bound && !budget.over();
              ++attempt) {
             for (auto& w : weights) w = 1 + 0.25 * static_cast<double>(random() % 1000) / 1000 / (1 + attempt % 7);
             // Às vezes desmancha também parte do que era inteiro.
@@ -299,7 +308,7 @@ CutPlan planCuts(const std::vector<Cut>& cuts, int stock) {
                 for (std::size_t i = 0; i < p.size(); ++i) open[i] += bars[at][i];
                 bars.erase(bars.begin() + static_cast<std::ptrdiff_t>(at));
             }
-            for (auto& bar : fill(p, open, &weights)) bars.push_back(std::move(bar));
+            for (auto& bar : fill(p, open, budget, &weights)) bars.push_back(std::move(bar));
             consider(std::move(bars));
         }
     }

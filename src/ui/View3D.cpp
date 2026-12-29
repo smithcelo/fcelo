@@ -5,14 +5,18 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <cmath>
 #include <set>
 
@@ -32,8 +36,25 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
 
+    // Uma fileira só: vistas, o que mostrar e diagramas. O resto fica no menu "Exibir", que
+    // continua aberto enquanto se marcam as caixas.
     auto* top = new QHBoxLayout;
     top->setContentsMargins(4, 2, 4, 0);
+    top->setSpacing(4);
+    auto* extras = new QWidget;
+    auto* options = new QVBoxLayout(extras);
+    options->setContentsMargins(12, 10, 12, 10);
+    const auto section = [&](const QString& title) {
+        auto* box = new QGroupBox(title);
+        auto* grid = new QGridLayout(box);
+        grid->setHorizontalSpacing(16);
+        options->addWidget(box);
+        return grid;
+    };
+    auto* drawn = section(tr("No desenho"));
+    auto* shownKinds = section(tr("Peças"));
+    auto* solidKinds = section(tr("Com a seção real"));
+    auto* diagramLook = section(tr("Diagramas e cores"));
     const std::tuple<const char*, QString, view::Preset> presets[] = {
         {"view3dIso", tr("Isométrica"), view::Preset::Isometric},
         {"view3dTop", tr("Topo"), view::Preset::Top},
@@ -43,15 +64,17 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
         auto* button = new QPushButton(text);
         button->setObjectName(name);
         button->setFocusPolicy(Qt::NoFocus);
+        // Só a largura do texto: o estilo do Windows daria 75 pontos ou mais a cada um.
+        button->setFixedWidth(button->fontMetrics().horizontalAdvance(text) + 18);
         connect(button, &QPushButton::clicked, this, [this, preset = preset] { canvas_->setPreset(preset); });
         top->addWidget(button);
     }
-    top->addSpacing(12);
-    top->addWidget(new QLabel(tr("Mostrar:")));
+    top->addSpacing(8);
     show_ = new QComboBox;
     show_->setObjectName("view3dShow");
     show_->addItems({tr("Estrutura inteira"), tr("Planta na cota Z"), tr("Elevação no plano Y"),
                      tr("Elevação no plano X"), tr("Só a seleção")});
+    show_->setToolTip(tr("O que mostrar: tudo, um piso, uma elevação ou só o que está selecionado."));
     top->addWidget(show_);
     level_ = new QComboBox;
     level_->setObjectName("view3dLevel");
@@ -65,8 +88,7 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     loads->setFocusPolicy(Qt::NoFocus);
     loads->setChecked(true);
     connect(loads, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowLoads(on); });
-    top->addSpacing(12);
-    top->addWidget(loads);
+    drawn->addWidget(loads, 0, 0);
     auto* snap = new QCheckBox(tr("Snap em objetos (F3)"));
     snap->setObjectName("view3dObjectSnap");
     snap->setFocusPolicy(Qt::NoFocus);
@@ -74,33 +96,29 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     snap->setShortcut(Qt::Key_F3);
     snap->setToolTip(tr("Apontar para um nó ou barra vale mais que a cota Z. As outras travas continuam valendo."));
     connect(snap, &QCheckBox::toggled, this, [this](bool on) { canvas_->setObjectSnap(on); });
-    top->addWidget(snap);
+    drawn->addWidget(snap, 1, 0, 1, 2);
     auto* deformed = deformed_ = new QCheckBox(tr("Deformada"));
     deformed->setObjectName("view3dDeformed");
     deformed->setFocusPolicy(Qt::NoFocus);
     deformed->setToolTip(tr("Aparece depois de Calcular (F5)."));
     connect(deformed, &QCheckBox::clicked, this, [this](bool on) { canvas_->setShowDeformed(on); });
-    top->addWidget(deformed);
-    top->addStretch();
-    layout->addLayout(top);
+    drawn->addWidget(deformed, 0, 1);
 
-    // Segunda linha: o que desenhar sobre a estrutura depois de calcular.
-    auto* results = new QHBoxLayout;
-    results->setContentsMargins(4, 0, 4, 0);
-    results->addWidget(new QLabel(tr("Diagramas:")));
+    // O que desenhar sobre a estrutura depois de calcular.
+    top->addSpacing(8);
     const std::tuple<const char*, QString, unsigned, const char*, QString> kinds[] = {
-        {"view3dDiagramN", tr("N (normal)"), Canvas3D::AxialForce, "#007d87", tr("Força normal. Positivo é tração.")},
-        {"view3dDiagramV", tr("V (cortante)"), Canvas3D::ShearForce, "#1e5fc8", tr("Cortantes Vy e Vz.")},
-        {"view3dDiagramT", tr("T (torção)"), Canvas3D::TorsionMoment, "#a56900", tr("Momento de torção.")},
-        {"view3dDiagramM", tr("M (fletor)"), Canvas3D::BendingMoment, "#af1e82",
-         tr("Momentos Mz e My, desenhados no lado tracionado.")}};
+        {"view3dDiagramN", tr("N"), Canvas3D::AxialForce, "#007d87", tr("Força normal. Positivo é tração.")},
+        {"view3dDiagramV", tr("V"), Canvas3D::ShearForce, "#1e5fc8", tr("Força cortante, Vy e Vz.")},
+        {"view3dDiagramT", tr("T"), Canvas3D::TorsionMoment, "#a56900", tr("Momento de torção.")},
+        {"view3dDiagramM", tr("M"), Canvas3D::BendingMoment, "#af1e82",
+         tr("Momento fletor, Mz e My, no lado tracionado.")}};
     for (const auto& [name, text, bit, color, tip] : kinds) {
         auto* box = new QCheckBox(text);
         box->setObjectName(name);
         box->setFocusPolicy(Qt::NoFocus);
         box->setStyleSheet(QString("QCheckBox:enabled { color: %1; font-weight: bold; }").arg(color));
         box->setToolTip(tip);
-        results->addWidget(box);
+        top->addWidget(box);
         diagramBoxes_.push_back({bit, box});
         connect(box, &QCheckBox::clicked, this, [this, bit = bit](bool on) {
             // Marcar já calcula, como os botões DEC e DMF no desenho 2D.
@@ -112,24 +130,21 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
             refresh();
         });
     }
-    results->addSpacing(12);
-    results->addWidget(new QLabel(tr("Escala:")));
-    auto* colours = new QCheckBox(tr("Cores"));
+    auto* colours = new QCheckBox(tr("Cores pela solicitação"));
     colours->setObjectName("view3dStressColors");
     colours->setChecked(true);
     colours->setFocusPolicy(Qt::NoFocus);
     colours->setToolTip(tr("Colore as barras pela solicitação, em relação à mais solicitada."));
     connect(colours, &QCheckBox::toggled, this, [this](bool on) { canvas_->setStressColors(on); });
-    results->addWidget(colours);
+    diagramLook->addWidget(colours, 0, 0, 1, 2);
     scale_ = new QSlider(Qt::Horizontal);
     scale_->setObjectName("view3dDiagramScale");
     scale_->setRange(25, 300);
     scale_->setValue(100);
-    scale_->setMaximumWidth(90);
     scale_->setFocusPolicy(Qt::NoFocus);
     connect(scale_, &QSlider::valueChanged, this, [this](int value) { canvas_->setDiagramScale(value / 100.0); });
-    results->addWidget(scale_);
-    results->addSpacing(12);
+    diagramLook->addWidget(new QLabel(tr("Tamanho dos diagramas")), 1, 0);
+    diagramLook->addWidget(scale_, 1, 1);
     const std::tuple<const char*, QString, int> kindsShown[] = {{"showBeams", tr("Vigas"), Document::kBeams},
                                                                 {"showColumns", tr("Pilares"), Document::kColumns},
                                                                 {"showSlabs", tr("Lajes"), Document::kSlabs},
@@ -141,24 +156,20 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
         box->setFocusPolicy(Qt::NoFocus);
         box->setChecked(true);
         box->setToolTip(tr("Mostra ou tira do desenho, em qualquer grupo. O cálculo não muda."));
-        results->addWidget(box);
+        const int place = shownKinds->count();
+        shownKinds->addWidget(box, place / 3, place % 3);
         connect(box, &QCheckBox::clicked, this, [this, kind = kind](bool on) { document_->setKindShown(kind, on); });
         connect(document_, &Document::visibilityChanged, box,
                 [this, box, kind = kind] { box->setChecked(document_->kindShown(kind)); });
     }
-    results->addStretch();
-    layout->addLayout(results);
-
-    // Terceira linha: que tipos aparecem com a seção real.
-    auto* volumes = new QHBoxLayout;
-    volumes->setContentsMargins(4, 0, 4, 0);
-    solid_ = new QCheckBox(tr("Ver com a seção real (W)"));
+    // Que tipos aparecem com a seção real.
+    solid_ = new QCheckBox(tr("Seção real (W)"));
     solid_->setObjectName("solidAll");
     solid_->setFocusPolicy(Qt::NoFocus);
     solid_->setToolTip(tr("Desenha as peças com volume, nas medidas da seção. Só o desenho muda, não o cálculo."));
     connect(solid_, &QCheckBox::clicked, this, [this](bool on) { toggleSolids(on); });
-    volumes->addWidget(solid_);
-    volumes->addSpacing(12);
+    top->addSpacing(8);
+    top->addWidget(solid_);
     const std::tuple<const char*, QString, unsigned> parts[] = {{"solidBeams", tr("Vigas"), Canvas3D::SolidBeams},
                                                                 {"solidColumns", tr("Pilares"), Canvas3D::SolidColumns},
                                                                 {"solidSlabs", tr("Lajes"), Canvas3D::SolidSlabs},
@@ -169,13 +180,26 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
         box->setObjectName(name);
         box->setFocusPolicy(Qt::NoFocus);
         box->setToolTip(tr("Marcado: com a seção real. Desmarcado: só o eixo ou o contorno."));
-        volumes->addWidget(box);
+        const int place = solidKinds->count();
+        solidKinds->addWidget(box, place / 3, place % 3);
         solidBoxes_.push_back({bit, box});
         connect(box, &QCheckBox::clicked, this,
                 [this, bit = bit](bool on) { setSolids(on ? canvas_->solids() | bit : canvas_->solids() & ~bit); });
     }
-    volumes->addStretch();
-    layout->addLayout(volumes);
+    auto* more = new QToolButton;
+    more->setObjectName("view3dMore");
+    more->setText(tr("Exibir"));
+    more->setToolTip(tr("Cargas, deformada, tipos de peça, seção real por tipo, cores e tamanho dos diagramas."));
+    more->setPopupMode(QToolButton::InstantPopup);
+    more->setFocusPolicy(Qt::NoFocus);
+    auto* menu = new QMenu(more);
+    auto* holder = new QWidgetAction(menu);
+    holder->setDefaultWidget(extras);
+    menu->addAction(holder);
+    more->setMenu(menu);
+    top->addWidget(more);
+    top->addStretch();
+    layout->addLayout(top);
     layout->addWidget(canvas_, 1);
 
     coordinates_ = new QWidget;
@@ -416,6 +440,7 @@ void View3D::fillLevels() {
     const bool plane = show == Canvas3D::Show::Plan || show == Canvas3D::Show::ElevationX ||
                        show == Canvas3D::Show::ElevationY;
     level_->setEnabled(plane);
+    level_->setVisible(plane);
     const QSignalBlocker block(level_);
     level_->clear();
     if (!plane) return;

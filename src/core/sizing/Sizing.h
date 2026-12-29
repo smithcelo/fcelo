@@ -1,5 +1,6 @@
 #pragma once
 #include "core/concrete/Params.h"
+#include "core/concrete/Purchase.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/model/StructuralModel.h"
 
@@ -18,8 +19,32 @@ namespace viga::sizing {
 struct Prices {
     double concrete = 600;  // por m³, lançado
     double steel = 12;      // por kg, cortado e montado
-    double form = 90;       // por m²
+    double form = 90;       // por m², das vigas (e das outras peças, quando a delas não é informada)
+    double columnForm = -1, slabForm = -1, footingForm = -1;  // negativo: a mesma das vigas
+    // Para comparar pilares: o preço da fôrma deles no lugar do das vigas.
+    Prices forColumns() const { return withForm(columnForm); }
+    Prices forSlabs() const { return withForm(slabForm); }
+    Prices forFootings() const { return withForm(footingForm); }
+    Prices withForm(double price) const {
+        Prices out = *this;
+        if (price >= 0) out.form = price;
+        return out;
+    }
+    bool operator==(const Prices&) const = default;
 };
+
+// Preços de partida do estudo: os do projeto (Analisar > Preços) e, no que faltar, os da tabela do
+// estado. O aço é a média das bitolas do quantitativo, pela massa. Sem tabela e sem preços do
+// usuário, ficam os valores fixos acima, e fromTable e own são falsos.
+struct StartingPrices {
+    Prices prices;
+    double classStep = 20;  // R$/m³ a mais a cada 5 MPa
+    double filler = 300;    // enchimento das treliçadas (R$/m³)
+    std::string region;     // estado da tabela usada; vazio se nenhuma
+    bool own = false;       // algum preço é do usuário
+    bool operator==(const StartingPrices&) const = default;
+};
+StartingPrices startingPrices(const model::StructuralModel& m, const concrete::Purchase& purchase, const concrete::Takeoff& takeoff);
 
 struct Consumption {
     double concrete = 0, steel = 0, form = 0;  // m³, kg, m²

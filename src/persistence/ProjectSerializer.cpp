@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -29,6 +30,18 @@ bool sprung(const model::StructuralModel& m) {
     return std::any_of(m.footings().begin(), m.footings().end(), [](const auto& f) {
         return f.second.kind == model::FootingKind::Isolated && f.second.subgrade > 0;
     });
+}
+
+// Grupos: o primeiro em "group", como sempre foi; os outros em "moreGroups", só quando há.
+template <class T> void readGroups(T& piece, const Json& item, const model::StructuralModel& m) {
+    std::vector<int> all = item.value("moreGroups", std::vector<int>{});
+    all.insert(all.begin(), item.value("group", 0));
+    for (int group : all)
+        if (m.groups().count(group)) join(piece, group);
+}
+void writeMore(Json& item, const std::vector<int>& more) {
+    if (!more.empty()) item["moreGroups"] = more;
+    else item.erase("moreGroups");
 }
 
 // Posição de um nome em uma lista; -1 se não estiver.
@@ -114,6 +127,17 @@ Project fromJson(const std::string& text) {
                 p.analysis.steps > 1000)
                 throw std::runtime_error("Configuração de análise inválida.");
         }
+        for (const auto& u : settings.value("underlays", Json::array())) {
+            drawing::Underlay plan;
+            plan.file = u.value("file", ""), plan.relative = u.value("relative", "");
+            if (u.contains("level") && u.at("level").is_number()) plan.level = u.at("level").get<double>();
+            plan.metres = u.value("metres", 1.0);
+            plan.base = u.value("base", drawing::PlanPoint{}), plan.at = u.value("at", drawing::PlanPoint{});
+            plan.angle = u.value("angle", 0.0), plan.shown = u.value("shown", true);
+            for (const auto& layer : u.value("hidden", Json::array())) plan.hidden.insert(layer.get<std::string>());
+            // É só referência: uma planta com dados estragados não impede de abrir o projeto.
+            if (plan.metres > 0 && std::isfinite(plan.metres) && !plan.file.empty()) p.underlays.push_back(std::move(plan));
+        }
         if (settings.contains("wind")) {
             const auto& w = settings.at("wind");
             actions::WindSettings& o = p.wind;
@@ -183,9 +207,12 @@ Project fromJson(const std::string& text) {
                                         e.value("material", 0), e.value("section", 0),
                                         e.value("releaseStart", 0u), e.value("releaseEnd", 0u),
                                         e.value("springStart", 0.0), e.value("springEnd", 0.0),
-                                        p.model.groups().count(e.value("group", 0)) ? e.value("group", 0) : 0,
+                                        0,
                                         e.value("roll", 0.0)}))
                 throw std::runtime_error("Elemento repetido ou ligado a nó inexistente.");
+            model::Element grouped;
+            readGroups(grouped, e, p.model);
+            for (int group : groupsOf(grouped)) p.model.joinGroup({e.at("id")}, group);
         }
         for (const auto& s : j.value("supports", Json::array())) {
             if (!p.model.insertSupport(s.at("node"), {s.at("ux"), s.at("uy"), s.at("rz"), s.value("ud", false),
@@ -244,7 +271,7 @@ Project fromJson(const std::string& text) {
             f.soilWeight = s.value("soilWeight", f.soilWeight), f.friction = s.value("friction", f.friction);
             f.cover = s.value("cover", f.cover), f.phi = s.value("phi", 0.0);
             f.subgrade = s.value("subgrade", 0.0);
-            if (p.model.groups().count(s.value("group", 0))) f.group = s.value("group", 0);
+            readGroups(f, s, p.model);
             const int kind = s.value("kind", 0);
             if (kind < 0 || kind > 5) throw std::runtime_error("Tipo de fundação desconhecido.");
             f.kind = static_cast<model::FootingKind>(kind);
@@ -283,7 +310,7 @@ Project fromJson(const std::string& text) {
             slab.cover = s.value("cover", slab.cover);
             slab.psi2 = s.value("psi2", slab.psi2);
             slab.phi = s.value("phi", 0.0);
-            if (p.model.groups().count(s.value("group", 0))) slab.group = s.value("group", 0);
+            readGroups(slab, s, p.model);
             if (!p.model.insertSlab(slab)) throw std::runtime_error("Laje inválida ou repetida.");
         }
         for (const auto& s : j.value("stairs", Json::array())) {
@@ -301,7 +328,7 @@ Project fromJson(const std::string& text) {
             t.ground = s.value("ground", false), t.thickness = s.at("thickness");
             t.finishes = s.value("finishes", t.finishes), t.live = s.value("live", t.live);
             t.cover = s.value("cover", t.cover), t.psi2 = s.value("psi2", t.psi2), t.phi = s.value("phi", 0.0);
-            if (p.model.groups().count(s.value("group", 0))) t.group = s.value("group", 0);
+            readGroups(t, s, p.model);
             if (!p.model.insertStair(t)) throw std::runtime_error("Escada inválida ou repetida.");
         }
         for (const auto& s : j.value("elevators", Json::array())) {
@@ -309,7 +336,7 @@ Project fromJson(const std::string& text) {
             e.id = s.at("id"), e.corners = s.at("nodes").get<std::array<int, 4>>();
             e.height = s.value("height", 0.0), e.machine = s.value("machine", 0.0), e.suspended = s.value("suspended", 0.0);
             e.capacity = s.value("capacity", 0.0), e.impact = s.value("impact", e.impact), e.bearing = s.value("bearing", 0);
-            if (p.model.groups().count(s.value("group", 0))) e.group = s.value("group", 0);
+            readGroups(e, s, p.model);
             if (!p.model.insertElevator(e)) throw std::runtime_error("Elevador inválido ou repetido.");
         }
         for (const auto& d : j.value("details", Json::array())) {
@@ -438,6 +465,13 @@ std::string toJson(const Project& p) {
     if (p.analysis.slabMesh || analysis.contains("slabMesh")) analysis["slabMesh"] = p.analysis.slabMesh;
     if (p.analysis.rigidJoints || analysis.contains("rigidJoints")) analysis["rigidJoints"] = p.analysis.rigidJoints;
     for (const auto& [name, field] : combinationFields(coefficients)) analysis["combinations"][name] = *field;
+    j["settings"].erase("underlays");
+    for (const auto& u : p.underlays) {
+        Json item = {{"file", u.file}, {"relative", u.relative}, {"metres", u.metres}, {"base", u.base}, {"at", u.at},
+                     {"angle", u.angle}, {"shown", u.shown}, {"hidden", u.hidden}};
+        if (u.level) item["level"] = *u.level;
+        j["settings"]["underlays"].push_back(std::move(item));
+    }
     // Só quando há o que lembrar: projetos sem vento não ganham o campo.
     if (p.wind != actions::WindSettings{} || j["settings"].contains("wind"))
         j["settings"]["wind"] = {{"v0", p.wind.v0}, {"s1", p.wind.s1}, {"category", p.wind.category},
@@ -481,6 +515,7 @@ std::string toJson(const Project& p) {
         else item.erase("roll");
         if (e.group) item["group"] = e.group;
         else item.erase("group");
+        writeMore(item, e.moreGroups);
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();
@@ -593,6 +628,7 @@ std::string toJson(const Project& p) {
             floors.push_back({{"id", id}, {"nodes", s.corners}, {"material", s.material},
                               {"thickness", s.thickness}, {"finishes", s.finishes}, {"live", s.live},
                               {"cover", s.cover}, {"psi2", s.psi2}, {"phi", s.phi}, {"group", s.group}});
+            writeMore(floors.back(), s.moreGroups);
             if (s.freeform()) floors.back()["outline"] = s.outline;
             if (!s.openings.empty()) floors.back()["openings"] = s.openings;
             if (s.edgeLoad > 0) floors.back()["edgeLoad"] = s.edgeLoad;
@@ -606,7 +642,7 @@ std::string toJson(const Project& p) {
         j["slabs"] = floors;
     }
     j.erase("stairs");
-    for (const auto& [id, t] : p.model.stairs())
+    for (const auto& [id, t] : p.model.stairs()) {
         j["stairs"].push_back({{"id", id}, {"node", t.node}, {"dx", t.dx}, {"dy", t.dy}, {"direction", t.direction},
                                {"shape", static_cast<int>(t.shape)}, {"left", t.left}, {"rise", t.rise},
                                {"risers1", t.risers1}, {"risers2", t.risers2}, {"tread", t.tread}, {"start", t.start},
@@ -614,11 +650,15 @@ std::string toJson(const Project& p) {
                                {"gap", t.gap}, {"carrier", t.carrier}, {"ground", t.ground}, {"material", t.material},
                                {"thickness", t.thickness}, {"finishes", t.finishes}, {"live", t.live}, {"cover", t.cover},
                                {"psi2", t.psi2}, {"phi", t.phi}, {"group", t.group}});
+        writeMore(j["stairs"].back(), t.moreGroups);
+    }
     j.erase("elevators");
-    for (const auto& [id, e] : p.model.elevators())
+    for (const auto& [id, e] : p.model.elevators()) {
         j["elevators"].push_back({{"id", id}, {"nodes", e.corners}, {"height", e.height}, {"machine", e.machine},
                                   {"suspended", e.suspended}, {"capacity", e.capacity}, {"impact", e.impact},
                                   {"bearing", e.bearing}, {"group", e.group}});
+        writeMore(j["elevators"].back(), e.moreGroups);
+    }
     j.erase("footings");
     for (const auto& [id, f] : p.model.footings()) {
         Json item = {{"id", id}, {"node", f.node}, {"material", f.material}, {"a", f.a}, {"b", f.b},
@@ -631,6 +671,7 @@ std::string toJson(const Project& p) {
                          {"pileDiameter", f.pileDiameter}, {"pileLoad", f.pileLoad}, {"pileSpacing", f.pileSpacing},
                          {"pileEmbed", f.pileEmbed}, {"pileMargin", f.pileMargin}, {"turned", f.turned}});
         if (f.sloped) item["sloped"] = true;
+        writeMore(item, f.moreGroups);
         if (f.elastic()) item.update({{"others", f.others}, {"shiftY", f.shiftY}, {"added", f.added}});
         j["footings"].push_back(std::move(item));
     }

@@ -318,7 +318,7 @@ QWidget* StairDialog::stairPage() {
         document_->changeStairs(ids, [&](model::Stair& s) {
             const auto old = s;
             s = data;
-            s.id = old.id, s.group = old.group;
+            s.id = old.id, copyGroups(s, old);
             if (ids.size() > 1) s.node = old.node;
         });
     }));
@@ -429,7 +429,7 @@ QWidget* StairDialog::elevatorPage() {
         document_->changeElevators(ids, [&](model::Elevator& e) {
             const auto old = e;
             e = data;
-            e.id = old.id, e.group = old.group, e.corners = old.corners;
+            e.id = old.id, copyGroups(e, old), e.corners = old.corners;
         });
     });
     button(tr("Excluir marcados"), "elevatorDelete", [this] {

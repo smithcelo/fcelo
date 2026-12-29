@@ -1,4 +1,4 @@
-SIGMA 0.43.1
+SIGMA 0.44.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -291,29 +291,63 @@ ESQUELETO E GRUPOS
   Somem deformada, diagramas, cargas, reações, cores, lajes e avisos. K de novo
   volta ao que estava; pedir um diagrama também sai do esqueleto.
 
-  Vigas, Pilares, Lajes, Sapatas (caixas acima do desenho 3D e no menu Exibir):
-  ligam e desligam o tipo inteiro, qualquer que seja o grupo.
+  Vigas, Pilares, Lajes, Sapatas, Escadas (botão "Exibir" acima do desenho 3D, em
+  "Peças", e no menu Exibir): ligam e desligam o tipo inteiro.
 
-  Grupos (aba ao lado de Propriedades, ou Ctrl+G): o que não tem grupo fica no
-  padrão do seu tipo: "Vigas (padrão)", "Pilares (padrão)", "Lajes (padrão)".
-  Para criar "Vigas externas", selecione as barras, clique em "Novo grupo" e
-  digite o nome. Lajes e sapatas também entram em grupos.
-  - Desmarcar a caixa de um grupo tira do desenho o que é dele; com as barras vão
-    os nós, apoios, cargas, reações e diagramas. "Ver só este" oculta os outros.
+  Grupos (aba ao lado de Propriedades, ou Ctrl+G). A lista tem quatro partes:
+  - Meus grupos: os que você cria. Selecione as peças, clique em "Novo grupo" e
+    digite o nome. Uma peça pode estar em vários ao mesmo tempo ("Vigas externas"
+    e "Bloco A").
+  - Por tipo, Por pavimento e Por seção: o programa monta sozinho e mantém em dia.
+    Trocou a seção de uma viga, ela muda de lugar na lista. O nome da seção vem das
+    medidas de verdade (V20x40, P20x40), não do nome digitado na biblioteca.
+  Como usar:
+  - Desmarcar uma linha tira do desenho o que é dela, com os nós, apoios, cargas,
+    reações e diagramas. Peça que está em dois grupos some se um deles for
+    desmarcado. "Ver só isto" tira todo o resto; "Ver tudo" volta.
+  - Com Ctrl, escolha linhas de partes diferentes para cruzar: V20x40 + Piso 3,00
+    são as vigas 20 × 40 daquele piso. Duas linhas da mesma parte somam. "Selecionar"
+    marca essas peças no desenho, e daí você troca seção, carga ou material de uma vez.
+  - "Pôr seleção aqui" e "Tirar seleção daqui" mudam um grupo seu; a peça continua
+    nos outros. No painel da direita, em "Grupos", dá para marcar os da peça.
   - O cálculo usa SEMPRE a estrutura toda. Uma faixa acima do desenho conta o que
-    está oculto e tem o atalho "Mostrar tudo".
-  - O que está oculto não é selecionado nem apagado sem aviso.
-  - O grupo também muda no painel da direita, em "Grupo". Dividir, copiar e colar
-    mantêm o grupo. Excluir um grupo não exclui nada da estrutura.
-  - Os grupos ficam no projeto; o que está oculto, não: ao abrir, tudo aparece.
-  - O memorial traz sempre a estrutura inteira.
+    está oculto e tem o atalho "Mostrar tudo". O que está oculto não é selecionado
+    nem apagado sem aviso, e o memorial traz sempre tudo.
+  - Dividir, copiar e colar mantêm os grupos. Excluir um grupo não exclui nada da
+    estrutura. Os grupos ficam no projeto; o que está oculto, não.
+
+PLANTA DO ARQUITETO NO FUNDO (Arquivo > Planta de fundo, ou "Planta" na aba Modelar)
+  Põe um DXF atrás do desenho 3D, em cinza, para lançar a estrutura por cima. É só
+  referência: não entra no cálculo, no memorial nem nas pranchas.
+  1. "Abrir DXF". Se o arquivo for DWG, abra no programa de desenho e salve como DXF
+     (texto, não binário): o SIGMA não lê DWG.
+  2. Piso: a cota em que a planta aparece. "Todos os pisos" mostra em qualquer planta.
+     Cada piso pode ter a sua; a segunda planta já entra no mesmo lugar da primeira.
+  3. Escala: o programa usa a unidade do arquivo quando ela faz sentido e, se não fizer,
+     supõe uma e avisa. CONFIRA SEMPRE: "Clicar em dois pontos", clique em dois pontos de
+     distância conhecida (uma cota, um vão), digite a distância real e "Aplicar".
+  4. Posição: "Clicar num ponto" (o canto de um pilar, por exemplo), digite onde ele fica
+     em X e Y e "Levar". "Girar 90°" gira em torno desse ponto.
+  5. Camadas: desligue o que atrapalha (móveis, cotas, hachuras). As que estão desligadas
+     no arquivo já entram desligadas.
+  Ao desenhar nós, barras e lajes no piso da planta, o cursor gruda nas pontas, nos
+  cruzamentos e no centro dos pilares retangulares dela. Isso segue o botão "Snap".
+  Nós e barras da sua estrutura continuam valendo mais que a planta.
+  - O projeto guarda o caminho do DXF, não uma cópia. Deixe os dois na mesma pasta e
+    leve-os juntos. Se não achar o arquivo, o projeto abre normalmente e avisa;
+    "Trocar arquivo" aponta o novo, na mesma posição e escala. Serve também quando o
+    arquiteto manda uma revisão.
+  - Lê linhas, polilinhas, arcos, círculos, elipses, curvas, blocos, cotas e textos. Não lê
+    hachuras, imagens nem referências externas (XREF): se a planta usa XREF, no programa de
+    desenho escolha "Vincular" (Bind) antes de salvar. Linha tracejada aparece contínua.
+  - A planta aparece na vista 3D. No desenho 2D (elevação) ela não aparece.
 
 VER COM A SEÇÃO REAL (3D)
-  Tecla W, botão "Seção real" ou a terceira linha da vista 3D. Desenha as peças com
+  Tecla W ou botão "Seção real" acima da vista 3D. Desenha as peças com
   volume, nas medidas da seção, em vez de só o eixo.
-  - Cada tipo liga e desliga sozinho: Vigas, Pilares (e barras inclinadas), Lajes,
+  - No botão "Exibir", em "Com a seção real", cada tipo liga e desliga sozinho: Vigas, Pilares (e barras inclinadas), Lajes,
     Sapatas e Escadas. As lajes tampam o que está embaixo: desligue-as para ver as vigas.
-  - Isso é diferente das caixas da segunda linha, que tiram o tipo do desenho.
+  - Isso é diferente de "Peças", no mesmo botão, que tira o tipo do desenho.
   - Clicar em qualquer face seleciona a peça. O que está atrás de outra não é
     selecionado. Os nós somem na ferramenta Selecionar e voltam nas de desenho.
   - As cores continuam: solicitação, aproveitamento das peças detalhadas e avisos.
@@ -1073,8 +1107,10 @@ OTIMIZAR O CUSTO DO PRÉDIO (Ctrl+Shift+D)
   - "Seções de viga" e "de pilar": quantas seções diferentes você aceita na obra. Se o
     limite não couber (vigas de larguras diferentes, por exemplo), fica o menor possível.
   - Lajes de mesma espessura e mesmas cargas mudam juntas.
-  - Preços: ponha os da sua obra. O concreto encarece a cada 5 MPa; o valor de partida vem do
-    SINAPI de 10/2026.
+  - Preços: vêm preenchidos com os do projeto (Analisar > Preços e barra comercial) ou, no que
+    você não informou, com os da tabela do estado escolhido (SINAPI). Uma linha diz a origem.
+    A fôrma tem preço próprio para viga, pilar, laje e fundação. O que você mudar aqui vale só
+    para o estudo e para a sugestão de seções, até fechar o programa.
   - "Busca fina": tempo máximo para testar trocas uma a uma depois da busca principal. "Parar
     e usar o que achou" vale a qualquer hora.
   Abas: Resumo (onde está o dinheiro, antes e depois), Peças (cada seção), Comparações (classe
@@ -1181,6 +1217,8 @@ CORTE DO AÇO (aba ao lado do quantitativo)
   - Sobra em negrito: ainda serve para outro uso (50 cm ou mais; mude na janela de
     preços). A menor conta como perda.
   - A barra comercial é de 12 m, a usual no Brasil; dá para mudar.
+  - O mesmo projeto dá sempre o mesmo plano, em qualquer computador. Até a 0.43, em prédio
+    grande, ele podia variar um pouco de um cálculo para outro.
   - Barra maior que a comercial vira barras inteiras mais um resto, com traspasse de 2
     vezes a ancoragem básica. O lugar da emenda é decisão do projetista.
   Medidas arredondadas para o centímetro de cima, sem a espessura do corte. Até 5 mm o

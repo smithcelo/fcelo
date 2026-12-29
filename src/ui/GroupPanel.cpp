@@ -1,29 +1,37 @@
 #include "ui/GroupPanel.h"
-#include "ui/PresetItems.h"
 
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QLabel>
-#include <QListWidget>
 #include <QPushButton>
-#include <QSignalBlocker>
+#include <QTreeWidget>
 #include <QVBoxLayout>
-#include <map>
 
 namespace viga::ui {
 namespace {
-constexpr int kId = Qt::UserRole, kName = Qt::UserRole + 1;
+constexpr int kKey = Qt::UserRole, kName = Qt::UserRole + 1;
 }
 
 GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
     auto* layout = new QVBoxLayout(this);
-    auto* text = new QLabel(tr("Desmarque um grupo para tirá-lo do desenho. O cálculo usa sempre a estrutura toda. O "
-                               "que não tem grupo fica no padrão do seu tipo."));
+    auto* text = new QLabel(tr("Desmarque para tirar do desenho; o cálculo usa sempre tudo. Com Ctrl, escolha linhas de partes "
+                               "diferentes para cruzar: V20x40 e uma cota dão só essas vigas nesse piso."));
     text->setWordWrap(true);
     layout->addWidget(text);
-    list_ = new QListWidget;
+    list_ = new QTreeWidget;
     list_->setObjectName("groupList");
+    list_->setColumnCount(2);
+    list_->header()->hide();
+    list_->header()->setStretchLastSection(false);
+    list_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    list_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     list_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     layout->addWidget(list_, 1);
+    hint_ = new QLabel;
+    hint_->setObjectName("groupHint");
+    hint_->setWordWrap(true);
+    layout->addWidget(hint_);
     auto* grid = new QGridLayout;
     layout->addLayout(grid);
     const auto button = [&](const QString& label, const char* name, int row, int column, const QString& tip) {
@@ -34,74 +42,56 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
         grid->addWidget(b, row, column);
         return b;
     };
-    auto* create = button(tr("Novo grupo"), "groupNew", 0, 0,
-                          tr("Cria um grupo. As barras, lajes ou sapatas selecionadas já entram nele."));
-    assign_ = button(tr("Pôr seleção aqui"), "groupAssign", 0, 1,
-                     tr("Passa o que está selecionado no desenho para o grupo escolhido na lista."));
-    only_ = button(tr("Ver só este"), "groupOnly", 1, 0, tr("Oculta todos os outros grupos."));
-    all_ = button(tr("Ver todos"), "groupAll", 1, 1, tr("Mostra a estrutura inteira."));
-    select_ = button(tr("Selecionar"), "groupSelect", 2, 0,
-                     tr("Seleciona no desenho as barras do grupo; se não houver, as lajes ou as sapatas."));
-    rename_ = button(tr("Renomear"), "groupRename", 2, 1, tr("Também com dois cliques no nome."));
-    remove_ = button(tr("Excluir grupo"), "groupRemove", 3, 0,
-                     tr("Nada é excluído da estrutura: as barras, lajes e sapatas voltam ao padrão."));
-    hint_ = new QLabel;
-    hint_->setObjectName("groupHint");
-    hint_->setWordWrap(true);
-    layout->addWidget(hint_);
+    select_ = button(tr("Selecionar"), "groupSelect", 0, 0,
+                     tr("Seleciona no desenho as barras escolhidas; se não houver, as lajes, as sapatas ou as escadas."));
+    only_ = button(tr("Ver só isto"), "groupOnly", 0, 1, tr("Tira do desenho todo o resto."));
+    auto* create = button(tr("Novo grupo"), "groupNew", 1, 0,
+                          tr("Cria um grupo seu. O que está selecionado no desenho já entra nele."));
+    all_ = button(tr("Ver tudo"), "groupAll", 1, 1, tr("Mostra a estrutura inteira."));
+    assign_ = button(tr("Pôr seleção aqui"), "groupAssign", 2, 0,
+                     tr("Põe o que está selecionado no desenho neste grupo. A peça continua nos outros grupos dela."));
+    drop_ = button(tr("Tirar seleção daqui"), "groupDrop", 2, 1, tr("Tira deste grupo o que está selecionado no desenho."));
+    rename_ = button(tr("Renomear"), "groupRename", 3, 0, tr("Também com dois cliques no nome."));
+    remove_ = button(tr("Excluir grupo"), "groupRemove", 3, 1, tr("Nada é excluído da estrutura."));
 
     connect(create, &QPushButton::clicked, this, [this] { createGroup(); });
-    connect(assign_, &QPushButton::clicked, this, [this] {
-        if (current()) document_->assignGroup(std::max(current(), 0));
-    });
-    connect(only_, &QPushButton::clicked, this, [this] {
-        if (current()) document_->showOnlyGroup(current());
-    });
+    connect(assign_, &QPushButton::clicked, this, [this] { document_->joinGroup(own()); });
+    connect(drop_, &QPushButton::clicked, this, [this] { document_->joinGroup(own(), false); });
+    connect(only_, &QPushButton::clicked, this, [this] { document_->showOnly(chosen()); });
     connect(all_, &QPushButton::clicked, this, [this] { document_->showEverything(); });
     connect(select_, &QPushButton::clicked, this, [this] {
-        const int group = current();
-        if (!group) return;
-        auto hidden = document_->hiddenGroups();
-        hidden.remove(group);  // o que está selecionado precisa estar à vista
-        document_->setHidden(hidden, {});
-        const auto& m = document_->model();
-        QSet<int> bars, slabs, footings, stairs;
-        for (const auto& [id, e] : m.elements())
-            if (document_->groupOf(id) == group) bars.insert(id);
-        for (const auto& [id, slab] : m.slabs())
-            if ((slab.group ? slab.group : Document::kSlabs) == group) slabs.insert(id);
-        for (const auto& [id, footing] : m.footings())
-            if ((footing.group ? footing.group : Document::kFootings) == group) footings.insert(id);
-        for (const auto& [id, stair] : m.stairs())
-            if ((stair.group ? stair.group : Document::kStairs) == group) stairs.insert(id);
-        for (const auto& [id, elevator] : m.elevators())
-            if ((elevator.group ? elevator.group : Document::kStairs) == group) stairs.insert(-id);
-        if (!bars.isEmpty()) document_->select({}, bars);
-        else if (!slabs.isEmpty()) document_->selectSlabs(slabs);
-        else if (!footings.isEmpty()) document_->selectFootings(footings);
-        else document_->selectStairs(stairs);
+        const auto pieces = document_->cross(chosen());
+        document_->selectPieces(pieces);
+        // O que se seleciona precisa estar à vista.
+        const auto taken = document_->selectedElements().size() + document_->selectedSlabs().size() + document_->selectedFootings().size() +
+                           document_->selectedStairs().size();
+        const bool hiding = std::any_of(pieces.bars.begin(), pieces.bars.end(), [this](int id) { return !document_->elementShown(id); });
+        if (hiding || !taken) {
+            document_->showEverything();
+            document_->selectPieces(pieces);
+        }
     });
     connect(rename_, &QPushButton::clicked, this, [this] {
-        if (list_->currentItem()) list_->editItem(list_->currentItem());
+        if (own()) list_->editItem(list_->selectedItems().first(), 0);
     });
     connect(remove_, &QPushButton::clicked, this, [this] {
-        if (current() > 0) document_->removeGroup(current());
+        if (own()) document_->removeGroup(own());
     });
     // A lista é refeita depois que o item termina de tratar o clique ou a edição.
-    connect(list_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
-        const int id = item->data(kId).toInt();
-        const QString name = item->text();
-        if (name != item->data(kName).toString()) {
-            if (id > 0) document_->putGroup(id, name);
-        } else {
-            auto hidden = document_->hiddenGroups();
-            if (item->checkState() == Qt::Checked) hidden.remove(id);
-            else hidden.insert(id);
-            document_->setHiddenGroups(hidden);
-        }
+    connect(list_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item) {
+        if (filling_) return;
+        const QString key = item->data(0, kKey).toString(), name = item->text(0);
+        for (const auto& view : document_->groupViews())
+            if (view.key == key) {
+                if (name != item->data(0, kName).toString()) document_->putGroup(view.id, name);
+                else document_->setViewShown(view, item->checkState(0) == Qt::Checked);
+                break;
+            }
         QMetaObject::invokeMethod(this, [this] { refresh(); }, Qt::QueuedConnection);
     });
-    connect(list_, &QListWidget::currentRowChanged, this, [this] { updateButtons(); });
+    connect(list_, &QTreeWidget::itemSelectionChanged, this, [this] {
+        if (!filling_) updateButtons();
+    });
     const auto later = [this] { QMetaObject::invokeMethod(this, [this] { refresh(); }, Qt::QueuedConnection); };
     connect(document_, &Document::changed, this, later);
     connect(document_, &Document::visibilityChanged, this, later);
@@ -109,9 +99,23 @@ GroupPanel::GroupPanel(Document* document, QWidget* parent) : QWidget(parent), d
     refresh();
 }
 
-int GroupPanel::current() const {
-    const auto* item = list_->currentItem();
-    return item ? item->data(kId).toInt() : 0;
+QStringList GroupPanel::chosen() const {
+    QStringList out;
+    for (const auto* item : list_->selectedItems())
+        if (const auto key = item->data(0, kKey).toString(); !key.isEmpty()) out << key;
+    return out;
+}
+
+int GroupPanel::own() const {
+    const auto keys = chosen();
+    return keys.size() == 1 && keys.first().startsWith("g:") ? keys.first().mid(2).toInt() : 0;
+}
+
+QTreeWidgetItem* GroupPanel::itemOf(const QString& key) const {
+    for (int f = 0; f < list_->topLevelItemCount(); ++f)
+        for (int i = 0; i < list_->topLevelItem(f)->childCount(); ++i)
+            if (auto* item = list_->topLevelItem(f)->child(i); item->data(0, kKey).toString() == key) return item;
+    return nullptr;
 }
 
 void GroupPanel::createGroup() {
@@ -124,80 +128,79 @@ void GroupPanel::createGroup() {
     const int id = document_->groupWith(tr("Grupo %1").arg(number), document_->selectedElements());
     if (!id) return;
     refresh();
-    for (int row = 0; row < list_->count(); ++row)
-        if (list_->item(row)->data(kId).toInt() == id) {
-            list_->setCurrentRow(row);
-            if (isVisible()) list_->editItem(list_->item(row));
-        }
+    if (auto* item = itemOf(QString("g:%1").arg(id))) {
+        list_->clearSelection();
+        list_->setCurrentItem(item);
+        if (isVisible()) list_->editItem(item, 0);
+    }
 }
 
 void GroupPanel::refresh() {
-    const auto count = counts();
-    // Vigas, pilares e lajes sempre aparecem; os outros tipos, se existirem.
-    std::vector<std::pair<int, QString>> rows{{Document::kBeams, tr("Vigas (padrão)")},
-                                              {Document::kColumns, tr("Pilares (padrão)")},
-                                              {Document::kSlabs, tr("Lajes (padrão)")}};
-    if (count.count(Document::kBraces)) rows.emplace_back(Document::kBraces, tr("Inclinadas (padrão)"));
-    if (count.count(Document::kFootings)) rows.emplace_back(Document::kFootings, tr("Sapatas (padrão)"));
-    if (count.count(Document::kStairs)) rows.emplace_back(Document::kStairs, tr("Escadas e elevadores (padrão)"));
-    std::vector<std::pair<QString, int>> named;
-    for (const auto& [id, name] : document_->model().groups()) named.emplace_back(QString::fromStdString(name), id);
-    sortByName(named);
-    for (const auto& [name, id] : named) rows.emplace_back(id, name);
-    const QSignalBlocker block(list_);
-    const int kept = current();
-    // Só refaz as linhas quando os grupos mudam: refazer durante a digitação perderia o nome.
-    bool same = list_->count() == static_cast<int>(rows.size());
-    for (int i = 0; same && i < list_->count(); ++i)
-        same = list_->item(i)->data(kId).toInt() == rows[static_cast<std::size_t>(i)].first;
-    if (!same) {
+    const auto& views = document_->groupViews();
+    const std::pair<Document::Family, QString> families[] = {{Document::Family::Own, tr("Meus grupos")},
+                                                             {Document::Family::Kind, tr("Por tipo")},
+                                                             {Document::Family::Floor, tr("Por pavimento")},
+                                                             {Document::Family::Section, tr("Por seção")}};
+    filling_ = true;
+    // Só refaz as linhas quando os conjuntos mudam: refazer durante a digitação perderia o nome.
+    QStringList now, wanted;
+    for (int f = 0; f < list_->topLevelItemCount(); ++f)
+        for (int i = 0; i < list_->topLevelItem(f)->childCount(); ++i) now << list_->topLevelItem(f)->child(i)->data(0, kKey).toString();
+    for (const auto& [family, title] : families)
+        for (const auto& view : views)
+            if (view.family == family) wanted << view.key;
+    if (now != wanted || !list_->topLevelItemCount()) {
+        const auto kept = chosen();
+        QSet<QString> folded;
+        for (int f = 0; f < list_->topLevelItemCount(); ++f)
+            if (!list_->topLevelItem(f)->isExpanded()) folded << list_->topLevelItem(f)->text(0);
         list_->clear();
-        for (const auto& [id, name] : rows) {
-            auto* item = new QListWidgetItem;
-            item->setData(kId, id);
-            item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
-                           (id > 0 ? Qt::ItemIsEditable : Qt::NoItemFlags));
-            list_->addItem(item);
-            if (id == kept) list_->setCurrentItem(item);
+        for (const auto& [family, title] : families) {
+            auto* top = new QTreeWidgetItem(list_, {title});
+            top->setFlags(Qt::ItemIsEnabled);
+            auto font = top->font(0);
+            font.setBold(true);
+            top->setFont(0, font);
+            for (const auto& view : views) {
+                if (view.family != family) continue;
+                auto* item = new QTreeWidgetItem(top);
+                item->setData(0, kKey, view.key);
+                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
+                               (family == Document::Family::Own ? Qt::ItemIsEditable : Qt::NoItemFlags));
+                item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+                item->setSelected(kept.contains(view.key));
+            }
+            top->setHidden(top->childCount() == 0 && family != Document::Family::Own);
+            top->setExpanded(!folded.contains(title));
         }
-        if (!list_->currentItem()) list_->setCurrentRow(0);
     }
-    for (int i = 0; i < list_->count(); ++i) {
-        auto* item = list_->item(i);
-        const auto& [id, name] = rows[static_cast<std::size_t>(i)];
-        item->setText(name);
-        item->setData(kName, name);
-        item->setCheckState(document_->groupShown(id) ? Qt::Checked : Qt::Unchecked);
-        item->setToolTip(tr("%1 item(ns)").arg(count.count(id) ? count.at(id) : 0));
-    }
+    for (const auto& view : views)
+        if (auto* item = itemOf(view.key)) {
+            item->setText(0, view.name);
+            item->setData(0, kName, view.name);
+            item->setText(1, QString::number(view.pieces.count()));
+            item->setCheckState(0, document_->viewShown(view) ? Qt::Checked : Qt::Unchecked);
+        }
+    filling_ = false;
     updateButtons();
 }
 
 void GroupPanel::updateButtons() {
-    const int group = current();
-    const auto chosen = document_->selectedElements().size() + document_->selectedSlabs().size() +
-                        document_->selectedFootings().size() + document_->selectedStairs().size();
-    const auto count = counts();
-    const int items = count.count(group) ? count.at(group) : 0;
-    assign_->setEnabled(group != 0 && chosen > 0);
-    only_->setEnabled(group != 0);
+    const auto keys = chosen();
+    const auto pieces = document_->cross(keys);
+    const auto selected = document_->selectedElements().size() + document_->selectedSlabs().size() +
+                          document_->selectedFootings().size() + document_->selectedStairs().size();
+    assign_->setEnabled(own() && selected > 0);
+    drop_->setEnabled(own() && selected > 0);
+    only_->setEnabled(pieces.count() > 0);
+    select_->setEnabled(pieces.count() > 0);
     all_->setEnabled(document_->hidingAny());
-    select_->setEnabled(items > 0);
-    rename_->setEnabled(group > 0);
-    remove_->setEnabled(group > 0);
-    const auto* item = list_->currentItem();
-    hint_->setText(tr("%1: %2 item(ns). Selecionados no desenho: %3.")
-                       .arg(item ? item->text() : QString()).arg(items).arg(chosen));
-}
-
-std::map<int, int> GroupPanel::counts() const {
-    std::map<int, int> out;
-    const auto& m = document_->model();
-    for (const auto& [id, e] : m.elements()) ++out[document_->groupOf(id)];
-    for (const auto& [id, slab] : m.slabs()) ++out[slab.group ? slab.group : Document::kSlabs];
-    for (const auto& [id, footing] : m.footings()) ++out[footing.group ? footing.group : Document::kFootings];
-    for (const auto& [id, stair] : m.stairs()) ++out[stair.group ? stair.group : Document::kStairs];
-    for (const auto& [id, elevator] : m.elevators()) ++out[elevator.group ? elevator.group : Document::kStairs];
-    return out;
+    rename_->setEnabled(own());
+    remove_->setEnabled(own());
+    QStringList names;
+    for (const auto& view : document_->groupViews())
+        if (keys.contains(view.key)) names << view.name;
+    hint_->setText(names.isEmpty() ? tr("Selecionadas no desenho: %1 peça(s).").arg(selected)
+                                   : tr("%1: %2 peça(s). Selecionadas no desenho: %3.").arg(names.join(" + ")).arg(pieces.count()).arg(selected));
 }
 }

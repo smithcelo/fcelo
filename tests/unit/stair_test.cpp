@@ -424,7 +424,8 @@ TEST(Elevators, LoadsGoToTheChosenBeams) {
     auto open = Tower().m;
     model::Elevator same = e;
     ASSERT_FALSE(open.putElevator(same));
-    for (const auto& [id, bar] : Tower().m.elements())
+    const Tower whole;  // com nome: um temporário não vive até o fim do laço
+    for (const auto& [id, bar] : whole.m.elements())
         if (open.level(id) && open.point3d(bar.start).z > 6) {
             open.remove({}, {id});
             break;

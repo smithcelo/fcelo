@@ -13,6 +13,8 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QToolButton>
+#include <QMenu>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
@@ -140,25 +142,39 @@ void PropertiesPanel::refresh() {
         });
         return box;
     };
-    // Grupo de exibição.
-    const auto groupRow = [&](const QSet<int>& groups) {
-        auto* group = new QComboBox;
-        group->setObjectName("elementGroup");
-        group->setToolTip(tr("Serve para mostrar e ocultar no desenho (aba Grupos). Não muda o cálculo."));
-        group->addItem(tr("Padrão"), 0);
+    // Grupos de exibição: um menu com caixas, porque a peça pode estar em vários.
+    const auto groupRow = [&](const std::vector<std::vector<int>>& memberships) {
+        auto* button = new QToolButton;
+        button->setObjectName("elementGroup");
+        button->setPopupMode(QToolButton::InstantPopup);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setToolTip(tr("Marque quantos quiser. Servem para mostrar, ocultar e selecionar (aba Grupos). Não mudam o cálculo."));
+        auto* menu = new QMenu(button);
         std::vector<std::pair<QString, int>> named;
         for (const auto& [id, name] : m.groups()) named.emplace_back(QString::fromStdString(name), id);
         sortByName(named);
-        for (const auto& [name, id] : named) group->addItem(name, id);
-        if (groups.size() > 1) group->insertItem(0, tr("Valores variados"), -1);
-        group->setCurrentIndex(groups.size() > 1 ? 0 : group->findData(*groups.begin()));
-        group->addItem(tr("Novo grupo..."), -2);
-        connect(group, &QComboBox::activated, this, [this, group](int index) {
-            const int id = group->itemData(index).toInt();
-            if (id == -2) emit newGroupRequested();
-            else if (id >= 0) document_->assignGroup(id);
-        });
-        form->addRow(tr("Grupo"), group);
+        QStringList in;
+        for (const auto& [name, id] : named) {
+            const auto count = std::count_if(memberships.begin(), memberships.end(),
+                                             [id = id](const auto& all) { return std::find(all.begin(), all.end(), id) != all.end(); });
+            const bool every = count == static_cast<std::ptrdiff_t>(memberships.size());
+            if (count) in << (every ? name : tr("%1 (parte)").arg(name));
+            auto* entry = menu->addAction(count && !every ? tr("%1 (parte das escolhidas)").arg(name) : name);
+            entry->setObjectName(QString("group%1").arg(id));
+            entry->setCheckable(true);
+            entry->setChecked(every);
+            connect(entry, &QAction::triggered, this, [this, id = id, every] {
+                // Só depois de o menu fechar: mudar o grupo refaz este painel.
+                QMetaObject::invokeMethod(this, [this, id, every] { document_->joinGroup(id, !every); }, Qt::QueuedConnection);
+            });
+        }
+        if (!named.empty()) menu->addSeparator();
+        auto* fresh = menu->addAction(tr("Novo grupo..."));
+        fresh->setObjectName("groupFresh");
+        connect(fresh, &QAction::triggered, this, [this] { QMetaObject::invokeMethod(this, [this] { emit newGroupRequested(); }, Qt::QueuedConnection); });
+        button->setMenu(menu);
+        button->setText(in.isEmpty() ? tr("Nenhum") : in.join(", "));
+        form->addRow(tr("Grupos"), button);
     };
     // Campo numérico de lajes e sapatas: vazio com valores diferentes entre as escolhidas.
     const auto shared = [&](const char* name, const QString& label, const std::vector<double>& values,
@@ -231,8 +247,9 @@ void PropertiesPanel::refresh() {
         shared("slabPanelThickness", kinds.contains(0) ? tr("Espessura h (cm)") : tr("Altura total h (cm)"), values(&model::Slab::thickness, 1e-2),
                change(&model::Slab::thickness, 1e-2));
         shared("slabPanelEdge", tr("Carga na borda livre (kN/m)"), values(&model::Slab::edgeLoad, 1e3), change(&model::Slab::edgeLoad, 1e3));
-        QSet<int> materials, groups;
-        for (int id : ids) materials << m.slabs().at(id).material, groups << m.slabs().at(id).group;
+        QSet<int> materials;
+        std::vector<std::vector<int>> groups;
+        for (int id : ids) materials << m.slabs().at(id).material, groups.push_back(groupsOf(m.slabs().at(id)));
         concreteRow("slabPanelMaterial", materials, [this, chosen](int material) {
             document_->changeSlabs(chosen, [material](model::Slab& slab) { slab.material = material; });
         });
@@ -308,8 +325,9 @@ void PropertiesPanel::refresh() {
                 form->addRow(off);
             }
         }
-        QSet<int> materials, groups;
-        for (int id : ids) materials << m.footings().at(id).material, groups << m.footings().at(id).group;
+        QSet<int> materials;
+        std::vector<std::vector<int>> groups;
+        for (int id : ids) materials << m.footings().at(id).material, groups.push_back(groupsOf(m.footings().at(id)));
         concreteRow("footingPanelMaterial", materials, [this, chosen](int material) {
             document_->changeFootings(chosen, [material](model::Footing& f) { f.material = material; });
         });
@@ -338,10 +356,11 @@ void PropertiesPanel::refresh() {
         std::vector<int> ids(chosen.begin(), chosen.end());
         std::sort(ids.begin(), ids.end(), std::greater<>());
         QStringList names;
-        QSet<int> groups, stairs, materials;
+        QSet<int> stairs, materials;
+        std::vector<std::vector<int>> groups;
         for (int id : ids) {
             names << (id > 0 ? QString("ESC%1").arg(id) : QString("EL%1").arg(-id));
-            groups << (id > 0 ? m.stairs().at(id).group : m.elevators().at(-id).group);
+            groups.push_back(id > 0 ? groupsOf(m.stairs().at(id)) : groupsOf(m.elevators().at(-id)));
             if (id > 0) stairs << id, materials << m.stairs().at(id).material;
         }
         auto* title = value(names.join(", "), "selectionTitle");
@@ -382,8 +401,8 @@ void PropertiesPanel::refresh() {
     const auto propertyRows = [&] {
         form->addRow(tr("Material"), chooser("elementMaterial", m.materials(), true));
         form->addRow(tr("Seção"), chooser("elementSection", m.sections(), false));
-        QSet<int> groups;
-        for (int id : document_->selectedElements()) groups.insert(m.elements().at(id).group);
+        std::vector<std::vector<int>> groups;
+        for (int id : document_->selectedElements()) groups.push_back(groupsOf(m.elements().at(id)));
         groupRow(groups);
         // Concreto armado: de qual detalhamento faz parte e o botão para abrir.
         QSet<int> details;

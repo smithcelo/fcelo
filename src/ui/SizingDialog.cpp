@@ -1,4 +1,5 @@
 #include "ui/SizingDialog.h"
+#include "core/concrete/Reference.h"
 
 #include "core/units/Number.h"
 
@@ -40,9 +41,20 @@ QString changeText(double before, double after) {
 }
 }
 
-sizing::Prices& lastPrices() {
-    static sizing::Prices prices;
-    return prices;
+sizing::StartingPrices& sessionPrices(const Document& document) {
+    static sizing::StartingPrices start, now;
+    const auto fresh = sizing::startingPrices(document.model(), document.purchase(), document.takeoff());
+    if (!(fresh == start)) start = now = fresh;
+    return now;
+}
+
+QString pricesOrigin(const sizing::StartingPrices& p) {
+    if (!p.region.empty())
+        return QObject::tr("Preços: %1, %2%3. O concreto e o aço já incluem a mão de obra; o aço é a média das bitolas do projeto.")
+            .arg(QString::fromUtf8(concrete::kReferenceName), QString::fromUtf8(concrete::regionName(p.region)),
+                 p.own ? QObject::tr(", com os que você informou") : QString());
+    if (p.own) return QObject::tr("Preços: os que você informou em Analisar > Preços; o que falta são valores de partida.");
+    return QObject::tr("Valores de partida, sem tabela: escolha o estado em Analisar > Preços, ou troque pelos da sua obra.");
 }
 
 SizingDialog::SizingDialog(Document* document, QWidget* parent)
@@ -73,13 +85,13 @@ SizingDialog::SizingDialog(Document* document, QWidget* parent)
     detail_->setChecked(true);
     detail_->setToolTip(tr("As peças ainda sem detalhamento passam a ter um, que mostra se atendem depois da troca."));
 
-    prices_ = lastPrices();
+    prices_ = sessionPrices(*document).prices;
     const auto price = [&](QLineEdit*& edit, const char* name, double value) {
         edit = new QLineEdit(plain(value));
         edit->setObjectName(name);
         edit->setMaximumWidth(80);
-        edit->setToolTip(tr("Valor de partida: troque pelo preço da sua obra. Só a proporção entre os três muda a "
-                            "escolha."));
+        edit->setToolTip(pricesOrigin(sessionPrices(*document_)) + "\n" +
+                         tr("Troque pelo preço da sua obra. Só a proporção entre os três muda a escolha."));
         connect(edit, &QLineEdit::editingFinished, this, [this] {
             if (!members_.empty() && readPrices()) arrange();
         });
@@ -87,6 +99,7 @@ SizingDialog::SizingDialog(Document* document, QWidget* parent)
     price(concrete_, "sizingConcrete", prices_.concrete);
     price(steel_, "sizingSteel", prices_.steel);
     price(form_, "sizingForm", prices_.form);
+    formLabel_ = new QLabel;
 
     run_ = new QPushButton(tr("Sugerir"));
     run_->setObjectName("sizingRun");
@@ -108,7 +121,8 @@ SizingDialog::SizingDialog(Document* document, QWidget* parent)
     auto* prices = new QFormLayout;
     prices->addRow(tr("Concreto (R$/m³)"), concrete_);
     prices->addRow(tr("Aço (R$/kg)"), steel_);
-    prices->addRow(tr("Fôrma (R$/m²)"), form_);
+    prices->addRow(formLabel_, form_);
+    showForm();
     auto* top = new QHBoxLayout;
     top->addLayout(choices);
     top->addSpacing(16);
@@ -158,6 +172,7 @@ SizingDialog::SizingDialog(Document* document, QWidget* parent)
                              : tr("Experimenta seções usuais com os esforços do último cálculo e mostra a mais barata que "
                                   "atende. Nada muda até você aplicar."));
     };
+    connect(kind_, &QComboBox::currentIndexChanged, this, [this] { showForm(); });
     connect(kind_, &QComboBox::currentIndexChanged, this, refresh);
     connect(types_, &QComboBox::currentIndexChanged, this, [this] {
         if (!members_.empty()) arrange();
@@ -196,9 +211,20 @@ void SizingDialog::clearTable() {
     table_->setRowCount(0);
 }
 
+double& SizingDialog::formPrice() {
+    double& own = kind() == Columns ? prices_.columnForm : kind() == Footings ? prices_.footingForm : prices_.form;
+    if (own < 0) own = prices_.form;
+    return own;
+}
+
+void SizingDialog::showForm() {
+    formLabel_->setText(kind() == Columns ? tr("Fôrma de pilar (R$/m²)") : kind() == Footings ? tr("Fôrma de fundação (R$/m²)") : tr("Fôrma de viga (R$/m²)"));
+    form_->setText(plain(formPrice()));
+}
+
 bool SizingDialog::readPrices() {
     for (const auto& [edit, target] : {std::pair{concrete_, &prices_.concrete}, std::pair{steel_, &prices_.steel},
-                                       std::pair{form_, &prices_.form}}) {
+                                       std::pair{form_, &formPrice()}}) {
         const auto value = units::parseDecimal(edit->text().toStdString());
         if (!value || *value < 0 || *value > 1e6) {
             status_->setText(tr("\"%1\" não é um preço válido.").arg(edit->text()));
@@ -206,11 +232,11 @@ bool SizingDialog::readPrices() {
         }
         *target = *value;
     }
-    if (prices_.concrete + prices_.steel + prices_.form <= 0) {
+    if (prices_.concrete + prices_.steel + formPrice() <= 0) {
         status_->setText(tr("Informe pelo menos um preço."));
         return false;
     }
-    lastPrices() = prices_;
+    sessionPrices(*document_).prices = prices_;
     return true;
 }
 
@@ -247,7 +273,7 @@ void SizingDialog::suggest() {
 }
 
 void SizingDialog::arrange() {
-    const auto chosen = sizing::choose(members_, prices_, types_->currentData().toInt());
+    const auto chosen = sizing::choose(members_, prices_.withForm(formPrice()), types_->currentData().toInt());
     const auto& m = document_->model();
     filling_ = true;
     clearTable();
@@ -277,12 +303,12 @@ void SizingDialog::arrange() {
         for (std::size_t t = 0; t < member.trials.size(); ++t)
             if (member.trials[t].ok) passing.push_back(static_cast<int>(t));
         std::stable_sort(passing.begin(), passing.end(), [&](int a, int b) {
-            return member.trials[static_cast<std::size_t>(a)].use.cost(prices_) <
-                   member.trials[static_cast<std::size_t>(b)].use.cost(prices_);
+            return member.trials[static_cast<std::size_t>(a)].use.cost(prices_.withForm(formPrice())) <
+                   member.trials[static_cast<std::size_t>(b)].use.cost(prices_.withForm(formPrice()));
         });
         for (int t : passing) {
             const auto& trial = member.trials[static_cast<std::size_t>(t)];
-            box->addItem((t == 0 && member.mixed ? tr("como está") : shapeText(trial.shape)) + " · R$ " + decimal(trial.use.cost(prices_), 0), t);
+            box->addItem((t == 0 && member.mixed ? tr("como está") : shapeText(trial.shape)) + " · R$ " + decimal(trial.use.cost(prices_.withForm(formPrice())), 0), t);
         }
         if (passing.empty()) box->addItem(tr("nenhuma atende"), -1), box->setEnabled(false), ++without;
         else if (chosen[i] >= 0) box->setCurrentIndex(box->findData(chosen[i]));
@@ -371,8 +397,8 @@ void SizingDialog::updateTotals() {
         const auto& next = pick >= 0 ? member.trials[static_cast<std::size_t>(pick)] : now;
         table_->item(r, NewUse)->setText(pick >= 0 ? useText(next.use) : QString("—"));
         table_->item(r, Change)->setText(pick < 0    ? QString("—")
-                                         : !now.ok   ? tr("R$ %1").arg(decimal(next.use.cost(prices_), 0))
-                                                     : changeText(now.use.cost(prices_), next.use.cost(prices_)));
+                                         : !now.ok   ? tr("R$ %1").arg(decimal(next.use.cost(prices_.withForm(formPrice())), 0))
+                                                     : changeText(now.use.cost(prices_.withForm(formPrice())), next.use.cost(prices_.withForm(formPrice()))));
         const auto& used = on ? next : now;
         kinds.insert({static_cast<int>(std::lround(used.shape.b * 1000)), static_cast<int>(std::lround(used.shape.h * 1000))});
         if (!now.ok) {
@@ -383,7 +409,7 @@ void SizingDialog::updateTotals() {
             sum.concrete += u.concrete, sum.steel += u.steel, sum.form += u.form;
         };
         add(before, now.use), add(after, used.use);
-        costBefore += now.use.cost(prices_), costAfter += used.use.cost(prices_);
+        costBefore += now.use.cost(prices_.withForm(formPrice())), costAfter += used.use.cost(prices_.withForm(formPrice()));
     }
     filling_ = false;
     QString text = tr("<b>Agora:</b> %1 · R$ %2.  <b>Com as marcadas:</b> %3 · R$ %4 (%5), %6 seção(ões) diferente(s).")

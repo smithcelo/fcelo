@@ -199,3 +199,42 @@ TEST(Sizing, FootingsShareTheMeasuresOfTheLargestOfTheGroup) {
     EXPECT_TRUE(none.empty());
     EXPECT_NE(why.find("S2"), std::string::npos) << why;
 }
+
+TEST(Sizing, StartingPricesComeFromTheProjectAndTheStateTable) {
+    viga::model::StructuralModel m;
+    int c30 = 0;
+    for (auto material : model::presetMaterials())
+        if (material.name == "Concreto C30 (Ecs, granito)") ASSERT_FALSE(m.putMaterial(material, &c30));
+    concrete::Takeoff t;
+    t.materials.push_back({c30, "Concreto C30 (Ecs, granito)", 1, 0, 0, 10, 0, 0});
+    t.steel = {{0.010, 500, 0, 300}, {0.0125, 500, 0, 100}};
+    concrete::Purchase p;  // São Paulo
+    const auto sp = sizing::startingPrices(m, p, t);
+    EXPECT_EQ(sp.region, "SP");
+    EXPECT_FALSE(sp.own);
+    // SINAPI 11/2026, SP: C25 543,76 e C40 593,94; C30 560,48 mais 56,79 de lançamento.
+    EXPECT_NEAR(sp.classStep, (593.94 - 543.76) / 3, 0.006);
+    EXPECT_NEAR(sp.prices.concrete, 560.48 + 56.79 - 16.73, 0.02);
+    // Aço armado: 9,97 na bitola de 10 e 8,25 na de 12,5, pela massa.
+    EXPECT_NEAR(sp.prices.steel, (300 * 9.97 + 100 * 8.25) / 400, 0.006);
+    EXPECT_DOUBLE_EQ(sp.prices.form, 143.52);
+    EXPECT_DOUBLE_EQ(sp.prices.forColumns().form, 80.24);
+    EXPECT_DOUBLE_EQ(sp.prices.forSlabs().form, 49.02);
+    EXPECT_DOUBLE_EQ(sp.prices.forFootings().form, 157.21);
+    p.region = "RJ";
+    EXPECT_DOUBLE_EQ(sizing::startingPrices(m, p, t).prices.form, 170.17);
+    // O preço do usuário vale mais.
+    p.materials["Fôrma de viga"] = 100;
+    const auto mine = sizing::startingPrices(m, p, t);
+    EXPECT_TRUE(mine.own);
+    EXPECT_DOUBLE_EQ(mine.prices.form, 100);
+    EXPECT_DOUBLE_EQ(mine.prices.forColumns().form, 94.20);
+    // Sem tabela e sem preços, os valores de partida de sempre.
+    p = {};
+    p.region = "";
+    const auto none = sizing::startingPrices(m, p, {});
+    EXPECT_TRUE(none.region.empty() && !none.own);
+    EXPECT_EQ(none.prices, sizing::Prices{});
+    // Sem preço próprio, a fôrma dos pilares é a das vigas.
+    EXPECT_DOUBLE_EQ(sizing::Prices{}.forColumns().form, sizing::Prices{}.form);
+}

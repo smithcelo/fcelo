@@ -11,7 +11,9 @@
 #include <QComboBox>
 #include <QFile>
 #include <QLabel>
-#include <QListWidget>
+#include <QTreeWidget>
+#include <QMenu>
+#include <QToolButton>
 #include <QPainter>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -54,9 +56,17 @@ struct Screen {
         b->click();
         QApplication::processEvents();
     }
-    void choose(int row) {
+    QTreeWidgetItem* row(const QString& key) {
         QApplication::processEvents();
-        w.findChild<QListWidget*>("groupList")->setCurrentRow(row);
+        auto* item = w.findChild<GroupPanel*>("groupPanel")->itemOf(key);
+        EXPECT_NE(item, nullptr) << key.toStdString();
+        return item;
+    }
+    // Uma linha, ou várias para cruzar.
+    void choose(const QStringList& keys) {
+        QApplication::processEvents();
+        w.findChild<QTreeWidget*>("groupList")->clearSelection();
+        for (const auto& key : keys) row(key)->setSelected(true);
     }
     void bar(model::Point3 a, model::Point3 b, int section) {
         EXPECT_TRUE(doc().addBar(a, b));
@@ -188,14 +198,14 @@ TEST(Groups, PanelCreatesHidesAndIsolatesWithoutChangingTheResults) {
     ASSERT_TRUE(s.doc().putGroup(outer, "Vigas externas"));
     ASSERT_TRUE(s.doc().spatialResults()) << "mudar de grupo não descarta o cálculo";
     QApplication::processEvents();
-    auto* list = s.w.findChild<QListWidget*>("groupList");
-    ASSERT_EQ(list->count(), 4);  // vigas, pilares e lajes sem grupo, e o novo
-    EXPECT_EQ(list->item(3)->text(), "Vigas externas");
+    const QString mine = QString("g:%1").arg(outer);
+    EXPECT_EQ(s.row(mine)->text(0), "Vigas externas");
+    EXPECT_EQ(s.row(mine)->text(1), "4");
 
-    s.choose(3);
+    s.choose({mine});
     s.press("groupOnly");
-    EXPECT_FALSE(s.doc().groupShown(Document::kColumns));
-    EXPECT_TRUE(s.doc().groupShown(outer));
+    EXPECT_EQ(s.row("k:pilares")->checkState(0), Qt::Unchecked);
+    EXPECT_EQ(s.row(mine)->checkState(0), Qt::Checked);
     EXPECT_FALSE(s.doc().elementShown(1));
     auto* notice = s.w.findChild<QLabel*>("hiddenGroupsBanner");
     EXPECT_TRUE(notice->isVisible());
@@ -221,7 +231,7 @@ TEST(Groups, PanelCreatesHidesAndIsolatesWithoutChangingTheResults) {
     s.press("groupAll");
     EXPECT_TRUE(s.doc().elementShown(1));
     EXPECT_FALSE(notice->isVisible());
-    list->item(3)->setCheckState(Qt::Unchecked);
+    s.row(mine)->setCheckState(0, Qt::Unchecked);
     QApplication::processEvents();
     EXPECT_FALSE(s.doc().elementShown(5));
     EXPECT_TRUE(s.view().visibleElement(1));
@@ -230,7 +240,7 @@ TEST(Groups, PanelCreatesHidesAndIsolatesWithoutChangingTheResults) {
     emit notice->linkActivated("tudo");
     EXPECT_TRUE(s.doc().hiddenGroups().isEmpty());
 
-    s.choose(3);
+    s.choose({mine});
     s.press("groupSelect");
     EXPECT_EQ(s.doc().selectedElements(), (QSet<int>{5, 6, 7, 8}));
     shot(&s.w, "grupo-selecionado");
@@ -246,18 +256,19 @@ TEST(Groups, PropertiesPanelMovesBarsAndNewBarsAreShown) {
     Screen s;
     s.floor();
     s.doc().select({}, {9});
-    auto* box = s.w.findChild<QComboBox*>("elementGroup");
+    auto* box = s.w.findChild<QToolButton*>("elementGroup");
     ASSERT_TRUE(box);
-    EXPECT_EQ(box->currentText(), QString::fromUtf8("Padrão"));
-    emit box->activated(box->findData(-2));  // Novo grupo...
-    QApplication::processEvents();
+    EXPECT_EQ(box->text(), "Nenhum");
+    box->menu()->findChild<QAction*>("groupFresh")->trigger();
+    QTest::qWait(20);
     ASSERT_EQ(s.doc().model().groups().size(), 1u);
     const int inner = s.doc().model().groups().begin()->first;
     EXPECT_EQ(s.doc().model().elements().at(9).group, inner);
     shot(&s.w, "painel-grupos");
     s.doc().select({}, {5});
-    box = s.w.findChild<QComboBox*>("elementGroup");
-    emit box->activated(box->findData(inner));
+    box = s.w.findChild<QToolButton*>("elementGroup");
+    box->menu()->findChild<QAction*>(QString("group%1").arg(inner))->trigger();
+    QTest::qWait(20);
     EXPECT_EQ(s.doc().model().elements().at(5).group, inner);
     // Mudar de grupo com o destino oculto tira a barra do desenho e da seleção.
     s.doc().setHiddenGroups({inner});
@@ -272,6 +283,86 @@ TEST(Groups, PropertiesPanelMovesBarsAndNewBarsAreShown) {
     // Nome repetido ou vazio é recusado.
     EXPECT_FALSE(s.doc().putGroup(0, QString::fromStdString(s.doc().model().groupName(inner))));
     EXPECT_FALSE(s.doc().putGroup(inner, "  "));
+}
+
+TEST(Groups, ABarCanBeInSeveralGroupsAndHidingOneHidesIt) {
+    Screen s;
+    s.floor();
+    const int outer = s.doc().groupWith("Externas", {5, 6, 7, 8}), check = s.doc().groupWith("Revisar", {5, 9});
+    ASSERT_TRUE(outer && check);
+    EXPECT_EQ(groupsOf(s.doc().model().elements().at(5)), (std::vector<int>{outer, check}));
+    s.doc().select({}, {5});
+    EXPECT_EQ(s.w.findChild<QToolButton*>("elementGroup")->text(), "Externas, Revisar");
+    s.doc().select({}, {5, 6});
+    EXPECT_EQ(s.w.findChild<QToolButton*>("elementGroup")->text(), "Externas, Revisar (parte)");
+    s.row(QString("g:%1").arg(check))->setCheckState(0, Qt::Unchecked);
+    QApplication::processEvents();
+    EXPECT_FALSE(s.doc().elementShown(5));
+    EXPECT_TRUE(s.doc().elementShown(6));
+    EXPECT_FALSE(s.doc().elementShown(9));
+    s.press("groupAll");
+    // Tirar de um não mexe no outro.
+    s.doc().select({}, {5});
+    s.choose({QString("g:%1").arg(outer)});
+    s.press("groupDrop");
+    EXPECT_EQ(groupsOf(s.doc().model().elements().at(5)), std::vector<int>{check});
+    s.doc().undoStack()->undo();
+    EXPECT_EQ(groupsOf(s.doc().model().elements().at(5)), (std::vector<int>{outer, check}));
+}
+
+TEST(Groups, AutomaticSetsFollowTheSectionsAndCrossWithTheFloors) {
+    Screen s;
+    s.floor();
+    // Um segundo piso igual, 3 m acima.
+    s.act("actionSelectAll");
+    s.doc().copySelection();
+    ASSERT_TRUE(s.doc().startPaste());
+    s.doc().editPaste([](auto& paste) { paste.axis = Pasting::Axis::Z, paste.distance = 3; });
+    ASSERT_TRUE(s.doc().confirmPaste());
+    s.doc().clearSelection();
+    const auto names = [&](Document::Family family) {
+        QStringList out;
+        for (const auto& v : s.doc().groupViews())
+            if (v.family == family) out << QString("%1:%2").arg(v.name).arg(v.pieces.count());
+        return out;
+    };
+    EXPECT_EQ(names(Document::Family::Section), (QStringList{"Laje h 10:4", "P20x40:8", "V15x40:14"}));
+    EXPECT_EQ(names(Document::Family::Floor), (QStringList{"Cota 3,00 m:13", "Cota 6,00 m:13"}));
+    // Cruzar: as vigas 15x40 do piso de cima.
+    s.choose({"s:V15x40", "z:6000"});
+    shot(&s.w, "grupos-automaticos");
+    s.press("groupSelect");
+    const auto upper = s.doc().selectedElements();
+    EXPECT_EQ(upper.size(), 7);  // a viga interna divide as duas em que se apoia
+    for (int id : upper) {
+        EXPECT_TRUE(s.doc().model().level(id));
+        EXPECT_DOUBLE_EQ(s.doc().model().point3d(s.doc().model().elements().at(id).start).z, 6);
+    }
+    // Trocar a seção delas de uma vez cria o conjunto novo sozinho.
+    ASSERT_TRUE(s.doc().putSection({0, "Viga nova", 0, 0, "cm2", "cm4", "rectangle", {0.2, 0.5}, "cm"}));
+    const int section = s.doc().model().sections().rbegin()->first;
+    ASSERT_TRUE(s.doc().assignToSelection(std::nullopt, section));
+    EXPECT_EQ(names(Document::Family::Section), (QStringList{"Laje h 10:4", "P20x40:8", "V15x40:7", "V20x50:7"}))
+        << "o nome sai das medidas, não do nome da seção";
+    // Duas seções somam; com o piso, cruzam.
+    EXPECT_EQ(s.doc().cross({"s:V15x40", "s:V20x50"}).bars.size(), 14);
+    EXPECT_EQ(s.doc().cross({"s:V15x40", "s:V20x50", "z:3000"}).bars.size(), 7);
+    // Ver só um piso; o que se cria depois aparece.
+    s.choose({"z:3000"});
+    s.press("groupOnly");
+    for (int id : upper) EXPECT_FALSE(s.doc().elementShown(id));
+    EXPECT_TRUE(s.doc().elementShown(1));
+    ASSERT_TRUE(s.doc().addBar({0, 0, 6}, {0, 0, 9}));
+    EXPECT_TRUE(s.doc().elementShown(s.doc().model().elements().rbegin()->first));
+    // Um conjunto oculto que deixa de existir não esconde mais nada.
+    s.doc().showEverything();
+    s.row("s:V20x50")->setCheckState(0, Qt::Unchecked);
+    QApplication::processEvents();
+    EXPECT_FALSE(s.doc().elementShown(*upper.begin()));
+    s.doc().undoStack()->undo();
+    s.doc().undoStack()->undo();
+    EXPECT_TRUE(s.doc().elementShown(*upper.begin()));
+    EXPECT_FALSE(s.doc().hidingAny());
 }
 
 TEST(Groups, PlaneDrawingHidesBarsLoadsSupportsAndDiagrams) {

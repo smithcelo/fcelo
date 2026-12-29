@@ -146,11 +146,12 @@ private:
     double fckOf(const Item& item, const State& s) const {
         return std::max(item.member.detail.params.fck / 1e6, static_cast<double>(s.fck));
     }
+    // p com a fôrma da peça: forColumns(), forSlabs()...
     std::array<double, 3> moneyOf(const sizing::Consumption& u, double fck, const sizing::Prices& p) const {
         return {u.concrete * (p.concrete + set_.classStep * (fck - 25) / 5), u.steel * p.steel, u.form * p.form};
     }
     double costOf(const Item& item, const State& s, const Shape& shape, double steel, const sizing::Prices& p) const {
-        const auto m = moneyOf(sizing::consumption(item.member, shape, item.column, steel), fckOf(item, s), p);
+        const auto m = moneyOf(sizing::consumption(item.member, shape, item.column, steel), fckOf(item, s), item.column ? p.forColumns() : p);
         return m[0] + m[1] + m[2];
     }
     // Dimensiona as seções que ainda podem ser as mais baratas em algum dos preços. Short: só as
@@ -376,7 +377,9 @@ StudyPoint Study::measure() {
     const auto add = [&](int part, const sizing::Consumption& u, double fck) {
         auto& use = out.bill.use[static_cast<std::size_t>(part)];
         use.concrete += u.concrete, use.steel += u.steel, use.form += u.form;
-        const auto money = moneyOf(u, fck, set_.prices);
+        const auto& p = set_.prices;
+        const auto money = moneyOf(u, fck, part == StudyBill::Columns ? p.forColumns() : part == StudyBill::Slabs ? p.forSlabs()
+                                           : part == StudyBill::Footings ? p.forFootings() : p);
         for (std::size_t k = 0; k < 3; ++k) out.bill.money[static_cast<std::size_t>(part)][k] += money[k];
     };
     const auto fckOfMaterial = [&](int id) {
@@ -625,7 +628,7 @@ std::vector<Shape> Study::choose(const State& now, bool column, int types, const
         own.push_back(std::move(m));
         where.push_back(i);
     }
-    const auto list = sizing::fewTypes(own, prices);
+    const auto list = sizing::fewTypes(own, column ? prices.forColumns() : prices);
     if (curve)
         for (auto f = list.rbegin(); f != list.rend(); ++f) curve->push_back({f->types, f->cost});
     std::vector<Shape> out = now.shapes;
@@ -1024,7 +1027,7 @@ std::vector<std::pair<double, Step>> Study::stepsFor(const State& now, std::size
             const Shape& s = from > 0 && static_cast<int>(k) >= from ? up : low;
             sizing::Member part;
             part.length = m.length(bars[k]);
-            const auto money = moneyOf(sizing::consumption(part, s, true, 0), fckOf(item, now), set_.prices);
+            const auto money = moneyOf(sizing::consumption(part, s, true, 0), fckOf(item, now), set_.prices.forColumns());
             sum += money[0] + money[2];
         }
         return sum + steel * set_.prices.steel;
@@ -1128,10 +1131,16 @@ void Study::review(const State& solution, StudyResult& out) {
     evaluate(best);
     for (auto& item : items_) item.table.clear(), item.release();
     const auto& p = set_.prices;
+    const auto priced = [&p](double concrete, double steel, double form) {
+        sizing::Prices q = p;
+        q.concrete *= concrete, q.steel *= steel;
+        for (double* f : {&q.form, &q.columnForm, &q.slabForm, &q.footingForm}) *f *= form;
+        return q;
+    };
     const std::vector<std::pair<std::string, sizing::Prices>> cases{
-        {"Aço 20% mais caro", {p.concrete, p.steel * 1.2, p.form}},     {"Aço 20% mais barato", {p.concrete, p.steel * 0.8, p.form}},
-        {"Concreto 20% mais caro", {p.concrete * 1.2, p.steel, p.form}}, {"Concreto 20% mais barato", {p.concrete * 0.8, p.steel, p.form}},
-        {"Fôrma 20% mais cara", {p.concrete, p.steel, p.form * 1.2}},   {"Fôrma 20% mais barata", {p.concrete, p.steel, p.form * 0.8}}};
+        {"Aço 20% mais caro", priced(1, 1.2, 1)},      {"Aço 20% mais barato", priced(1, 0.8, 1)},
+        {"Concreto 20% mais caro", priced(1.2, 1, 1)}, {"Concreto 20% mais barato", priced(0.8, 1, 1)},
+        {"Fôrma 20% mais cara", priced(1, 1, 1.2)},    {"Fôrma 20% mais barata", priced(1, 1, 0.8)}};
     std::vector<sizing::Prices> all{p};
     for (const auto& c : cases) all.push_back(c.second);
     tryShapes(best, all, Reach::Short);
@@ -1229,7 +1238,7 @@ StudyResult Study::run() {
                 const auto piece = sizing::consumption(part, {dims.at(0), dims.size() > 1 ? dims[1] : dims[0]}, item.column, 0);
                 use.concrete += piece.concrete, use.form += piece.form;
             }
-            const auto money = moneyOf(use, m.details().at(id).params.fck / 1e6, set_.prices);
+            const auto money = moneyOf(use, m.details().at(id).params.fck / 1e6, item.column ? set_.prices.forColumns() : set_.prices);
             list[i] = money[0] + money[1] + money[2];
             if (usage) (*usage)[i] = worst;
         }

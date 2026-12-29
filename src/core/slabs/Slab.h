@@ -43,6 +43,7 @@ struct Slab {
     double psi2 = 0.3;       // parcela da sobrecarga quase permanente
     double phi = 0;          // bitola das armaduras; 0 = o programa escolhe
     int group = 0;           // grupo de exibição
+    std::vector<int> moreGroups = {};  // os outros grupos dela
     std::vector<PlanPoint> outline;                // vazio: o retângulo dos quatro nós
     std::vector<std::vector<PlanPoint>> openings;  // vãos dentro da laje
     double edgeLoad = 0;     // permanente nas bordas sem viga (N/m): guarda-corpo, mureta

@@ -4028,6 +4028,102 @@
       "lastRun": "2026-12-29T13:42:50Z",
       "testedCommit": "af6f4bc6031b11e7255afba348b702667679cddb",
       "notes": ""
+    },
+    {
+      "id": "PLT-001",
+      "name": "Planta do arquiteto no fundo",
+      "description": "DXF em cinza atrás do desenho 3D, com escala, posição, camadas e encaixe do cursor. Só referência: não entra no cálculo.",
+      "category": "Interface",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PLT-001-01",
+        "T-PLT-001-02",
+        "T-PLT-001-03",
+        "T-PLT-001-04",
+        "T-PLT-001-05",
+        "T-PLT-001-06",
+        "T-PLT-001-07",
+        "T-PLT-001-08",
+        "T-PLT-001-09",
+        "T-PLT-001-10",
+        "T-PLT-001-11",
+        "T-PLT-001-12"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "GRP-002",
+      "name": "Grupos automáticos e peça em vários grupos",
+      "description": "Por tipo, por pavimento e por seção, com o nome tirado das medidas; cruzamento de grupos para selecionar.",
+      "category": "Interface",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-GRP-002-01",
+        "T-GRP-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VIS-030",
+      "name": "Topo da vista 3D em uma fileira",
+      "description": "Vistas, o que mostrar, N V T M, seção real e o botão Exibir com o resto.",
+      "category": "Interface",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-030-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "QTD-015",
+      "name": "Plano de corte que não varia",
+      "description": "A busca para por quantidade de trabalho, não por tempo de relógio.",
+      "category": "Quantitativo",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-015-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DIM-012",
+      "name": "Estudo de custo com os preços do estado",
+      "description": "Estudo e sugestão de seções partem dos preços do projeto e da tabela SINAPI, com fôrma própria por tipo de peça.",
+      "category": "Dimensionamento",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DIM-012-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-034",
+      "name": "Teste da 0.44.0 pelo usuário",
+      "description": "Usar uma planta de verdade no seu PC.",
+      "category": "Validação",
+      "introducedIn": "0.44.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-034-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

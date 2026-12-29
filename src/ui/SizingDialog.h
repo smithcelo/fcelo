@@ -14,8 +14,11 @@ class QPushButton;
 class QTableWidget;
 
 namespace viga::ui {
-// Os preços digitados valem enquanto o programa estiver aberto.
-sizing::Prices& lastPrices();
+// Preços para comparar seções: os do projeto e da tabela do estado (Analisar > Preços). O que se
+// digita nas janelas vale enquanto o programa estiver aberto e os preços do projeto forem os mesmos.
+sizing::StartingPrices& sessionPrices(const Document& document);
+// "SINAPI, novembro de 2026, São Paulo", ou o aviso de que são só valores de partida.
+QString pricesOrigin(const sizing::StartingPrices& prices);
 
 // Sugere seções mais econômicas e reduz a poucos tipos. Mostra o consumo de agora e o
 // sugerido; o usuário troca o que quiser e decide o que aplicar.
@@ -40,6 +43,8 @@ private:
 
     Document* document_;
     QSet<int> bars_, footings_;  // seleção ao abrir; vazia = todas
+    double& formPrice();  // a do tipo de peça escolhido
+    void showForm();
     sizing::Prices prices_;
     std::vector<sizing::Member> members_;
     std::map<int, model::Footing> standard_;
@@ -49,6 +54,6 @@ private:
     QLineEdit *concrete_, *steel_, *form_;
     QPushButton *run_, *apply_;
     QTableWidget* table_;
-    QLabel *totals_, *status_;
+    QLabel *totals_, *status_, *formLabel_;
 };
 }

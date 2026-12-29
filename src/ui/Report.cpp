@@ -285,7 +285,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
                slabs = document.selectedSlabs(), footings = document.selectedFootings(), stairs = document.selectedStairs();
     document.clearSelection();
     // O memorial é da estrutura inteira, também com grupos ocultos na tela.
-    const auto hidden = document.hiddenGroups(), kinds = document.hiddenKinds();
+    const auto visibility = document.visibility();
     document.showEverything();
     const QSize size(m.spatial() ? QSize(900, 1000) : QSize(900, 580));
     // A figura da estrutura traz todas as cargas; as outras, o que está na tela e a
@@ -371,7 +371,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
             }
         }
     }
-    document.setHidden(hidden, kinds);
+    document.setVisibility(visibility);
     document.select(nodes, elements, loads, supports);
     if (!slabs.isEmpty()) document.selectSlabs(slabs);
     if (!footings.isEmpty()) document.selectFootings(footings);

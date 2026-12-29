@@ -34,6 +34,7 @@ struct Stair {
     double psi2 = 0.4;
     double phi = 0;             // bitola principal; 0 = o programa escolhe
     int group = 0;              // grupo de exibição
+    std::vector<int> moreGroups = {};  // os outros grupos dela
     bool operator==(const Stair&) const = default;
 };
 
@@ -48,6 +49,7 @@ struct Elevator {
     double impact = 2;          // multiplica o que se move (suspended e capacity)
     int bearing = 0;            // 0 = quatro lados; 1 = os dois paralelos a X; 2 = os dois paralelos a Y
     int group = 0;
+    std::vector<int> moreGroups = {};  // os outros grupos dela
     bool operator==(const Elevator&) const = default;
 };
 }

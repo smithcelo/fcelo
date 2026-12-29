@@ -9,12 +9,17 @@
 #include "core/solver/Joints.h"
 #include "core/units/Number.h"
 #include "persistence/GlobalLibrary.h"
+#include "ui/PresetItems.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QUndoCommand>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <future>
 #include <thread>
 #include <tuple>
@@ -559,7 +564,7 @@ model::Slab Document::slabTemplate() const {
         for (const auto& [id, material] : project_.model.materials())
             if (!out.material && model::looksConcrete(material)) out.material = id;
     }
-    out.id = 0, out.group = 0;
+    out.id = 0, clearGroups(out);
     out.corners = {}, out.outline.clear(), out.openings.clear();
     return out;
 }
@@ -842,7 +847,7 @@ bool Document::editSlabs(const QSet<int>& ids, const model::Slab& model) {
         auto slab = model;
         slab.id = id;
         slab.copyShape(next.slabs().at(id));
-        slab.group = next.slabs().at(id).group;
+        copyGroups(slab, next.slabs().at(id));
         slab.material = adoptMaterial(next, slab.material);
         if (const auto error = next.putSlab(slab)) return refuse(*error);
     }
@@ -1064,7 +1069,7 @@ int Document::createFootings(const model::Footing& data, const QSet<int>& nodes,
                     next.removeFooting(id);
                 }
         }
-        if (const int old = next.footingAt(node)) footing.group = next.footings().at(old).group;
+        if (const int old = next.footingAt(node)) copyGroups(footing, next.footings().at(old));
         std::string why = foundations::checkNode(next, node);
         if (why.empty() && footing.kind == FootingKind::Boundary && !footing.partner) {
             footing.partner = foundations::alignedColumn(next, node, limitX, inward);
@@ -1337,27 +1342,16 @@ int Document::groupWith(const QString& name, const QSet<int>& elements) {
     auto next = project_.model;
     int created = 0;
     auto error = next.putGroup(0, name.trimmed().toStdString(), &created);
-    if (!error) error = next.setGroup({elements.begin(), elements.end()}, created);
-    for (int id : slabs_)
-        if (!error) error = next.setSlabGroup(id, created);
-    for (int id : footings_)
-        if (!error) {
-            auto footing = next.footings().at(id);
-            footing.group = created;
-            error = next.putFooting(footing);
-        }
-    for (int id : stairs_) {
-        if (error) break;
-        if (id > 0) {
-            auto stair = next.stairs().at(id);
-            stair.group = created;
-            error = next.putStair(stair);
-        } else {
-            auto elevator = next.elevators().at(-id);
-            elevator.group = created;
-            error = next.putElevator(elevator);
-        }
-    }
+    if (!error) error = next.joinGroup({elements.begin(), elements.end()}, created);
+    const auto put = [&](auto piece, auto store) {
+        join(piece, created);
+        if (!error) error = store(piece);
+    };
+    for (int id : slabs_) put(next.slabs().at(id), [&](const auto& p) { return next.putSlab(p); });
+    for (int id : footings_) put(next.footings().at(id), [&](const auto& p) { return next.putFooting(p); });
+    for (int id : stairs_)
+        if (id > 0) put(next.stairs().at(id), [&](const auto& p) { return next.putStair(p); });
+        else put(next.elevators().at(-id), [&](const auto& p) { return next.putElevator(p); });
     if (error) {
         refuse(*error);
         return 0;
@@ -1378,25 +1372,46 @@ bool Document::setGroup(const QSet<int>& elements, int group) {
     return commit(next, tr("Mudar de grupo"));
 }
 
+bool Document::changeGroups(const std::function<void(int& group, std::vector<int>& more)>& change, const QString& text) {
+    auto next = project_.model;
+    std::optional<std::string> error;
+    const auto apply = [&](auto piece, auto put) {
+        change(piece.group, piece.moreGroups);
+        if (!error) error = put(piece);
+    };
+    for (int id : slabs_) apply(next.slabs().at(id), [&](const auto& p) { return next.putSlab(p); });
+    for (int id : footings_) apply(next.footings().at(id), [&](const auto& p) { return next.putFooting(p); });
+    for (int id : stairs_)
+        if (id > 0) apply(next.stairs().at(id), [&](const auto& p) { return next.putStair(p); });
+        else apply(next.elevators().at(-id), [&](const auto& p) { return next.putElevator(p); });
+    for (int id : elements_)
+        apply(next.elements().at(id), [&](const model::Element& e) {
+            auto wrong = next.setGroup({id}, e.group);
+            for (int group : e.moreGroups)
+                if (!wrong) wrong = next.joinGroup({id}, group);
+            return wrong;
+        });
+    if (error) return refuse(*error);
+    return commit(next, text);
+}
+
+namespace {
+struct Member {  // o mínimo que Membership.h pede
+    int group;
+    std::vector<int> moreGroups;
+};
+}
+
+bool Document::joinGroup(int group, bool in) {
+    return changeGroups([group, in](int& first, std::vector<int>& more) {
+        Member m{first, more};
+        in ? model::join(m, group) : model::leave(m, group);
+        first = m.group, more = m.moreGroups;
+    }, in ? tr("Pôr no grupo") : tr("Tirar do grupo"));
+}
+
 bool Document::assignGroup(int group) {
-    if (!slabs_.isEmpty()) return changeSlabs(slabs_, [group](model::Slab& s) { s.group = group; });
-    if (!footings_.isEmpty()) return changeFootings(footings_, [group](model::Footing& f) { f.group = group; });
-    if (!stairs_.isEmpty()) {
-        auto next = project_.model;
-        for (int id : stairs_) {
-            std::optional<std::string> error;
-            if (id > 0) {
-                auto stair = next.stairs().at(id);
-                stair.group = group, error = next.putStair(stair);
-            } else {
-                auto elevator = next.elevators().at(-id);
-                elevator.group = group, error = next.putElevator(elevator);
-            }
-            if (error) return refuse(*error);
-        }
-        return commit(next, tr("Mudar de grupo"));
-    }
-    return setGroup(elements_, group);
+    return changeGroups([group](int& first, std::vector<int>& more) { first = group, more.clear(); }, tr("Mudar de grupo"));
 }
 
 int Document::kindOf(int element) const {
@@ -1404,23 +1419,188 @@ int Document::kindOf(int element) const {
     return m.level(element) ? kBeams : m.vertical(element) ? kColumns : kBraces;
 }
 
-int Document::groupOf(int element) const {
-    const int group = project_.model.elements().at(element).group;
-    return group ? group : kindOf(element);
+namespace {
+// As medidas em centímetros, "20x40": é delas que sai o nome do conjunto, não do nome da seção.
+QString sizes(const model::Section& s) {
+    const auto cm = [](double metres) { return QString::fromStdString(units::formatDecimal(std::round(metres * 1000) / 10)); };
+    if (s.shape == "rectangle") return cm(s.dimensions.at(0)) + "x" + cm(s.dimensions.at(1));
+    if (s.shape == "square") return cm(s.dimensions.at(0)) + "x" + cm(s.dimensions.at(0));
+    if (s.shape == "circle") return QString::fromUtf8("⌀") + cm(s.dimensions.at(0));
+    return QString::fromUtf8(" · ") + QString::fromStdString(s.name);
+}
+}
+
+const std::vector<Document::GroupView>& Document::groupViews() const {
+    if (views_) return *views_;
+    const auto& m = project_.model;
+    auto& out = views_.emplace();
+    // Tipos.
+    const std::tuple<int, const char*, QString> kinds[] = {
+        {kBeams, "k:vigas", tr("Vigas")}, {kColumns, "k:pilares", tr("Pilares")}, {kBraces, "k:inclinadas", tr("Inclinadas")},
+        {kSlabs, "k:lajes", tr("Lajes")}, {kFootings, "k:fundacoes", tr("Fundações")}, {kStairs, "k:escadas", tr("Escadas e elevadores")}};
+    std::map<int, Pieces> byKind;
+    for (const auto& [id, e] : m.elements()) byKind[kindOf(id)].bars << id;
+    for (const auto& [id, s] : m.slabs()) byKind[kSlabs].slabs << id;
+    for (const auto& [id, f] : m.footings()) byKind[kFootings].footings << id;
+    for (const auto& [id, s] : m.stairs()) byKind[kStairs].stairs << id;
+    for (const auto& [id, e] : m.elevators()) byKind[kStairs].stairs << -id;
+    for (const auto& [kind, key, name] : kinds)
+        if (byKind.count(kind)) out.push_back({key, name, Family::Kind, kind, byKind[kind]});
+    // Pavimentos: as cotas das vigas horizontais e das lajes. Pilares e inclinadas são do piso que
+    // alcançam; fundações, do piso mais baixo.
+    std::vector<double> floors;
+    const auto level = [&](int node) { return m.nodes().at(node).y; };
+    for (const auto& [id, e] : m.elements())
+        if (m.level(id)) floors.push_back(level(e.start));
+    for (const auto& [id, s] : m.slabs()) floors.push_back(level(s.corners[0]));
+    std::sort(floors.begin(), floors.end());
+    floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return b - a < 0.01; }), floors.end());
+    if (floors.size() > 1 || (floors.size() == 1 && byKind.size() > 1)) {
+        std::map<std::size_t, Pieces> byFloor;
+        const auto floorOf = [&](double z) {  // o primeiro piso nesta cota ou acima dela
+            const auto found = std::find_if(floors.begin(), floors.end(), [z](double f) { return f > z - 0.01; });
+            return static_cast<std::size_t>(std::min<std::ptrdiff_t>(found - floors.begin(), static_cast<std::ptrdiff_t>(floors.size()) - 1));
+        };
+        for (const auto& [id, e] : m.elements()) byFloor[floorOf(std::max(level(e.start), level(e.end)))].bars << id;
+        for (const auto& [id, s] : m.slabs()) byFloor[floorOf(level(s.corners[0]))].slabs << id;
+        for (const auto& [id, f] : m.footings()) byFloor[0].footings << id;
+        for (const auto& [id, s] : m.stairs()) byFloor[floorOf(level(s.node))].stairs << id;
+        for (const auto& [id, e] : m.elevators()) byFloor[floorOf(level(e.corners[0]))].stairs << -id;
+        for (const auto& [floor, pieces] : byFloor)
+            out.push_back({QString("z:%1").arg(std::lround(floors[floor] * 1000)),
+                           tr("Cota %1 m").arg(QString::number(floors[floor], 'f', 2).replace('.', ',')), Family::Floor, 0, pieces});
+    }
+    // Seções: V20x40, P20x40, L12 (espessura da laje).
+    std::map<QString, GroupView> bySection;
+    const auto into = [&](const QString& name) -> Pieces& {
+        auto& view = bySection[name];
+        view.key = "s:" + name, view.name = name, view.family = Family::Section;
+        return view.pieces;
+    };
+    for (const auto& [id, e] : m.elements()) {
+        const auto section = m.sections().find(e.section);
+        const int kind = kindOf(id);
+        const QString letter = kind == kBeams ? "V" : kind == kColumns ? "P" : "E";
+        into(section == m.sections().end() ? tr("%1 sem seção").arg(letter) : letter + sizes(section->second)).bars << id;
+    }
+    for (const auto& [id, s] : m.slabs())
+        into(tr("Laje h %1").arg(QString::fromStdString(units::formatDecimal(std::round(s.thickness * 1000) / 10)))).slabs << id;
+    std::vector<std::pair<QString, QString>> names;
+    for (const auto& [name, view] : bySection) names.emplace_back(name, name);
+    sortByName(names);
+    for (const auto& [name, key] : names) out.push_back(bySection.at(key));
+    // Os do usuário.
+    std::map<int, Pieces> own;
+    const auto add = [&](const auto& piece, QSet<int> Pieces::*where, int id) {
+        for (int group : groupsOf(piece)) (own[group].*where) << id;
+    };
+    for (const auto& [id, e] : m.elements()) add(e, &Pieces::bars, id);
+    for (const auto& [id, s] : m.slabs()) add(s, &Pieces::slabs, id);
+    for (const auto& [id, f] : m.footings()) add(f, &Pieces::footings, id);
+    for (const auto& [id, s] : m.stairs()) add(s, &Pieces::stairs, id);
+    for (const auto& [id, e] : m.elevators()) add(e, &Pieces::stairs, -id);
+    std::vector<std::pair<QString, int>> mine;
+    for (const auto& [id, name] : m.groups()) mine.emplace_back(QString::fromStdString(name), id);
+    sortByName(mine);
+    for (const auto& [name, id] : mine) out.push_back({QString("g:%1").arg(id), name, Family::Own, id, own[id]});
+    return out;
+}
+
+Document::Pieces Document::cross(const QStringList& keys) const {
+    std::map<Family, Pieces> families;
+    for (const auto& view : groupViews())
+        if (keys.contains(view.key)) {
+            auto& f = families[view.family];
+            f.bars += view.pieces.bars, f.slabs += view.pieces.slabs, f.footings += view.pieces.footings, f.stairs += view.pieces.stairs;
+        }
+    Pieces out;
+    bool first = true;
+    for (const auto& [family, f] : families) {
+        if (first) out = f;
+        else out.bars &= f.bars, out.slabs &= f.slabs, out.footings &= f.footings, out.stairs &= f.stairs;
+        first = false;
+    }
+    return out;
+}
+
+bool Document::selectPieces(const Pieces& p) {
+    if (!p.bars.isEmpty()) select({}, p.bars);
+    else if (!p.slabs.isEmpty()) selectSlabs(p.slabs);
+    else if (!p.footings.isEmpty()) selectFootings(p.footings);
+    else if (!p.stairs.isEmpty()) selectStairs(p.stairs);
+    return p.count() > 0;
+}
+
+const Document::Pieces& Document::hidden() const {
+    if (hidden_) return *hidden_;
+    auto& out = hidden_.emplace();
+    const auto& m = project_.model;
+    const auto hide = [&](const auto& piece, QSet<int>& where, int id, int kind) {
+        const auto& v = visibility_;
+        const auto mine = groupsOf(piece);
+        if (v.kinds.contains(kind) || (mine.empty() && v.groups.contains(kind)) ||
+            std::any_of(mine.begin(), mine.end(), [&v](int g) { return v.groups.contains(g); }))
+            where << id;
+    };
+    for (const auto& [id, e] : m.elements()) hide(e, out.bars, id, kindOf(id));
+    for (const auto& [id, s] : m.slabs()) hide(s, out.slabs, id, kSlabs);
+    for (const auto& [id, f] : m.footings()) hide(f, out.footings, id, kFootings);
+    for (const auto& [id, s] : m.stairs()) hide(s, out.stairs, id, kStairs);
+    for (const auto& [id, e] : m.elevators()) hide(e, out.stairs, -id, kStairs);
+    if (!visibility_.views.isEmpty())
+        for (const auto& view : groupViews())
+            if (visibility_.views.contains(view.key))
+                out.bars += view.pieces.bars, out.slabs += view.pieces.slabs, out.footings += view.pieces.footings, out.stairs += view.pieces.stairs;
+    if (!visibility_.only.isEmpty()) {
+        const Pieces kept = cross(visibility_.only);
+        for (const auto& [id, e] : m.elements()) if (!kept.bars.contains(id)) out.bars << id;
+        for (const auto& [id, s] : m.slabs()) if (!kept.slabs.contains(id)) out.slabs << id;
+        for (const auto& [id, f] : m.footings()) if (!kept.footings.contains(id)) out.footings << id;
+        for (const auto& [id, s] : m.stairs()) if (!kept.stairs.contains(id)) out.stairs << id;
+        for (const auto& [id, e] : m.elevators()) if (!kept.stairs.contains(-id)) out.stairs << -id;
+    }
+    return out;
 }
 
 void Document::setKindShown(int kind, bool shown) {
-    auto kinds = hiddenKinds_;
-    if (shown) kinds.remove(kind);
-    else kinds.insert(kind);
-    setHidden(hiddenGroups_, kinds);
+    auto wanted = visibility_;
+    if (shown) wanted.kinds.remove(kind);
+    else wanted.kinds.insert(kind);
+    setVisibility(std::move(wanted));
 }
 
-void Document::setHidden(QSet<int> groups, QSet<int> kinds) {
-    if (groups == hiddenGroups_ && kinds == hiddenKinds_) return;
-    hiddenGroups_ = std::move(groups);
-    hiddenKinds_ = std::move(kinds);
-    shownNodes_.reset();
+bool Document::viewShown(const GroupView& view) const {
+    const auto& v = visibility_;
+    if (!v.only.isEmpty() && !v.only.contains(view.key)) {
+        // Vendo só alguns: marcado é o que ainda tem peça à vista.
+        const auto& gone = hidden();
+        return !(gone.bars.contains(view.pieces.bars) && gone.slabs.contains(view.pieces.slabs) && gone.footings.contains(view.pieces.footings) &&
+                 gone.stairs.contains(view.pieces.stairs));
+    }
+    return view.family == Family::Kind ? !v.kinds.contains(view.id) : view.family == Family::Own ? !v.groups.contains(view.id) : !v.views.contains(view.key);
+}
+
+void Document::setViewShown(const GroupView& view, bool shown) {
+    auto wanted = visibility_;
+    const auto set = [shown](auto& where, const auto& what) { shown ? void(where.remove(what)) : void(where.insert(what)); };
+    if (view.family == Family::Kind) set(wanted.kinds, view.id);
+    else if (view.family == Family::Own) set(wanted.groups, view.id);
+    else set(wanted.views, view.key);
+    // Marcar algo que "ver só" deixou de fora volta a mostrar tudo, menos o que está desmarcado.
+    if (shown && !wanted.only.isEmpty() && !wanted.only.contains(view.key)) wanted.only.clear();
+    setVisibility(std::move(wanted));
+}
+
+void Document::showOnly(const QStringList& keys) {
+    Visibility wanted;
+    wanted.only = keys;
+    setVisibility(std::move(wanted));
+}
+
+void Document::setVisibility(Visibility wanted) {
+    if (wanted == visibility_) return;
+    visibility_ = std::move(wanted);
+    shownNodes_.reset(), hidden_.reset();
     // Nada invisível fica selecionado: um Delete não pode apagar o que não se vê.
     QSet<int> nodes = nodes_, elements = elements_, loads = loads_, supports = supports_;
     nodes.removeIf([this](int id) { return !nodeShown(id); });
@@ -1433,9 +1613,7 @@ void Document::setHidden(QSet<int> groups, QSet<int> kinds) {
                                      [this](const auto& s) { return elementShown(s.element); });
     });
     QSet<int> slabs = slabs_, footings = footings_, passages = stairs_;
-    passages.removeIf([this](int id) {
-        return !stairShown(id > 0 ? project_.model.stairs().at(id).group : project_.model.elevators().at(-id).group);
-    });
+    passages.removeIf([this](int id) { return !stairShown(id); });
     slabs.removeIf([this](int id) { return !slabShown(project_.model.slabs().at(id)); });
     footings.removeIf([this](int id) { return !footingShown(project_.model.footings().at(id)); });
     emit visibilityChanged();
@@ -1445,17 +1623,7 @@ void Document::setHidden(QSet<int> groups, QSet<int> kinds) {
     else select(nodes, elements, loads, supports);
 }
 
-void Document::showOnlyGroup(int id) {
-    QSet<int> hidden{kBeams, kColumns, kBraces, kSlabs, kFootings, kStairs};
-    for (const auto& [other, name] : project_.model.groups()) hidden.insert(other);
-    hidden.remove(id);
-    setHidden(hidden, {});
-}
-
-bool Document::elementShown(int id) const {
-    if (!hidingAny() || !project_.model.elements().count(id)) return true;
-    return !hiddenKinds_.contains(kindOf(id)) && !hiddenGroups_.contains(groupOf(id));
-}
+bool Document::elementShown(int id) const { return !hidingAny() || !hidden().bars.contains(id); }
 
 bool Document::nodeShown(int id) const {
     if (!hidingAny()) return true;
@@ -1472,17 +1640,9 @@ bool Document::nodeShown(int id) const {
     return shownNodes_->contains(id);
 }
 
-bool Document::slabShown(const model::Slab& slab) const {
-    return !hiddenKinds_.contains(kSlabs) && !hiddenGroups_.contains(slab.group ? slab.group : kSlabs);
-}
-
-bool Document::footingShown(const model::Footing& footing) const {
-    return !hiddenKinds_.contains(kFootings) && !hiddenGroups_.contains(footing.group ? footing.group : kFootings);
-}
-
-bool Document::stairShown(int group) const {
-    return !hiddenKinds_.contains(kStairs) && !hiddenGroups_.contains(group ? group : kStairs);
-}
+bool Document::slabShown(const model::Slab& slab) const { return !hidingAny() || !hidden().slabs.contains(slab.id); }
+bool Document::footingShown(const model::Footing& footing) const { return !hidingAny() || !hidden().footings.contains(footing.id); }
+bool Document::stairShown(int id) const { return !hidingAny() || !hidden().stairs.contains(id); }
 
 void Document::restore(const model::StructuralModel& m) {
     // Mudar só os grupos ou as sapatas não invalida o cálculo.
@@ -1490,15 +1650,24 @@ void Document::restore(const model::StructuralModel& m) {
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     project_.model = m;
     footingDesigns_.reset();
-    shownNodes_.reset();
-    const auto gone = hiddenGroups_.removeIf([&](int id) { return id > 0 && !m.groups().count(id); });
-    if (gone) emit visibilityChanged();
+    shownNodes_.reset(), hidden_.reset(), views_.reset();
+    // Um conjunto que deixou de existir não pode continuar escondendo, nem deixar a tela vazia.
+    if (hidingAny()) {
+        QSet<QString> alive;
+        for (const auto& view : groupViews()) alive << view.key;
+        auto wanted = visibility_;
+        wanted.groups.removeIf([&](int id) { return id > 0 && !m.groups().count(id); });
+        wanted.views.removeIf([&](const QString& key) { return !alive.contains(key); });
+        wanted.only.removeIf([&](const QString& key) { return !alive.contains(key); });
+        if (!(wanted == visibility_)) {
+            visibility_ = wanted;
+            hidden_.reset();
+            emit visibilityChanged();
+        }
+    }
     slabs_.removeIf([&](int id) { return !m.slabs().count(id) || !slabShown(m.slabs().at(id)); });
     footings_.removeIf([&](int id) { return !m.footings().count(id) || !footingShown(m.footings().at(id)); });
-    stairs_.removeIf([&](int id) {
-        return id > 0 ? !m.stairs().count(id) || !stairShown(m.stairs().at(id).group)
-                      : !m.elevators().count(-id) || !stairShown(m.elevators().at(-id).group);
-    });
+    stairs_.removeIf([&](int id) { return !(id > 0 ? m.stairs().count(id) : m.elevators().count(-id)) || !stairShown(id); });
     if (sameAnalysis) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
@@ -1531,28 +1700,33 @@ bool Document::applyStudy(const model::StructuralModel& from, const model::Struc
 
 bool Document::commit(const model::StructuralModel& next, const QString& text) {
     if (next == project_.model) return true;
-    // O que acaba de ser criado aparece: o grupo dele deixa de estar oculto.
-    if (hidingAny()) {
-        auto groups = hiddenGroups_, kinds = hiddenKinds_;
-        const auto reveal = [&](int group, int kind) { groups.remove(group ? group : kind), kinds.remove(kind); };
-        for (const auto& [id, e] : next.elements())
-            if (!project_.model.elements().count(id))
-                reveal(e.group, next.level(id) ? kBeams : next.vertical(id) ? kColumns : kBraces);
-        for (const auto& [id, slab] : next.slabs())
-            if (!project_.model.slabs().count(id)) reveal(slab.group, kSlabs);
-        for (const auto& [id, footing] : next.footings())
-            if (!project_.model.footings().count(id)) reveal(footing.group, kFootings);
-        for (const auto& [id, stair] : next.stairs())
-            if (!project_.model.stairs().count(id)) reveal(stair.group, kStairs);
-        for (const auto& [id, elevator] : next.elevators())
-            if (!project_.model.elevators().count(id)) reveal(elevator.group, kStairs);
-        setHidden(groups, kinds);
-    }
+    const auto before = hidingAny() ? std::optional(project_.model) : std::nullopt;
     const auto lost = project_.model.footings().size() > next.footings().size() &&
                       project_.model.supports().size() > next.supports().size();
     undo_.push(new Snapshot(this, project_.model, next, text));
+    if (before) reveal(*before);
     if (lost) emit message(tr("A sapata saiu junto com o apoio."));
     return true;
+}
+
+// O que acaba de ser criado aparece: o que o escondia deixa de esconder.
+void Document::reveal(const model::StructuralModel& before) {
+    const auto& m = project_.model;
+    auto wanted = visibility_;
+    const auto show = [&](bool isNew, bool shown, const auto& piece, int kind, QSet<int> Pieces::*where, int id) {
+        if (!isNew || shown) return;
+        for (int group : groupsOf(piece)) wanted.groups.remove(group);
+        wanted.groups.remove(kind), wanted.kinds.remove(kind);
+        for (const auto& view : groupViews())
+            if ((view.pieces.*where).contains(id)) wanted.views.remove(view.key);
+        if (!wanted.only.isEmpty() && !(cross(wanted.only).*where).contains(id)) wanted.only.clear();
+    };
+    for (const auto& [id, e] : m.elements()) show(!before.elements().count(id), elementShown(id), e, kindOf(id), &Pieces::bars, id);
+    for (const auto& [id, s] : m.slabs()) show(!before.slabs().count(id), slabShown(s), s, kSlabs, &Pieces::slabs, id);
+    for (const auto& [id, f] : m.footings()) show(!before.footings().count(id), footingShown(f), f, kFootings, &Pieces::footings, id);
+    for (const auto& [id, t] : m.stairs()) show(!before.stairs().count(id), stairShown(id), t, kStairs, &Pieces::stairs, id);
+    for (const auto& [id, e] : m.elevators()) show(!before.elevators().count(id), stairShown(-id), e, kStairs, &Pieces::stairs, -id);
+    setVisibility(std::move(wanted));
 }
 
 bool Document::refuse(const std::string& reason) {
@@ -2117,6 +2291,8 @@ void Document::reset() {
     cancelPaste();
     clipboard_.reset();  // materiais e seções são deste projeto
     project_ = {};
+    plans_.clear();
+    emit underlaysChanged();
     project_.model.addExampleLibrary();
     project_.analysis.selfWeight = true;  // projeto novo já considera o peso próprio
     project_.analysis.combinations.enabled = true;  // e dimensiona pelas combinações
@@ -2124,8 +2300,8 @@ void Document::reset() {
     project_.analysis.slabEdgeSteel = true;         // e com armadura nas bordas das lajes
     project_.analysis.soil = false;                 // e apoios indeslocáveis, até o usuário pedir o solo
     path_.clear();
-    hiddenGroups_.clear();
-    hiddenKinds_.clear();
+    visibility_ = {};
+    hidden_.reset(), views_.reset();
     footingDesigns_.reset();
     shownNodes_.reset();
     emit visibilityChanged();
@@ -2149,10 +2325,13 @@ bool Document::open(const QString& path) {
         auto loaded = persistence::load(toPath(path));
         reset();
         project_ = std::move(loaded);
-        shownNodes_.reset();
+        shownNodes_.reset(), hidden_.reset(), views_.reset();
         footingDesigns_.reset();
         forgetFloors();
         path_ = path;
+        plans_.clear();
+        findUnderlays();
+        emit underlaysChanged();
         emit analysisChanged();
         emit changed();
         emit selectionChanged();
@@ -2162,6 +2341,138 @@ bool Document::open(const QString& path) {
         return true;
     } catch (const std::exception& e) {
         return refuse(e.what());
+    }
+}
+
+const Document::UnderlayPlan& Document::underlayPlan(std::size_t index) const {
+    const auto& file = project_.underlays.at(index).file;
+    auto& slot = plans_[file];
+    if (slot) return *slot;
+    slot = std::make_shared<UnderlayPlan>();
+    try {
+        std::ifstream in(toPath(QString::fromStdString(file)), std::ios::binary);
+        if (!in) throw std::runtime_error("Arquivo não encontrado.");
+        in.seekg(0, std::ios::end);
+        if (in.tellg() > std::streamoff{400} << 20) throw std::runtime_error("O arquivo passa de 400 MB.");
+        in.seekg(0);
+        slot->plan = drawing::readPlan(std::string(std::istreambuf_iterator<char>(in), {}));
+        // Retângulos de até 2,5 m são tomados por pilares, na escala deduzida.
+        slot->snap.emplace(slot->plan, 2.5 / slot->plan.metres);
+    } catch (const std::exception& e) {
+        slot->error = QString::fromUtf8(e.what());
+    }
+    return *slot;
+}
+
+int Document::addUnderlay(const QString& path, std::optional<double> level) {
+    drawing::Underlay u;
+    u.file = QFileInfo(path).absoluteFilePath().toStdString();
+    u.level = level;
+    plans_.erase(u.file);  // pode ter mudado no disco
+    project_.underlays.push_back(u);
+    const std::size_t index = project_.underlays.size() - 1;
+    const auto& loaded = underlayPlan(index);
+    if (!loaded.error.isEmpty()) {
+        const QString why = loaded.error;
+        project_.underlays.pop_back();
+        emit message(tr("Planta não aberta: %1").arg(why));
+        return -1;
+    }
+    auto& placed = project_.underlays.back();
+    placed.metres = loaded.plan.metres;
+    placed.base = loaded.plan.low;  // o canto de baixo cai na origem; muitos desenhos ficam longe dela
+    for (const auto& layer : loaded.plan.layers)
+        if (!layer.shown) placed.hidden.insert(layer.name);
+    // Outra planta do mesmo prédio costuma ter a mesma base: herda a posição, se o tamanho bate.
+    for (std::size_t i = 0; i < index; ++i) {
+        const auto& other = project_.underlays[i];
+        const auto& known = underlayPlan(i);
+        if (!known.error.isEmpty() || std::abs(known.plan.metres / loaded.plan.metres - 1) > 1e-9) continue;
+        const double size = loaded.plan.high[0] - loaded.plan.low[0];
+        if (std::hypot(known.plan.low[0] - loaded.plan.low[0], known.plan.low[1] - loaded.plan.low[1]) > 0.5 * size) continue;
+        placed.metres = other.metres, placed.base = other.base, placed.at = other.at, placed.angle = other.angle;
+        break;
+    }
+    settingsModified_ = true;
+    emit underlaysChanged();
+    emit changed();
+    return static_cast<int>(index);
+}
+
+bool Document::changeUnderlay(std::size_t index, const std::function<void(drawing::Underlay&)>& change) {
+    if (index >= project_.underlays.size()) return false;
+    auto next = project_.underlays[index];
+    change(next);
+    if (!(next.metres > 0) || !std::isfinite(next.metres) || next.metres > 1e6) return refuse("Escala inválida para a planta.");
+    if (next == project_.underlays[index]) return true;
+    project_.underlays[index] = std::move(next);
+    settingsModified_ = true;
+    emit underlaysChanged();
+    emit changed();
+    return true;
+}
+
+bool Document::replaceUnderlayFile(std::size_t index, const QString& path) {
+    if (index >= project_.underlays.size()) return false;
+    const auto before = project_.underlays[index];
+    auto& u = project_.underlays[index];
+    u.file = QFileInfo(path).absoluteFilePath().toStdString();
+    plans_.erase(u.file);
+    if (const auto& loaded = underlayPlan(index); !loaded.error.isEmpty()) {
+        const QString why = loaded.error;
+        u = before;
+        emit message(tr("Planta não aberta: %1").arg(why));
+        return false;
+    }
+    settingsModified_ = true;
+    emit underlaysChanged();
+    emit changed();
+    return true;
+}
+
+void Document::removeUnderlay(std::size_t index) {
+    if (index >= project_.underlays.size()) return;
+    project_.underlays.erase(project_.underlays.begin() + static_cast<std::ptrdiff_t>(index));
+    settingsModified_ = true;
+    emit underlaysChanged();
+    emit changed();
+}
+
+std::optional<Document::PlanHit> Document::planPoint(double x, double y, double level, double radius) const {
+    std::optional<PlanHit> best;
+    double closest = radius;
+    for (std::size_t i = 0; i < project_.underlays.size(); ++i) {
+        const auto& u = project_.underlays[i];
+        if (!u.shown || (u.level && std::abs(*u.level - level) > 0.01)) continue;
+        const auto& loaded = underlayPlan(i);
+        if (!loaded.snap) continue;
+        const auto hit = loaded.snap->nearest(u.toDrawing({x, y}), closest / u.metres, u.hidden);
+        if (!hit) continue;
+        // Décimo de milímetro: o arquivo traz 3,9999999 onde se desenhou 4.
+        const auto q = u.toProject(hit->at);
+        best = PlanHit{std::round(q[0] * 1e4) / 1e4 + 0.0, std::round(q[1] * 1e4) / 1e4 + 0.0, hit->kind};
+        closest = std::hypot(q[0] - x, q[1] - y);
+    }
+    return best;
+}
+
+void Document::findUnderlays() {
+    for (std::size_t i = 0; i < project_.underlays.size(); ++i) {
+        auto& u = project_.underlays[i];
+        const QString known = QString::fromStdString(u.file);
+        if (QFileInfo::exists(known) || path_.isEmpty()) continue;
+        const QDir folder = QFileInfo(path_).absoluteDir();
+        bool found = false;
+        for (const QString& name : {QString::fromStdString(u.relative), QFileInfo(known).fileName()}) {
+            const QFileInfo there(folder.filePath(name));
+            if (name.isEmpty() || !there.exists()) continue;
+            u.file = there.absoluteFilePath().toStdString();
+            found = true;
+            break;
+        }
+        if (!found)
+            emit message(tr("A planta %1 não foi encontrada. O projeto abre sem ela; em Arquivo > Planta de fundo, use Trocar arquivo.")
+                             .arg(QFileInfo(known).fileName()));
     }
 }
 
@@ -2181,7 +2492,7 @@ std::optional<persistence::RobotImport> Document::importRobot(const QString& pat
         project_.model = imported.model;
         project_.analysis.selfWeight = imported.selfWeight;
         settingsModified_ = true;
-        shownNodes_.reset();
+        shownNodes_.reset(), hidden_.reset(), views_.reset();
         footingDesigns_.reset();
         forgetFloors();
         emit analysisChanged();
@@ -2203,6 +2514,8 @@ bool Document::recover(const QString& copy, const QString& original) {
 }
 
 bool Document::save(const QString& path) {
+    for (auto& u : project_.underlays)
+        u.relative = QFileInfo(path).absoluteDir().relativeFilePath(QString::fromStdString(u.file)).toStdString();
     try {
         persistence::save(toPath(path), project_);
     } catch (const std::exception& e) {

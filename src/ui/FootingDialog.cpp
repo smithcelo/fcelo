@@ -636,7 +636,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         const bool ok = document_->changeFootings(ids, [&](model::Footing& f) {
             const auto old = f;
             f = data;
-            f.id = old.id, f.node = old.node, f.group = old.group, f.a = old.a, f.b = old.b, f.h = old.h;
+            f.id = old.id, f.node = old.node, copyGroups(f, old), f.a = old.a, f.b = old.b, f.h = old.h;
             f.kind = old.kind, f.partner = old.partner, f.shift = old.shift, f.turned = old.turned;
             f.others = old.others, f.shiftY = old.shiftY;
             f.beamWidth = old.beamWidth, f.beamHeight = old.beamHeight;
@@ -672,7 +672,7 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
         document_->changeFootings(ids, [&](model::Footing& f) {
             const auto old = f;
             f = data;
-            f.id = old.id, f.node = old.node, f.group = old.group;
+            f.id = old.id, f.node = old.node, copyGroups(f, old);
             f.kind = old.kind, f.partner = old.partner, f.shift = old.shift;
             f.others = old.others, f.shiftY = old.shiftY;
             if (!f.piles) f.piles = old.piles;

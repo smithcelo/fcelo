@@ -22,6 +22,7 @@ struct Placed {
     bool ok = true;
     std::string problem;  // preenchido quando as travas se contradizem
     int node = 0, element = 0;  // objeto em que o ponto foi capturado
+    const char* plan = nullptr;  // ponto da planta de fundo: "ponta", "cruzamento" ou "centro"
 };
 
 // through: ponto por onde passa o plano de trabalho quando nada o define.

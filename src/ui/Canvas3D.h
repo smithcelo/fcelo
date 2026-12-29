@@ -8,6 +8,7 @@
 #include <QPainterPath>
 #include <QWidget>
 #include <array>
+#include <functional>
 #include <optional>
 #include <set>
 #include <utility>
@@ -84,6 +85,12 @@ public:
     // Girando, arrastando ou aproximando uma estrutura grande: o quadro sai sem cargas nem textos.
     bool lightFrame() const;
     void setSolids(unsigned solids);
+    // Pede um clique sobre a planta de fundo (escala, posição), numa cota. Esc desiste (vazio).
+    using Pick = std::function<void(std::optional<model::Point3>)>;
+    void pickPoint(double level, Pick done);
+    void stopPicking();
+    bool picking() const { return static_cast<bool>(pick_); }
+    double workingLevel() const { return through().z; }  // onde aparecem as plantas de "todos os pisos"
     const view::SolidImage& solidImage() const { return solidImage_; }  // do último desenho
     // Desenha a cena em outro lugar, na resolução dele (figuras do memorial).
     void paintScene(QPainter& p);
@@ -175,6 +182,10 @@ private:
     std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks) const;
 
     void drawGrid(QPainter& p) const;
+    void drawUnderlays(QPainter& p) const;
+    std::optional<view::Placed> onPlan(QPointF screen, double level) const;
+    Pick pick_;
+    double pickLevel_ = 0;
     void drawSlabs(QPainter& p) const;
     void drawFootings(QPainter& p) const;
     void drawSolids(QPainter& p) const;

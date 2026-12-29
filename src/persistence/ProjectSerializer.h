@@ -1,4 +1,5 @@
 #pragma once
+#include "core/drawing/Underlay.h"
 #include "core/actions/Wind.h"
 #include "core/concrete/Purchase.h"
 #include "core/model/StructuralModel.h"
@@ -47,6 +48,7 @@ struct Project {
     solver::Options analysis;
     actions::WindSettings wind;  // os últimos dados usados no cálculo do vento
     concrete::Purchase purchase;  // barra comercial e preços informados
+    std::vector<drawing::Underlay> underlays;  // plantas de arquitetura atrás do desenho
     int rules = kDetailingRules;  // as do arquivo aberto
     // JSON lido do arquivo: preserva campos que esta versão não conhece.
     nlohmann::ordered_json source = nlohmann::ordered_json::object();

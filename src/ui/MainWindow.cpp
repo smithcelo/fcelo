@@ -11,6 +11,7 @@
 #include "ui/ColumnDialog.h"
 #include "ui/DetailDialog.h"
 #include "ui/GroupPanel.h"
+#include "ui/UnderlayDialog.h"
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
 #include "ui/Pending.h"
@@ -381,6 +382,10 @@ void MainWindow::buildActions() {
     connect(recentMenu_, &QMenu::aboutToShow, this, [this] { fillRecent(); });
     file->addAction(action(tr("&Importar do Robot..."), "actionImportRobot", {}, [this, discardOk] {
         if (discardOk()) importRobot();
+    }));
+    file->addAction(action(tr("Planta de &fundo (DXF)..."), "actionUnderlay", {}, [this] {
+        auto* dialog = showUnderlays();
+        if (document_->underlays().empty()) dialog->add();
     }));
     file->addAction(action(tr("&Salvar"), "actionSave", {QKeySequence(Qt::CTRL | Qt::Key_S)},
                            [this] { saveProject(false); }));
@@ -786,7 +791,7 @@ void MainWindow::buildActions() {
         {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
-        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")},
+        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionUnderlay", tr("Planta")},
         {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
         {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
         {"actionAnalysisOptions", tr("Imperfeições")}, {"actionPending", tr("O que falta")},
@@ -843,7 +848,8 @@ void MainWindow::buildActions() {
     };
     fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
                         "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
-                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs"});
+                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs",
+                        "actionUnderlay"});
     fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
     fill(Stage::Calculate, {"actionConsiderations", "actionAnalyze"});
     fill(Stage::Results, {"plotStructure", "plotShear", "plotMoment", "plotAxial", "plotDeformed", "plotRotation",
@@ -1453,8 +1459,8 @@ void MainWindow::updateGroupBanner() {
         for (const auto& [id, e] : m.elements()) bars += !document_->elementShown(id);
         for (const auto& [id, slab] : m.slabs()) slabs += !document_->slabShown(slab);
         for (const auto& [id, footing] : m.footings()) footings += !document_->footingShown(footing);
-        for (const auto& [id, stair] : m.stairs()) stairs += !document_->stairShown(stair.group);
-        for (const auto& [id, elevator] : m.elevators()) stairs += !document_->stairShown(elevator.group);
+        for (const auto& [id, stair] : m.stairs()) stairs += !document_->stairShown(id);
+        for (const auto& [id, elevator] : m.elevators()) stairs += !document_->stairShown(-id);
     }
     QStringList parts;
     if (bars) parts << tr("%1 barra(s)").arg(bars);
@@ -1697,7 +1703,7 @@ void MainWindow::goToPending(const Pending& item) {
             node(m.footings().at(id).node), hidden = hidden || !document_->footingShown(m.footings().at(id));
             break;
         case Pending::Target::Stairs:
-            if (id > 0 && m.stairs().count(id)) node(m.stairs().at(id).node), hidden = hidden || !document_->stairShown(m.stairs().at(id).group);
+            if (id > 0 && m.stairs().count(id)) node(m.stairs().at(id).node), hidden = hidden || !document_->stairShown(id);
             if (id < 0 && m.elevators().count(-id))
                 for (const int corner : m.elevators().at(-id).corners) node(corner);
             break;
@@ -1988,6 +1994,15 @@ bool MainWindow::openProject(const QString& path) {
     canvas_->fitToModel();
     view3d_->canvas()->fit();
     return true;
+}
+
+UnderlayDialog* MainWindow::showUnderlays() {
+    if (!spatialView()) spatialAction_->trigger();
+    auto* dialog = findChild<UnderlayDialog*>("underlayDialog");
+    if (!dialog) dialog = new UnderlayDialog(document_, view3d_, this);
+    dialog->show();
+    dialog->raise();
+    return dialog;
 }
 
 bool MainWindow::importRobot(QString path) {

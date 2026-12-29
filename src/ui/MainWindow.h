@@ -45,6 +45,8 @@ public:
     bool openProject(const QString& path);
     // Abre um arquivo do Robot como projeto novo e mostra o que veio e o que falta conferir.
     bool importRobot(QString path = {});
+    // Planta de arquitetura em DXF atrás do desenho 3D; devolve a janela dela.
+    class UnderlayDialog* showUnderlays();
     // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
     bool exportReport(QString path = {});
     bool exportCsv(QString path = {});

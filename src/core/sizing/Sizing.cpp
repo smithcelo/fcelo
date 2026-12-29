@@ -2,7 +2,9 @@
 
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
+#include "core/concrete/Reference.h"
 #include "core/materials/Presets.h"
+#include "core/slabs/Ribs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -489,6 +491,56 @@ std::map<int, model::Footing> standardFootings(const StructuralModel& m, const s
         for (std::size_t i = start; i < end; ++i) out[items[i].footing.id] = items[i].footing;
         end = start;
     }
+    return out;
+}
+
+StartingPrices startingPrices(const model::StructuralModel& m, const concrete::Purchase& purchase, const concrete::Takeoff& takeoff) {
+    StartingPrices out;
+    if (*concrete::regionName(purchase.region)) out.region = purchase.region;
+    const auto asC = [](int fck) {
+        for (const auto& preset : model::presetMaterials())
+            if (std::abs(preset.strengthCompression - fck * 1e6) < 1) return preset.name;
+        return std::string();
+    };
+    const auto placed = [&](const std::string& name) -> std::optional<double> {
+        const auto q = concrete::quoteFor(purchase, name, m);
+        if (!q.price) return {};
+        out.own = out.own || q.own || q.ownWork;
+        return *q.price + q.work.value_or(0);
+    };
+    // Quanto custa subir a classe: a média da tabela entre C25 e C40.
+    if (!out.region.empty())
+        if (const auto low = concrete::referenceFor(out.region, asC(25), m), high = concrete::referenceFor(out.region, asC(40), m); low && high)
+            out.classStep = std::round(100 * (high->price - low->price) / 3) / 100;
+    // O concreto mais usado no projeto dá o preço, levado para o C25; sem nenhum, o C25 da tabela.
+    const concrete::MaterialVolume* most = nullptr;
+    for (const auto& item : takeoff.materials) {
+        const auto found = m.materials().find(item.material);
+        if (found != m.materials().end() && model::looksConcrete(found->second) && (!most || item.volume > most->volume)) most = &item;
+    }
+    if (most) {
+        const double fck = m.materials().at(most->material).strengthCompression / 1e6;
+        if (const auto price = placed(most->name)) out.prices.concrete = std::max(0.0, *price - out.classStep * (fck - 25) / 5);
+    } else if (const auto price = placed(asC(25))) {
+        out.prices.concrete = *price;
+    }
+    double mass = 0, money = 0;
+    const auto steel = [&](const concrete::SteelKey& key, double kilos) {
+        const auto q = concrete::quoteSteel(purchase, key);
+        if (!q.price) return;
+        out.own = out.own || q.own || q.ownWork;
+        mass += kilos, money += kilos * (*q.price + q.work.value_or(0));
+    };
+    for (const auto& item : takeoff.steel) steel(concrete::steelKey(item.diameter, item.grade), item.mass);
+    if (!(mass > 0)) steel(concrete::steelKey(0.010, 500), 1);  // ainda sem armadura: uma bitola comum
+    if (mass > 0) out.prices.steel = money / mass;
+    if (const auto price = placed(concrete::kFormNames[1])) out.prices.form = *price;
+    if (const auto price = placed(concrete::kFormNames[2])) out.prices.columnForm = *price;
+    if (const auto price = placed(concrete::kFormNames[0])) out.prices.slabForm = *price;
+    if (const auto price = placed(concrete::kFormNames[3])) out.prices.footingForm = *price;
+    if (const auto price = placed(slabs::fillerName(150))) out.filler = *price;
+    const auto cents = [](double& v) { v = v < 0 ? v : std::round(v * 100) / 100; };
+    for (double* v : {&out.prices.concrete, &out.prices.steel, &out.prices.form, &out.prices.columnForm, &out.prices.slabForm, &out.prices.footingForm, &out.filler}) cents(*v);
     return out;
 }
 }

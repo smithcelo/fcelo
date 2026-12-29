@@ -7130,6 +7130,186 @@
       "gtest": null,
       "criterion": "Depois de acusar o arquivo de teste dos antivírus, o Defender não acusa nenhum arquivo do pacote",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.43.1)"
+    },
+    {
+      "id": "T-PLT-001-01",
+      "name": "Leitura do DXF",
+      "objective": "Leitura do DXF",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.ReadsLinesBlocksTextsAndLayers",
+      "criterion": "Comprimentos por camada, bloco girado, texto em ANSI e camada desligada iguais ao desenho de origem",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-02",
+      "name": "Unidade do desenho",
+      "objective": "Unidade do desenho",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.GuessesTheUnitWhenTheFileDoesNotSayOrSaysNonsense",
+      "criterion": "m, cm e mm reconhecidos quando o arquivo não diz ou diz polegadas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-03",
+      "name": "Curvas, espelhos e repetições",
+      "objective": "Curvas, espelhos e repetições",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.CurvesBulgesMirrorsArraysAndOldPolylines",
+      "criterion": "Comprimentos iguais aos da geometria exata; folha de impressão fora",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-04",
+      "name": "Nomes dos eixos",
+      "objective": "Nomes dos eixos",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.AxisNamesComeFromTheBlockAttributesInTheRightPlace",
+      "criterion": "Atributo de bloco aparece no lugar; o invisível, não",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-05",
+      "name": "Pontos em que o cursor gruda",
+      "objective": "Pontos em que o cursor gruda",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.CursorFindsEndsCrossingsAndColumnCentres",
+      "criterion": "Centro do pilar, cruzamento e ponta no ponto exato; camada escondida não gruda",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-06",
+      "name": "Escala, posição e giro",
+      "objective": "Escala, posição e giro",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.ScaleAndPositionAreSetFromKnownPoints",
+      "criterion": "Contas de ida e volta exatas; medir não tira o primeiro ponto do lugar",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-07",
+      "name": "Gravação",
+      "objective": "Gravação",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.ThePlacementIsSavedAndNeverChangesTheFormat",
+      "criterion": "Volta igual; sem planta, o arquivo é o de antes",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-08",
+      "name": "Arquivo estragado",
+      "objective": "Arquivo estragado",
+      "type": "unitario",
+      "featureId": "PLT-001",
+      "gtest": "Plan.BadFilesAreExplainedAndNeverCrash",
+      "criterion": "DWG e binário recusados com a explicação; 300 arquivos alterados ao acaso não derrubam o programa",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-09",
+      "name": "Lançar pilares sobre a planta",
+      "objective": "Lançar pilares sobre a planta",
+      "type": "interface",
+      "featureId": "PLT-001",
+      "gtest": "UnderlayUi.DrawingOverThePlanPlacesColumnsOnItsCentres",
+      "criterion": "Nós em 0, 4,20 e 9 m exatos com a grade em 1 m",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-10",
+      "name": "Escala por dois cliques",
+      "objective": "Escala por dois cliques",
+      "type": "interface",
+      "featureId": "PLT-001",
+      "gtest": "UnderlayUi.ScaleIsSetByAKnownDistance",
+      "criterion": "4,20 m corrigidos para 8,40 m; Esc desiste",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-11",
+      "name": "Camadas, pisos e retirada",
+      "objective": "Camadas, pisos e retirada",
+      "type": "interface",
+      "featureId": "PLT-001",
+      "gtest": "UnderlayUi.LayersFloorsAndRemoval",
+      "criterion": "Cada controle da janela muda só o que diz",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLT-001-12",
+      "name": "Pasta mudada e arquivo que falta",
+      "objective": "Pasta mudada e arquivo que falta",
+      "type": "interface",
+      "featureId": "PLT-001",
+      "gtest": "UnderlayUi.TheProjectFindsThePlanAfterTheFolderMoves",
+      "criterion": "Acha pelo caminho relativo; sem o DXF, abre e avisa",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-GRP-002-01",
+      "name": "Peça em vários grupos",
+      "objective": "Peça em vários grupos",
+      "type": "unitario",
+      "featureId": "GRP-002",
+      "gtest": "Groups.ABarCanBeInSeveralGroupsAndHidingOneHidesIt",
+      "criterion": "Entra e sai de cada um; escondido um deles, some; salva e volta",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-GRP-002-02",
+      "name": "Grupos automáticos",
+      "objective": "Grupos automáticos",
+      "type": "unitario",
+      "featureId": "GRP-002",
+      "gtest": "Groups.AutomaticSetsFollowTheSectionsAndCrossWithTheFloors",
+      "criterion": "Seguem a troca de seção e cruzam com o pavimento",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-VIS-030-01",
+      "name": "Uma fileira só",
+      "objective": "Uma fileira só",
+      "type": "interface",
+      "featureId": "VIS-030",
+      "gtest": "View3DUi.TheTopIsOneRowAndTheRestIsInTheMenu",
+      "criterion": "Cabe em 1100 px e os controles do menu continuam funcionando",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-QTD-015-01",
+      "name": "Mesmo plano sempre",
+      "objective": "Mesmo plano sempre",
+      "type": "unitario",
+      "featureId": "QTD-015",
+      "gtest": "Cutting.TheSamePlanEveryTimeEvenWhenTheListIsLarge",
+      "criterion": "260 medidas, quatro cálculos ao mesmo tempo em ordens trocadas: plano idêntico e até 3 barras do mínimo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-DIM-012-01",
+      "name": "Preços de partida",
+      "objective": "Preços de partida",
+      "type": "unitario",
+      "featureId": "DIM-012",
+      "gtest": "Sizing.StartingPricesComeFromTheProjectAndTheStateTable",
+      "criterion": "Concreto, aço e fôrmas de SP e RJ iguais à tabela; o preço do usuário vale mais",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-VAL-034-01",
+      "name": "Planta DXF de um projeto real",
+      "objective": "Planta DXF de um projeto real",
+      "type": "manual",
+      "featureId": "VAL-034",
+      "gtest": null,
+      "criterion": "O usuário confirma que a planta aparece na escala certa e que o cursor gruda nos pilares",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
     }
   ]
 }
