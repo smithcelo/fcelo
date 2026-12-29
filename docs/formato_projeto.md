@@ -40,6 +40,8 @@ gravado como 5.0. Sem isso, continua sendo 3.2 ou 4.0.
 | `loads[].axis` = `x` ou `z` | momento em torno de X ou da vertical (os eixos como aparecem na tela). Sem o campo: momento visto de frente |
 | `groups[]` | grupos de barras: `id` (a partir de 1) e `name`. O grupo 0, Padrão, não é gravado |
 | `elements[].moreGroups`, também em lajes, fundações, escadas e poços | (0.44.0) outros grupos da peça, além de `group`; só aparece quando há. Versões anteriores ignoram e mostram o primeiro |
+| `elements[].follow` | (0.45.0) `true`: a seção e o giro deste trecho de pilar são os do trecho de baixo. `section` e `roll` já trazem o valor herdado, então versões anteriores abrem com o mesmo resultado |
+| `floorTypes[]` | (0.45.0) pavimentos-tipo; só aparece quando há: `id`, `name`, `levels` (cotas, m), `sameSteel` (vigas com a armadura do pior piso). Versões anteriores ignoram e dimensionam cada piso com a sua |
 | `settings.underlays[]` | (0.44.0) plantas de fundo; só aparece quando há. `file` (caminho), `relative` (caminho a partir da pasta do projeto), `level` (m; ausente = todos os pisos), `metres` (metros por unidade do desenho), `base` (ponto do desenho), `at` (onde ele fica no projeto, m), `angle` (rad), `hidden` (camadas desligadas), `shown` |
 | `elements[].group` | grupo da barra; ausente = Padrão. Só para exibição, não entra no cálculo |
 | `elements[].roll` | giro da seção em torno do eixo da barra, rad |

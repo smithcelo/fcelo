@@ -316,6 +316,56 @@ ESQUELETO E GRUPOS
   - Dividir, copiar e colar mantêm os grupos. Excluir um grupo não exclui nada da
     estrutura. Os grupos ficam no projeto; o que está oculto, não.
 
+PILARES DO TÉRREO AO TOPO (botão "Pilares" na aba Modelar)
+  Uma janela para o pilar inteiro, do apoio ao último piso, sem depender do pavimento-tipo.
+  Escolha um ou mais pilares na lista (Ctrl, Shift ou Ctrl+A) ou no desenho; o que você
+  fizer vale para todos os escolhidos, num passo só de desfazer.
+  - Seção: a tabela tem um trecho por linha, do topo para baixo. Ao trocar a seção de um
+    trecho, os de cima que eram iguais a ele acompanham, até o próximo que tiver seção
+    própria. Exemplo: 40x60 embaixo; 30x60 no 1º pavimento vale até o 5º; 30x40 no 6º vale
+    até o topo. Mudando depois o 1º para 25x60, mudam do 1º ao 5º, e o 6º fica como está.
+  - "= a de baixo" faz o trecho voltar a seguir o de baixo.
+  - "Os trechos de cima acompanham" desmarcado: a troca vale só para aquele trecho.
+  - "Vincular" liga os trechos que já são iguais ao de baixo, sem mudar seção nenhuma. A
+    partir daí, trocar a seção no painel Propriedades também leva os de cima junto.
+    "Soltar" desfaz.
+  - Coluna "Repare": seção maior que a de baixo (a sobra fica sem apoio) e quanto o eixo
+    anda onde a seção muda, com o momento que isso cria (N·e). Esse momento já entra no
+    cálculo do prédio todo.
+
+  Alinhamento onde a seção muda: nove botões, vistos em planta (centro, quatro faces e
+  quatro cantos). Vale para o pilar inteiro. Pelo centro, um pilar de 20 sobre um de 30
+  fica com 5 cm de sobra de cada lado; por uma face, os 10 cm vão para o outro lado.
+  - O programa olha as lajes em volta e diz onde o pilar parece estar: interno, fachada,
+    canto, quina interna (prédio em L) ou junto ao elevador. A sugestão (contorno laranja) é a face
+    de fora no mesmo plano na fachada, o canto de fora no canto, a face do poço junto ao
+    elevador e o centro nos internos. "Usar a sugestão" aplica a cada pilar a dele.
+  - É sugestão: nada muda sozinho. "?" na lista e "Confira" na janela avisam do que pode
+    enganar: sacada, recuo entre pavimentos, vão sem laje, pilar aberto dos dois lados.
+  - No desenho, a linha laranja é a face alinhada; a pontilhada roxa, a sugerida, quando
+    é outra.
+  - O filtro em cima da lista mostra só os de fachada, de canto etc. e já os seleciona.
+  - Pilar em L ou girado em relação ao trecho de baixo fica pelo centro.
+  - Pilar que muda de lugar de um piso para outro precisa de viga de transição: o programa
+    não faz isso com o alinhamento.
+
+PAVIMENTO-TIPO (botão "Pavimento-tipo" na aba Modelar)
+  Diz ao programa que alguns pisos são iguais. Escolha o piso-modelo, marque os que se
+  repetem e clique em "Repetir nos pisos marcados". A última coluna mostra, antes, o que
+  entra, sai ou muda em cada um para ficar igual; se houver mudança, ele pergunta.
+  - Daí em diante, mexer numa viga, numa laje ou numa carga de um deles (seção, posição,
+    carga, viga nova, exclusão, dados do detalhamento) muda todos, num passo só de desfazer.
+  - Ficam de fora: pilares, apoios, escadas, elevadores e as cargas de vento.
+  - "Soltar os marcados": o piso fica como está e para de acompanhar.
+  - Mesma armadura em todos: cada viga é dimensionada para os esforços da mesma viga em
+    todos os pisos do tipo, e sai a do pior. Na obra e na prancha é um desenho só. Gasta um
+    pouco mais de aço; desmarque para cada piso ter a sua. Onde o pilar muda de tamanho,
+    a ancoragem na ponta da viga pode ser diferente, e a prancha separa.
+  - "Sugerir seções": se a mesma viga receber seções diferentes em dois pisos, fica a maior. O estudo
+    de custo já escolhe uma seção só para os pisos iguais.
+  - Excluir tudo de um piso não esvazia os outros: ele sai do tipo.
+  - Em "Piso-modelo" aparecem todas as cotas com vigas ou lajes, inclusive patamares.
+
 PLANTA DO ARQUITETO NO FUNDO (Arquivo > Planta de fundo, ou "Planta" na aba Modelar)
   Põe um DXF atrás do desenho 3D, em cinza, para lançar a estrutura por cima. É só
   referência: não entra no cálculo, no memorial nem nas pranchas.

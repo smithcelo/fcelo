@@ -51,8 +51,9 @@ Planta do arquiteto em DXF no fundo, grupos automáticos por tipo, pavimento e s
 grupos, vista 3D com uma fileira só de botões, plano de corte que não varia e estudo de custo com os
 preços do estado (0.44.0).
 
-Em seguida (0.45.0): pilares vinculados do térreo ao último pavimento, com alinhamento único; pilares
-de fachada e de canto reconhecidos sozinhos; pavimento-tipo.
+Pilares do térreo ao topo numa janela só (seção que acompanha o trecho de baixo, alinhamento único),
+pilares de fachada, canto e elevador reconhecidos pelas lajes em volta, e pavimento-tipo com a mesma
+armadura nos pisos iguais (0.45.0).
 
 Próxima etapa sugerida, ainda não combinada: o recalque do radier e da sapata corrida voltando para o
 cálculo do prédio (interação solo-estrutura) e a laje lisa ajudando contra o vento, como pórtico

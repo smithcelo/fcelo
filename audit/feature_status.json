@@ -4124,6 +4124,75 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "PLR-001",
+      "name": "Pilares do térreo ao topo",
+      "description": "Seção por trecho, que acompanha o de baixo até o próximo definido pelo usuário; vários pilares de uma vez; alinhamento único em nove posições.",
+      "category": "Modelo",
+      "introducedIn": "0.45.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PLR-001-01",
+        "T-PLR-001-02",
+        "T-PLR-001-03",
+        "T-PLR-001-04",
+        "T-PLR-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PLR-002",
+      "name": "Pilares de fachada reconhecidos",
+      "description": "Fachada, canto, quina interna, elevador e interno, pelas lajes em volta, com sugestão de alinhamento e avisos do que pode enganar.",
+      "category": "Modelo",
+      "introducedIn": "0.45.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PLR-002-01",
+        "T-PLR-002-02",
+        "T-PLR-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PAV-001",
+      "name": "Pavimento-tipo",
+      "description": "Pisos iguais que mudam juntos: vigas, lajes, cargas e dados do detalhamento, com a mesma armadura (a do pior piso) por padrão.",
+      "category": "Modelo",
+      "introducedIn": "0.45.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PAV-001-01",
+        "T-PAV-001-02",
+        "T-PAV-001-03",
+        "T-PAV-001-04",
+        "T-PAV-001-05",
+        "T-PAV-001-06",
+        "T-PAV-001-07",
+        "T-PAV-001-08"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-035",
+      "name": "Teste da 0.45.0 pelo usuário",
+      "description": "Usar as janelas novas no seu PC.",
+      "category": "Validação",
+      "introducedIn": "0.45.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-035-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

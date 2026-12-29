@@ -2,11 +2,13 @@
 #include "helpers/Building.h"
 #include "persistence/ProjectSerializer.h"
 #include "ui/ColumnLinesDialog.h"
+#include "ui/CostStudy.h"
 #include "ui/FloorTypeDialog.h"
 #include "ui/MainWindow.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -251,4 +253,56 @@ TEST(FloorTypeUi, RepeatsTheModelFloorAndKeepsTheReinforcementEqual) {
     EXPECT_NE(s.m().elements().at(s.b.alongX.at({0, 1, 3})).section, s60);
     s.doc().undoStack()->undo();
     EXPECT_NE(s.m().elements().at(s.b.alongX.at({0, 1, 1})).section, s60) << "um passo só de desfazer";
+}
+
+TEST(FloorTypeUi, TheCostStudyKeepsTheRepeatedFloorsEqual) {
+    Screen s([](Building& b) { b.floors = 3, b.x = {0, 6}, b.y = {0, 5}, b.beamH = 0.7; });
+    auto p = s.doc().project();
+    for (int k = 1; k <= 3; ++k) {
+        model::Load wind{0, model::LoadType::PointForce, 25e3};
+        wind.direction = model::LoadDirection::X, wind.action = model::Action::WindXPlus;
+        ASSERT_FALSE(p.model.addLoadOnNode(wind, s.b.node.at({0, 0, k})));
+    }
+    s.doc().adopt(p);
+    ASSERT_TRUE(s.doc().detailAll());
+    ASSERT_GT(s.doc().makeFloorType(3, {6}), 0);
+    StudySettings settings;
+    settings.refineSeconds = 1;
+    const auto r = studyCost(s.doc().project(), settings);
+    ASSERT_TRUE(r.error.empty()) << r.error;
+    EXPECT_LT(r.after.bill.total(), r.before.bill.total());
+    EXPECT_FALSE(building::difference(r.model, 3, 6).any());
+    // Aplicada, a solução é a mesma: nada é repetido por cima dela.
+    ASSERT_TRUE(s.doc().applyStudy(r.original, r.model));
+    EXPECT_EQ(s.m(), r.model);
+}
+
+TEST(FloorTypeUi, ATallBuildingIsStillDesignedQuickly) {
+    // Dez pavimentos, sete iguais: cada viga recebe os esforços dos sete.
+    Building b;
+    b.floors = 10;
+    Document d;
+    d.confirm = [](const QString&) { return true; };
+    auto p = d.project();
+    p.model = b.build();
+    d.adopt(p);
+    ASSERT_TRUE(d.detailAll());
+    QElapsedTimer t;
+    t.start();
+    ASSERT_TRUE(d.analyze());
+    const auto apart = t.restart();
+    ASSERT_GT(d.makeFloorType(6, {9, 12, 15, 18, 21, 24}), 0);
+    t.restart();
+    ASSERT_TRUE(d.analyze());
+    const auto together = t.elapsed();
+    std::printf("dez pavimentos: %lld ms separados, %lld ms com pavimento-tipo\n", static_cast<long long>(apart), static_cast<long long>(together));
+    EXPECT_LT(together, 10 * apart + 5000);
+    int same = 0;
+    for (const auto& [id, design] : d.designs())
+        for (const auto& twin : building::twins(d.model(), d.model().details().at(id).elements)) {
+            const auto& other = d.designs().at(d.model().detailOf(twin.bars.front()));
+            EXPECT_NEAR(other.steelMass, design.steelMass, 1e-6 * design.steelMass) << d.model().elementNames(design.elements);
+            ++same;
+        }
+    EXPECT_GT(same, 0);
 }

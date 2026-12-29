@@ -7310,6 +7310,176 @@
       "gtest": null,
       "criterion": "O usuário confirma que a planta aparece na escala certa e que o cursor gruda nos pilares",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.44.0)"
+    },
+    {
+      "id": "T-PLR-001-01",
+      "name": "Exemplo do usuário",
+      "objective": "Exemplo do usuário",
+      "type": "unitario",
+      "featureId": "PLR-001",
+      "gtest": "ColumnLines.FollowTheUsersTableFromTheGroundToTheTop",
+      "criterion": "40x60 embaixo, 30x60 do 1º ao 5º, 30x40 do 6º em diante; mudar o 1º arrasta só até o 5º",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-001-02",
+      "name": "Edições no pilar vinculado",
+      "objective": "Edições no pilar vinculado",
+      "type": "unitario",
+      "featureId": "PLR-001",
+      "gtest": "ColumnLines.SplittingAddingAFloorAndRemovingTheBaseKeepTheLink",
+      "criterion": "Dividir, acrescentar andar e excluir a base mantêm o vínculo certo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-001-03",
+      "name": "Soluções prontas",
+      "objective": "Soluções prontas",
+      "type": "unitario",
+      "featureId": "PLR-001",
+      "gtest": "ColumnLines.ReadySolutionsNeverDragOtherStretches",
+      "criterion": "Sugestão e estudo de custo não arrastam trechos que não escolheram",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-001-04",
+      "name": "Nove alinhamentos",
+      "objective": "Nove alinhamentos",
+      "type": "validacao_estrutural",
+      "featureId": "PLR-001",
+      "gtest": "ColumnLines.TheNineAlignmentsPutTheRightFaceInTheSamePlane",
+      "criterion": "Faces no mesmo plano em todos os trechos, com o pilar em pé e deitado; 20 sobre 30 pelo centro deixa 5 cm de cada lado",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-001-05",
+      "name": "Pela janela",
+      "objective": "Pela janela",
+      "type": "interface",
+      "featureId": "PLR-001",
+      "gtest": "ColumnLinesUi.SectionsGoUpFromWhereTheyAreSetInSeveralColumnsAtOnce",
+      "criterion": "Dois pilares de uma vez, só um trecho, voltar a seguir, aviso de seção maior e um passo de desfazer",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-002-01",
+      "name": "Prédio retangular",
+      "objective": "Prédio retangular",
+      "type": "unitario",
+      "featureId": "PLR-002",
+      "gtest": "Facade.TellsCornersEdgesAndInsideColumns",
+      "criterion": "Doze pilares na posição certa, com e sem lajes desenhadas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-002-02",
+      "name": "Casos que enganam",
+      "objective": "Casos que enganam",
+      "type": "unitario",
+      "featureId": "PLR-002",
+      "gtest": "Facade.SeesLShapesElevatorsBalconiesAndSetbacks",
+      "criterion": "Prédio em L, poço de elevador, vão sem laje, sacada e recuo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PLR-002-03",
+      "name": "Usar a sugestão",
+      "objective": "Usar a sugestão",
+      "type": "interface",
+      "featureId": "PLR-002",
+      "gtest": "ColumnLinesUi.SuggestionAlignsEachColumnByItsPlace",
+      "criterion": "Cada pilar pela posição dele; correção pela grade; desvio e momento N·e na tabela",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-01",
+      "name": "Mudança repetida",
+      "objective": "Mudança repetida",
+      "type": "unitario",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypes.AChangeInAnyFloorGoesToTheOthers",
+      "criterion": "Seção, carga, laje, viga nova, exclusão e nó arrastado chegam aos outros pisos; térreo, cobertura e pilares não mudam",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-02",
+      "name": "Mudanças em vários pisos",
+      "objective": "Mudanças em vários pisos",
+      "type": "unitario",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypes.ChangesInSeveralFloorsAddUpAndTheLargerSectionWins",
+      "criterion": "Somam-se; na mesma viga fica a maior seção; carga igual não duplica",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-03",
+      "name": "Igualar um piso",
+      "objective": "Igualar um piso",
+      "type": "unitario",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypes.CopyingAFloorTellsWhatChangesAndWindStaysOut",
+      "criterion": "Diz o que muda antes; o vento de cada piso não é mexido",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-04",
+      "name": "Piso excluído",
+      "objective": "Piso excluído",
+      "type": "unitario",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypes.AnEmptiedFloorLeavesTheTypeInsteadOfEmptyingTheOthers",
+      "criterion": "Sai do tipo sem esvaziar os outros",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-05",
+      "name": "Gravação",
+      "objective": "Gravação",
+      "type": "unitario",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypes.LinksAndTypesAreSavedAndOldFilesStayTheSame",
+      "criterion": "Voltam iguais; sem eles, o arquivo é o de antes",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-06",
+      "name": "Mesma armadura",
+      "objective": "Mesma armadura",
+      "type": "validacao_estrutural",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypeUi.RepeatsTheModelFloorAndKeepsTheReinforcementEqual",
+      "criterion": "Barras e estribos iguais nos três pisos; os esforços de cálculo cobrem os de cada um",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-07",
+      "name": "Estudo de custo",
+      "objective": "Estudo de custo",
+      "type": "interface",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypeUi.TheCostStudyKeepsTheRepeatedFloorsEqual",
+      "criterion": "A solução mantém os pisos iguais e, aplicada, não é alterada",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-PAV-001-08",
+      "name": "Dez pavimentos",
+      "objective": "Dez pavimentos",
+      "type": "interface",
+      "featureId": "PAV-001",
+      "gtest": "FloorTypeUi.ATallBuildingIsStillDesignedQuickly",
+      "criterion": "Vigas iguais com o mesmo aço, sem multiplicar o tempo de cálculo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-VAL-035-01",
+      "name": "Pilares e pavimento-tipo num projeto real",
+      "objective": "Pilares e pavimento-tipo num projeto real",
+      "type": "manual",
+      "featureId": "VAL-035",
+      "gtest": null,
+      "criterion": "O usuário confirma que as seções acompanham como esperava e que a posição dos pilares foi reconhecida",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
     }
   ]
 }
