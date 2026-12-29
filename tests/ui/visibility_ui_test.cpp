@@ -260,16 +260,14 @@ TEST(Groups, PropertiesPanelMovesBarsAndNewBarsAreShown) {
     ASSERT_TRUE(box);
     EXPECT_EQ(box->text(), "Nenhum");
     box->menu()->findChild<QAction*>("groupFresh")->trigger();
-    QTest::qWait(20);
-    ASSERT_EQ(s.doc().model().groups().size(), 1u);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return s.doc().model().groups().size() == 1; }));
     const int inner = s.doc().model().groups().begin()->first;
     EXPECT_EQ(s.doc().model().elements().at(9).group, inner);
     shot(&s.w, "painel-grupos");
     s.doc().select({}, {5});
     box = s.w.findChild<QToolButton*>("elementGroup");
     box->menu()->findChild<QAction*>(QString("group%1").arg(inner))->trigger();
-    QTest::qWait(20);
-    EXPECT_EQ(s.doc().model().elements().at(5).group, inner);
+    EXPECT_TRUE(QTest::qWaitFor([&] { return s.doc().model().elements().at(5).group == inner; }));
     // Mudar de grupo com o destino oculto tira a barra do desenho e da seleção.
     s.doc().setHiddenGroups({inner});
     s.doc().select({}, {6});

@@ -584,7 +584,7 @@ void Canvas3D::drawFaceMarks(QPainter& p) const {
             const auto corner = [&](double x, double y) {
                 const QPointF q = screenOf({mark.x + x * mark.halfX, mark.y + y * mark.halfY, z}) - centre;
                 const double length = std::hypot(q.x(), q.y());
-                return centre + (length > 0 && length < 9 ? q * (9 / length) : q * 1.12);
+                return centre + (length > 0 && length < 14 ? q * (14 / length) : q * 1.12);
             };
             if (plan[0]) p.drawLine(corner(plan[0], -1), corner(plan[0], 1));
             if (plan[1]) p.drawLine(corner(-1, plan[1]), corner(1, plan[1]));
@@ -592,7 +592,7 @@ void Canvas3D::drawFaceMarks(QPainter& p) const {
         };
         p.setBrush(Qt::NoBrush);
         const QColor strong = mark.chosen ? QColor(214, 96, 0) : QColor(226, 150, 88);
-        if (mark.now != mark.advised) side(mark.advised, QPen(QColor(120, 90, 200), 2, Qt::DotLine));
+        if (mark.now != mark.advised) side(mark.advised, QPen(QColor(120, 90, 200), 3, Qt::DotLine));
         side(mark.now, QPen(strong, mark.chosen ? 4 : 2.5));
         if (mark.doubt) {
             p.setPen(QColor(120, 90, 200));

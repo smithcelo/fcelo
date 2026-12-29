@@ -198,7 +198,9 @@ void FloorTypeDialog::fillTable() {
         table_->setItem(r, 0, level);
         table_->setItem(r, 1, new QTableWidgetItem(tr("%1 vigas, %2 lajes, %3 cargas").arg(f.beams).arg(f.slabs).arg(f.loads)));
         table_->setItem(r, 2, new QTableWidgetItem(f.type ? QString::fromStdString(m.floorTypes().at(f.type).name) : QString()));
-        table_->setItem(r, 3, new QTableWidgetItem(model ? tr("é o modelo") : told(building::difference(m, from, f.z))));
+        auto* change = new QTableWidgetItem(model ? tr("é o modelo") : told(building::difference(m, from, f.z)));
+        change->setToolTip(change->text());
+        table_->setItem(r, 3, change);
     }
     filling_ = false;
     make_->setEnabled(!marked().empty()), detach_->setEnabled(!marked().empty());
