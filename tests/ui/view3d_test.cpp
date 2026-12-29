@@ -31,6 +31,8 @@ struct Screen {
         w.resize(1400, 850);
         w.show();
         w.activateWindow();
+        // Os cliques são calculados para um desenho deste tamanho: em outro, há coisas diferentes por perto.
+        view().setFixedSize(1045, 476);
         EXPECT_TRUE(QTest::qWaitForWindowExposed(&w));
     }
     Document& doc() { return *w.document(); }

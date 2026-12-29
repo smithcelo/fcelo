@@ -10,6 +10,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <cstdio>
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     app.setApplicationName("SIGMA");
@@ -36,6 +38,10 @@ int main(int argc, char** argv) {
         QTimer::singleShot(1500, &app, [&window, screenshot, opened, solved, spatial] {
             QDir().mkpath(QFileInfo(screenshot).absolutePath());
             bool ok = opened && solved && window.isVisible() && window.grab().save(screenshot);
+            // Precisa caber numa tela de 1366 pontos. Só o programa de verdade diz: os testes usam outra letra.
+            const int width = window.minimumSizeHint().width();
+            std::fprintf(stderr, "largura minima da janela: %d\n", width);
+            ok = ok && width <= 1300;
             // Estrutura 3D: também uma planta e uma elevação.
             if (ok && spatial) {
                 using Show = viga::ui::Canvas3D::Show;
