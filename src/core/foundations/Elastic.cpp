@@ -103,6 +103,20 @@ struct Plate::Parts {
     std::array<std::size_t, 4> corners(std::size_t i, std::size_t j) const {
         return {node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)};
     }
+    // O pilar aperta a área dele, repartida em pontos; cada ponto vai para os quatro nós em volta
+    // sem mudar a força nem o momento.
+    void press(const Column& at, const Force& q, Vector& f) const {
+        const auto put = [&](std::size_t to, double value) { f(static_cast<int>(3 * to)) += value; };
+        for (int kx = 0; kx < kParts; ++kx)
+            for (int ky = 0; ky < kParts; ++ky) {
+                const double value = q.n / (kParts * kParts) + q.mx * tiltOf(at.ap, kx) / kParts + q.my * tiltOf(at.bp, ky) / kParts;
+                const auto [i, u] = locate(xs, placeOf(at.x, at.ap, kx));
+                const auto [j, v] = locate(ys, placeOf(at.y, at.bp, ky));
+                const auto to = corners(i, j);
+                put(to[0], value * (1 - u) * (1 - v)), put(to[1], value * u * (1 - v));
+                put(to[2], value * u * v), put(to[3], value * (1 - u) * v);
+            }
+    }
 };
 
 Plate::Plate(std::vector<double> xs, std::vector<double> ys, const slabs::PlateStiffness& stiffness, double subgrade)
@@ -144,29 +158,42 @@ const std::vector<double>& Plate::xs() const { return parts_->xs; }
 const std::vector<double>& Plate::ys() const { return parts_->ys; }
 double Plate::tributary(std::size_t i, std::size_t j) const { return parts_->wx[i] * parts_->wy[j]; }
 
+namespace {
+// Pᵀ·K⁻¹·P: cada coluna de P é um carregamento unitário; o deslocamento que trabalha com ele é a
+// média com os mesmos pesos. Por isso a matriz sai simétrica.
+std::vector<double> response(const Eigen::SimplicialLDLT<Sparse>& k, const std::vector<Vector>& loads) {
+    std::vector<double> out(loads.size() * loads.size());
+    for (std::size_t c = 0; c < loads.size(); ++c) {
+        const Vector u = k.solve(loads[c]);
+        for (std::size_t r = 0; r < loads.size(); ++r) out[r * loads.size() + c] = loads[r].dot(u);
+    }
+    for (std::size_t r = 0; r < loads.size(); ++r)
+        for (std::size_t c = 0; c < r; ++c)
+            out[r * loads.size() + c] = out[c * loads.size() + r] = (out[r * loads.size() + c] + out[c * loads.size() + r]) / 2;
+    return out;
+}
+}
+
+std::vector<double> Plate::flexibility(const std::vector<Column>& columns) const {
+    const Parts& p = *parts_;
+    if (p.whole.info() != Eigen::Success) return {};
+    std::vector<Vector> loads;
+    for (const auto& c : columns)
+        for (const Force& unit : {Force{1, 0, 0}, Force{0, 1, 0}, Force{0, 0, 1}}) {
+            loads.push_back(Vector::Zero(static_cast<int>(3 * p.springs.size())));
+            p.press(c, unit, loads.back());
+        }
+    return response(p.whole, loads);
+}
+
 std::optional<PlateField> Plate::solve(const std::vector<Column>& columns, const LoadCase& load) const {
     const Parts& p = *parts_;
     if (p.whole.info() != Eigen::Success) return std::nullopt;
     const std::size_t nodes = p.springs.size();
     Vector f = Vector::Zero(static_cast<int>(3 * nodes));
-    const auto put = [&](std::size_t node, double value) { f(static_cast<int>(3 * node)) += value; };
     for (std::size_t j = 0; j < p.ys.size(); ++j)
-        for (std::size_t i = 0; i < p.xs.size(); ++i) put(p.node(i, j), load.weight * p.wx[i] * p.wy[j]);
-    // O pilar aperta a área dele, repartida em pontos; cada ponto vai para os quatro nós em volta
-    // sem mudar a força nem o momento.
-    for (std::size_t c = 0; c < columns.size() && c < load.forces.size(); ++c) {
-        const auto& at = columns[c];
-        const auto& q = load.forces[c];
-        for (int kx = 0; kx < kParts; ++kx)
-            for (int ky = 0; ky < kParts; ++ky) {
-                const double value = q.n / (kParts * kParts) + q.mx * tiltOf(at.ap, kx) / kParts + q.my * tiltOf(at.bp, ky) / kParts;
-                const auto [i, u] = locate(p.xs, placeOf(at.x, at.ap, kx));
-                const auto [j, v] = locate(p.ys, placeOf(at.y, at.bp, ky));
-                const auto to = p.corners(i, j);
-                put(to[0], value * (1 - u) * (1 - v)), put(to[1], value * u * (1 - v));
-                put(to[2], value * u * v), put(to[3], value * (1 - u) * v);
-            }
-    }
+        for (std::size_t i = 0; i < p.xs.size(); ++i) f(static_cast<int>(3 * p.node(i, j))) += load.weight * p.wx[i] * p.wy[j];
+    for (std::size_t c = 0; c < columns.size() && c < load.forces.size(); ++c) p.press(columns[c], load.forces[c], f);
     std::vector<char> on;
     const auto u = contact(p.own, p.springs, [](std::size_t i) { return static_cast<int>(3 * i); }, f, &p.whole, on);
     if (!u) return std::nullopt;
@@ -196,9 +223,8 @@ std::optional<PlateField> Plate::solve(const std::vector<Column>& columns, const
     return out;
 }
 
-std::optional<BeamField> solveBeam(const std::vector<double>& ts, double ei, double line, const std::vector<Column>& columns,
-                                   const LoadCase& load) {
-    const auto half = halves(ts);
+namespace {
+Sparse beamStiffness(const std::vector<double>& ts, double ei) {
     const int size = static_cast<int>(2 * ts.size());
     std::vector<Eigen::Triplet<double>> entries;
     for (std::size_t i = 0; i + 1 < ts.size(); ++i) {
@@ -209,15 +235,62 @@ std::optional<BeamField> solveBeam(const std::vector<double>& ts, double ei, dou
     }
     Sparse stiffness(size, size);
     stiffness.setFromTriplets(entries.begin(), entries.end());
-    std::vector<double> springs(ts.size());
-    Vector f = Vector::Zero(size);
-    for (std::size_t i = 0; i < ts.size(); ++i) springs[i] = line * half[i], f(static_cast<int>(2 * i)) = load.weight * half[i];
-    for (std::size_t c = 0; c < columns.size() && c < load.forces.size(); ++c)
-        for (int k = 0; k < kParts; ++k) {
-            const double value = load.forces[c].n / kParts + load.forces[c].mx * tiltOf(columns[c].ap, k);
-            const auto [i, u] = locate(ts, placeOf(columns[c].x, columns[c].ap, k));
-            f(static_cast<int>(2 * i)) += value * (1 - u), f(static_cast<int>(2 * i) + 2) += value * u;
+    return stiffness;
+}
+// Os graus de deslocamento ficam de step em step.
+void pressLine(const std::vector<double>& ts, const Column& at, const Force& q, int step, Vector& f) {
+    for (int k = 0; k < kParts; ++k) {
+        const double value = q.n / kParts + q.mx * tiltOf(at.ap, k);
+        const auto [i, u] = locate(ts, placeOf(at.x, at.ap, k));
+        f(step * static_cast<int>(i)) += value * (1 - u), f(step * static_cast<int>(i) + step) += value * u;
+    }
+}
+}
+
+std::vector<double> beamFlexibility(const std::vector<double>& ts, double ei, double line, const std::vector<Column>& columns) {
+    const auto half = halves(ts);
+    Sparse k = beamStiffness(ts, ei);
+    for (std::size_t i = 0; i < ts.size(); ++i) k.coeffRef(static_cast<int>(2 * i), static_cast<int>(2 * i)) += line * half[i];
+    const Eigen::SimplicialLDLT<Sparse> ldlt(k);
+    if (ldlt.info() != Eigen::Success) return {};
+    std::vector<Vector> loads;
+    for (const auto& c : columns)
+        for (const Force& unit : {Force{1, 0, 0}, Force{0, 1, 0}}) {
+            loads.push_back(Vector::Zero(static_cast<int>(2 * ts.size())));
+            pressLine(ts, c, unit, 2, loads.back());
         }
+    return response(ldlt, loads);
+}
+
+std::vector<double> twistFlexibility(const std::vector<double>& ts, double gj, double turn, const std::vector<Column>& columns) {
+    const auto half = halves(ts);
+    const int size = static_cast<int>(ts.size());
+    std::vector<Eigen::Triplet<double>> entries;
+    for (int i = 0; i < size; ++i) entries.emplace_back(i, i, turn * half[static_cast<std::size_t>(i)]);
+    for (int i = 0; i + 1 < size; ++i) {
+        const double k = gj / (ts[static_cast<std::size_t>(i) + 1] - ts[static_cast<std::size_t>(i)]);
+        entries.emplace_back(i, i, k), entries.emplace_back(i + 1, i + 1, k), entries.emplace_back(i, i + 1, -k), entries.emplace_back(i + 1, i, -k);
+    }
+    Sparse k(size, size);
+    k.setFromTriplets(entries.begin(), entries.end());
+    const Eigen::SimplicialLDLT<Sparse> ldlt(k);
+    if (ldlt.info() != Eigen::Success) return {};
+    std::vector<Vector> loads;
+    for (const auto& c : columns) {
+        loads.push_back(Vector::Zero(size));
+        pressLine(ts, c, {1, 0, 0}, 1, loads.back());
+    }
+    return response(ldlt, loads);
+}
+
+std::optional<BeamField> solveBeam(const std::vector<double>& ts, double ei, double line, const std::vector<Column>& columns,
+                                   const LoadCase& load) {
+    const auto half = halves(ts);
+    const Sparse stiffness = beamStiffness(ts, ei);
+    std::vector<double> springs(ts.size());
+    Vector f = Vector::Zero(static_cast<int>(2 * ts.size()));
+    for (std::size_t i = 0; i < ts.size(); ++i) springs[i] = line * half[i], f(static_cast<int>(2 * i)) = load.weight * half[i];
+    for (std::size_t c = 0; c < columns.size() && c < load.forces.size(); ++c) pressLine(ts, columns[c], load.forces[c], 2, f);
     std::vector<char> on;
     const auto u = contact(stiffness, springs, [](std::size_t i) { return static_cast<int>(2 * i); }, f, nullptr, on);
     if (!u) return std::nullopt;

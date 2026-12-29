@@ -211,3 +211,12 @@ Só passa a 15.0 o projeto que usa uma das duas: versões anteriores calculariam
   quando nenhuma tem. O campo só é gravado quando diz o contrário disso.
 - Só passa a 16.0 o projeto que tem kv em sapata isolada e o manda ignorar: versões anteriores o
   pendurariam em molas. O kv continua gravado.
+
+## Prédio e fundação juntos, laje lisa contra o vento, temperatura e retração (17.0)
+
+Só passa a 17.0 o projeto com alguma das três ligada: versões anteriores calculariam sem ela.
+
+- `settings.analysis.soilShared`: o radier e a sapata corrida no cálculo do prédio. Ausente = falso.
+- `settings.analysis.slabFrames`: laje lisa no pórtico. Ausente = falso.
+- `settings.analysis.strain`: `enabled`, `rise` e `fall` (°C), `expansion` (por °C), `shrinkage` (m/m, positivo
+  encurta), `gamma`, `psi0`, `psi1` e `psi2`. Ausente = desligada, com os valores de fábrica.

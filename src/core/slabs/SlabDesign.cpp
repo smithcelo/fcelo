@@ -527,7 +527,7 @@ void shareSupports(const StructuralModel& m, std::vector<SlabDesign>& all) {
 }
 
 std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, double gammaG, double gammaQ,
-                                    const MeshOptions& mesh) {
+                                    const MeshOptions& mesh, const std::vector<Swing>& swings) {
     std::vector<SlabDesign> out;
     double top = -1e30;
     for (const auto& [id, n] : m.nodes()) top = std::max(top, m.point3d(id).z);
@@ -560,7 +560,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
         if (out[members.front()].meshed) {
             std::vector<SlabDesign*> list;
             for (std::size_t i : members) list.push_back(&out[i]);
-            designMeshed(m, *solveFloor(m, out[members.front()].rect.z, selfWeight, mesh), list, gammaG, gammaQ);
+            designMeshed(m, *solveFloor(m, out[members.front()].rect.z, selfWeight, mesh), list, gammaG, gammaQ, swings);
             continue;
         }
         std::vector<PlatePanel> panels;

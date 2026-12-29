@@ -7480,6 +7480,196 @@
       "gtest": null,
       "criterion": "O usuário confirma que as seções acompanham como esperava e que a posição dos pilares foi reconhecida",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.45.0)"
+    },
+    {
+      "id": "T-SOL-007-01",
+      "name": "Viga sobre solo elástico",
+      "objective": "Viga sobre solo elástico",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-007",
+      "gtest": "Beds.BeamFlexibilityMatchesHetenyi",
+      "criterion": "Iguala a viga infinita de Hetényi e a torção de solução fechada em 1%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-SOL-007-02",
+      "name": "Radier rígido",
+      "objective": "Radier rígido",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-007",
+      "gtest": "Beds.AStiffRaftMovesAsARigidBase",
+      "criterion": "Recalque e giros de corpo rígido nas duas direções, em até 1,5%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-SOL-007-03",
+      "name": "Recalque igual ao do projeto do radier",
+      "objective": "Recalque igual ao do projeto do radier",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-007",
+      "gtest": "Beds.TheBuildingSettlesAsTheRaftDesignSays",
+      "criterion": "Cada pilar em até 2%; carga total conservada; solo duro volta aos apoios fixos",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-SOL-007-04",
+      "name": "Plano e espacial iguais",
+      "objective": "Plano e espacial iguais",
+      "type": "validacao_estrutural",
+      "featureId": "SOL-007",
+      "gtest": "Beds.FlatProjectsGiveTheSameAsTheSpatialSolver",
+      "criterion": "Reações e recalques iguais nos dois solvers, também em 2ª ordem",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-SOL-007-05",
+      "name": "Opção na janela",
+      "objective": "Opção na janela",
+      "type": "interface",
+      "featureId": "SOL-007",
+      "gtest": "TogetherUi.RaftSettlementReachesTheBuilding",
+      "criterion": "Liga, recalcula, muda as frequências e apaga os resultados quando o radier muda",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-03",
+      "name": "Barra livre e barra presa",
+      "objective": "Barra livre e barra presa",
+      "type": "validacao_estrutural",
+      "featureId": "DEF-001",
+      "gtest": "Strain.FreeBarsGrowAndHeldBarsPush",
+      "criterion": "Livre: alonga sem esforço; presa: N = soma de αΔT sobre a flexibilidade, nos dois solvers",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-04",
+      "name": "Pilar da ponta",
+      "objective": "Pilar da ponta",
+      "type": "validacao_estrutural",
+      "featureId": "DEF-001",
+      "gtest": "Strain.EndColumnsBendWithTheShorteningFloor",
+      "criterion": "Topo anda ε·L/2, V = 12EIδ/h³ e a tração do piso é a soma das cortantes",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-05",
+      "name": "Combinações",
+      "objective": "Combinações",
+      "type": "unitario",
+      "featureId": "DEF-001",
+      "gtest": "Strain.CombinationsFollowTheNorm",
+      "criterion": "1,2 na retração, 1,2 × 0,6 na temperatura; as antigas não mudam de número nem de valor",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-06",
+      "name": "Aviso de junta",
+      "objective": "Aviso de junta",
+      "type": "unitario",
+      "featureId": "DEF-001",
+      "gtest": "Strain.LongBuildingsAreWarnedAndDesignedForIt",
+      "criterion": "Avisa acima de 30 m; ligada, o momento do pilar da ponta cresce e o aviso some",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-07",
+      "name": "Gravação das três opções",
+      "objective": "Gravação das três opções",
+      "type": "unitario",
+      "featureId": "DEF-001",
+      "gtest": "Strain.TheThreeSwitchesAreSaved",
+      "criterion": "Vão e voltam no arquivo 17.0; projeto sem elas não muda de versão",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-DEF-001-08",
+      "name": "Opção na janela",
+      "objective": "Opção na janela",
+      "type": "interface",
+      "featureId": "DEF-001",
+      "gtest": "TogetherUi.TemperatureIsTurnedOnFromThePanel",
+      "criterion": "Liga, muda os valores e recusa os que não servem",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-01",
+      "name": "Rigidez da laje",
+      "objective": "Rigidez da laje",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.StiffnessMatchesAnIndependentPlate",
+      "criterion": "Largura efetiva igual à de outro elemento de placa em 1,5% e à fórmula de Hwang e Moehle em 6%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-02",
+      "name": "Movimento rígido",
+      "objective": "Movimento rígido",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.RigidMotionCostsNothing",
+      "criterion": "Subir ou inclinar o piso não gera força; viga em cima tira o pilar da conta",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-03",
+      "name": "Carga vertical não muda",
+      "objective": "Carga vertical não muda",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.GravityStaysAndWindIsShared",
+      "criterion": "Sem vento, esforços iguais; com vento, equilíbrio na base e menos deslocamento",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-04",
+      "name": "Pórtico com vigas equivalentes",
+      "objective": "Pórtico com vigas equivalentes",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.DriftMatchesAFrameOfEquivalentBeams",
+      "criterion": "Deslocamento do topo igual ao do prédio com vigas de largura efetiva em 10%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-05",
+      "name": "Momentos na placa",
+      "objective": "Momentos na placa",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.SwayMomentsBalanceTheColumns",
+      "criterion": "A soma na face equilibra os pilares; parede inteira igual à viga em 2%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-06",
+      "name": "Armadura e punção",
+      "objective": "Armadura e punção",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-019",
+      "gtest": "FlatFrame.SlabIsReinforcedForTheWind",
+      "criterion": "Aço na direção do vento cresce; o momento da punção é o salto do momento do pilar",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-LAJ-019-07",
+      "name": "Opção na janela",
+      "objective": "Opção na janela",
+      "type": "interface",
+      "featureId": "LAJ-019",
+      "gtest": "TogetherUi.FlatSlabTakesTheWindAndItsSteelFollows",
+      "criterion": "Liga, recalcula, avisa antes de calcular e volta ao de antes ao desligar",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-VAL-036-01",
+      "name": "Conferência das três opções da 0.46.0",
+      "objective": "Conferência das três opções da 0.46.0",
+      "type": "manual",
+      "featureId": "VAL-036",
+      "gtest": null,
+      "criterion": "Ligar cada opção num projeto real e conferir se o efeito faz sentido",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
     }
   ]
 }

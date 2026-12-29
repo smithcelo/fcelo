@@ -733,10 +733,16 @@
       "description": "Deslocamentos, rotações e extremos ao longo das barras.",
       "category": "Resultados",
       "introducedIn": "0.10.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-DEF-001-01",
-        "T-DEF-001-02"
+        "T-DEF-001-02",
+        "T-DEF-001-03",
+        "T-DEF-001-04",
+        "T-DEF-001-05",
+        "T-DEF-001-06",
+        "T-DEF-001-07",
+        "T-DEF-001-08"
       ],
       "lastRun": "2026-12-29T18:56:17Z",
       "testedCommit": "9a4f1d60081983dd30d8e9866df415c436dddc61",
@@ -4189,6 +4195,58 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-VAL-035-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "SOL-007",
+      "name": "Radier e sapata corrida no cálculo do prédio",
+      "description": "A fundação elástica entra inteira no cálculo da estrutura, no plano e em 3D, e o recalque de um pilar passa carga aos vizinhos.",
+      "category": "Cálculo",
+      "introducedIn": "0.46.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SOL-007-01",
+        "T-SOL-007-02",
+        "T-SOL-007-03",
+        "T-SOL-007-04",
+        "T-SOL-007-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-019",
+      "name": "Laje lisa contra o vento",
+      "description": "A placa entre os pilares sem viga trava o prédio, e a armadura e a punção somam os momentos do vento.",
+      "category": "Lajes",
+      "introducedIn": "0.46.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-019-01",
+        "T-LAJ-019-02",
+        "T-LAJ-019-03",
+        "T-LAJ-019-04",
+        "T-LAJ-019-05",
+        "T-LAJ-019-06",
+        "T-LAJ-019-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-036",
+      "name": "Conferência do usuário: prédio e fundação juntos",
+      "description": "Uso das três opções no computador do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.46.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-036-01"
       ],
       "lastRun": null,
       "testedCommit": null,

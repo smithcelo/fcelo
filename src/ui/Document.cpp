@@ -124,6 +124,7 @@ void Document::discardResults() {
     overload_.reset();
     designs_.clear();
     columns_.clear();
+    if (project_.analysis.slabFrames) floors_.reset();
     emit resultsChanged();
 }
 
@@ -521,6 +522,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     designs_ = std::move(beams);
     columns_ = std::move(columns);
     if (!solved()) designs_.clear(), columns_.clear();
+    if (project_.analysis.slabFrames) floors_.reset();  // dependem dos deslocamentos
     if (solved()) {
         // Cada viga e cada pilar é independente: um núcleo para cada parte. Os lugares
         // são criados antes, e cada tarefa só escreve nos seus.
@@ -573,6 +575,8 @@ bool Document::vibrate(solver::VibrationSettings settings) {
     settings.diaphragm = project_.analysis.diaphragm;
     settings.slabMesh = project_.analysis.slabMesh;
     settings.rigidJoints = project_.analysis.rigidJoints;
+    if (project_.analysis.soilShared) settings.beds = std::make_shared<const std::vector<foundations::Bed>>(foundations::bedsOf(project_.model));
+    if (project_.analysis.slabFrames) settings.frames = std::make_shared<const std::vector<slabs::FlatFrame>>(slabs::flatFrames(project_.model));
     auto model = project_.model;
     solver::softenJoints(model, project_.analysis);
     if (!project_.analysis.soil) model.forgetSoil();
@@ -589,10 +593,29 @@ const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
     if (!floors_) {
         const auto& c = project_.analysis.combinations;
         const slabs::MeshOptions mesh{project_.analysis.slabMesh, project_.analysis.torsionStiffness, false, project_.analysis.slabEdgeSteel};
-        floors_ = c.enabled ? slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.gammaG, c.gammaQ, mesh)
-                            : slabs::designSlabs(project_.model, project_.analysis.selfWeight, 1.4, 1.4, mesh);
+        floors_ = slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.enabled ? c.gammaG : 1.4, c.enabled ? c.gammaQ : 1.4, mesh, slabSwings());
+        if (project_.analysis.slabFrames && !solved())
+            for (auto& d : *floors_)
+                if (!d.columns.empty()) d.notes.push_back("Ainda sem os momentos do vento: eles entram depois de calcular.");
     }
     return *floors_;
+}
+
+std::vector<slabs::Swing> Document::slabSwings() const {
+    std::vector<slabs::Swing> out;
+    if (!project_.analysis.slabFrames || !solved()) return out;
+    if (!combined_) {
+        if (spatial_)
+            for (const auto& s : spatial_->swings) out.push_back({"Carregamento lançado × 1,4", s.z, 1.4, 1.4, 1.4, s.moved});
+        return out;
+    }
+    for (const int index : combined_->ultimate()) {
+        const auto& c = combined_->list[static_cast<std::size_t>(index)];
+        const auto& a = combined_->analyses[static_cast<std::size_t>(index)];
+        if (!a.spatial) continue;
+        for (const auto& s : a.spatial->swings) out.push_back({c.name() + " (" + c.formula() + ")", s.z, c.factors[0], c.factors[1], 1, s.moved});
+    }
+    return out;
 }
 
 namespace {
@@ -952,7 +975,7 @@ foundations::Loads Document::footingLoads(int node, int column) const {
             out.ultimate.push_back({name, r});
             // A tensão admissível é comparada também com as últimas divididas por γf: a
             // sobrecarga e o vento juntos, com ψ0, passam da combinação rara.
-            if (single && c.factors[0] == o.gammaG) {
+            if (single && !c.imposed() && c.factors[0] == o.gammaG) {
                 auto plain = c;
                 plain.state = solver::LimitState::Rare;
                 for (double& k : plain.factors) k /= o.gammaG;
@@ -1708,7 +1731,15 @@ bool Document::stairShown(int id) const { return !hidingAny() || !hidden().stair
 
 void Document::restore(const model::StructuralModel& m) {
     // Mudar só os grupos ou as sapatas não invalida o cálculo.
-    const bool sameAnalysis = project_.model.sameAnalysis(m);
+    // Com o prédio e a fundação juntos, mudar o radier ou a sapata corrida muda os esforços.
+    const auto elastic = [](const model::StructuralModel& one) {
+        auto out = one.footings();
+        std::erase_if(out, [](const auto& f) { return !f.second.elastic(); });
+        return out;
+    };
+    const bool sameBeds = !project_.analysis.soilShared ||
+                          (elastic(project_.model) == elastic(m) && (elastic(m).empty() || project_.model.materials() == m.materials()));
+    const bool sameAnalysis = sameBeds && project_.model.sameAnalysis(m);
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     project_.model = m;
     footingDesigns_.reset();

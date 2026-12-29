@@ -48,6 +48,7 @@ struct Member {
     Eigen::Matrix3d r;  // linhas: eixos locais x, y, z em coordenadas globais
     double ea = 0, gj = 0, eiy = 0, eiz = 0;  // eiz: flexão principal (no plano x-y)
     double mass = 0;    // kg por metro, só o peso das barras
+    double strain = 0;  // alongamento livre
     double polar = 0;   // (Iy + Iz) / A, m²
     bool torsional = true;
     std::array<unsigned, 2> release{};
@@ -138,6 +139,7 @@ Stiffnesses buildMembers(const StructuralModel& m, const SpatialSettings& settin
         member.eiz = cracked * material.e * section.inertia;
         member.eiy = cracked * material.e * weak;
         member.mass = material.unitWeight * section.area / kGravity;
+        member.strain = model::looksConcrete(material) ? settings.strain.concrete : settings.strain.other;
         member.polar = (section.inertia + weak) / section.area;
         member.release = {e.releaseStart, e.releaseEnd};
         member.spring = {e.springStart, e.springEnd};
@@ -293,6 +295,7 @@ std::string mechanism(const StructuralModel& m, const std::map<ElementId, Member
 // Forças nodais equivalentes (eixos locais).
 Vector12 equivalent(const Member& e) {
     Vector12 f = Vector12::Zero();
+    f(6) = e.ea * e.strain, f(0) = -f(6);
     const double L = e.length;
     const auto force = [&](double x, const Vec& v) {
         const double s = x / L;
@@ -413,13 +416,18 @@ struct Mesh {
     std::set<int> spinning;        // nós só do cálculo de barras sem torção
     // Sapatas sobre solo elástico: grau do nó -> grau do chão (fixo) e rigidez.
     std::map<int, std::pair<int, double>> ground;
+    std::vector<detail::Coupling> beds;  // radier e sapata corrida; em ground, com rigidez zero
     int dofs = 0;
 };
+
+// (w para baixo, dw/dX, dw/dY) de uma placa: grau do nó e sinal, pela mão direita.
+constexpr std::pair<int, double> kPlateDofs[] = {{2, -1}, {4, 1}, {3, -1}};
 
 int divisionsFor(std::size_t members) { return members <= 12 ? 8 : members <= 40 ? 6 : members <= 150 ? 4 : 2; }
 
 // Corta cada barra em "divisions" trechos; cargas, liberações e molas seguem.
-Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& members, int divisions) {
+Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& members, int divisions, const Beds& beds,
+               const slabs::FlatFrames& frames = {}) {
     Mesh mesh;
     const auto nodeAt = [&](NodeId id) {
         const auto [found, added] = mesh.index.emplace(id, static_cast<int>(mesh.points.size()));
@@ -505,6 +513,29 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
         for (const auto& [k, stiffness] : {std::pair{2, soil.vertical}, std::pair{3, soil.aboutX}, std::pair{4, soil.aboutY}})
             if (s[static_cast<std::size_t>(k)]) mesh.ground[6 * at->second + k] = {mesh.dofs++, stiffness};
     }
+    if (beds)
+        for (const auto& bed : *beds) {
+            std::vector<int> dofs;
+            for (const NodeId node : bed.nodes) {
+                const auto at = mesh.index.find(node);
+                const bool there = at != mesh.index.end() && m.supports().count(node);
+                const auto s = there ? held(m.supports().at(node)) : std::array<bool, 6>{};
+                for (int k : {2, 3, 4}) dofs.push_back(there && s[static_cast<std::size_t>(k)] ? 6 * at->second + k : -1);
+            }
+            detail::couple(bed, dofs, mesh.dofs, [&](int dof, int floor) { mesh.ground[dof] = {floor, 0}; }, mesh.beds);
+        }
+    if (frames)
+        for (const auto& frame : *frames) {
+            std::vector<std::pair<int, double>> own;
+            for (const NodeId node : frame.nodes) {
+                const auto at = mesh.index.find(node);
+                for (const auto& [k, sign] : kPlateDofs) own.push_back({at == mesh.index.end() ? -1 : 6 * at->second + k, sign});
+            }
+            for (std::size_t i = 0; i < own.size(); ++i)
+                for (std::size_t j = 0; j < own.size(); ++j)
+                    if (own[i].first >= 0 && own[j].first >= 0)
+                        mesh.beds.push_back({own[i].first, own[j].first, own[i].second * own[j].second * frame.stiffness[i * own.size() + j]});
+        }
     return mesh;
 }
 
@@ -547,6 +578,8 @@ Sparse assemble(const Mesh& mesh, const Matrix& of, bool springs) {
             entries.emplace_back(dof, floor, -k), entries.emplace_back(floor, dof, -k);
         }
     if (springs)
+        for (const auto& t : mesh.beds) entries.emplace_back(t.a, t.b, t.k);
+    if (springs)
         for (const auto& s : mesh.springs) {
             // Mola entre o giro do nó, projetado no eixo local, e o giro da ponta.
             std::vector<Term> difference = {{s.own, 1}};
@@ -566,6 +599,8 @@ struct Tie {
     Sparse t;
     std::vector<bool> slave;  // graus de d que saem do sistema
     int size = 0;             // de q
+    std::vector<std::vector<int>> floors;  // nós da malha de cada piso
+    Eigen::VectorXd swell;    // d de um piso que se alonga livre, por unidade de deformação
     Sparse reduce(const Sparse& k) const { return active ? Sparse(t.transpose() * k * t) : k; }
     Eigen::VectorXd reduce(const Eigen::VectorXd& f) const { return active ? Eigen::VectorXd(t.transpose() * f) : f; }
     Eigen::VectorXd expand(const Eigen::VectorXd& q) const { return active ? Eigen::VectorXd(t * q) : q; }
@@ -581,15 +616,20 @@ struct Frame {
     std::vector<int> free;   // graus de q que entram no sistema
     std::unique_ptr<detail::Factor> factor;
 
-    detail::Solution solve(const Eigen::VectorXd& f) const {
-        auto out = factor->solve(tie.reduce(f));
+    // floor: alongamento livre dos pisos rígidos, que se soma ao movimento de corpo rígido deles.
+    detail::Solution solve(const Eigen::VectorXd& f, double floor = 0) const {
+        const bool swells = floor != 0 && tie.active;
+        auto out = factor->solve(tie.reduce(swells ? Eigen::VectorXd(f - k * tie.swell * floor) : f));
         if (out.d) out.d = tie.expand(*out.d);
+        if (out.d && swells) *out.d += tie.swell * floor;
         return out;
     }
     // O mesmo sistema com outra rigidez (segunda ordem).
-    detail::Solution solveWith(const Sparse& other, const Eigen::VectorXd& f) const {
-        auto out = detail::solveSystem(tie.reduce(other), tie.reduce(f), free);
+    detail::Solution solveWith(const Sparse& other, const Eigen::VectorXd& f, double floor = 0) const {
+        const bool swells = floor != 0 && tie.active;
+        auto out = detail::solveSystem(tie.reduce(other), tie.reduce(swells ? Eigen::VectorXd(f - other * tie.swell * floor) : f), free);
         if (out.d) out.d = tie.expand(*out.d);
+        if (out.d && swells) *out.d += tie.swell * floor;
         return out;
     }
     std::optional<std::vector<detail::Eigenmode>> modes(const Sparse& b, int count) const {
@@ -604,6 +644,7 @@ Tie tieOf(const Mesh& mesh, const std::vector<bool>& fixed, const std::vector<st
     Tie out;
     out.slave.assign(static_cast<std::size_t>(mesh.dofs), false);
     out.size = mesh.dofs;
+    out.swell = Eigen::VectorXd::Zero(mesh.dofs);
     std::vector<Eigen::Triplet<double>> entries;
     for (const auto& floor : diaphragms) {
         std::vector<int> points;
@@ -622,12 +663,14 @@ Tie tieOf(const Mesh& mesh, const std::vector<bool>& fixed, const std::vector<st
         const int master = out.size;
         out.size += 3;
         out.active = true;
+        out.floors.push_back(points);
         for (int point : points) {
             const Vec r = mesh.points[static_cast<std::size_t>(point)] - centre;
             const int base = 6 * point;
             entries.emplace_back(base, master, 1), entries.emplace_back(base, master + 2, -r.y());
             entries.emplace_back(base + 1, master + 1, 1), entries.emplace_back(base + 1, master + 2, r.x());
             entries.emplace_back(base + 5, master + 2, 1);
+            out.swell(base) = r.x(), out.swell(base + 1) = r.y();
             for (int k : {0, 1, 5}) out.slave[static_cast<std::size_t>(base + k)] = true;
         }
     }
@@ -684,13 +727,15 @@ std::shared_ptr<const Frame> frameOf(const StructuralModel& m, const Mesh& mesh,
 struct System {
     std::shared_ptr<const Frame> frame;
     Eigen::VectorXd f;
-    detail::Solution solve() const { return frame->solve(f); }
+    double floor = 0;  // alongamento livre dos pisos
+    detail::Solution solve() const { return frame->solve(f, floor); }
 };
 
 // Falso: há carga sem barra que a receba. ready: rigidez já calculada.
 bool build(const StructuralModel& m, const Mesh& mesh, const std::map<NodeId, NodeLoad>& nodal,
            const SpatialSettings& settings, double scale, System& out, std::shared_ptr<const Frame> ready = {}) {
     out.frame = ready ? std::move(ready) : frameOf(m, mesh, settings);
+    out.floor = settings.strain.concrete;
     out.f = Eigen::VectorXd::Zero(mesh.dofs);
     for (const auto& e : mesh.parts) {
         const Vector12 local = equivalent(e);
@@ -801,7 +846,7 @@ void recover(const Member& e, const Vector12& d, const Vector12& end, bool secon
             for (int i = 1; i < 6; ++i) shearY[i - 1] = i * momentZ[i], shearZ[i - 1] = i * momentY[i];
         }
         piece.effort = {axial, shearY, shearZ, Poly{t}, momentY, momentZ};
-        piece.displacement = {Poly{u, n / e.ea, -q.x() / (2 * e.ea), -dq.x() / (6 * e.ea)}, movedV, movedW};
+        piece.displacement = {Poly{u, n / e.ea + e.strain, -q.x() / (2 * e.ea), -dq.x() / (6 * e.ea)}, movedV, movedW};
         out.push_back(piece);
         n = evaluate(axial, h);
         const Poly forceY{vy, q.y(), dq.y() / 2}, forceZ{vz, q.z(), dq.z() / 2};
@@ -1027,6 +1072,30 @@ std::vector<Storey3d> storeys(const StructuralModel& m, const Mesh& mesh, const 
     return out;
 }
 
+// residual: força que o piso rígido faz em cada nó dele.
+std::vector<FloorPull> pullsOf(const Mesh& mesh, const Tie& tie, const Eigen::VectorXd& residual) {
+    std::vector<FloorPull> out;
+    for (const auto& floor : tie.floors)
+        for (int axis = 0; axis < 2; ++axis) {
+            std::vector<std::pair<double, double>> at;  // posição e força
+            double low = 1e300, high = -1e300;
+            for (int point : floor) {
+                const Vec& p = mesh.points[static_cast<std::size_t>(point)];
+                at.emplace_back(p(axis), residual(6 * point + axis));
+                low = std::min(low, p(1 - axis)), high = std::max(high, p(1 - axis));
+            }
+            std::sort(at.begin(), at.end());
+            FloorPull pull{mesh.points[static_cast<std::size_t>(floor.front())].z(), axis, 0, high - low};
+            double left = 0;
+            for (std::size_t i = 0; i + 1 < at.size(); ++i) {
+                left += at[i].second;
+                if (at[i + 1].first - at[i].first > 1e-3) pull.force = std::max(pull.force, left);
+            }
+            out.push_back(pull);
+        }
+    return out;
+}
+
 double scaleOf(const std::map<ElementId, Member>& members, const std::map<NodeId, NodeLoad>& nodal) {
     double total = 0;
     for (const auto& [node, load] : nodal) total += load.f.lpNorm<1>() + load.m.lpNorm<1>();
@@ -1044,6 +1113,8 @@ struct Prepared {
     std::map<NodeId, NodeLoad> nodal;
     Mesh whole;  // um trecho por barra
     double scale = 1;
+    slabs::FlatFrames frames;                 // as que entram neste cálculo
+    std::vector<std::vector<double>> resting; // por piso, o movimento dos pilares só com as cargas verticais
     std::vector<std::string> errors, notes;
 };
 
@@ -1059,12 +1130,67 @@ std::shared_ptr<SpatialShared> sharedSpatial() { return std::make_shared<Spatial
 
 namespace {
 // A rigidez com um trecho por barra: a mesma em todas as combinações.
-std::shared_ptr<const Frame> commonFrame(const StructuralModel& m, const Mesh& mesh, const SpatialSettings& settings) {
+std::shared_ptr<const Frame> commonFrame(const StructuralModel& m, const Mesh& mesh, const SpatialSettings& settings, bool coupled) {
     if (!settings.shared) return {};
     const std::lock_guard hold(settings.shared->lock);
-    auto& place = settings.shared->frames[(settings.planar ? 2 : 0) + (settings.physicalNonlinearity ? 1 : 0)];
+    auto& place = settings.shared->frames[(coupled ? 4 : 0) + (settings.planar ? 2 : 0) + (settings.physicalNonlinearity ? 1 : 0)];
     if (!place) place = frameOf(m, mesh, settings);
     return place;
+}
+
+std::vector<double> plateMotion(const slabs::FlatFrame& frame, const Mesh& mesh, const Eigen::VectorXd& d) {
+    std::vector<double> out;
+    for (const NodeId node : frame.nodes) {
+        const auto at = mesh.index.find(node);
+        for (const auto& [k, sign] : kPlateDofs) out.push_back(at == mesh.index.end() ? 0 : sign * d(6 * at->second + k));
+    }
+    return out;
+}
+
+// As lajes lisas entram com uma força que anula a reação delas às cargas verticais: o que sobra é só o
+// efeito do vento, da temperatura e da segunda ordem.
+void rest(Prepared& out, const StructuralModel& m, const SpatialSettings& settings) {
+    if (!settings.frames || settings.planar) return;
+    const bool windy = std::any_of(m.loads().begin(), m.loads().end(), [](const auto& item) {
+        return model::isWind(item.second.action) && (item.second.value != 0 || item.second.endValue() != 0);
+    });
+    if (!windy && !settings.strain) return;
+    StructuralModel still = m;
+    std::array<double, model::kActions> vertical{};
+    vertical[static_cast<std::size_t>(model::Action::Permanent)] = vertical[static_cast<std::size_t>(model::Action::Live)] = 1;
+    still.scaleLoads(vertical);
+    SpatialSettings plain = settings;
+    plain.frames = {}, plain.strain = {};
+    auto members = buildMembers(still, plain).members;
+    std::map<NodeId, NodeLoad> nodal;
+    placeLoads(still, members, nodal);
+    const Mesh mesh = buildMesh(still, members, 1, plain.beds);
+    System system;
+    if (!build(still, mesh, nodal, plain, scaleOf(members, nodal), system, commonFrame(still, mesh, plain, false))) return;
+    const auto solution = system.solve();
+    if (!solution.d || !solution.positive) return;  // o cálculo principal dá o motivo
+    out.frames = settings.frames;
+    for (const auto& frame : *settings.frames) {
+        const auto moved = plateMotion(frame, mesh, *solution.d);
+        for (std::size_t i = 0; i < moved.size(); ++i) {
+            double force = 0;
+            for (std::size_t j = 0; j < moved.size(); ++j) force += frame.stiffness[i * moved.size() + j] * moved[j];
+            const auto& [k, sign] = kPlateDofs[i % 3];
+            auto& load = out.nodal[frame.nodes[i / 3]];
+            (k < 3 ? load.f(k) : load.m(k - 3)) += sign * force;
+        }
+        out.resting.push_back(moved);
+    }
+}
+
+std::vector<FloorSwing> swingsOf(const Prepared& p, const Mesh& mesh, const Eigen::VectorXd& d) {
+    std::vector<FloorSwing> out;
+    for (std::size_t f = 0; p.frames && f < p.frames->size(); ++f) {
+        FloorSwing swing{(*p.frames)[f].z, plateMotion((*p.frames)[f], mesh, d)};
+        for (std::size_t i = 0; i < swing.moved.size(); ++i) swing.moved[i] -= p.resting[f][i];
+        out.push_back(std::move(swing));
+    }
+    return out;
 }
 
 Prepared prepare(const StructuralModel& m, const SpatialSettings& settings) {
@@ -1080,7 +1206,8 @@ Prepared prepare(const StructuralModel& m, const SpatialSettings& settings) {
     out.notes = std::move(built.notes);
     placeLoads(m, out.members, out.nodal);
     out.scale = scaleOf(out.members, out.nodal);
-    out.whole = buildMesh(m, out.members, 1);
+    rest(out, m, settings);
+    out.whole = buildMesh(m, out.members, 1, settings.beds, out.frames);
     const Mesh& mesh = out.whole;
     for (NodeId node : mesh.loose) {
         const auto s = m.supports().count(node) ? m.supports().at(node) : model::Support{};
@@ -1159,7 +1286,7 @@ std::array<std::optional<GammaZ>, 2> gammaZWithCracking(const StructuralModel& m
     const Prepared p = prepare(m, settings);
     System system;
     if (!p.errors.empty() ||
-        !build(m, p.whole, p.nodal, settings, p.scale, system, commonFrame(m, p.whole, settings)))
+        !build(m, p.whole, p.nodal, settings, p.scale, system, commonFrame(m, p.whole, settings, p.frames != nullptr)))
         return {};
     const auto solution = system.solve();
     if (!solution.d || !solution.positive) return {};
@@ -1222,7 +1349,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
     }
     const double scale = p.scale, zero = 1e-9 * scale;
     System first;
-    if (!build(m, p.whole, p.nodal, settings, scale, first, commonFrame(m, p.whole, settings))) {
+    if (!build(m, p.whole, p.nodal, settings, scale, first, commonFrame(m, p.whole, settings, p.frames != nullptr))) {
         out.errors.push_back("Há uma carga aplicada em uma ligação liberada, sem barra que a receba.");
         return out;
     }
@@ -1237,15 +1364,17 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
     complete(linear, m, p.whole, first.frame->plain, first.f, *solution.d, nullptr, scale);
     if (settings.gammaZ) linear.gammaZ = gammaZWithCracking(m, settings);
     linear.storeys = storeys(m, p.whole, *solution.d);
+    linear.swings = swingsOf(p, p.whole, *solution.d);
+    if (settings.strain) linear.pulls = pullsOf(p.whole, first.frame->tie, first.frame->plain * *solution.d - first.f);
 
     const int divisions = divisionsFor(p.members.size());
     // Antes de qualquer tipo de análise: as cargas passam da crítica?
     std::optional<Buckled> check;
     Mesh fine;
     const bool wanted = settings.type != AnalysisType::Linear || settings.checkStability;
-    if (wanted) fine = buildMesh(m, p.members, divisions);
+    if (wanted) fine = buildMesh(m, p.members, divisions, settings.beds, p.frames);
     if (settings.checkStability || settings.type == AnalysisType::Buckling || settings.bow != 0) {
-        if (!wanted) fine = buildMesh(m, p.members, divisions);
+        if (!wanted) fine = buildMesh(m, p.members, divisions, settings.beds, p.frames);
         check = buckle(m, fine, p.nodal, settings, scale, 4);
         if (check) out.overload = overloadOf(fine, *check, zero);
         else linear.notes.push_back("Não foi possível verificar se as cargas passam da crítica de flambagem.");
@@ -1312,7 +1441,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
         bool converged = false;
         for (int iteration = 0; iteration < 100 && !converged; ++iteration) {
             const Sparse g = assemble(mesh, [&](std::size_t n) { return geometric(mesh.parts[n], axial[n]); }, false);
-            const auto next = system.frame->solveWith(system.frame->k + g, system.f);
+            const auto next = system.frame->solveWith(system.frame->k + g, system.f, system.floor);
             if (!next.d || !next.positive) {
                 out.errors.push_back(kUnstable);
                 return out;
@@ -1336,7 +1465,8 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
         const Sparse g = assemble(mesh, [&](std::size_t n) { return geometric(mesh.parts[n], used[n]); }, false);
         const Sparse total = system.frame->plain + g;
         complete(r, m, mesh, total, system.f, d, &used, scale);
-        r.gammaZ = linear.gammaZ;
+        r.gammaZ = linear.gammaZ, r.pulls = linear.pulls;
+        r.swings = swingsOf(p, mesh, d);
         r.storeys = storeys(m, mesh, d);
         r.firstOrder = Results::FirstOrder{largestMoment(linear.pieces), lateral(p.whole, *solution.d)};
         r.notes.push_back("Análise de segunda ordem (P-Delta): momentos e deslocamentos já incluem o efeito das "
@@ -1385,12 +1515,13 @@ Vibration vibrateLoaded(const StructuralModel& m, const VibrationSettings& setti
     spatial.torsionStiffness = settings.torsionStiffness;
     spatial.physicalNonlinearity = settings.physicalNonlinearity;
     spatial.rigidJoints = settings.rigidJoints;
+    spatial.beds = settings.beds;
     Prepared p = prepare(m, spatial);
     if (!p.errors.empty()) {
         out.errors = p.errors;
         return out;
     }
-    const Mesh mesh = buildMesh(m, p.members, divisionsFor(p.members.size()));
+    const Mesh mesh = buildMesh(m, p.members, divisionsFor(p.members.size()), settings.beds, settings.frames);
     System system;
     if (!build(m, mesh, p.nodal, spatial, p.scale, system)) {
         out.errors.push_back("Há uma carga aplicada em uma ligação liberada, sem barra que a receba.");

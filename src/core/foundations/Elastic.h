@@ -37,6 +37,9 @@ public:
     Plate(Plate&&) noexcept;
     // Vazio se a base tomba ou sobe inteira.
     std::optional<PlateField> solve(const std::vector<Column>& columns, const LoadCase& load) const;
+    // Flexibilidade com o solo colado: recalque e inclinações médios sob cada pilar (w, dw/dx, dw/dy) para
+    // força e momentos unitários (n, mx, my) em cada um. Matriz quadrada de 3 × pilares, linha a linha.
+    std::vector<double> flexibility(const std::vector<Column>& columns) const;
     const std::vector<double>& xs() const;
     const std::vector<double>& ys() const;
     // Área de influência de cada nó.
@@ -55,6 +58,12 @@ struct BeamField {
 // contam x e ap, e em Force, n e mx.
 std::optional<BeamField> solveBeam(const std::vector<double>& ts, double ei, double line, const std::vector<Column>& columns,
                                    const LoadCase& load);
+
+// O mesmo que Plate::flexibility para a viga: recalque e inclinação ao longo dela (n, mx). Matriz de
+// 2 × pilares.
+std::vector<double> beamFlexibility(const std::vector<double>& ts, double ei, double line, const std::vector<Column>& columns);
+// Giro em torno do eixo da viga: rigidez à torção gj sobre molas de giro turn (N·m/rad por metro).
+std::vector<double> twistFlexibility(const std::vector<double>& ts, double gj, double turn, const std::vector<Column>& columns);
 
 // Linhas de malha de a até b, passando pelos pontos marcados, com passo de no máximo size.
 std::vector<double> grid(double a, double b, std::vector<double> marks, double size);

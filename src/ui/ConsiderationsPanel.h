@@ -30,10 +30,10 @@ public:
 private:
     Document* document_;
     Hooks hooks_;
-    QCheckBox *soil_, *weight_, *combinations_, *alternate_, *diaphragm_, *mesh_, *edges_, *width_, *physical_;
-    QLabel *soilHint_, *joints_, *torsion_;
+    QCheckBox *soil_, *weight_, *combinations_, *alternate_, *diaphragm_, *mesh_, *edges_, *width_, *physical_, *shared_, *frames_, *strain_;
+    QLabel *soilHint_, *sharedHint_, *framesHint_, *strainHint_, *joints_, *torsion_;
     QPushButton* footings_;
     QComboBox* type_;
-    QLineEdit* deflection_;
+    QLineEdit *deflection_, *heat_, *shrinkage_;
 };
 }

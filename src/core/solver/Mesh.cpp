@@ -58,8 +58,11 @@ std::pair<double, double> local(LoadDirection direction, double value, double c,
 }
 
 // Forças nodais equivalentes: linear para o axial, Hermite para a flexão.
-Vector6 equivalent(const ElementLoads& loads, double L) {
+Vector6 equivalent(const Bar& bar) {
+    const auto& loads = bar.loads;
+    const double L = bar.length;
     Vector6 f = Vector6::Zero();
+    f(3) = bar.ea * bar.strain, f(0) = -f(3);
     const auto force = [&](double x, double t, double n) {
         const double s = x / L;
         f(0) += t * (1 - s);
@@ -243,7 +246,7 @@ double stiffnessFactor(const StructuralModel& m, ElementId id, bool physical) {
     return m.vertical(id) ? 0.8 : 0.4;
 }
 
-std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical, bool rigid) {
+std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical, bool rigid, const Strain& strain) {
     std::map<ElementId, Member> members;
     const auto ends = barEnds(m, rigid);
     for (const auto& [id, e] : m.elements()) {
@@ -258,6 +261,7 @@ std::map<ElementId, Member> buildMembers(const StructuralModel& m, bool physical
         member.length = m.length(id), member.c = t.x, member.s = t.y;
         member.ea = modulus * m.sections().at(e.section).area;
         member.ei = stiffnessFactor(m, id, physical) * modulus * m.sections().at(e.section).inertia;
+        member.strain = model::looksConcrete(m.materials().at(e.material)) ? strain.concrete : strain.other;
         member.release = {e.releaseStart, e.releaseEnd};
         member.spring = {e.springStart, e.springEnd};
         for (int side = 0; side < 2; ++side)
@@ -316,7 +320,7 @@ double loadScale(const std::map<ElementId, Member>& members, const std::map<Node
 }
 
 Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& members,
-               const std::set<NodeId>& anchors, int divisions) {
+               const std::set<NodeId>& anchors, int divisions, const Beds& beds) {
     Mesh mesh;
     const auto ids = ordered(m);
     for (ElementId id : ids)
@@ -365,7 +369,7 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
             Bar bar;
             bar.element = id, bar.s0 = cuts[i], bar.s1 = cuts[i + 1];
             bar.node = {previous, next};
-            bar.length = bar.s1 - bar.s0, bar.c = e.c, bar.s = e.s, bar.ea = e.ea, bar.ei = e.ei;
+            bar.length = bar.s1 - bar.s0, bar.c = e.c, bar.s = e.s, bar.ea = e.ea, bar.ei = e.ei, bar.strain = e.strain;
             if (bar.s1 <= e.rigid[0] + model::kCoincidence || bar.s0 >= L - e.rigid[1] - model::kCoincidence)
                 bar.ea *= kRigid, bar.ei *= kRigid;
             if (i == 0) bar.jump[0] = e.jump[0];
@@ -427,7 +431,60 @@ Mesh buildMesh(const StructuralModel& m, const std::map<ElementId, Member>& memb
             mesh.ground[dof] = mesh.dofs++;
         }
     }
+    for (const auto& bed : beds ? *beds : std::vector<foundations::Bed>{}) {
+        std::vector<int> dofs;
+        for (const NodeId node : bed.nodes) {
+            const auto at = mesh.index.find(node);
+            // No plano, o giro é o do desenho: anti-horário, ao contrário do Y interno do 3D.
+            const int v = at == mesh.index.end() ? -1 : 3 * at->second + 1;
+            dofs.push_back(v >= 0 && mesh.fixed[static_cast<std::size_t>(v)] ? v : -1);
+            dofs.push_back(-1);
+            dofs.push_back(v >= 0 && mesh.fixed[static_cast<std::size_t>(v) + 1] ? v + 1 : -1);
+        }
+        std::vector<Coupling> terms;
+        couple(bed, dofs, mesh.dofs, [&](int dof, int floor) {
+            mesh.fixed[static_cast<std::size_t>(dof)] = false;
+            mesh.fixed.push_back(true);
+            mesh.ground[dof] = floor;
+        }, terms);
+        for (auto& t : terms) {
+            const auto turned = [&](int dof) {
+                for (std::size_t i = 2; i < dofs.size(); i += 3)
+                    if (dofs[i] >= 0 && (dof == dofs[i] || dof == mesh.ground.at(dofs[i]))) return true;
+                return false;
+            };
+            if (turned(t.a) != turned(t.b)) t.k = -t.k;
+            mesh.beds.push_back(t);
+        }
+    }
     return mesh;
+}
+
+void couple(const foundations::Bed& bed, const std::vector<int>& dofs, int& next, const std::function<void(int, int)>& hold,
+            std::vector<Coupling>& out) {
+    std::vector<bool> use;
+    for (int dof : dofs) use.push_back(dof >= 0);
+    // A flexibilidade está em (w, dw/dX, dw/dY); os graus, em (z, giro X, giro Y): w = −z, dw/dX = +giro
+    // Y e dw/dY = −giro X, pela mão direita.
+    std::vector<bool> kept(use.size());
+    std::vector<int> of(use.size());
+    for (std::size_t i = 0; i < use.size(); i += 3) {
+        const std::size_t order[] = {i, i + 2, i + 1};  // linha da flexibilidade -> grau
+        for (std::size_t k = 0; k < 3; ++k) kept[i + k] = use[order[k]], of[i + k] = dofs[order[k]];
+    }
+    const auto k = foundations::bedStiffness(bed, kept);
+    if (k.empty()) return;
+    std::vector<std::pair<int, double>> own;  // grau e sinal
+    for (std::size_t i = 0; i < kept.size(); ++i)
+        if (kept[i]) own.push_back({of[i], i % 3 == 1 ? 1.0 : -1.0});
+    std::vector<int> floors;
+    for (const auto& [dof, sign] : own) floors.push_back(next), hold(dof, next++);
+    for (std::size_t i = 0; i < own.size(); ++i)
+        for (std::size_t j = 0; j < own.size(); ++j) {
+            const double v = own[i].second * own[j].second * k[i * own.size() + j];
+            out.push_back({own[i].first, own[j].first, v}), out.push_back({floors[i], floors[j], v});
+            out.push_back({own[i].first, floors[j], -v}), out.push_back({floors[i], own[j].first, -v});
+        }
 }
 
 void applyGeometry(Mesh& mesh) {
@@ -500,6 +557,7 @@ Sparse assembleStiffness(const Mesh& mesh, const std::vector<double>* axial) {
         entries.emplace_back(s.a, s.b, -s.k);
         entries.emplace_back(s.b, s.a, -s.k);
     }
+    for (const auto& t : mesh.beds) entries.emplace_back(t.a, t.b, t.k);
     Sparse k(mesh.dofs, mesh.dofs);
     k.setFromTriplets(entries.begin(), entries.end());
     return k;
@@ -523,7 +581,7 @@ Eigen::VectorXd assembleLoads(const Mesh& mesh, const std::map<NodeId, NodeLoad>
         f(i + 2) += load.m;
     }
     for (const auto& bar : mesh.bars) {
-        const Vector6 local = equivalent(bar.loads, bar.length);
+        const Vector6 local = equivalent(bar);
         const Rows r = rows(bar);
         for (int i = 0; i < 6; ++i)
             for (const auto& t : r[i]) f(t.dof) += t.weight * local(i);

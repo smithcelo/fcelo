@@ -19,6 +19,11 @@ constexpr const char* kOriginNames[] = {"user", "wall", "wind"};
 constexpr const char* kFacingNames[] = {"down", "left", "up", "right"};
 constexpr const char* kAnalysisNames[] = {"linear", "p_delta", "large_displacement", "buckling"};
 
+std::vector<std::tuple<const char*, double*, double>> strainFields(solver::StrainOptions& o) {  // nome, valor e o maior aceito
+    return {{"rise", &o.rise, 60}, {"fall", &o.fall, 60}, {"expansion", &o.expansion, 1e-4}, {"shrinkage", &o.shrinkage, 1e-3}, {"gamma", &o.gamma, 3},
+            {"psi0", &o.psi0, 1}, {"psi1", &o.psi1, 1}, {"psi2", &o.psi2, 1}};
+}
+
 std::array<std::pair<const char*, double*>, 10> combinationFields(solver::CombinationOptions& o) {
     return {{{"gammaG", &o.gammaG}, {"gammaGFavourable", &o.gammaGFavourable}, {"gammaQ", &o.gammaQ},
              {"gammaW", &o.gammaW}, {"psi0", &o.psi0}, {"psi1", &o.psi1}, {"psi2", &o.psi2},
@@ -73,7 +78,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSoil)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorTogether)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -104,6 +109,17 @@ Project fromJson(const std::string& text) {
             p.analysis.rigidJoints = a.value("rigidJoints", false);
             p.analysis.slabEdgeSteel = a.value("slabEdgeSteel", false);
             if (a.contains("soil")) soil = a.at("soil").get<bool>();
+            p.analysis.soilShared = a.value("soilShared", false);
+            p.analysis.slabFrames = a.value("slabFrames", false);
+            if (a.contains("strain")) {
+                const auto& s = a.at("strain");
+                auto& o = p.analysis.strain;
+                o.enabled = s.value("enabled", false);
+                for (const auto& [name, field, most] : strainFields(o)) {
+                    *field = s.value(name, *field);
+                    if (!(*field >= 0) || !(*field <= most)) throw std::runtime_error("Temperatura ou retração inválida.");
+                }
+            }
             if (a.contains("combinations")) {
                 const auto& c = a.at("combinations");
                 solver::CombinationOptions& o = p.analysis.combinations;
@@ -425,7 +441,9 @@ std::string toJson(const Project& p) {
     const bool shapes = std::any_of(p.model.slabs().begin(), p.model.slabs().end(), [](const auto& s) { return s.second.way > 0; }) ||
                         std::any_of(p.model.footings().begin(), p.model.footings().end(), [](const auto& f) { return f.second.sloped; });
     const bool ignored = !p.analysis.soil && sprung(p.model);
-    const int major = ignored      ? kFormatMajorSoil
+    const bool together = p.analysis.soilShared || p.analysis.slabFrames || p.analysis.strain.enabled;
+    const int major = together     ? kFormatMajorTogether
+                      : ignored    ? kFormatMajorSoil
                       : shapes     ? kFormatMajorShapes
                       : rafts      ? kFormatMajorRafts
                       : joints     ? kFormatMajorJoints
@@ -439,7 +457,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -468,6 +486,13 @@ std::string toJson(const Project& p) {
     analysis["diaphragm"] = p.analysis.diaphragm;
     // Sem o campo, o arquivo considera o solo quando há sapata isolada com kv: é o que sempre se fez.
     if (p.analysis.soil != sprung(p.model) || analysis.contains("soil")) analysis["soil"] = p.analysis.soil;
+    if (p.analysis.soilShared || analysis.contains("soilShared")) analysis["soilShared"] = p.analysis.soilShared;
+    if (p.analysis.slabFrames || analysis.contains("slabFrames")) analysis["slabFrames"] = p.analysis.slabFrames;
+    if (p.analysis.strain != solver::StrainOptions{} || analysis.contains("strain")) {
+        auto strain = p.analysis.strain;
+        analysis["strain"]["enabled"] = strain.enabled;
+        for (const auto& [name, field, most] : strainFields(strain)) analysis["strain"][name] = *field;
+    }
     if (p.analysis.slabEdgeSteel || analysis.contains("slabEdgeSteel")) analysis["slabEdgeSteel"] = p.analysis.slabEdgeSteel;
     if (p.analysis.slabMesh || analysis.contains("slabMesh")) analysis["slabMesh"] = p.analysis.slabMesh;
     if (p.analysis.rigidJoints || analysis.contains("rigidJoints")) analysis["rigidJoints"] = p.analysis.rigidJoints;

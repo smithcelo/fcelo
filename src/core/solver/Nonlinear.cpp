@@ -80,6 +80,7 @@ Sparse tangent(const Mesh& mesh, const Eigen::VectorXd& u, Eigen::VectorXd& inte
         entries.emplace_back(s.a, s.b, -s.k);
         entries.emplace_back(s.b, s.a, -s.k);
     }
+    for (const auto& t : mesh.beds) internal(t.a) += t.k * u(t.b), entries.emplace_back(t.a, t.b, t.k);
     Sparse k(mesh.dofs, mesh.dofs);
     k.setFromTriplets(entries.begin(), entries.end());
     return k;
@@ -111,7 +112,7 @@ std::vector<Piece> pieces(const StructuralModel& m, const std::map<model::Elemen
         spreadAt(bar.loads, bar.length, p0, p1, q0, q1);
         std::tie(fit.p0, fit.q0) = project(p0, q0);
         std::tie(fit.p1, fit.q1) = project(p1, q1);
-        const Vector6 equivalents = equivalent(bar.loads, bar.length);
+        const Vector6 equivalents = equivalent(bar);
         double t0 = 0, t1 = 0, moment0 = 0, moment1 = 0;
         for (const auto& p : bar.loads.forces) (p.a < bar.length / 2 ? t0 : t1) += project(p.t, p.n).first;
         for (const auto& p : bar.loads.moments) (p.a < bar.length / 2 ? moment0 : moment1) += p.m;

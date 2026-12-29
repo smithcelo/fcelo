@@ -1,4 +1,5 @@
 #pragma once
+#include "core/building/Length.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
@@ -24,6 +25,9 @@ struct Expanded {
     int joints = 0;                    // pontas de viga com ligação flexibilizada
     bool slabs = false, stairs = false, weighted = false;
     std::vector<std::vector<model::NodeId>> diaphragms;  // vazio se a opção está desligada
+    Beds beds;                         // radier e sapata corrida, com a opção ligada
+    slabs::FlatFrames frames;          // lajes lisas, com a opção ligada
+    building::LongFloor longest;         // o maior piso sem junta
     std::map<int, int> slabOf;         // carga acidental vinda de laje -> laje
     std::vector<std::string> errors;
 };
@@ -33,6 +37,7 @@ struct SolveScope {
     bool stability = true;  // procurar flambagem abaixo das cargas atuais
     bool limits = true;     // avisos de tensão e flecha
     bool gammaZ = true;
+    Strain strain;          // temperatura e retração desta combinação
     std::shared_ptr<SpatialShared> shared;  // rigidez reaproveitada entre combinações
 };
 

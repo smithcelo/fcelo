@@ -701,6 +701,7 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
     const auto& c = doc_.analysisOptions().combinations;
     const slabs::MeshOptions mesh{doc_.analysisOptions().slabMesh, doc_.analysisOptions().torsionStiffness, false,
                                   doc_.analysisOptions().slabEdgeSteel};
+    const auto swings = doc_.slabSwings();
     auto m = doc_.model();
     const auto with = [&](const StructuralModel& from, std::size_t g, double h) {
         auto copy = from;
@@ -717,7 +718,7 @@ std::vector<double> Study::chooseSlabs(const State& now, bool all) {
         const auto copy = with(from, g, h);
         Value out{0, 0};
         for (const auto& d : slabs::designSlabs(copy, doc_.analysisOptions().selfWeight, c.enabled ? c.gammaG : 1.4,
-                                                c.enabled ? c.gammaQ : 1.4, mesh)) {
+                                                c.enabled ? c.gammaQ : 1.4, mesh, swings)) {
             out.first += !d.ok();
             const auto& slab = copy.slabs().at(d.id);
             const auto shape = slabs::region(copy, slab);

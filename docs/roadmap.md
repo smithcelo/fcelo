@@ -55,9 +55,10 @@ Pilares do térreo ao topo numa janela só (seção que acompanha o trecho de ba
 pilares de fachada, canto e elevador reconhecidos pelas lajes em volta, e pavimento-tipo com a mesma
 armadura nos pisos iguais (0.45.0).
 
-Próxima etapa sugerida, ainda não combinada: o recalque do radier e da sapata corrida voltando para o
-cálculo do prédio (interação solo-estrutura) e a laje lisa ajudando contra o vento, como pórtico
-equivalente.
+Prédio e fundação calculados juntos (radier e sapata corrida), temperatura e retração com aviso de junta
+acima de 30 m, e laje lisa ajudando contra o vento, com a armadura e a punção que isso pede (0.46.0).
+
+Próxima etapa sugerida, ainda não combinada: reservatório, muro de arrimo e consolo (0.47.0).
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, capitéis, estacas em si, pilar-parede composto e lajes com lados inclinados.

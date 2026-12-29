@@ -69,6 +69,21 @@ struct Storey3d {
     double driftX = 0, driftY = 0;
 };
 
+// Tração (N) que um piso rígido leva no corte mais puxado, na direção dada: é o que os pilares seguram
+// quando ele quer encurtar.
+struct FloorPull {
+    double z = 0;
+    int axis = 0;  // 0 = X, 1 = Y
+    double force = 0, width = 0;  // width: do piso, na outra direção
+};
+
+// Movimento dos pilares que uma laje lisa segura, além do que as cargas verticais já dão: por pilar de
+// slabs::FlatFrame, w para baixo e as inclinações em X e Y.
+struct FloorSwing {
+    double z = 0;
+    std::vector<double> moved;
+};
+
 struct Results3d {
     std::vector<Reaction3d> reactions;          // em ordem de nó
     std::vector<Displacement3d> displacements;  // em ordem de nó
@@ -88,6 +103,8 @@ struct Results3d {
     std::vector<Mode3d> modes;           // só na análise de flambagem
     std::vector<Compressed> compressed;  // idem
     std::vector<Storey3d> storeys;
+    std::vector<FloorSwing> swings;      // só com as lajes lisas no pórtico
+    std::vector<FloorPull> pulls;        // só com temperatura e retração
     std::optional<Results::FirstOrder> firstOrder;  // nas análises de 2ª ordem
     std::array<std::optional<GammaZ>, 2> gammaZ;
 };

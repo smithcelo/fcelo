@@ -10,6 +10,7 @@
 #include "core/solver/Joints.h"
 #include "core/solver/Internal.h"
 #include "core/solver/Spatial.h"
+#include "core/foundations/FootingDesign.h"
 
 #include <Eigen/Dense>
 
@@ -66,7 +67,7 @@ void recoverLinear(std::vector<Piece>& out, const Member& member, const Structur
             piece.dq += dq;
         }
         piece.n0 = n, piece.v0 = v, piece.m0 = mo, piece.u0 = u, piece.w0 = w, piece.th0 = th;
-        piece.ea = member.ea, piece.ei = member.ei;
+        piece.ea = member.ea, piece.ei = member.ei, piece.strain = member.strain;
         out.push_back(piece);
         n = piece.axial(s1), v = piece.shear(s1), mo = piece.moment(s1);
         u = piece.axialDisplacement(s1), w = piece.deflection(s1), th = piece.rotation(s1);
@@ -231,7 +232,7 @@ std::vector<BarState> states(const Mesh& mesh, const Eigen::VectorXd& d, const s
         const Vector6 local = localDisplacement(rows(bar), d);
         Matrix6 k = stiffness(bar.ea, bar.ei, bar.length);
         if (axial) k += geometric((*axial)[i], bar.length);
-        out.push_back({local, k * local - equivalent(bar.loads, bar.length)});
+        out.push_back({local, k * local - equivalent(bar)});
     }
     return out;
 }
@@ -586,7 +587,7 @@ const char* const kLooseLoad = "Há uma carga aplicada em uma ligação liberada
 }
 
 namespace {
-Analysis run(const StructuralModel& m, const Options& options, bool checkStability) {
+Analysis run(const StructuralModel& m, const Options& options, bool checkStability, const Beds& beds, const Strain& strain) {
     Analysis out;
     out.errors = preconditions(m);
     if (!out.errors.empty()) return out;
@@ -596,7 +597,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
         return out;
     };
 
-    const Members members = buildMembers(m, options.physicalNonlinearity, options.rigidJoints);
+    const Members members = buildMembers(m, options.physicalNonlinearity, options.rigidJoints, strain);
     const auto nodal = nodeLoads(m);
     const double total = loadScale(members, nodal);
     const auto anchors = horizontalAnchors(m, members, nodal, total);
@@ -616,7 +617,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
 
     // A análise linear usa um trecho por elemento (resultados exatos); as demais dividem.
     const bool linear = type == AnalysisType::Linear;
-    Mesh mesh = buildMesh(m, members, anchors, linear ? 0 : divisionsFor(members.size()));
+    Mesh mesh = buildMesh(m, members, anchors, linear ? 0 : divisionsFor(members.size()), beds);
     Sparse k = assembleStiffness(mesh, nullptr);
     Eigen::VectorXd f = assembleLoads(mesh, nodal);
     std::vector<int> free;
@@ -629,7 +630,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
     // malha dividida (uma barra com um só trecho não representa a flambagem).
     std::vector<std::string> notes;
     if (checkStability && type != AnalysisType::Buckling) {
-        const Mesh fine = buildMesh(m, members, anchors, divisionsFor(members.size()));
+        const Mesh fine = buildMesh(m, members, anchors, divisionsFor(members.size()), beds);
         const Sparse fineK = assembleStiffness(fine, nullptr);
         const Eigen::VectorXd fineF = assembleLoads(fine, nodal);
         std::vector<int> fineFree;
@@ -674,7 +675,7 @@ Analysis run(const StructuralModel& m, const Options& options, bool checkStabili
         // Os diagramas mostrados são os da análise linear.
         Options simple = options;
         simple.type = AnalysisType::Linear;
-        Analysis base = run(m, simple, false);
+        Analysis base = run(m, simple, false, beds, strain);
         if (!base.results) return base;
         base.overload = overloadOf(m, mesh, axial, *modes, zero);
         base.results->type = type;
@@ -810,6 +811,17 @@ void describe(const Expanded& e, R& r) {
     if (const auto soil = e.model.soilSprings().size())
         r.notes.push_back("Solo elástico em " + std::to_string(soil) +
                           " sapata(s): o recalque e o giro delas entram nos esforços da estrutura.");
+    if (e.beds && !e.beds->empty()) {
+        std::string names;
+        bool guessed = false;
+        for (const auto& bed : *e.beds) {
+            names += (names.empty() ? "" : ", ") + foundations::nameOf(e.model.footings().at(bed.footing));
+            guessed = guessed || bed.guessed;
+        }
+        r.notes.push_back("Prédio e fundação calculados juntos em " + names +
+                          ": o recalque de um pilar puxa os vizinhos pela fundação e muda os esforços da estrutura." +
+                          (guessed ? " Há kv estimado pela tensão admissível: peça o valor ao geotécnico." : ""));
+    }
     if (!e.withoutWeight.empty())
         r.notes.push_back("Peso próprio não incluído em " + e.withoutWeight +
                           ": o material não tem peso específico.");
@@ -824,6 +836,17 @@ void describe(const Expanded& e, R& r) {
                           ". Elas entram só como carga: a rigidez delas não trava os pisos.");
     if (e.elevatorLoad > 0)
         r.notes.push_back("Elevadores: " + kilonewtons(e.elevatorLoad) + " kN nas vigas do topo do poço, já com o impacto.");
+}
+
+// Prédio comprido sem a conta da temperatura e da retração.
+template <class R>
+void warnLength(const Expanded& e, const Options& options, R& r) {
+    if (options.strain.enabled && !options.combinations.enabled)
+        r.notes.push_back("Temperatura e retração estão ligadas, mas só entram nas combinações de ações, que estão desligadas.");
+    if (options.strain.enabled || e.longest.length <= building::kJointFree + 1e-6) return;
+    r.notes.push_back("Prédio com " + std::to_string(static_cast<int>(std::lround(e.longest.length))) + " m sem junta em " +
+                      "XY"[e.longest.axis] + ": acima de 30 m a temperatura e a retração puxam os pilares das pontas. Ligue \"Temperatura "
+                      "e retração\" em Considerações, ou divida o prédio com uma junta.");
 }
 
 template <class R>
@@ -872,7 +895,11 @@ Expanded expand(const StructuralModel& original, const Options& options) {
         if (!weighted.unknown.empty()) out.withoutWeight = original.elementNames(weighted.unknown);
     }
     out.joints = softenJoints(out.model, options);
+    out.longest = building::longestFloor(original);
+    if (options.slabFrames)
+        if (auto frames = slabs::flatFrames(original); !frames.empty()) out.frames = std::make_shared<const std::vector<slabs::FlatFrame>>(std::move(frames));
     if (!options.soil) out.model.forgetSoil();
+    if (options.soilShared) out.beds = std::make_shared<const std::vector<foundations::Bed>>(foundations::bedsOf(original));
     return out;
 }
 
@@ -885,7 +912,7 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
         settings.checkStability = scope.stability;
         settings.gammaZ = scope.gammaZ;
         settings.diaphragms = expanded.diaphragms;
-        settings.shared = scope.shared;
+        settings.shared = scope.shared, settings.beds = expanded.beds, settings.strain = scope.strain, settings.frames = expanded.frames;
         SpatialAnalysis spatial = analyzeSpatial(m, settings);
         out.errors = std::move(spatial.errors);
         out.spatial = std::move(spatial.results);
@@ -901,27 +928,33 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
             else if (expanded.slabs)
                 out.spatial->notes.push_back("As lajes só levam carga às vigas: o travamento do piso por elas "
                                              "(diafragma rígido) está desligado em Analisar.");
+            if (expanded.frames)
+                out.spatial->notes.push_back("Lajes lisas no pórtico em " + std::to_string(expanded.frames->size()) +
+                                             " piso(s): a laje entre os pilares sem viga ajuda contra o vento, com 0,3 EI (NBR 6118, 14.7.8 e "
+                                             "15.7.3), e é dimensionada com os momentos que ele traz.");
+            else if (options.slabFrames)
+                out.spatial->notes.push_back("Laje lisa contra o vento está ligada, mas nenhum piso tem dois pilares sem viga sob a laje.");
             if (options.torsionStiffness < 1)
                 out.spatial->notes.push_back(
                     "Rigidez à torção reduzida a " +
                     std::to_string(static_cast<int>(std::lround(100 * options.torsionStiffness))) +
                     "% em todas as barras. Só vale para torção de compatibilidade: se o equilíbrio depende da torção "
                     "(balanço preso só por torção), use 100%.");
-            if (scope.limits) checkLimits(m, options, *out.spatial);
+            if (scope.limits) warnLength(expanded, options, *out.spatial), checkLimits(m, options, *out.spatial);
         }
         return out;
     }
-    Analysis out = run(m, options, scope.stability);
+    Analysis out = run(m, options, scope.stability, expanded.beds, scope.strain);
     if (out.results) {
         describe(expanded, *out.results);
         describeJoints(expanded, options, *out.results);
-        if (scope.limits) checkLimits(m, options, *out.results);
+        if (scope.limits) warnLength(expanded, options, *out.results), checkLimits(m, options, *out.results);
         // γz: o mesmo cálculo do 3D, restrito ao plano.
         SpatialSettings planar = spatialSettings(options);
         planar.type = AnalysisType::Linear;
         planar.planar = true;
         planar.checkStability = false;
-        planar.shared = scope.shared;
+        planar.shared = scope.shared, planar.beds = expanded.beds;
         if (scope.gammaZ)
             if (const auto spatial = analyzeSpatial(m, planar); spatial.results)
                 out.results->gammaZ = spatial.results->gammaZ;

@@ -24,6 +24,24 @@ struct CombinationOptions {
     bool operator==(const CombinationOptions&) const = default;
 };
 
+// Variação uniforme de temperatura e retração, na estrutura toda (NBR 6118:2023, 11.3.3.1 e 11.4.2.1).
+// Só entram nas combinações. Contam as deformações: o encurtamento e o alongamento que os pilares impedem.
+struct StrainOptions {
+    bool enabled = false;
+    double rise = 10, fall = 10;    // °C, em torno da média
+    double expansion = 1e-5;        // por °C (8.2.3)
+    double shrinkage = 15e-5;       // encurtamento do concreto (11.3.3.1)
+    double gamma = 1.2;             // das duas, no estado limite último (tabela 11.1)
+    double psi0 = 0.6, psi1 = 0.5, psi2 = 0.3;  // da temperatura (tabela 11.2)
+    bool operator==(const StrainOptions&) const = default;
+};
+
+// O que um cálculo aplica: alongamento livre (+) ou encurtamento (−), por barra e por piso.
+struct Strain {
+    double concrete = 0, other = 0;  // m/m; no concreto, com a retração
+    explicit operator bool() const { return concrete != 0 || other != 0; }
+};
+
 struct Options {
     AnalysisType type = AnalysisType::Linear;
     // Imperfeições iniciais, só nas análises P-Delta e não linear.
@@ -56,6 +74,12 @@ struct Options {
     bool slabEdgeSteel = false;
     // O kv informado nas sapatas isoladas vira mola no cálculo do prédio. Desligado: apoios indeslocáveis.
     bool soil = true;
+    // Radier e sapata corrida entram no cálculo do prédio, com o recalque deles.
+    bool soilShared = false;
+    // Laje lisa: faixas entre os pilares travam o prédio contra o vento, como num pórtico, e a laje e a
+    // punção são verificadas com os momentos que ele traz.
+    bool slabFrames = false;
+    StrainOptions strain;
     CombinationOptions combinations;
     bool operator==(const Options&) const = default;
 };

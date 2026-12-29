@@ -1,6 +1,8 @@
 #pragma once
 #include "core/model/StructuralModel.h"
 #include "core/results/Results3d.h"
+#include "core/foundations/Beds.h"
+#include "core/slabs/FlatFrame.h"
 
 #include <array>
 #include <memory>
@@ -12,6 +14,9 @@
 // nó, Euler-Bernoulli nas duas flexões e torção de Saint-Venant. Linear,
 // segunda ordem (P-Delta), flambagem elástica e vibração livre.
 namespace viga::solver {
+
+// Fundações elásticas ligadas ao prédio; vazio: apoios que não cedem.
+using Beds = std::shared_ptr<const std::vector<foundations::Bed>>;
 
 // Eixos locais de uma barra, em coordenadas da tela (X, Y, Z): x do início ao
 // fim, y na altura da seção, z na largura.
@@ -38,6 +43,11 @@ struct SpatialSettings {
     // Nós que se movem como um corpo rígido no plano horizontal (lajes).
     std::vector<std::vector<model::NodeId>> diaphragms;
     bool rigidJoints = false;            // trechos rígidos nos nós
+    Beds beds;                           // radier e sapata corrida
+    Strain strain;                       // temperatura e retração
+    // Lajes lisas no pórtico: só contra o que não é carga vertical. O efeito das permanentes e
+    // acidentais fica como sem elas, porque a malha da laje já o calculou.
+    slabs::FlatFrames frames;
     std::shared_ptr<SpatialShared> shared;  // vazio: cada cálculo faz tudo
 };
 
@@ -60,6 +70,8 @@ struct VibrationSettings {
     bool diaphragm = false;    // as lajes como diafragma rígido
     bool slabMesh = false;     // cargas das lajes pela malha
     bool rigidJoints = false;
+    Beds beds;
+    slabs::FlatFrames frames;
 };
 
 struct VibrationMode {

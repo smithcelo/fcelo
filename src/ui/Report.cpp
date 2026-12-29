@@ -424,6 +424,18 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         }))
         criteria << (options.soil ? "Sapatas isoladas sobre molas: o recalque e o giro delas entram nos esforços."
                                   : "Efeito do solo no prédio ignorado: apoios indeslocáveis, mesmo nas sapatas com kv informado.");
+    if (std::any_of(m.footings().begin(), m.footings().end(), [](const auto& f) { return f.second.elastic(); }))
+        criteria << (options.soilShared ? "Radier e sapata corrida calculados junto com o prédio: o recalque de um pilar chega aos vizinhos pela fundação."
+                                        : "Radier e sapata corrida calculados à parte: no prédio, os apoios sobre eles não cedem.");
+    if (options.slabFrames)
+        criteria << "Lajes lisas no pórtico contra o vento (NBR 6118, 14.7.8), com 0,3 EI: rigidez da placa entre os pilares sem viga. Armadura e punção somam "
+                    "os momentos do vento com a carga vertical inteira.";
+    if (options.strain.enabled) {
+        const auto& s = options.strain;
+        criteria << "Temperatura uniforme de +" + trimmed(s.rise) + " °C e −" + trimmed(s.fall) + " °C (α " + trimmed(s.expansion * 1e5) +
+                        " × 10⁻⁵/°C) e retração do concreto de " + trimmed(s.shrinkage * 1e5) + " × 10⁻⁵, só nas combinações: γ " + trimmed(s.gamma) + ", ψ0 " +
+                        trimmed(s.psi0) + ", ψ1 " + trimmed(s.psi1) + ", ψ2 " + trimmed(s.psi2) + ".";
+    }
     if (options.plumb > 0) criteria << "Desaprumo de 1/" + trimmed(std::round(1 / options.plumb)) + ".";
     if (options.combinations.enabled) {
         const auto& c = options.combinations;

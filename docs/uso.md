@@ -1,4 +1,4 @@
-SIGMA 0.45.0
+SIGMA 0.46.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -18,12 +18,15 @@ A TELA
   tela só, o que o cálculo leva em conta neste projeto: recalque do solo, peso
   próprio, combinações, sobrecarga alternada, laje como diafragma, malha das
   lajes, armadura de borda, largura dos pilares, ligações, torção, tipo de
-  análise, flecha limite e imperfeições.
+  análise, flecha limite, imperfeições, temperatura e retração, e laje lisa contra
+  o vento.
   - "Recalque do solo nas sapatas": desligado, o prédio é calculado com apoios que
     não cedem, e o campo kv das sapatas isoladas fica apagado. O kv já informado
     continua guardado. Ligado, o kv vira mola no cálculo, como antes. Projeto novo
     começa desligado; projeto salvo com kv abre ligado, com os mesmos resultados.
-    Radier e sapata corrida usam o kv nos dois casos, porque dependem dele.
+  - "Prédio e fundação juntos": o mesmo para o radier e a sapata corrida. Desligado,
+    eles são calculados à parte, com o kv deles, e o prédio não sente o recalque.
+    Desligado de fábrica, também nos projetos antigos. Ver SAPATA CORRIDA E RADIER.
 
   Busca (Ctrl+F): digite o nome de uma peça (V12, P3, L2, N7) para ir até ela, ou
   o nome de um comando (parede, vento, memorial) para abri-lo.
@@ -609,7 +612,23 @@ AÇÕES E COMBINAÇÕES (F7)
   pelos eixos dos pilares. A NBR 6118 (14.6.6.3) dispensa quando a sobrecarga é de
   até 5 kN/m² e no máximo metade da carga total; acima disso, os Resultados avisam.
   Vale para vigas, pilares e sapatas; as lajes são calculadas com tudo carregado.
-  Não entram: ações excepcionais, de construção e temperatura.
+  Não entram: ações excepcionais e de construção.
+
+TEMPERATURA E RETRAÇÃO (Considerações do cálculo > Cargas)
+  O piso encurta (retração e frio) e alonga (calor), e puxa ou empurra os pilares, mais nos das
+  pontas. Até 30 m sem junta o costume é desprezar; acima disso, os Resultados avisam. Desligada de
+  fábrica. Só funciona com as combinações ligadas.
+  - Temperatura: a mesma em toda a estrutura, ±10 °C no início. A NBR 6118 (11.4.2.1) pede de 10 a
+    15 °C em peças de até 50 cm e de 5 a 10 °C em peças maciças de mais de 70 cm.
+  - Retração: 15 × 10⁻⁵, como uma queda de 15 °C, só nas peças de concreto e nas lajes.
+  - Cada combinação última se repete duas vezes, sem mexer nas que já existiam: com o prédio encurtando
+    (0,72 T− + 1,2 R) e alongando (0,72 T+). Entram também nas frequentes, para as fissuras, e nas raras.
+  - Com as lajes travando os pisos, elas é que ficam tracionadas. Os Resultados dizem a força e o aço
+    corrido que ela pede: SOME esse aço ao das lajes, o programa não soma sozinho.
+  - Com a rigidez cheia do concreto, os momentos saem maiores do que na obra, onde ele fissura e se
+    acomoda. "Concreto fissurado (rigidez reduzida)" aproxima isso.
+  Não faz: diferença de temperatura entre as faces, incêndio, retração de uma laje nova contra a de
+  baixo, fases da obra, e a junta em si (abertura, pilar duplo ou consolo).
 
 VENTO (Analisar > Vento, NBR 6123:2023)
   Informe a velocidade básica V0 (mapa da norma), o terreno, o uso e o relevo. A
@@ -951,8 +970,16 @@ LAJE LISA: APOIADA DIRETO NO PILAR
   - Barras de baixo atravessam cada pilar, para a laje não cair se a punção falhar (colapso
     progressivo): fyd·As ≥ 1,5·FSd.
   - Pranchas: barras de cima separadas por direção e um detalhe de punção para cada tipo de pilar.
-  A laje passa a prender o pilar no piso, no cálculo da flambagem dele. Ela NÃO trava o prédio contra
-  o vento: para isso contam só as vigas e os pilares.
+  A laje passa a prender o pilar no piso, no cálculo da flambagem dele.
+  - Contra o vento: de fábrica, a laje não ajuda, e contam só as vigas e os pilares. Ligue "Laje lisa
+    ajuda contra o vento" nas Considerações do cálculo para ela trabalhar como a viga de um pórtico
+    (NBR 6118, 14.7.8). Vale para os pilares sem viga, dois ou mais por piso.
+  - A rigidez sai da placa inteira, com cada pilar como um bloco rígido do tamanho dele, e entra com
+    0,3 EI (15.7.3), já fissurada.
+  - Ela só age contra o que não é carga vertical: sem vento, nada muda. Com vento, os pilares levam
+    menos momento, o prédio anda menos, e a LAJE recebe esses momentos: o aço sobre os pilares, o de
+    baixo e a punção passam a somá-los, com a carga vertical inteira ao mesmo tempo, a favor da segurança.
+  - O aço depende do vento: calcule (F5) antes de olhar a laje.
   Não faz: capitel, laje treliçada ou nervurada direto no pilar, pilar que nasce na laje.
 
 ESCADAS E ELEVADORES (tecla U)
@@ -1093,8 +1120,16 @@ SAPATA CORRIDA E RADIER
   Arranques: a altura da base precisa ancorar as barras do pilar. Onde o concreto do pilar leva a força
   sozinho, bastam 0,8 do comprimento básico.
   Não faz: parede sem pilares, vigas ou alvenaria sobre o radier, radier em L, nervurado ou com espessura
-  variável, estacas sob o radier, protensão, torção da viga da corrida e fissuração. O recalque não
-  volta para o cálculo do prédio: os apoios continuam sem ceder.
+  variável, estacas sob o radier, protensão, torção da viga da corrida e fissuração.
+  Prédio e fundação juntos: ligue nas Considerações do cálculo. O radier e a sapata corrida entram
+  inteiros no cálculo do prédio, com a rigidez deles e o kv. Onde o solo cede mais, o pilar descarrega
+  nos vizinhos pelas vigas; as reações, as armaduras do prédio e a própria fundação saem dessa conta.
+  - Vale em toda análise, no plano e em 3D, e nas frequências. Mudar o radier apaga os resultados: é
+    preciso calcular de novo. Ao criar ou redimensionar, o programa recalcula até tudo atender.
+  - Na ligação com o prédio, o solo também segura para baixo: se a base for descolar, o cálculo da
+    fundação continua mostrando o descolamento, mas o prédio não o sente. O peso do próprio radier
+    não entra no recalque do prédio, porque abaixa todos por igual.
+  - Sapata de divisa, associada e bloco sobre estacas continuam sem ceder.
 
 BLOCO SOBRE ESTACAS
   De 1 a 5 estacas iguais, pelo método das bielas de Blévot.

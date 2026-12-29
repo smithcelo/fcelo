@@ -1,4 +1,5 @@
 #include "ui/ConsiderationsPanel.h"
+#include "core/building/Length.h"
 #include "core/units/Number.h"
 #include "ui/Document.h"
 
@@ -63,6 +64,11 @@ ConsiderationsPanel::ConsiderationsPanel(Document* document, Hooks hooks, QWidge
     soilHint_->setObjectName("considerSoilHint");
     box->addWidget(soilHint_);
     footings_ = button("considerSoilEdit", tr("Informar o kv nas sapatas..."), "actionFootings");
+    shared_ = check("considerShared", tr("Prédio e fundação juntos"), {}, &solver::Options::soilShared);
+    shared_->setToolTip(tr("O radier e a sapata corrida entram no cálculo do prédio: onde o solo cede mais, a carga passa para os pilares vizinhos."));
+    sharedHint_ = note({});
+    sharedHint_->setObjectName("considerSharedHint");
+    box->addWidget(sharedHint_);
 
     group(tr("Cargas"));
     weight_ = check("considerSelfWeight", tr("Peso próprio"), tr("Barras, lajes e escadas."),
@@ -83,6 +89,40 @@ ConsiderationsPanel::ConsiderationsPanel(Document* document, Hooks hooks, QWidge
         refresh();
     });
     button("considerCombinationsOpen", tr("Coeficientes..."), "actionCombinations");
+    strain_ = new QCheckBox(tr("Temperatura e retração"));
+    strain_->setObjectName("considerStrain");
+    box->addWidget(strain_);
+    strainHint_ = note({});
+    strainHint_->setObjectName("considerStrainHint");
+    box->addWidget(strainHint_);
+    connect(strain_, &QCheckBox::clicked, this, [this](bool on) {
+        hooks_.change([on](solver::Options& o) { o.strain.enabled = on; });
+        refresh();
+    });
+    const auto field = [&](const char* name, const QString& before, const QString& after, const QString& tip, double top, auto set) {
+        auto* row = new QHBoxLayout;
+        row->addWidget(new QLabel(before));
+        auto* edit = new QLineEdit;
+        edit->setObjectName(name);
+        edit->setMaximumWidth(64);
+        edit->setToolTip(tip);
+        row->addWidget(edit);
+        row->addWidget(new QLabel(after));
+        row->addStretch(1);
+        box->addLayout(row);
+        connect(edit, &QLineEdit::editingFinished, this, [this, edit, top, set] {
+            if (const auto value = units::parseDecimal(edit->text().trimmed().toStdString()); value && *value >= 0 && *value <= top)
+                hooks_.change([v = *value, set](solver::Options& o) { set(o.strain, v); });
+            edit->setModified(false);
+            refresh();
+        });
+        return edit;
+    };
+    heat_ = field("considerHeat", tr("Temperatura: ±"), tr("°C"),
+                  tr("NBR 6118, 11.4.2.1: 10 a 15 °C em peças de até 50 cm; 5 a 10 °C em peças maciças de mais de 70 cm."), 60,
+                  [](solver::StrainOptions& s, double v) { s.rise = s.fall = v; });
+    shrinkage_ = field("considerShrinkage", tr("Retração:"), tr("× 10⁻⁵"), tr("Encurtamento final do concreto: 15 × 10⁻⁵ é como uma queda de 15 °C."), 100,
+                       [](solver::StrainOptions& s, double v) { s.shrinkage = v * 1e-5; });
 
     group(tr("Lajes"));
     diaphragm_ = check("considerDiaphragm", tr("Lajes travam os pisos (3D)"),
@@ -90,6 +130,10 @@ ConsiderationsPanel::ConsiderationsPanel(Document* document, Hooks hooks, QWidge
     mesh_ = check("considerMesh", tr("Todas as lajes por malha"),
                   tr("Placa sobre vigas que cedem. Desligado: a malha só entra onde é preciso."),
                   &solver::Options::slabMesh);
+    frames_ = check("considerSlabFrames", tr("Laje lisa ajuda contra o vento (3D)"), {}, &solver::Options::slabFrames);
+    framesHint_ = note({});
+    framesHint_->setObjectName("considerSlabFramesHint");
+    box->addWidget(framesHint_);
     edges_ = check("considerEdgeSteel", tr("Armadura nas bordas das lajes"),
                    tr("Negativa mínima onde não há laje vizinha."), &solver::Options::slabEdgeSteel);
 
@@ -161,8 +205,29 @@ void ConsiderationsPanel::refresh() {
         (o.soil ? tr("Ligado: sapata isolada com kv vira mola, e o recalque entra nos esforços.")
                 : tr("Desligado: o prédio é calculado com apoios que não cedem.")) +
         " " +
-        (sprung ? tr("Sapatas isoladas com kv: %1.").arg(sprung) : tr("Nenhuma sapata isolada tem kv informado.")) +
-        " " + tr("Radier e sapata corrida usam o kv nos dois casos."));
+        (sprung ? tr("Sapatas isoladas com kv: %1.").arg(sprung) : tr("Nenhuma sapata isolada tem kv informado.")));
+    shared_->setChecked(o.soilShared);
+    int elastic = 0;
+    for (const auto& [id, f] : document_->model().footings()) elastic += f.elastic();
+    sharedHint_->setText((o.soilShared ? tr("Ligado: o recalque do radier e da sapata corrida volta para vigas e pilares.")
+                                       : tr("Desligado: o radier e a sapata corrida são calculados à parte, com o kv deles.")) +
+                         " " + (elastic ? tr("Neste projeto: %1.").arg(elastic) : tr("Este projeto não tem nenhum dos dois.")));
+    frames_->setChecked(o.slabFrames);
+    framesHint_->setText(o.slabFrames ? tr("Ligado: a laje entre pilares sem viga trabalha com 0,3 EI e é armada para isso.")
+                                      : tr("Desligado: só pilares e vigas seguram o vento."));
+    strain_->setChecked(o.strain.enabled);
+    strain_->setEnabled(o.combinations.enabled);
+    heat_->setEnabled(o.combinations.enabled && o.strain.enabled), shrinkage_->setEnabled(o.combinations.enabled && o.strain.enabled);
+    const auto show = [](QLineEdit* edit, double value) {
+        if (!edit->hasFocus() || !edit->isModified()) edit->setText(QString::number(value, 'g', 4).replace('.', ','));
+    };
+    show(heat_, std::max(o.strain.rise, o.strain.fall)), show(shrinkage_, o.strain.shrinkage * 1e5);
+    const auto longest = building::longestFloor(document_->model());
+    strainHint_->setText(
+        !o.combinations.enabled ? tr("Só com as combinações de ações ligadas.")
+        : longest.length > building::kJointFree + 1e-6 && !o.strain.enabled
+            ? tr("O maior piso tem %1 m sem junta: acima de 30 m, ligue ou divida com uma junta.").arg(std::lround(longest.length))
+            : tr("O piso encurta e alonga, e puxa os pilares das pontas. Importa acima de 30 m sem junta; o maior piso tem %1 m.").arg(std::lround(longest.length)));
     footings_->setEnabled(o.soil);
     joints_->setText(o.jointReduction > 0
                          ? tr("Ligações viga-pilar: flexíveis (mola do pilar ÷ %1).")

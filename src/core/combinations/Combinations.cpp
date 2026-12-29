@@ -286,8 +286,19 @@ std::string Combination::formula() const {
             out += units::formatDecimal(std::round(k * 1000) / 1000) + " ";
         out += actionSymbol(static_cast<Action>(i));
     }
+    for (const auto& [k, symbol] : {std::pair{std::abs(temperature), temperature < 0 ? "T−" : "T+"}, std::pair{shrinkage, "R"}}) {
+        if (k == 0) continue;
+        if (!out.empty()) out += " + ";
+        if (std::abs(k - 1) > 1e-12 || state == LimitState::Ultimate) out += units::formatDecimal(std::round(k * 1000) / 1000) + " ";
+        out += symbol;
+    }
     if (!arrangement.empty()) out += " (Q em " + arrangement + ")";
     return out.empty() ? "sem cargas" : out;
+}
+
+Strain Combination::strain(const StrainOptions& o) const {
+    const double heat = temperature * (temperature < 0 ? o.fall : o.rise) * o.expansion;
+    return {heat - shrinkage * o.shrinkage, heat};
 }
 
 std::array<bool, kActions> actionsIn(const StructuralModel& m) {
@@ -374,7 +385,7 @@ std::vector<Pattern> patternsFor(const StructuralModel& original, const Expanded
 }
 
 std::vector<Combination> combinationsFor(const std::array<bool, kActions>& present, const CombinationOptions& o,
-                                         const std::vector<Pattern>& patterns) {
+                                         const std::vector<Pattern>& patterns, const StrainOptions& strain) {
     std::vector<Combination> out;
     std::map<LimitState, int> numbers;
     const bool live = present[at(Action::Live)];
@@ -434,6 +445,34 @@ std::vector<Combination> combinationsFor(const std::array<bool, kActions>& prese
         }
         add(LimitState::Rare, 1, 0, w, 1);
     }
+    if (!strain.enabled) return out;
+    // Encurtando: a retração ajuda o resfriamento. Alongando: ela é favorável, e o fator dela é zero.
+    const bool shorter = strain.shrinkage > 0 || strain.fall > 0, longer = strain.rise > 0;
+    const auto repeat = [&](Combination c, double temperature, double shrinkage) {
+        if (shorter) {
+            c.temperature = strain.fall > 0 ? -temperature : 0, c.shrinkage = strain.shrinkage > 0 ? shrinkage : 0;
+            c.number = ++numbers[c.state], out.push_back(c);
+        }
+        if (longer) {
+            c.temperature = temperature, c.shrinkage = 0;
+            c.number = ++numbers[c.state], out.push_back(c);
+        }
+    };
+    const std::vector<Combination> plain = out;
+    for (const auto& c : plain)
+        if (c.state == LimitState::Ultimate) repeat(c, strain.gamma * strain.psi0, strain.gamma);
+    const auto service = [&](LimitState state, double q, double temperature) {
+        Combination c;
+        c.state = state;
+        if (present[at(Action::Permanent)]) c.factors[at(Action::Permanent)] = 1;
+        if (live) c.factors[at(Action::Live)] = q;
+        repeat(c, temperature, 1);
+    };
+    // A temperatura como ação principal e, se há sobrecarga, como secundária.
+    service(LimitState::Frequent, o.psi2, strain.psi1);
+    if (live) service(LimitState::Frequent, o.psi1, strain.psi2);
+    service(LimitState::Rare, o.psi1, 1);
+    if (live) service(LimitState::Rare, 1, strain.psi1);
     return out;
 }
 
@@ -453,7 +492,7 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
     }
     const auto present = actionsIn(expanded.model);
     if (options.combinations.alternate) out.patterns = patternsFor(original, expanded);
-    out.list = combinationsFor(present, options.combinations, out.patterns);
+    out.list = combinationsFor(present, options.combinations, out.patterns, options.strain);
     // A rigidez não depende das cargas: é fatorada uma vez para todas.
     const auto shared = sharedSpatial();
 
@@ -478,12 +517,13 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
         }
         Options o = options;
         SolveScope scope;
-        scope.shared = shared;
+        scope.shared = shared, scope.strain = c.strain(options.strain);
         if (c.state != LimitState::Characteristic) {
             scope.stability = false;
             if (o.type == AnalysisType::Buckling) o.type = AnalysisType::Linear;
             if (c.state == LimitState::Ultimate) {
                 scope.limits = false;
+                if (c.imposed()) scope.gammaZ = false;  // o piso que encurta não é efeito de vento
                 o.gammaF = 1;  // as cargas já são as de cálculo
             } else {
                 scope.gammaZ = false;
@@ -520,6 +560,33 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
         mergeWarnings(original, out, *flat,
                       [](const Analysis& a) { return a.results ? &*a.results : nullptr; });
     out.drift = driftOf(out);
+    // O piso que quer encurtar e os pilares não deixam: a laje fica tracionada.
+    if (auto& r = out.characteristic.spatial) {
+        // Só o encurtamento, sem carga nenhuma: as outras forças no plano do piso não são dele.
+        FloorPull worst;
+        const auto shorter = std::find_if(out.list.begin(), out.list.end(), [](const Combination& c) { return c.state == LimitState::Ultimate && (c.shrinkage > 0 || c.temperature < 0); });
+        if (shorter != out.list.end()) {
+            Expanded bare = expanded;
+            bare.model.scaleLoads({});
+            Options o = options;
+            o.type = AnalysisType::Linear;
+            SolveScope scope;
+            scope.stability = scope.limits = scope.gammaZ = false;
+            scope.shared = shared, scope.strain = shorter->strain(options.strain);
+            if (const auto only = solveExpanded(bare, o, scope).spatial)
+                for (const auto& pull : only->pulls)
+                    if (pull.force > worst.force) worst = pull;
+        }
+        r->pulls.clear();
+        if (worst.force > 1e3) {
+            r->pulls.push_back(worst);
+            const double steel = worst.force / (500e6 / 1.15);
+            r->notes.push_back("Retração e queda de temperatura: os pilares seguram o piso da cota " + units::formatDecimal(std::round(worst.z * 100) / 100) +
+                               " m e o deixam tracionado em " + "XY"[worst.axis] + " com até " + units::formatDecimal(std::round(worst.force / 1e3)) +
+                               " kN de cálculo. O dimensionamento de lajes e vigas não inclui essa força: precisa de " +
+                               units::formatDecimal(std::round(steel * 1e5) / 10) + " cm² de aço corrido nessa direção, somados na largura do piso.");
+        }
+    }
     if (!options.combinations.alternate)
         if (const auto floors = needAlternation(original, options.selfWeight); !floors.empty()) {
             std::string names;

@@ -84,7 +84,7 @@ double windowed(const std::vector<double>& s, const std::vector<double>& v, doub
 }
 
 void designMeshed(const StructuralModel& m, const FloorSolution& floor, const std::vector<SlabDesign*>& slabs, double gammaG,
-                  double gammaQ) {
+                  double gammaQ, const std::vector<Swing>& swings) {
     if (!floor.error.empty()) {
         for (SlabDesign* d : slabs) d->errors.push_back(floor.error + ".");
         return;
@@ -92,6 +92,19 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
     const int nx = floor.nx(), ny = floor.ny();
     const auto X = [&](int i) { return floor.xs[static_cast<std::size_t>(i)]; };
     const auto Y = [&](int j) { return floor.ys[static_cast<std::size_t>(j)]; };
+    // O que o vento soma em cada nó da malha, por metro, já dividido por γf: barras em X e em Y.
+    std::vector<const Swing*> cases;
+    for (const auto& s : swings)
+        if (std::abs(s.z - floor.z) < 1e-3) cases.push_back(&s);
+    const SwingField wind = swingField(m, floor.z, cases);
+    std::vector<std::array<double, 2>> swaying(floor.xs.size() * floor.ys.size());
+    if (!wind.peak.empty())
+        for (int j = 0; j <= ny; ++j)
+            for (int i = 0; i <= nx; ++i) {
+                const auto peak = wind.at(X(i), Y(j));
+                swaying[static_cast<std::size_t>(j * (nx + 1) + i)] = {peak[0] / kGammaF, peak[1] / kGammaF};
+            }
+    const auto swayAt = [&](int i, int j, bool alongX) { return swaying[static_cast<std::size_t>(j * (nx + 1) + i)][alongX ? 0 : 1]; };
     const auto indexOf = [](const std::vector<double>& v, double at) {
         return static_cast<int>(std::lower_bound(v.begin(), v.end(), at - 1e-6) - v.begin());
     };
@@ -233,7 +246,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                     if (!id) continue;
                     const auto* p = s.alongX ? sheets.at(id).at(k, lane) : sheets.at(id).at(lane, k);
                     if (!p) continue;
-                    const double top = -normalMoment(*p, s.alongX, 0);
+                    const double top = -normalMoment(*p, s.alongX, 0) + (s.alongX ? swayAt(k, lane, false) : swayAt(lane, k, true));
                     if (top > 0) worst = std::max(worst, top + std::abs(p->mxy[0]));
                 }
                 where.push_back(along[static_cast<std::size_t>(k)]), value.push_back(worst);
@@ -344,6 +357,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             d->errors.push_back("Laje fina demais para o cobrimento escolhido.");
             continue;
         }
+        std::array<double, 2> reversal{};  // sobre os pilares, o vento tracionando embaixo
         const double rho = concrete::minimumRatio(d->fck), hook = std::max(0.0, h - 2 * slab.cover);
         const auto steel = [&](SlabFace face, double design, double depth, double least) {
             SlabSteel s;
@@ -409,8 +423,15 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             const auto hogging = [&](int i, int j, bool alongX) {
                 double worst = 0;
                 for (int id : touching(j * (nx + 1) + i))
-                    if (const auto* q = sheets.at(id).at(i, j)) worst = std::max(worst, std::abs(q->mxy[0]) - (alongX ? q->mx[0] : q->my[0]));
+                    if (const auto* q = sheets.at(id).at(i, j)) worst = std::max(worst, std::abs(q->mxy[0]) - (alongX ? q->mx[0] : q->my[0]) + swayAt(i, j, alongX));
                 return worst;
+            };
+            // E o que o vento traciona embaixo, contra metade do momento das cargas verticais.
+            const auto sagging = [&](int i, int j, bool alongX) {
+                double least = 1e30;
+                for (int id : touching(j * (nx + 1) + i))
+                    if (const auto* q = sheets.at(id).at(i, j)) least = std::min(least, -(alongX ? q->mx[0] : q->my[0]));
+                return least > 1e29 ? 0.0 : std::max(0.0, swayAt(i, j, alongX) - 0.5 * std::max(least, 0.0));
             };
             // Até a borda da laje, a partir do pilar, em X ou em Y; e até o próximo pilar ou viga.
             struct Side { double edge = 0, bay = 0; bool open = true; };
@@ -452,11 +473,12 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                     const auto& across = alongX ? alongYSides : alongXSides;  // perpendicular às barras
                     const auto& along = alongX ? alongXSides : alongYSides;
                     // Momento ao longo da linha que passa pelo pilar.
-                    std::vector<double> at, value;
+                    std::vector<double> at, value, below;
                     for (int k = 0; k <= (alongX ? ny : nx); ++k) {
                         const double t = alongX ? Y(k) - y0 : X(k) - x0;
                         if (t < -across[0].edge - 1e-6 || t > across[1].edge + 1e-6) continue;
                         at.push_back(t), value.push_back(alongX ? hogging(i0, k, true) : hogging(k, j0, false));
+                        below.push_back(alongX ? sagging(i0, k, true) : sagging(k, j0, false));
                     }
                     const auto average = [&](double a, double b) {
                         if (b - a < 1e-6 || at.size() < 2) return 0.0;
@@ -515,6 +537,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                         bars.push_back(s);
                         return s;
                     };
+                    if (!cases.empty()) reversal[alongX ? 0 : 1] = std::max(reversal[alongX ? 0 : 1], windowed(at, below, limit[0][0] + limit[1][0]));
                     const double factor = kGammaF * d->gammaN;
                     // Se a faixa junto do pilar passa de x/d = 0,45, o que sobra vai para o resto da faixa
                     // dos pilares, que a norma arma por igual (14.7.8).
@@ -568,6 +591,17 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                             for (std::size_t k = 0; k < 3; ++k) live[k] += one[k];
                     combine(std::string("Sobrecarga alternada em ") + (axis ? "Y" : "X"), live);
                 }
+            for (std::size_t p = 0; p < wind.nodes.size(); ++p) {
+                if (wind.nodes[p] != pillar.node) continue;
+                for (std::size_t k = 0; k < cases.size(); ++k) {
+                    PunchingCase load{cases[k]->title};
+                    std::array<double, 3> v{};
+                    for (std::size_t q = 0; q < 3; ++q)
+                        v[q] = cases[k]->dead * pillar.given[kDead][q] + cases[k]->live * pillar.given[kLive][q] + wind.given[k][p][q];
+                    load.force = v[0], load.moment = {v[1] - v[0] * sx, v[2] - v[0] * sy};
+                    in.cases.push_back(load);
+                }
+            }
             c.result = checkPunching(in);
             c.studs = studPlaces(in, c.result);
             c.critical = contourPath(in, 2 * in.d, c.result.open);
@@ -720,7 +754,7 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                     return std::abs(q.x - c.first) < cornerSide + 0.05 && std::abs(q.y - c.second) < cornerSide + 0.05;
                 });
                 for (std::size_t k = 0; k < 2; ++k) {
-                    bottom[k] = std::max(bottom[k], moment[k] + twist);
+                    bottom[k] = std::max(bottom[k], moment[k] + twist + swayAt(i, j, k == 0));
                     if (atCorner) continue;
                     // As barras de cima dos apoios já cobrem este ponto?
                     const bool covered = std::any_of(d->lines.begin(), d->lines.end(), [&](const SlabDesign::Line& l) {
@@ -735,9 +769,10 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                             return patch.second == (k == 0) && q.x > r.x0 - 1e-6 && q.x < r.x1 + 1e-6 && q.y > r.y0 - 1e-6 && q.y < r.y1 + 1e-6;
                         }))
                         continue;
-                    if (!covered) top[k] = std::max(top[k], twist - moment[k]);
+                    if (!covered) top[k] = std::max(top[k], twist - moment[k] + swayAt(i, j, k == 0));
                 }
             }
+        for (std::size_t k = 0; k < 2; ++k) bottom[k] = std::max(bottom[k], reversal[k]);
         d->mxBottom = bottom[0], d->myBottom = bottom[1];
         d->topField = std::max(top[0], top[1]);
 
@@ -957,8 +992,11 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
                 d->failures.push_back("Flecha " + fixed((d->deflection - slab.ribs.camber) * 1000, 1) + " mm acima do limite l/250 = " + fixed(d->limit * 1000, 1) + " mm: aumente a altura.");
         }
         if (!d->columns.empty())
-            d->notes.push_back("Laje lisa: no cálculo ela não trava o prédio contra o vento. Quem resiste são os pilares, os pilares-parede e as vigas "
-                               "que houver; confira o γz e o deslocamento do topo.");
+            d->notes.push_back(cases.empty()
+                                   ? "Laje lisa: no cálculo ela não trava o prédio contra o vento. Quem resiste são os pilares, os pilares-parede e as "
+                                     "vigas que houver; confira o γz e o deslocamento do topo. Para contar com ela, ligue a opção em Considerações."
+                                   : "Laje lisa no pórtico: armadura e punção já somam os momentos do vento, com a carga vertical inteira ao mesmo tempo."),
+                d->swayed = !cases.empty();
         if (!d->region.holes.empty())
             d->notes.push_back("Abertura: a malha já conta a laje furada, e as barras cortadas são repostas em volta do vão. Confira os cantos.");
         for (const auto& s : d->steel) d->steelMass += s.mass;

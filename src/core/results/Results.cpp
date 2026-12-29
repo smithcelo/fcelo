@@ -54,7 +54,7 @@ std::array<double, 6> Piece::polynomial(Quantity quantity) const {
     case Quantity::Rotation: return {th0, m0 / ei, v0 / (2 * ei), q / (6 * ei), dq / (24 * ei), 0};
     case Quantity::Deflection:
         return {w0, th0, m0 / (2 * ei), v0 / (6 * ei), q / (24 * ei), dq / (120 * ei)};
-    case Quantity::AxialDisplacement: return {u0, n0 / ea, -p / (2 * ea), -dp / (6 * ea), 0, 0};
+    case Quantity::AxialDisplacement: return {u0, n0 / ea + strain, -p / (2 * ea), -dp / (6 * ea), 0, 0};
     }
     return {};
 }

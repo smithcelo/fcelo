@@ -38,6 +38,18 @@ struct Grid {
     std::size_t size() const { return xs.size() * ys.size(); }
 };
 
+elastic::Plate plateOf(const Footing& f, const Layout& plan, const model::Material& material, const std::vector<elastic::Column>& columns,
+                       bool soilOnly, double subgrade) {
+    std::vector<double> marksX, marksY;
+    for (const auto& c : columns) marksX.push_back(c.x), marksY.push_back(c.y);
+    const double size = std::max(std::clamp(f.h, 0.25, soilOnly ? 0.60 : 0.50), std::max(f.a, f.b) / 90);
+    const double poisson = material.poisson > 0 ? material.poisson : 0.2;
+    const double e = material.e > 0 ? material.e : 25e9;
+    const double rigidity = e * f.h * f.h * f.h / 12 / (1 - poisson * poisson);
+    return {elastic::grid(plan.cx - f.a / 2, plan.cx + f.a / 2, marksX, size), elastic::grid(plan.cy - f.b / 2, plan.cy + f.b / 2, marksY, size),
+            slabs::PlateStiffness::isotropic(rigidity, poisson), subgrade};
+}
+
 // Pesos dos nós de uma linha na média sobre uma janela centrada em cada um.
 std::vector<std::vector<std::pair<std::size_t, double>>> windows(const std::vector<double>& s, double width) {
     std::vector<std::vector<std::pair<std::size_t, double>>> out(s.size());
@@ -237,21 +249,15 @@ FootingDesign design(const StructuralModel& m, const Footing& f, const Loads& lo
 
     Grid grid;
     std::vector<elastic::Column> columns;
-    std::vector<double> marksX, marksY;
     for (const auto& q : plan.pillars) {
-        columns.push_back({q.x, q.y, q.ap, q.bp}), marksX.push_back(q.x), marksY.push_back(q.y);
+        columns.push_back({q.x, q.y, q.ap, q.bp});
         if (std::abs(q.x - plan.cx) + q.ap / 2 > f.a / 2 + 1e-6 || std::abs(q.y - plan.cy) + q.bp / 2 > f.b / 2 + 1e-6)
             out.failures.push_back("O radier não cobre o pilar " + m.elementName(q.column) + ": aumente os lados.");
         if (q.round && !soilOnly && out.notes.empty()) out.notes.push_back("Pilar circular: a flexão usa o quadrado de mesma área.");
     }
     if (!out.failures.empty()) return out;
-    const double size = std::max(std::clamp(f.h, 0.25, soilOnly ? 0.60 : 0.50), std::max(f.a, f.b) / 90);
-    grid.xs = elastic::grid(plan.cx - f.a / 2, plan.cx + f.a / 2, marksX, size);
-    grid.ys = elastic::grid(plan.cy - f.b / 2, plan.cy + f.b / 2, marksY, size);
-    const double poisson = material->second.poisson > 0 ? material->second.poisson : 0.2;
-    const double e = material->second.e > 0 ? material->second.e : 25e9;
-    const double rigidity = e * f.h * f.h * f.h / 12 / (1 - poisson * poisson);
-    const elastic::Plate plate(grid.xs, grid.ys, slabs::PlateStiffness::isotropic(rigidity, poisson), out.subgrade);
+    const elastic::Plate plate = plateOf(f, plan, material->second, columns, soilOnly, out.subgrade);
+    grid.xs = plate.xs(), grid.ys = plate.ys();
     const auto loadOf = [&](std::size_t i, bool ultimate, double weight, double* n, double* fx, double* fy) {
         elastic::LoadCase load;
         load.weight = weight;
@@ -551,13 +557,19 @@ FootingDesign design(const StructuralModel& m, const Footing& f, const Loads& lo
     if (out.share < 1 - 1e-6 && out.share >= 2.0 / 3 - 1e-6)
         out.notes.push_back("Parte da base descola em alguma combinação; ali o solo não puxa.");
     if (raft.studs()) out.notes.push_back("Há conectores de punção: com mais espessura, eles deixam de ser necessários.");
-    out.notes.push_back("O prédio é calculado com apoios que não cedem; o recalque do radier não volta para a estrutura.");
+    out.notes.push_back("O recalque do radier só volta para os esforços do prédio com \"Prédio e fundação juntos\" ligado em Considerações.");
     out.raft = std::move(raft);
     return out;
 }
 }
 
 FootingDesign designRaft(const StructuralModel& m, const Footing& f, const Loads& loads) { return design(m, f, loads, false); }
+
+std::vector<double> raftFlexibility(const StructuralModel& m, const Footing& f, const Layout& plan) {
+    std::vector<elastic::Column> columns;
+    for (const auto& q : plan.pillars) columns.push_back({q.x, q.y, q.ap, q.bp});
+    return plateOf(f, plan, m.materials().at(f.material), columns, false, f.subgrade > 0 ? f.subgrade : estimatedSubgrade(f.soil)).flexibility(columns);
+}
 
 std::optional<Footing> sizeRaft(const StructuralModel& m, Footing f, const Loads& loads, std::string* error) {
     const auto fail = [&](const std::string& why) -> std::optional<Footing> {

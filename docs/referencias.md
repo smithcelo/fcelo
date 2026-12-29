@@ -232,3 +232,20 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
   gov.br/inss; o mesmo relatório reproduz os preços da φ10 e da φ20; montagem da φ25); treliças diferentes da TR 12646 (pelo quilo).
 - Escolhas do programa: fôrmas de 6 usos nas lajes, vigas e pilares e de 4 usos nas fundações e escadas; montagem do aço das lajes e
   fundações igual à de vigas e pilares; a montagem da tabela já traz alguma perda e aqui incide na massa líquida.
+
+## Prédio e fundação juntos, temperatura e retração, laje lisa no pórtico (0.46.0)
+
+- Coeficientes das deformações impostas (NBR 6118, tabelas 11.1 e 11.2: temperatura 1,2; retração 1,2 e 0 quando favorável;
+  ψ0 = 0,6, ψ1 = 0,5, ψ2 = 0,3), faixas de temperatura do item 11.4.2.1 e combinação última com ψ0 sempre na temperatura: Bastos, UNESP,
+  Fundamentos do Concreto Armado, 2023, https://wwwp.feb.unesp.br/pbastos/concreto1/Fundamentos%20CA.pdf.
+- Junta a cada 30 m ou a conta da temperatura: item 3.1.1.4 da edição de 1980, citado em Carmo, PUC Goiás, Consolos e juntas de dilatação,
+  https://professor.pucgoias.edu.br/SiteDocente/admin/arquivosUpload/14280/material/02_06%20-%20Lan%C3%A7amento%20Estrutural%20-%20Consolos%20e%20Juntas%20de%20Dilata%C3%A7%C3%A3o.pdf.
+  A mesma fonte diz que a edição de 2014 não traz mais um comprimento.
+- Retração de 15 × 10⁻⁵ (item 11.3.3.1): citada de memória, sem o texto em mãos. O valor se muda na tela.
+- Radier e sapata corrida ligados ao prédio: a mesma placa e a mesma viga sobre molas do dimensionamento. Nos testes, a viga infinita de
+  Hetényi, a base rígida de solução fechada e o recalque de cada pilar igual ao do projeto do radier.
+- Rigidez da laje lisa: placa de Kirchhoff com o pilar como bloco rígido. Conferida com uma conta à parte, com outro elemento de placa
+  (Bogner-Fox-Schmit), diferença de até 0,6%; e com a largura efetiva 2c1 + L1/3 de Hwang e Moehle (ACI Structural Journal 97-S38, 2000, fórmula
+  citada de memória), 0,4%. A tabela 3.5 de Cotran e Hall (Universidade de Illinois, SRS 486, 1980,
+  https://core.ac.uk/download/4823123.pdf) dá de 17% a 24% mais rigidez; não se achou o motivo, e ficou o valor menor, que carrega mais os pilares.
+- 0,3 EI para lajes: NBR 6118, 15.7.3. Pórticos equivalentes: 14.7.8.

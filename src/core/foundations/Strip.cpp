@@ -384,11 +384,39 @@ FootingDesign design(const StructuralModel& m, const Footing& f, const Loads& lo
     if (lean > 0.03)
         out.notes.push_back("Há momento dos pilares na direção transversal (excentricidade de " + fixed(lean * across * 100, 0) +
                             " cm). Ele entra na tensão do solo e na aba; a torção que ele causa na viga não é calculada.");
-    out.notes.push_back("O prédio é calculado com apoios que não cedem; o recalque da sapata não volta para a estrutura.");
+    out.notes.push_back("O recalque da sapata só volta para os esforços do prédio com \"Prédio e fundação juntos\" ligado em Considerações.");
     return out;
 }
 
 bool ribFails(const FootingDesign& d) { return d.tau > d.tauLimit || !d.beam || !d.beam->ok(); }
+}
+
+std::vector<double> stripFlexibility(const StructuralModel& m, const Footing& f, const Layout& plan) {
+    if (plan.pillars.size() < 2) return {};
+    const Basis basis = basisOf(m, f, plan, f.subgrade > 0 ? f.subgrade : estimatedSubgrade(f.soil));
+    const auto along = elastic::beamFlexibility(basis.ts, basis.ei, basis.line, basis.columns);
+    // Torção de Saint-Venant do T: a viga inteira e as abas, cada retângulo com a sua.
+    const auto& material = m.materials().at(f.material);
+    const auto twist = [](double a, double b) {
+        const double l = std::max(a, b), s = std::min(a, b);
+        return l * s * s * s * (1.0 / 3 - 0.21 * s / l * (1 - std::pow(s / l, 4) / 12));
+    };
+    const double shear = (material.e > 0 ? material.e : 25e9) / 2 / (1 + (material.poisson > 0 ? material.poisson : 0.2));
+    const double wing = (basis.width - f.beamWidth) / 2;
+    const double gj = shear * (twist(f.beamWidth, f.beamHeight) + (wing > 0.01 ? 2 * twist(wing, f.h) : 0));
+    const auto across = elastic::twistFlexibility(basis.ts, gj, basis.line * basis.width * basis.width / 12, basis.columns);
+    const std::size_t n = plan.pillars.size();
+    if (along.size() != 4 * n * n || across.size() != n * n) return {};
+    std::vector<double> out(9 * n * n, 0);
+    const std::size_t tilt = plan.alongX ? 1 : 2, roll = plan.alongX ? 2 : 1;  // linha da inclinação ao longo e de lado
+    for (std::size_t r = 0; r < n; ++r)
+        for (std::size_t c = 0; c < n; ++c) {
+            const auto put = [&](std::size_t row, std::size_t column, double v) { out[(3 * r + row) * 3 * n + 3 * c + column] = v; };
+            put(0, 0, along[2 * r * 2 * n + 2 * c]), put(0, tilt, along[2 * r * 2 * n + 2 * c + 1]);
+            put(tilt, 0, along[(2 * r + 1) * 2 * n + 2 * c]), put(tilt, tilt, along[(2 * r + 1) * 2 * n + 2 * c + 1]);
+            put(roll, roll, across[r * n + c]);
+        }
+    return out;
 }
 
 FootingDesign designStrip(const StructuralModel& m, const Footing& f, const Loads& loads) { return design(m, f, loads, false); }

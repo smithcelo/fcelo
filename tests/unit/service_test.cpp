@@ -56,7 +56,7 @@ bool mentions(const std::vector<std::string>& list, const char* piece) {
 }
 
 // Prédio de nx x ny vãos, pilares 20x50 num lado e 50x50 no outro (assimétrico).
-model::StructuralModel building(int nx, int ny, int nz, double live = 1500) {
+model::StructuralModel regular(int nx, int ny, int nz, double live = 1500) {
     model::StructuralModel m;
     const int c25 = preset(m, "C25"), thin = rectangle(m, 0.2, 0.4), thick = rectangle(m, 0.6, 0.6),
               girder = rectangle(m, 0.15, 0.5);
@@ -226,7 +226,7 @@ TEST(Service, CrackLimitAddsSteelOrSaysWhyNot) {
 }
 
 TEST(Diaphragm, FloorMovesAsARigidBodyAndEquilibriumHolds) {
-    auto m = building(3, 2, 2);
+    auto m = regular(3, 2, 2);
     ASSERT_EQ(slabs::diaphragms(m).size(), 2u);
     ASSERT_EQ(slabs::diaphragms(m)[0].size(), 12u);
     // Força para +X num só pórtico, no topo.
@@ -273,7 +273,7 @@ TEST(Diaphragm, FloorMovesAsARigidBodyAndEquilibriumHolds) {
 
 // Conferência com outro modelo: barras de contravento quase indeformáveis no plano do piso.
 TEST(Diaphragm, MatchesVeryStiffBracingInThePlaneOfTheFloor) {
-    auto m = building(1, 1, 1);
+    auto m = regular(1, 1, 1);
     model::Load push{0, model::LoadType::PointForce, 30e3};
     push.direction = model::LoadDirection::X;
     ASSERT_FALSE(m.addLoadOnNode(push, *m.nodeAtPoint({0, 4, 3})));
@@ -321,7 +321,7 @@ TEST(Diaphragm, MatchesVeryStiffBracingInThePlaneOfTheFloor) {
 }
 
 TEST(Diaphragm, SecondOrderAndVibrationUseIt) {
-    auto m = building(2, 1, 3);
+    auto m = regular(2, 1, 3);
     solver::Options o;
     o.type = solver::AnalysisType::PDelta;
     o.diaphragm = true;
@@ -344,7 +344,7 @@ TEST(Diaphragm, SecondOrderAndVibrationUseIt) {
 }
 
 TEST(Combinations, SharedStiffnessGivesTheSameNumbers) {
-    auto m = building(2, 1, 2);
+    auto m = regular(2, 1, 2);
     model::Load wind{0, model::LoadType::PointForce, 8e3};
     wind.direction = model::LoadDirection::Depth;
     wind.action = model::Action::WindYPlus;
@@ -409,7 +409,7 @@ TEST(Combinations, AlternatingLiveLoadRaisesTheSpanMoment) {
 }
 
 TEST(Combinations, SlabPatternsAndTheReminderOfTheNorm) {
-    auto m = building(3, 1, 2, 1500);
+    auto m = regular(3, 1, 2, 1500);
     EXPECT_TRUE(solver::needAlternation(m, true).empty());
     solver::Options o;
     o.selfWeight = true;

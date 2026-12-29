@@ -22,8 +22,12 @@ struct Combination {
     LimitState state = LimitState::Ultimate;
     int number = 0;        // dentro do seu estado limite, a partir de 1
     ActionFactors factors{};
+    double temperature = 0;  // fator do aquecimento (+) ou do resfriamento (−)
+    double shrinkage = 0;    // fator da retração
     int pattern = 0;       // 0 = sobrecarga em tudo; senão, Combined::patterns[pattern − 1]
     std::string arrangement;  // o nome do arranjo
+    bool imposed() const { return temperature != 0 || shrinkage != 0; }
+    Strain strain(const StrainOptions& o) const;  // o alongamento que ela impõe
     std::string name() const;     // "ELU 3", "ELS-QP 1"...
     std::string formula() const;  // "1,4 G + 1,4 Q + 0,84 W+X"
 };
@@ -46,10 +50,12 @@ struct Expanded;  // core/solver/Expanded.h
 std::vector<Pattern> patternsFor(const model::StructuralModel& original, const Expanded& expanded);
 
 // As combinações que essas ações pedem, sem repetição. Os arranjos entram nas
-// últimas sem vento.
+// últimas sem vento. Com temperatura e retração, cada última se repete com o piso encurtando
+// (retração e resfriamento) e alongando (aquecimento), depois de todas as outras.
 std::vector<Combination> combinationsFor(const std::array<bool, model::kActions>& present,
                                          const CombinationOptions& options,
-                                         const std::vector<Pattern>& patterns = {});
+                                         const std::vector<Pattern>& patterns = {},
+                                         const StrainOptions& strain = {});
 // Lajes em que a NBR 6118 (14.6.6.3) não dispensa a alternância: sobrecarga acima de
 // 5 kN/m² ou de metade da carga total.
 std::vector<int> needAlternation(const model::StructuralModel& m, bool selfWeight);

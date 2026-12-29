@@ -348,6 +348,8 @@ public:
     bool loadShown(const model::Load& load) const;
     // Cálculo das lajes do modelo atual, guardado até o modelo mudar.
     const std::vector<slabs::SlabDesign>& slabDesigns() const;
+    // O que o vento faz nas lajes lisas, com elas no pórtico; vazio antes de calcular.
+    std::vector<slabs::Swing> slabSwings() const;
     // Preenchido pelo cálculo quando as cargas passam da crítica de flambagem.
     const std::optional<solver::Stability>& overload() const { return overload_; }
 

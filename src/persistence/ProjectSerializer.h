@@ -39,6 +39,9 @@ inline constexpr int kFormatMajorRafts = 14;
 inline constexpr int kFormatMajorShapes = 15;
 // Solo ignorado com kv informado: versões anteriores pendurariam o prédio em molas.
 inline constexpr int kFormatMajorSoil = 16;
+// Radier e sapata corrida no prédio, laje lisa contra o vento, temperatura e retração: versões anteriores
+// calculariam sem eles.
+inline constexpr int kFormatMajorTogether = 17;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 40;
 

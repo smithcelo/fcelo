@@ -243,7 +243,8 @@ void CombinationDialog::refresh() {
     table_->setEnabled(options->enabled);
     alternate_->setEnabled(options->enabled);
     const auto list = solver::combinationsFor(present_, *options,
-                                              options->alternate ? patterns_ : std::vector<solver::Pattern>{});
+                                              options->alternate ? patterns_ : std::vector<solver::Pattern>{},
+                                              document_->analysisOptions().strain);
     for (const auto& c : list) {
         const int row = table_->rowCount();
         table_->insertRow(row);
@@ -254,6 +255,7 @@ void CombinationDialog::refresh() {
     for (int i = 0; i < model::kActions; ++i)
         if (present_[static_cast<std::size_t>(i)])
             names << QString::fromUtf8(solver::actionSymbol(static_cast<model::Action>(i)));
+    if (document_->analysisOptions().strain.enabled) names << tr("temperatura (T)") << tr("retração (R)");
     error_->setText(names.isEmpty()
                         ? tr("Ainda não há cargas. A natureza de cada carga é escolhida ao criá-la ou no painel.")
                         : tr("%1 combinações com as ações do projeto: %2. A natureza de cada carga está no painel "

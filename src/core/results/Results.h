@@ -43,6 +43,7 @@ struct Piece {
     double m0 = 0;                  // momento fletor em s0
     double u0 = 0, w0 = 0, th0 = 0; // deslocamentos locais e rotação em s0
     double ea = 1, ei = 1;
+    double strain = 0;              // alongamento livre (temperatura, retração)
     // Análises não lineares e modos de flambagem: polinômios dados diretamente,
     // na ordem de Quantity.
     std::optional<std::array<std::array<double, 6>, 6>> fitted;

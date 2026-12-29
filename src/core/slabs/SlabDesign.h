@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Params.h"
 #include "core/slabs/Floor.h"
+#include "core/slabs/FlatFrame.h"
 #include "core/slabs/Plate.h"
 #include "core/slabs/Punching.h"
 #include "core/slabs/Ribs.h"
@@ -90,6 +91,7 @@ struct SlabDesign {
     double cracking = 1;                // Ic / Ieq
     double creep = 1.32;                // αf
     double deflection = 0, limit = 0;   // total e l/250
+    bool swayed = false;                // já soma os momentos do vento, com a laje no pórtico
     double camber = 0;                  // contraflecha que conta, até l/350
     double net() const { return deflection - camber; }
     double reaction = 0;                // N levados às vigas
@@ -147,5 +149,6 @@ SlabSteel chooseColumnBars(SlabSteel s, double forced, double h);
 const std::vector<double>& slabDiameters();
 // Todas as lajes do modelo, na ordem do número. selfWeight como no cálculo da estrutura.
 std::vector<SlabDesign> designSlabs(const model::StructuralModel& m, bool selfWeight, double gammaG = 1.4,
-                                    double gammaQ = 1.4, const MeshOptions& mesh = {});
+                                    double gammaQ = 1.4, const MeshOptions& mesh = {},
+                                    const std::vector<Swing>& swings = {});
 }
