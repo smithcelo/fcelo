@@ -23,6 +23,19 @@ using namespace viga::ui;
 using viga::model::Point3;
 
 namespace {
+// Os eventos vão direto ao desenho. QTest move também o cursor da tela, que nos testes tem 800 × 800: num
+// desenho mais à direita ou mais embaixo, o ponto seria outro.
+void send(QWidget* widget, QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons held, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+    QMouseEvent event(type, at, widget->mapToGlobal(at), button, held, keys);
+    QApplication::sendEvent(widget, &event);
+}
+void move(QWidget* widget, QPoint at) { send(widget, QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton); }
+void press(QWidget* widget, QPoint at, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+    move(widget, at);
+    send(widget, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton, keys);
+    send(widget, QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton, keys);
+}
+
 struct Screen {
     MainWindow w{"inexistente"};
     Screen() {
@@ -54,7 +67,7 @@ struct Screen {
     }
     void click(Point3 at) {
         QApplication::processEvents();  // o painel pode ter acabado de redimensionar a vista
-        QTest::mouseClick(&view(), Qt::LeftButton, Qt::NoModifier, view().screenOf(at).toPoint());
+        press(&view(), view().screenOf(at).toPoint());
     }
     // Nó mais novo.
     Point3 last() { return doc().model().point3d(doc().model().nodes().rbegin()->first); }
@@ -157,7 +170,7 @@ TEST(View3dUi, ObjectSnapCatchesNodesAndBarsAtAnyHeight) {
     expectNear(*s.view().start(), {0, 0, 2});
     // A cota inicial acompanha o ponto pego.
     EXPECT_DOUBLE_EQ(*s.view().lock(Canvas3D::Z), 2);
-    QTest::mouseMove(&s.view(), s.view().screenOf({5, 0, 3}).toPoint());
+    move(&s.view(), s.view().screenOf({5, 0, 3}).toPoint());
     const auto at = s.view().current();
     ASSERT_TRUE(at && at->ok);
     EXPECT_EQ(at->node, 3);
@@ -226,7 +239,7 @@ TEST(View3dUi, MouseTurnsABarOfFixedLengthAroundItsStart) {
     s.click({0, 0, 0});
     ASSERT_TRUE(s.view().start());
     s.view().setLock(Canvas3D::Length, 3);
-    QTest::mouseMove(&s.view(), s.view().screenOf({5, 0.2, 0}).toPoint());
+    move(&s.view(), s.view().screenOf({5, 0.2, 0}).toPoint());
     const auto at = s.view().current();
     ASSERT_TRUE(at && at->ok);
     expectNear(at->point, {3, 0, 0}, 1e-9);  // de 15 em 15 graus
@@ -490,7 +503,7 @@ TEST(View3dUi, LoadsCanBeSelectedInTheViewAndAppliedToSelectedBars) {
     for (const auto& [id, box] : s.view().loadAreas())
         if (id == 3) area = box;
     ASSERT_FALSE(area.isEmpty());
-    QTest::mouseClick(&s.view(), Qt::LeftButton, Qt::NoModifier, area.center().toPoint());
+    press(&s.view(), area.center().toPoint());
     ASSERT_EQ(s.doc().selectedLoads(), QSet<int>{3});
     s.action("actionDelete");
     EXPECT_EQ(s.doc().model().loads().size(), 2u);
