@@ -19,6 +19,7 @@ struct SheetData {
     const std::vector<slabs::SlabDesign>* slabs = nullptr;
     const std::map<int, foundations::FootingDesign>* footings = nullptr;
     const std::vector<stairs::StairDesign>* stairs = nullptr;
+    const std::vector<works::WorkDesign>* works = nullptr;  // muros, reservatórios e consolos
     const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
     // Força normal de serviço no pé de cada pilar, por nó: a maior e a menor (N), para a locação.
     const std::map<int, std::array<double, 2>>* feet = nullptr;
@@ -35,4 +36,6 @@ std::vector<Drawing> raftDrawings(const model::StructuralModel& m, const foundat
 Drawing stripDrawing(const model::StructuralModel& m, const foundations::FootingDesign& design, const std::vector<concrete::Piece>& pieces);
 // Planta, cortes e barras de uma escada, nas mesmas unidades das pranchas.
 Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<concrete::Piece>& pieces, double stock);
+// Cortes, plantas e barras de um muro, reservatório ou consolo.
+Drawing workDrawing(const works::WorkDesign& design, const std::vector<concrete::Piece>& pieces, double stock);
 }

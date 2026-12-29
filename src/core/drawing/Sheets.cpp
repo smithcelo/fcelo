@@ -1,5 +1,7 @@
 #include "core/drawing/Sheets.h"
 
+#include "core/works/Fields.h"
+
 #include "core/drawing/Location.h"
 #include "core/drawing/Nodes.h"
 #include "core/drawing/Pen.h"
@@ -1262,6 +1264,22 @@ void bent(Drawing& out, const std::vector<stairs::Point2>& path, Point origin, c
     write(out, {left, low - mm(3.6)}, text, kSmall);
 }
 
+// O mesmo em 1:50, com as medidas de shape.
+void bentAs(Drawing& out, const std::vector<stairs::Point2>& path, Point origin, const std::vector<works::Point>& shape) {
+    Path bar{Layer::Steel, {}, false, false};
+    for (const auto& q : path) bar.points.push_back({origin.x + cm(q.x) * kZoom, origin.y + cm(q.z) * kZoom});
+    for (std::size_t i = 1; i < bar.points.size(); ++i) {
+        const Point a = bar.points[i - 1], b = bar.points[i];
+        const double length = std::hypot(shape[i].x - shape[i - 1].x, shape[i].y - shape[i - 1].y);
+        if (length < 0.02) continue;
+        const Point middle{(a.x + b.x) / 2, (a.y + b.y) / 2};
+        if (std::abs(b.y - a.y) > std::abs(b.x - a.x)) write(out, {middle.x + (i == 1 ? -mm(0.8) : mm(2.8)), middle.y}, centimetres(length), kSmall, Align::Center, 90, Layer::Dimension);
+        // Trecho curto na ponta de baixo: o número vai por fora, longe do da perna.
+        else write(out, {middle.x, middle.y + (i == 1 && std::abs(b.x - a.x) < mm(6) ? -mm(2.6) : mm(0.8))}, centimetres(length), kSmall, Align::Center, 0, Layer::Dimension);
+    }
+    out.paths.push_back(std::move(bar));
+}
+
 Drawing stairPlan(const stairs::StairDesign& d) {
     Drawing out;
     double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30;
@@ -1568,6 +1586,133 @@ Drawing stairDrawing(const stairs::StairDesign& design, const std::vector<Piece>
     return out;
 }
 
+// ---------------------------------------------------------------- muros, reservatórios e consolos
+
+Drawing workDrawing(const works::WorkDesign& d, const std::vector<Piece>& pieces, double stock) {
+    Drawing out;
+    if (!d.errors.empty()) return out;
+    std::vector<const Piece*> own;  // na ordem das barras do cálculo
+    for (const auto& p : pieces)
+        if (p.owner == Owner::Work && p.id == d.id) own.push_back(&p);
+    if (own.size() != d.bars.size()) own.clear();
+    double x = 0;
+    const auto place = [&](const Drawing& part) {
+        const Box box = part.bounds();
+        out.add(part, {x - box.x0, -box.y1});
+        x += box.width() + mm(14);
+    };
+    for (std::size_t i = 0; i < d.views.size(); ++i) {
+        const auto& view = d.views[i];
+        double low = 1e30, high = -1e30, left = 1e30, right = -1e30;
+        for (const auto& line : view.outlines)
+            for (const auto& q : line) low = std::min(low, q.y), high = std::max(high, q.y), left = std::min(left, q.x), right = std::max(right, q.x);
+        // Acima de 6 m, em 1:50 para caber na folha.
+        const double zoom = std::max(right - left, high - low) > 6 ? 1 : kZoom;
+        const auto at = [&](const works::Point& q) { return Point{cm(q.x) * zoom, cm(q.y) * zoom}; };
+        const auto path = [&](Layer layer, const std::vector<works::Point>& points, bool closed, bool dashed) {
+            Path line{layer, {}, closed, dashed};
+            for (const auto& q : points) line.points.push_back(at(q));
+            return line;
+        };
+        Drawing part;
+        for (const auto& line : view.outlines) part.paths.push_back(path(Layer::Concrete, line, true, false));
+        for (const auto& line : view.ground) part.paths.push_back(path(Layer::Axis, line, false, true));
+        for (const auto& line : view.water) part.paths.push_back(path(Layer::Dimension, line, false, true));
+        for (std::size_t k = 0; k < d.bars.size(); ++k) {
+            const auto& bar = d.bars[k];
+            const bool main = bar.view == static_cast<int>(i);
+            if (!main && bar.also != static_cast<int>(i)) continue;
+            const auto& lines = main ? bar.lines : bar.alsoLines;
+            for (const auto& line : lines) part.paths.push_back(path(Layer::Steel, line, false, false));
+            if (main)
+                for (const auto& q : bar.dots) part.circles.push_back({Layer::Steel, at(q), mm(0.4), true});
+            if (own.empty()) continue;
+            // Chamada com o número, para fora do concreto pelo lado mais perto. As vizinhas saem de alturas diferentes.
+            works::Point from;
+            bool upright = false;
+            double longest = 1e9;
+            const double step = 0.22 + 0.11 * static_cast<double>(k % 6);
+            if (!lines.empty()) {
+                const auto& line = lines.front();
+                longest = -1;
+                for (std::size_t j = 1; j < line.size(); ++j) {
+                    const auto &a = line[j - 1], &b = line[j];
+                    const double length = std::hypot(b.x - a.x, b.y - a.y);
+                    if (length <= longest) continue;
+                    longest = length, upright = std::abs(b.y - a.y) > std::abs(b.x - a.x);
+                    from = {a.x + step * (b.x - a.x), a.y + step * (b.y - a.y)};
+                }
+            } else if (main && !bar.dots.empty()) {
+                from = bar.dots[std::min(bar.dots.size() - 1, static_cast<std::size_t>(step * static_cast<double>(bar.dots.size())))];
+                upright = std::abs(bar.dots.back().y - bar.dots.front().y) > std::abs(bar.dots.back().x - bar.dots.front().x);
+            } else {
+                continue;
+            }
+            const auto solid = [&](const works::Point& p) {
+                bool in = false;
+                for (const auto& line : view.outlines)
+                    for (std::size_t a = 0, b = line.size() - 1; a < line.size(); b = a++)
+                        if ((line[a].y > p.y) != (line[b].y > p.y) && p.x < (line[b].x - line[a].x) * (p.y - line[a].y) / (line[b].y - line[a].y) + line[a].x) in = !in;
+                return in;
+            };
+            double way = 0, reach = 1e9;
+            for (double s : {1.0, -1.0}) {
+                double t = 0.01;
+                while (t < 20 && solid(upright ? works::Point{from.x + s * t, from.y} : works::Point{from.x, from.y + s * t})) t += 0.01;
+                if (t < reach - 1e-6) reach = t, way = s;
+            }
+            const double leader = cm(reach) * zoom + mm(1.5) + (longest * zoom < 2 && k % 2 ? mm(2.8) : 0);  // peça pequena: alterna
+            const Point tail = at(from), tip = upright ? Point{tail.x + way * leader, tail.y} : Point{tail.x, tail.y + way * leader};
+            part.line(Layer::Axis, tail, tip);
+            const std::string name = "N" + std::to_string(own[k]->number);
+            if (upright) write(part, {tip.x + way * mm(0.8), tip.y - mm(0.9)}, name, kSmall, way > 0 ? Align::Left : Align::Right);
+            else write(part, {tip.x, tip.y + (way > 0 ? mm(0.8) : -mm(2.6))}, name, kSmall, Align::Center);
+        }
+        for (const auto& s : view.sizes) dimension(part, at(s.a), at(s.b), s.text, s.side);
+        for (const auto& l : view.labels) write(part, at(l.at), l.text, kSmall, Align::Center);
+        const Box box = part.bounds();
+        write(part, {box.x0, box.y1 + mm(4)}, view.title + (zoom > 1 ? " (1:25)" : " (1:50)"), kNormal);
+        place(part);
+    }
+    // As barras soltas, em colunas; as retas só no texto.
+    Drawing list;
+    double y = 0, column = 0, widest = 0;
+    write(list, {0, mm(5)}, "Barras (1:50)", kNormal);
+    for (std::size_t k = 0; k < own.size(); ++k) {
+        const auto& bar = d.bars[k];
+        const Piece& p = *own[k];
+        // Iguais repetem o número: uma linha só, com a soma.
+        int quantity = 0;
+        bool shownBefore = false;
+        for (std::size_t j = 0; j < own.size(); ++j)
+            if (own[j]->number == p.number) quantity += own[j]->quantity, shownBefore = shownBefore || j < k;
+        if (shownBefore) continue;
+        std::string text = "N" + std::to_string(p.number) + " " + std::to_string(quantity) + " " + phi(p.diameter) +
+                           (p.spacing > 0 ? " c/" + centimetres(p.spacing) : std::string()) + " C=" + cutLength(p.length);
+        if (p.length > stock + 1e-9) text += " (emendar, traspasse " + centimetres(p.lap) + ")";
+        double high = 0, low = 0, wide = 0;
+        for (const auto& q : bar.shape) high = std::max(high, q.y), low = std::min(low, q.y), wide = std::max(wide, q.x);
+        const bool shown = bar.shape.size() > 2;
+        const double tall = shown ? cm(high - low) + mm(5) : 0;
+        if (y - tall - mm(12) < -mm(230) && y < 0) y = 0, column += widest + mm(12), widest = 0;
+        y -= tall;
+        if (shown) {
+            std::vector<stairs::Point2> path;
+            double left = 1e30;
+            for (const auto& q : bar.shape) left = std::min(left, q.x);
+            for (const auto& q : bar.shape) path.push_back({(q.x - left) / kZoom, (q.y - low) / kZoom});
+            bentAs(list, path, {column + mm(4), y}, bar.shape);
+            widest = std::max(widest, cm(wide - left) + mm(8));
+        }
+        write(list, {column, y - mm(4)}, text, kSmall);
+        write(list, {column, y - mm(7.5)}, bar.label, kSmall);
+        widest = std::max(widest, mm(1.55) * static_cast<double>(std::max(text.size(), bar.label.size())));
+        y -= mm(12);
+    }
+    if (!own.empty()) place(list);
+    return out;
+}
+
 std::vector<Sheet> reinforcementSheets(const SheetData& data) {
     std::vector<Sheet> out;
     const auto& m = *data.model;
@@ -1745,6 +1890,30 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
             const double left = block.bounds().x0;
             write(block, {left, y}, fckText(d.fck) + ", cobrimento " + centimetres(m.stairs().at(d.id).cover) + " cm" +
                       (group.ids.size() > 1 ? ", cotas da primeira" : ""), kSmall);
+            y += mm(5);
+            const auto lines = wrap(group.names, 60);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {left, y}, lines[i], kTitle);
+            kind.block(block);
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    if (data.works) {
+        Kind kind(data, "ARMAÇÃO DE MUROS, RESERVATÓRIOS E CONSOLOS");
+        const auto of = [&](int id) {
+            return std::find_if(data.works->begin(), data.works->end(), [id](const auto& d) { return d.id == id; });
+        };
+        for (const auto& group : gather(data, Owner::Work, [&](int id, std::ostream& key) {
+                 auto work = m.works().at(id);
+                 key << static_cast<int>(work.kind()) << ' ' << of(id)->fck << ' ' << tenth(work.cover);
+                 for (const auto& field : works::fieldsOf(work))
+                     std::visit([&](auto* value) { key << ' ' << *value; }, field.at);
+             })) {
+            const auto& d = *of(group.ids.front());
+            Drawing block = workDrawing(d, group.pieces, data.stock);
+            double y = block.bounds().y1 + mm(5);
+            const double left = block.bounds().x0;
+            write(block, {left, y}, fckText(d.fck) + ", cobrimento " + centimetres(m.works().at(d.id).cover) + " cm", kSmall);
             y += mm(5);
             const auto lines = wrap(group.names, 60);
             for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {left, y}, lines[i], kTitle);

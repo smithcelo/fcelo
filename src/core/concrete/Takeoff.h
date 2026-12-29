@@ -22,6 +22,7 @@ struct MaterialVolume {
     double volume = 0;  // m³ (barras: área x comprimento entre nós; lajes: área x espessura)
     double mass = 0;    // kg; 0 se o material não tem peso específico
     int stairs = 0;     // escadas com este material
+    int works = 0;      // muros, reservatórios e consolos
 };
 
 struct SteelByDiameter {
@@ -59,11 +60,14 @@ struct Takeoff {
     std::vector<int> footingsFailing;
     double stairVolume = 0, stairSteelMass = 0;
     std::vector<int> stairsFailing;
+    double workVolume = 0, workSteelMass = 0;  // muros, reservatórios e consolos
+    std::vector<std::string> worksFailing;
 };
 
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns = {},
                 const std::vector<slabs::SlabDesign>& floors = {},
                 const std::map<int, foundations::FootingDesign>& footings = {},
-                const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength);
+                const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength,
+                const std::vector<works::WorkDesign>& works = {});
 }

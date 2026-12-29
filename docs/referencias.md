@@ -249,3 +249,21 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
   citada de memória), 0,4%. A tabela 3.5 de Cotran e Hall (Universidade de Illinois, SRS 486, 1980,
   https://core.ac.uk/download/4823123.pdf) dá de 17% a 24% mais rigidez; não se achou o motivo, e ficou o valor menor, que carrega mais os pilares.
 - 0,3 EI para lajes: NBR 6118, 15.7.3. Pórticos equivalentes: 14.7.8.
+
+## Muro de arrimo, reservatório e consolo (0.47.0)
+
+- Empuxo com coesão e água: exercício de classe da disciplina de obras de terra da USP (PEF). Muro de 6,5 m, 27°, 5 kPa: 127,3 kN/m
+  publicados com as pressões arredondadas, 126,0 no programa. Coulomb com φ = δ = 30°: 0,297 nos dois.
+- Muro de 4,10 m, base de 2,50 m: trabalho de Aveiro, UNESP Ilha Solteira, 2022. As pressões no solo (100,3 e 24,3 kPa) saem iguais com a normal e
+  o momento da fonte. A normal e o momento dela não: a fonte usa 1,60 m de terra sobre um talão de 1,50 m e um braço de 1,67 m onde a
+  geometria dá 1,37 m.
+- Coeficientes 2,0 e 1,5 (tombamento e deslizamento): usuais; os da NBR 11682 dependem do nível de segurança do local. Citados de memória.
+- Reservatório, caixa de placas: cubo com pressão uniforme contra a placa engastada de Timoshenko (0,0513 e 0,0231, até 1%) e caixa alta
+  contra o quadro fechado (até 1,5%; 3% no meio do lado curto).
+- Reservatório de duas células do Edifício Capanema: trabalho de conclusão, UTFPR Toledo, https://repositorio.utfpr.edu.br/jspui/handle/1/15762.
+  Momentos por tabelas, com compatibilização à mão: parede e fundo 12,3 e 11,1 kN·m/m (13,5 e 11,5 no programa); parede e parede 11,9
+  (10,1 no programa). Não se ajustou nada: a placa isolada de tabela não gira nas arestas e a caixa gira.
+- Viga-parede: braço de alavanca de 0,6 ℓ até ℓ = h e 0,2 (ℓ + 2h) até ℓ = 2h (CEB, usado em cursos brasileiros). Citado de memória.
+- Consolo, NBR 9062 com a NBR 6118: exemplo publicado da UNESP (b = 19, h = 40, a = 13,5 cm, 107,78 kN, 22 kN, C25), tirante de 1,92 cm² nos
+  dois. Fórmulas também em trabalhos da UFCG, da UTFPR e da UnB. γn = 1,1 de fábrica, citado de memória.
+- Falta de propósito: nenhuma dessas normas foi lida no original; as fórmulas vieram das fontes acima.

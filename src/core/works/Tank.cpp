@@ -153,7 +153,7 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
                 Face& face = g.faces[way][side];
                 face.h = g.h;
                 const std::string where = g.name + ", " + (way ? wall ? "vertical" : "em Y" : wall ? "horizontal" : "em X") + ", " +
-                                          (wall ? side || part == Part::Middle ? "por fora" : "por dentro" : (part == Part::Bottom) == (side == 0) ? "em cima" : "embaixo");
+                                          (wall ? part == Part::Middle ? "nas duas faces" : side ? "por fora" : "por dentro" : (part == Part::Bottom) == (side == 0) ? "em cima" : "embaixo");
                 if (!std::isfinite(need.field) || !std::isfinite(need.edge)) {
                     out.failures.push_back(where + ": momento alto demais para a espessura. Aumente-a.");
                     continue;
@@ -197,6 +197,7 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
         const double d = g.h - c.cover - 0.005, ratio = std::max(g.faces[0][0].mesh.area, g.faces[1][0].mesh.area) / d;
         out.checks.push_back({g.name + ", cortante sem estribos", "kN/m", gamma * g.shear / 1e3, slabs::plainShear(p, d, ratio) / 1e3, false, 1});
         const auto text = [&](std::size_t way) {
+            if (part == Part::Middle) return number(g.needs[way][0].most / 1e3, 1) + " (nas duas faces)" + (g.pull[way] > 100 ? ", com tração de " + number(g.pull[way] / 1e3, 1) + " kN/m" : "");
             return number(g.needs[way][0].most / 1e3, 1) + " (" + (wall ? "por dentro" : part == Part::Bottom ? "em cima" : "embaixo") + ") e " +
                    number(g.needs[way][1].most / 1e3, 1) + (g.pull[way] > 100 ? ", com tração de " + number(g.pull[way] / 1e3, 1) + " kN/m" : "");
         };
@@ -259,8 +260,11 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
         }
         // Dois pilares por parede de ponta e, com duas células, mais dois no meio.
         const double total = out.dead + out.live;
-        if (t.cells == 2 && t.middlePillars) out.facts.push_back({"Carga nos pilares", "ver o relatório de cargas: " + number(total / 1e3, 0) + " kN no total"});
-        else out.facts.push_back({"Carga em cada pilar", number(total / 4 / 1e3, 0) + " kN (" + number(out.dead / 4 / 1e3, 0) + " permanentes e " + number(out.live / 4 / 1e3, 0) + " de água e sobrecarga)"});
+        if (t.cells == 2 && t.middlePillars) {
+            // Paredes por comprimento, o resto por área; a continuidade das paredes puxaria até 25% a mais para o meio.
+            const double walls = c.weight * t.wall * t.height, corner = (total - walls * (4 * r.a + 3 * r.b)) / 8 + walls * (r.a + r.b) / 2;
+            out.facts.push_back({"Carga em cada pilar", number(corner / 1e3, 0) + " kN nos cantos e " + number((total / 2 - 2 * corner) / 1e3, 0) + " kN nos do meio"});
+        } else out.facts.push_back({"Carga em cada pilar", number(total / 4 / 1e3, 0) + " kN (" + number(out.dead / 4 / 1e3, 0) + " permanentes e " + number(out.live / 4 / 1e3, 0) + " de água e sobrecarga)"});
     } else {
         double most = 0, lowest = 1e30;
         for (std::size_t q = 0; q < r.cases.size(); ++q)
@@ -287,16 +291,16 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
         const double level = t.place == 2 ? t.buried : 0;
         cut.ground.push_back({{-0.6, level}, {0, level}}), cut.ground.push_back({{wy, level}, {wy + 0.6, level}});
     }
-    cut.sizes = {{{0, -0.15}, {t.wall, -0.15}, centimetres(t.wall)}, {{t.wall, -0.15}, {wy - t.wall, -0.15}, centimetres(t.ly)}, {{wy - t.wall, -0.15}, {wy, -0.15}, centimetres(t.wall)},
-                 {{-0.20, 0}, {-0.20, t.bottom}, centimetres(t.bottom)}, {{-0.20, t.bottom}, {-0.20, outer - lid}, centimetres(t.height)}};
-    if (t.covered) cut.sizes.push_back({{-0.20, outer - lid}, {-0.20, outer}, centimetres(lid)});
+    cut.sizes = {{{0, -0.27}, {t.wall, -0.27}, centimetres(t.wall)}, {{t.wall, -0.27}, {wy - t.wall, -0.27}, centimetres(t.ly)}, {{wy - t.wall, -0.27}, {wy, -0.27}, centimetres(t.wall)},
+                 {{-0.30, 0}, {-0.30, t.bottom}, centimetres(t.bottom)}, {{-0.30, t.bottom}, {-0.30, outer - lid}, centimetres(t.height)}};
+    if (t.covered) cut.sizes.push_back({{-0.30, outer - lid}, {-0.30, outer}, centimetres(lid)});
     above.outlines.push_back({{0, 0}, {wx, 0}, {wx, wy}, {0, wy}});
     for (int cell = 0; cell < t.cells; ++cell) {
         const double x0 = t.wall + cell * (t.lx + t.wall);
         above.outlines.push_back({{x0, t.wall}, {x0 + t.lx, t.wall}, {x0 + t.lx, wy - t.wall}, {x0, wy - t.wall}});
-        above.sizes.push_back({{x0, -0.15}, {x0 + t.lx, -0.15}, centimetres(t.lx)});
+        above.sizes.push_back({{x0, -0.27}, {x0 + t.lx, -0.27}, centimetres(t.lx)});
     }
-    above.sizes.push_back({{0, -0.35}, {wx, -0.35}, centimetres(wx)}), above.sizes.push_back({{-0.15, 0}, {-0.15, wy}, centimetres(wy)});
+    above.sizes.push_back({{0, -0.50}, {wx, -0.50}, centimetres(wx)}), above.sizes.push_back({{-0.27, 0}, {-0.27, wy}, centimetres(wy)});
     out.views = {cut, above};
     if (!out.failures.empty()) {
         finish(out);

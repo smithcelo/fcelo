@@ -25,7 +25,7 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     const double cover = c.cover, area = b.reach * (b.height + b.edge) / 2;
     const double own = area * b.width * c.weight;
     out.dead = b.dead + own, out.live = b.live;
-    const double vertical = b.dead + b.live, sideways = b.horizontal < 0 ? 0.2 * vertical : b.horizontal;
+    const double vertical = b.dead + b.live, sideways = b.share ? 0.2 * vertical : b.horizontal;
     // O peso do consolo, que age mais perto do pilar, entra como se estivesse na força.
     const double vd = b.gammaN * (factors.dead * (b.dead + own) + factors.live * b.live);
     const double hd = b.gammaN * (vertical > 0 ? (factors.dead * b.dead + factors.live * b.live) / vertical : factors.live) * sideways;
@@ -84,7 +84,7 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     }
     const double d = best.d, ratio = a / d, tau = vd / (b.width * d);
     out.facts.push_back({"Força vertical de cálculo", number(vd / 1e3, 1) + " kN (com γn = " + number(b.gammaN, 2) + ")"});
-    out.facts.push_back({"Força horizontal de cálculo", number(hd / 1e3, 1) + " kN" + (b.horizontal < 0 ? " (20% da vertical)" : "")});
+    out.facts.push_back({"Força horizontal de cálculo", number(hd / 1e3, 1) + " kN" + (b.share ? " (20% da vertical)" : "")});
     out.facts.push_back({"Altura útil", centimetres(d) + " cm"});
     out.facts.push_back({"Tipo", ratio > 1 ? "não é consolo" : best.veryShort ? "muito curto (a/d ≤ 0,5): atrito-cisalhamento" : "curto (0,5 < a/d ≤ 1): biela e tirante"});
     out.checks.push_back({"a/d", "", ratio, 1, false, 2});
@@ -134,7 +134,7 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     side.outlines.push_back({{0, -0.35}, {hc, -0.35}, {hc, 0}, {tip, y1 - b.edge}, {tip, y1}, {hc, y1}, {hc, y1 + 0.35}, {0, y1 + 0.35}});
     side.outlines.push_back({{hc + a - b.plate / 2, y1}, {hc + a + b.plate / 2, y1}, {hc + a + b.plate / 2, y1 + 0.015}, {hc + a - b.plate / 2, y1 + 0.015}});
     side.sizes = {{{0, -0.45}, {hc, -0.45}, centimetres(hc)}, {{hc, -0.45}, {tip, -0.45}, centimetres(b.reach)}, {{hc, y1 + 0.12}, {hc + a, y1 + 0.12}, centimetres(a)},
-                  {{tip + 0.10, y1 - b.edge}, {tip + 0.10, y1}, centimetres(b.edge), -1}, {{tip + 0.22, 0}, {tip + 0.22, y1}, centimetres(b.height), -1}};
+                  {{tip + 0.25, y1 - b.edge}, {tip + 0.25, y1}, centimetres(b.edge), -1}, {{tip + 0.37, 0}, {tip + 0.37, y1}, centimetres(b.height), -1}};
     out.views.push_back(side);
     View above;
     above.title = "Vista de cima";
@@ -151,6 +151,7 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
         Bar one;
         one.label = "tirante, laço deitado com as pontas em gancho no pilar", one.diameter = phi, one.count = 1, one.view = 0;
         one.lines = {{{cover + phi / 2, y - hook}, {cover + phi / 2, y}, {end, y}}};
+        one.also = 1, one.alsoLines = {{{cover + phi / 2, inset}, {end, inset}, {end, b.width - inset}, {cover + phi / 2, b.width - inset}}};
         one.length = 2 * (end - cover - phi / 2 + hook) + (b.width - 2 * inset);
         // Solta, em planta: as duas pernas e a volta; os ganchos saem do plano.
         one.shape = {{0, 0}, {end - cover, 0}, {end - cover, b.width - 2 * inset}, {0, b.width - 2 * inset}};
@@ -198,7 +199,7 @@ WorkDesign designCorbel(const Corbel& b, const Concrete& c, const Factors& facto
     out.volume = area * b.width;
     out.form = 2 * area + b.width * (b.edge + std::hypot(b.reach, b.height - b.edge));
     out.notes.push_back("O pilar precisa ser calculado com a força fora do eixo dele: " + centimetres(a + hc / 2) + " cm até o centro do pilar.");
-    if (b.horizontal < 0) out.notes.push_back("Força horizontal de 20% da vertical, por falta de um valor. Com apoio rígido ou soldado ela é maior: informe a de projeto.");
+    if (b.share) out.notes.push_back("Força horizontal de 20% da vertical, por falta de um valor. Com apoio rígido ou soldado ela é maior: informe a de projeto.");
     if (b.joint) out.notes.push_back("Consolo concretado depois do pilar: as barras têm de atravessar a junta já ancoradas, e a junta precisa ser " + std::string(b.joint == 1 ? "rugosa (rugosidade de 5 mm)." : "limpa."));
     if (b.hung) out.notes.push_back("Carga pendurada: a armadura que a suspende até o topo do consolo não está incluída.");
     finish(out);

@@ -4,6 +4,7 @@
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
+#include "core/works/WorkDesign.h"
 
 #include <map>
 #include <string>
@@ -14,15 +15,16 @@
 // Unidades SI.
 namespace viga::concrete {
 
-enum class Owner { Beam, Column, Slab, Footing, Stair };
+enum class Owner { Beam, Column, Slab, Footing, Stair, Work };
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, Hairpin, Starter, SlabBottomX, SlabBottomY, SlabTop,
                     SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, FootingX, FootingY, RaftBottom, RaftTop, RaftBottomExtra, RaftTopExtra, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
-                    StairTop, StairDistribution };
+                    StairTop, StairDistribution, Work };
 
 struct Piece {
     Owner owner = Owner::Beam;
     int id = 0;             // detalhamento, laje, sapata ou escada
     std::string place;      // "V1, V2", "P3", "L2", "S4" ou "ESC1"
+    std::string label;      // muros, reservatórios e consolos: onde a barra vai
     int part = 0;           // pilares e escadas: lance, a partir de 0
     int number = 0;         // N1, N2... dentro da peça; iguais repetem o número
     BarUse use = BarUse::Bottom;
@@ -57,11 +59,14 @@ double lapLength(Params p, double diameter, bool good);
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
                             const std::map<int, foundations::FootingDesign>& footings,
-                            const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength);
+                            const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength,
+                            const std::vector<works::WorkDesign>& works = {});
 // Emendas de uma barra maior que a comercial (stock, em m).
 int splicesOf(double length, double lap, double stock);
 // Só as de uma escada.
 std::vector<Piece> stairPieces(const stairs::StairDesign& design);
+// Só as de um muro, reservatório ou consolo, na ordem das barras dele.
+std::vector<Piece> workPieces(const works::WorkDesign& design);
 // Só as de uma fundação.
 std::vector<Piece> footingPieces(const model::StructuralModel& m, const foundations::FootingDesign& design);
 }

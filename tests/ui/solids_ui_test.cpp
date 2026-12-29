@@ -132,6 +132,7 @@ TEST(SolidsUi, EachKindOfPieceTurnsOnAndOff) {
     s.check("solidBeams");
     s.check("solidFootings");
     s.check("solidStairs");
+    s.check("solidWorks");
     EXPECT_EQ(s.canvas().solids(), 0u);
     EXPECT_FALSE(s.w.findChild<QAction*>("actionSolids")->isChecked());
     // Tirar o tipo do desenho também tira o volume.

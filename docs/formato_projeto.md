@@ -220,3 +220,15 @@ Só passa a 17.0 o projeto com alguma das três ligada: versões anteriores calc
 - `settings.analysis.slabFrames`: laje lisa no pórtico. Ausente = falso.
 - `settings.analysis.strain`: `enabled`, `rise` e `fall` (°C), `expansion` (por °C), `shrinkage` (m/m, positivo
   encurta), `gamma`, `psi0`, `psi1` e `psi2`. Ausente = desligada, com os valores de fábrica.
+
+## Muros de arrimo, reservatórios e consolos (18.0)
+
+Só passa a 18.0 o projeto que tem alguma dessas peças: versões anteriores as perderiam, e as cargas delas também.
+
+- `works[]`: `id`, `kind` ("wall", "tank" ou "corbel"), `node` (nó de referência; 0 = nenhum), `dx`, `dy`, `dz` (m, do nó
+  ou da origem), `direction` (0 = +X, 1 = +Y, 2 = −X, 3 = −Y), `material`, `cover` (m), `toBuilding` (a carga vai para o
+  prédio) e `data`.
+- `data`: os campos de `RetainingWall`, `Tank` ou `Corbel` em `src/core/works/Work.h`, com o mesmo nome, em unidades SI e
+  ângulos em graus. Campo ausente = valor de fábrica.
+- Origem: no muro, o fundo da base, na ponta, no começo dele; no reservatório, o canto do fundo, no eixo das paredes; no
+  consolo, o centro do pilar, no topo do consolo.

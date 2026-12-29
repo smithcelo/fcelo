@@ -34,6 +34,8 @@ struct Bar {
     int view = -1;                   // vista em que aparece
     std::vector<std::vector<Point>> lines;  // nela, ao comprido
     std::vector<Point> dots;                // nela, de topo
+    int also = -1;                          // outra vista em que aparece
+    std::vector<std::vector<Point>> alsoLines;
     double mass() const;
 };
 
@@ -70,6 +72,7 @@ struct WorkDesign {
 
 struct Factors {
     double dead = 1.4, live = 1.4;
+    bool operator==(const Factors&) const = default;
 };
 
 WorkDesign designWork(const model::StructuralModel& m, const model::Work& work, const Factors& factors = {});
@@ -86,5 +89,7 @@ WorkDesign designCorbel(const model::Corbel& b, const Concrete& c, const Factors
 // As medidas mais baratas que atendem; mantém solo, cargas, altura e o que mais é dado.
 bool suggestWall(model::RetainingWall& w, const Concrete& c, const Factors& factors = {});
 bool suggestTank(model::Tank& t, const Concrete& c, const Factors& factors = {});
+// A que servir à peça; o concreto sai do modelo.
+bool suggestWork(const model::StructuralModel& m, model::Work& work, const Factors& factors = {});
 bool suggestCorbel(model::Corbel& b, const Concrete& c, const Factors& factors = {});
 }

@@ -3,6 +3,7 @@
 #include "core/solver/Spatial.h"
 #include "core/slabs/Slabs.h"
 #include "core/stairs/Stairs.h"
+#include "core/works/Building.h"
 
 #include "core/results/Results.h"
 #include "core/sections/Shapes.h"
@@ -1492,7 +1493,13 @@ Vibration vibrateLoaded(const StructuralModel& m, const VibrationSettings& setti
 
 Vibration vibrate(const StructuralModel& m, const VibrationSettings& settings) {
     Vibration out;
-    // Lajes, escadas e elevadores entram como cargas (e, portanto, massa) nas vigas.
+    // Lajes, escadas e elevadores entram como cargas (e, portanto, massa) nas vigas; reservatórios e consolos, nos pilares.
+    if (works::loadsBuilding(m)) {
+        StructuralModel with = m;
+        const auto poured = works::pour(with, m, true);
+        out.errors = poured.errors;
+        return poured.errors.empty() ? vibrate(with, settings) : out;
+    }
     if (stairs::any(m)) {
         const stairs::Floors floor = stairs::pour(m, true, {settings.slabMesh, settings.torsionStiffness, false});
         if (!floor.errors.empty()) {

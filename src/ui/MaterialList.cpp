@@ -117,7 +117,7 @@ std::vector<std::string> gradesOf(const Bill& bill, BillKind kind) {
     return out;
 }
 constexpr BillKind kKinds[] = {BillKind::Concrete, BillKind::Steel, BillKind::Masonry, BillKind::Form, BillKind::Other};
-constexpr BillPart kParts[] = {BillPart::Slabs, BillPart::Beams, BillPart::Columns, BillPart::Foundations, BillPart::Stairs, BillPart::Walls};
+constexpr BillPart kParts[] = {BillPart::Slabs, BillPart::Beams, BillPart::Columns, BillPart::Foundations, BillPart::Stairs, BillPart::Works, BillPart::Walls};
 
 // O que a lista não cobre, para ninguém confundir o total com o da obra inteira.
 QStringList warnings(const Document& doc, const Bill& bill) {
@@ -129,6 +129,7 @@ QStringList warnings(const Document& doc, const Bill& bill) {
     for (int id : t.slabsFailing) missing << QString("L%1").arg(id);
     for (int id : t.footingsFailing) missing << QString::fromStdString(foundations::nameOf(m.footings().at(id)));
     for (int id : t.stairsFailing) missing << QString("ESC%1").arg(id);
+    for (const auto& name : t.worksFailing) missing << QString::fromStdString(name);
     if (!missing.isEmpty()) out << "Falta o aço das peças que não atendem ou não foram calculadas: " + missing.join("; ") + ".";
     if (t.undetailedBeams + t.columns)
         out << QString("Falta o aço de %1 barra(s) sem detalhamento: aperte F6 para detalhar todas.").arg(t.undetailedBeams + t.columns);
@@ -173,7 +174,7 @@ QString priceBasis(const Document& doc, const Bill& bill) {
 
 Bill materialBill(const Document& doc) {
     const auto t = doc.takeoff();
-    return concrete::billOf(doc.model(), t, doc.cutting(t), doc.purchase(), doc.slabDesigns(), doc.footingDesigns(), doc.stairDesigns());
+    return concrete::billOf(doc.model(), t, doc.cutting(t), doc.purchase(), doc.slabDesigns(), doc.footingDesigns(), doc.stairDesigns(), doc.workDesigns());
 }
 
 std::string materialsXlsx(const Document& doc) {
@@ -499,7 +500,7 @@ QString materialsHtml(const Document& doc) {
 }
 
 QString budgetHtml(const Document& doc) {
-    if (doc.model().elements().empty()) return {};
+    if (doc.model().elements().empty() && doc.model().works().empty()) return {};
     const Bill bill = materialBill(doc);
     if (bill.items.empty()) return {};
     QString out = "<h3>Pré-orçamento: R$ " + money(bill.total) + "</h3><p>" + priceBasis(doc, bill) +

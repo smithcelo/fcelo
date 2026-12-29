@@ -174,7 +174,8 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
                                                                 {"solidColumns", tr("Pilares"), Canvas3D::SolidColumns},
                                                                 {"solidSlabs", tr("Lajes"), Canvas3D::SolidSlabs},
                                                                 {"solidFootings", tr("Sapatas"), Canvas3D::SolidFootings},
-                                                                {"solidStairs", tr("Escadas"), Canvas3D::SolidStairs}};
+                                                                {"solidStairs", tr("Escadas"), Canvas3D::SolidStairs},
+                                                                {"solidWorks", tr("Muros e outros"), Canvas3D::SolidWorks}};
     for (const auto& [name, text, bit] : parts) {
         auto* box = new QCheckBox(text);
         box->setObjectName(name);

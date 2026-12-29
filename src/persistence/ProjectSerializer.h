@@ -42,6 +42,8 @@ inline constexpr int kFormatMajorSoil = 16;
 // Radier e sapata corrida no prédio, laje lisa contra o vento, temperatura e retração: versões anteriores
 // calculariam sem eles.
 inline constexpr int kFormatMajorTogether = 17;
+// Muros de arrimo, reservatórios e consolos: versões anteriores perderiam as peças e as cargas delas.
+inline constexpr int kFormatMajorWorks = 18;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 40;
 

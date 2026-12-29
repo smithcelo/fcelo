@@ -14,6 +14,7 @@
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
+#include "core/works/WorkDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 #include "persistence/ProjectSerializer.h"
@@ -75,6 +76,8 @@ public:
     // Escadas e elevadores andam juntos: os elevadores com o número negativo.
     const QSet<int>& selectedStairs() const { return stairs_; }
     void selectStairs(const QSet<int>& ids);
+    const QSet<int>& selectedWorks() const { return works_; }
+    void selectWorks(const QSet<int>& ids);
 
     // Devolvem false e emitem message() quando a operação é recusada.
     bool addNode(double x, double y = 0);
@@ -250,17 +253,26 @@ public:
     bool removeStairs(const QSet<int>& ids);  // elevadores: números negativos
     const std::vector<stairs::StairDesign>& stairDesigns() const;
     const std::vector<stairs::ElevatorCheck>& elevatorChecks() const;
+    // Muros de arrimo, reservatórios e consolos. Com id 0, cria.
+    bool putWork(model::Work work, int* created = nullptr);
+    bool removeWorks(const QSet<int>& ids);
+    const std::vector<works::WorkDesign>& workDesigns() const;
+    // Como ficaria a peça, sem gravar nada no projeto.
+    works::WorkDesign tryWork(model::Work work) const;
+    // As menores medidas que atendem; falso se nenhuma atende.
+    bool suggestWork(model::Work& work) const;
     // Grupos de exibição. Ocultar não muda o cálculo; o que está oculto também não é
     // selecionado. A visibilidade não é gravada no projeto. Uma peça pode estar em vários grupos:
     // some se algum deles estiver oculto. O que não tem grupo fica no padrão do seu tipo, com
     // estes números negativos.
-    static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5, kStairs = -6;
+    static constexpr int kBeams = -1, kColumns = -2, kBraces = -3, kSlabs = -4, kFootings = -5, kStairs = -6, kWorks = -7;
     int kindOf(int element) const;                 // viga, pilar ou inclinada
     // Um conjunto de peças com nome: os do usuário e os que o programa mantém sozinho, por tipo,
     // por pavimento e por seção.
     struct Pieces {
         QSet<int> bars, slabs, footings, stairs;  // escadas; poços com número negativo
-        qsizetype count() const { return bars.size() + slabs.size() + footings.size() + stairs.size(); }
+        QSet<int> works;                          // muros, reservatórios e consolos
+        qsizetype count() const { return bars.size() + slabs.size() + footings.size() + stairs.size() + works.size(); }
     };
     enum class Family { Kind, Floor, Section, Own };
     struct GroupView {
@@ -309,6 +321,7 @@ public:
     bool nodeShown(int id) const;  // tem alguma barra visível, ou nenhuma barra
     bool slabShown(const model::Slab& slab) const;
     bool footingShown(const model::Footing& footing) const;
+    bool workShown(int id) const;
     bool stairShown(int id) const;  // escada; poço de elevador com número negativo
     // Plantas de arquitetura em DXF, atrás do desenho 3D. Só referência: não mudam o cálculo.
     struct UnderlayPlan {
@@ -450,6 +463,14 @@ private:
     mutable std::optional<std::vector<slabs::SlabDesign>> floors_;
     mutable std::optional<std::vector<stairs::StairDesign>> stairDesigns_;
     mutable std::optional<std::vector<stairs::ElevatorCheck>> elevatorChecks_;
+    struct KeptWorks {
+        std::map<int, model::Work> works;
+        std::map<int, model::Material> materials;
+        works::Factors factors;
+        std::vector<works::WorkDesign> designs;
+    };
+    mutable std::optional<KeptWorks> workDesigns_;
+    works::Factors workFactors() const;
     void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;
     // Com o outro pilar da associada ou da divisa e o alívio das vigas de equilíbrio.
@@ -470,7 +491,7 @@ private:
     mutable std::optional<std::vector<GroupView>> views_;
     mutable std::optional<QSet<int>> shownNodes_;  // só com algum grupo oculto
     QUndoStack undo_;
-    QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_, stairs_;
+    QSet<int> nodes_, elements_, loads_, supports_, slabs_, footings_, stairs_, works_;
     QString path_;
     bool settingsModified_ = false;
     mutable std::vector<concrete::CutGroup> cuts_;

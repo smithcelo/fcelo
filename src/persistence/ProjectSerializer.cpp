@@ -1,5 +1,7 @@
 #include "persistence/ProjectSerializer.h"
 
+#include "core/works/Fields.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -78,7 +80,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorTogether)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorWorks)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -362,6 +364,20 @@ Project fromJson(const std::string& text) {
             readGroups(e, s, p.model);
             if (!p.model.insertElevator(e)) throw std::runtime_error("Elevador inválido ou repetido.");
         }
+        for (const auto& s : j.value("works", Json::array())) {
+            model::Work w;
+            const std::string kind = s.at("kind");
+            if (kind == "wall") w.data = model::RetainingWall{};
+            else if (kind == "tank") w.data = model::Tank{};
+            else if (kind == "corbel") w.data = model::Corbel{};
+            else throw std::runtime_error("Peça desconhecida no arquivo: " + kind + ".");
+            w.id = s.at("id"), w.node = s.value("node", 0), w.material = s.at("material"), w.cover = s.value("cover", w.cover);
+            w.dx = s.value("dx", 0.0), w.dy = s.value("dy", 0.0), w.dz = s.value("dz", 0.0), w.direction = s.value("direction", 0);
+            w.toBuilding = s.value("toBuilding", true);
+            const Json& data = s.at("data");
+            for (auto& field : works::fieldsOf(w)) std::visit([&](auto* at) { *at = data.value(field.key, *at); }, field.at);
+            if (!p.model.insertWork(w)) throw std::runtime_error("Muro, reservatório ou consolo inválido ou repetido.");
+        }
         for (const auto& d : j.value("details", Json::array())) {
             concrete::BeamDetail detail{d.at("id"), d.at("elements").get<std::vector<int>>(), {}};
             concrete::Params& params = detail.params;
@@ -442,7 +458,9 @@ std::string toJson(const Project& p) {
                         std::any_of(p.model.footings().begin(), p.model.footings().end(), [](const auto& f) { return f.second.sloped; });
     const bool ignored = !p.analysis.soil && sprung(p.model);
     const bool together = p.analysis.soilShared || p.analysis.slabFrames || p.analysis.strain.enabled;
-    const int major = together     ? kFormatMajorTogether
+    const bool works = !p.model.works().empty();
+    const int major = works        ? kFormatMajorWorks
+                      : together   ? kFormatMajorTogether
                       : ignored    ? kFormatMajorSoil
                       : shapes     ? kFormatMajorShapes
                       : rafts      ? kFormatMajorRafts
@@ -457,7 +475,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = works || together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -695,6 +713,15 @@ std::string toJson(const Project& p) {
                                   {"suspended", e.suspended}, {"capacity", e.capacity}, {"impact", e.impact},
                                   {"bearing", e.bearing}, {"group", e.group}});
         writeMore(j["elevators"].back(), e.moreGroups);
+    }
+    j.erase("works");
+    for (const auto& [id, original] : p.model.works()) {
+        auto w = original;
+        static constexpr const char* kinds[] = {"wall", "tank", "corbel"};
+        Json data = Json::object();
+        for (const auto& field : works::fieldsOf(w)) std::visit([&](const auto* at) { data[field.key] = *at; }, field.at);
+        j["works"].push_back({{"id", id}, {"kind", kinds[w.data.index()]}, {"node", w.node}, {"dx", w.dx}, {"dy", w.dy}, {"dz", w.dz}, {"direction", w.direction},
+                              {"material", w.material}, {"cover", w.cover}, {"toBuilding", w.toBuilding}, {"data", std::move(data)}});
     }
     j.erase("footings");
     for (const auto& [id, f] : p.model.footings()) {

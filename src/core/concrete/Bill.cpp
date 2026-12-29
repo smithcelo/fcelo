@@ -55,7 +55,7 @@ double formOf(const stairs::StairDesign& d) {
 }
 
 const char* billPartName(BillPart p) {
-    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Alvenaria"};
+    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Muros, reservatórios e consolos", "Alvenaria"};
     return names[static_cast<int>(p)];
 }
 const char* billKindName(BillKind k) {
@@ -65,7 +65,7 @@ const char* billKindName(BillKind k) {
 
 Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector<CutGroup>& cuts, const Purchase& p,
             const std::vector<slabs::SlabDesign>& floors, const std::map<int, foundations::FootingDesign>& footings,
-            const std::vector<stairs::StairDesign>& stairs) {
+            const std::vector<stairs::StairDesign>& stairs, const std::vector<works::WorkDesign>& works) {
     Bill out;
     out.stock = p.stock;
     std::map<std::tuple<BillPart, BillKind, std::string, int, std::string>, BillItem> all;
@@ -83,7 +83,7 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         else item(part, BillKind::Other, name, name, "kg").quantity += volume * found->second.unitWeight / 9.81;
     };
     const auto form = [&](BillPart part, double area) {
-        const char* name = kFormNames[part == BillPart::Beams ? 1 : part == BillPart::Columns ? 2 : part == BillPart::Foundations ? 3 : part == BillPart::Stairs ? 4 : 0];
+        const char* name = kFormNames[part == BillPart::Beams ? 1 : part == BillPart::Columns ? 2 : part == BillPart::Foundations ? 3 : part == BillPart::Stairs ? 4 : part == BillPart::Works ? 5 : 0];
         if (area > 0) item(part, BillKind::Form, name, name, "m²").quantity += area;
     };
     const auto studs = [&](BillPart part, const slabs::StudLayout& s) {
@@ -132,6 +132,12 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         solid(BillPart::Stairs, found->second.material, d.volume);
         form(BillPart::Stairs, formOf(d));
     }
+    for (const auto& d : works) {
+        const auto found = m.works().find(d.id);
+        if (found == m.works().end() || !(d.volume > 0)) continue;
+        solid(BillPart::Works, found->second.material, d.volume);
+        form(BillPart::Works, d.form);
+    }
     for (const auto& d : floors)
         if (d.ok())
             for (const auto& c : d.columns) studs(BillPart::Slabs, c.result.studs);
@@ -171,7 +177,7 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
     }
     std::map<std::tuple<int, int, int>, BarLength> lengths;
     for (const auto& piece : t.pieces) {
-        static constexpr BillPart parts[] = {BillPart::Beams, BillPart::Columns, BillPart::Slabs, BillPart::Foundations, BillPart::Stairs};
+        static constexpr BillPart parts[] = {BillPart::Beams, BillPart::Columns, BillPart::Slabs, BillPart::Foundations, BillPart::Stairs, BillPart::Works};
         const auto& [mass, group] = whole.at(steelKey(piece.diameter, piece.grade));
         auto& at = item(parts[static_cast<int>(piece.owner)], BillKind::Steel, "CA-" + std::to_string(piece.grade / 10),
                         "φ" + tenth(piece.diameter * 1000) + " mm", "kg", piece.diameter, piece.grade);

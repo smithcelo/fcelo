@@ -40,7 +40,7 @@ Quote quoteSteel(const Purchase& p, const SteelKey& key);
 Purchase completed(const Purchase& p, const Takeoff& t, const model::StructuralModel& m);
 
 // Fôrmas, por elemento (R$/m²). Um preço único, "Fôrma", de projeto antigo vale para todas.
-inline constexpr const char* kFormNames[] = {"Fôrma de laje", "Fôrma de viga", "Fôrma de pilar", "Fôrma de fundação", "Fôrma de escada"};
+inline constexpr const char* kFormNames[] = {"Fôrma de laje", "Fôrma de viga", "Fôrma de pilar", "Fôrma de fundação", "Fôrma de escada", "Fôrma de muro, reservatório e consolo"};
 inline constexpr const char* kFormName = "Fôrma";
 // "Bloco cerâmico vazado (vedação), 14 cm", pela posição na tabela de alvenarias.
 std::string masonryName(int type);

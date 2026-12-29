@@ -278,11 +278,11 @@ QImage grabCanvas(C& canvas) {
 std::vector<ReportFigure> reportFigures(Document& document) {
     std::vector<ReportFigure> out;
     const auto& m = document.model();
-    if (m.nodes().empty()) return out;
+    if (m.nodes().empty() && m.works().empty()) return out;
     // A seleção não aparece nas figuras.
     const auto nodes = document.selectedNodes(), elements = document.selectedElements(),
                loads = document.selectedLoads(), supports = document.selectedSupports(),
-               slabs = document.selectedSlabs(), footings = document.selectedFootings(), stairs = document.selectedStairs();
+               slabs = document.selectedSlabs(), footings = document.selectedFootings(), stairs = document.selectedStairs(), pieces = document.selectedWorks();
     document.clearSelection();
     // O memorial é da estrutura inteira, também com grupos ocultos na tela.
     const auto visibility = document.visibility();
@@ -376,6 +376,7 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     if (!slabs.isEmpty()) document.selectSlabs(slabs);
     if (!footings.isEmpty()) document.selectFootings(footings);
     if (!stairs.isEmpty()) document.selectStairs(stairs);
+    if (!pieces.isEmpty()) document.selectWorks(pieces);
     return out;
 }
 
@@ -565,6 +566,12 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         out += QString("<h2 style='page-break-before:always'>%1. Fundações</h2>").arg(chapter++);
         out += footingsHtml(m, doc.footingDesigns());
         for (const auto& [id, d] : doc.footingDesigns()) out += footingReportHtml(m, m.footings().at(id), d, options.soil);
+    }
+
+    if (!m.works().empty()) {
+        out += QString("<h2 style='page-break-before:always'>%1. Muros de arrimo, reservatórios e consolos</h2>").arg(chapter++);
+        out += worksHtml(m, doc.workDesigns());
+        for (const auto& d : doc.workDesigns()) out += workReportHtml(d);
     }
 
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
@@ -814,6 +821,18 @@ QString resultsCsv(const Document& doc) {
                       num(r.reactions.first.live / 1000, 2), num(r.reactions.second.dead / 1000, 2), num(r.reactions.second.live / 1000, 2),
                       d.ok() ? "atende" : "não atende"});
             }
+    }
+
+    if (!m.works().empty()) {
+        title("MUROS, RESERVATÓRIOS E CONSOLOS");
+        line({"Peça", "Verificação", "Valor", "Limite", "Unidade", "Situação"});
+        for (const auto& d : doc.workDesigns()) {
+            const auto name = QString::fromStdString(d.name);
+            for (const auto& e : d.errors) line({name, QString::fromStdString(e), "", "", "", "não atende"});
+            for (const auto& f : d.failures) line({name, QString::fromStdString(f), "", "", "", "não atende"});
+            for (const auto& c : d.checks)
+                line({name, QString::fromStdString(c.name), num(c.value, c.places), (c.atLeast ? "min. " : "max. ") + num(c.limit, c.places), QString::fromStdString(c.unit), c.ok() ? "atende" : "não atende"});
+        }
     }
 
     if (!m.footings().empty()) {

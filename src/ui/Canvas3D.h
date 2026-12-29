@@ -80,7 +80,7 @@ public:
     }
     // Tipos de peça desenhados com a seção real, e não só o eixo (combináveis). No esqueleto e
     // nas formas de flambagem e vibração valem os eixos.
-    enum Solids { SolidBeams = 1, SolidColumns = 2, SolidSlabs = 4, SolidFootings = 8, SolidStairs = 16, AllSolids = 31 };
+    enum Solids { SolidBeams = 1, SolidColumns = 2, SolidSlabs = 4, SolidFootings = 8, SolidStairs = 16, SolidWorks = 32, AllSolids = 63 };
     unsigned solids() const { return solids_; }
     // Girando, arrastando ou aproximando uma estrutura grande: o quadro sai sem cargas nem textos.
     bool lightFrame() const;
@@ -212,6 +212,7 @@ private:
     };
     BarLook lookOf(int element) const;
     std::optional<QColor> warningColour(int element) const;
+    void drawWorks(QPainter& p) const;   // muros, reservatórios e consolos
     void drawStairs(QPainter& p) const;  // escadas e poços de elevador
     bool inView(int node) const;  // no plano ou trecho mostrado, sem contar os grupos
     // Laje ou sapata sob o clique: só quando não há mais nada ali.
@@ -221,7 +222,7 @@ private:
         QPainterPath area;
         double depth = 0;
     };
-    mutable std::vector<Panel> slabAreas_, footingAreas_, stairAreas_;
+    mutable std::vector<Panel> slabAreas_, footingAreas_, stairAreas_, workAreas_;
     void drawStructure(QPainter& p) const;
     void drawLoads(QPainter& p) const;
     void drawAxes(QPainter& p) const;

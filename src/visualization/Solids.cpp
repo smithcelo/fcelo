@@ -321,6 +321,44 @@ Solid footingSolid(const model::StructuralModel& m, int id) {
     return out;
 }
 
+Solid workSolid(const model::StructuralModel& m, const model::Work& w) {
+    static constexpr double kCos[] = {1, 0, -1, 0}, kSin[] = {0, 1, 0, -1};
+    Solid out;
+    out.item = {SolidKind::Work, w.id};
+    const Point3 origin = m.workOrigin(w);
+    const double c = kCos[w.direction], s = kSin[w.direction];
+    // x no sentido da peça, y à esquerda dele, z para cima.
+    const auto at = [&](double x, double y, double z) { return Point3{origin.x + c * x - s * y, origin.y + s * x + c * y, origin.z + z}; };
+    // Prisma de contorno convexo em (x, z), de y0 a y1.
+    const auto prism = [&](const std::vector<std::array<double, 2>>& shape, double y0, double y1) {
+        SolidFace front, back;
+        for (std::size_t i = 0; i < shape.size(); ++i) {
+            const auto &a = shape[i], &b = shape[(i + 1) % shape.size()];
+            front.corners.push_back(at(a[0], y0, a[1])), back.corners.push_back(at(a[0], y1, a[1]));
+            out.faces.push_back({{at(a[0], y0, a[1]), at(b[0], y0, b[1]), at(b[0], y1, b[1]), at(a[0], y1, a[1])}});
+        }
+        out.faces.push_back(front), out.faces.push_back(back);
+    };
+    const auto box = [&](double x0, double x1, double y0, double y1, double z0, double z1) { prism({{{x0, z0}}, {{x1, z0}}, {{x1, z1}}, {{x0, z1}}}, y0, y1); };
+    if (const auto* wall = std::get_if<model::RetainingWall>(&w.data)) {
+        const double b = wall->toe + wall->bottom + wall->heel, lean = wall->bottom - wall->top, x0 = wall->toe, x1 = x0 + wall->bottom;
+        box(0, b, 0, wall->length, 0, wall->base);
+        prism({{{x0, wall->base}}, {{x1, wall->base}}, {{x1 - (wall->frontBatter ? 0 : lean), wall->height}}, {{x0 + (wall->frontBatter ? lean : 0), wall->height}}}, 0, wall->length);
+        const double k = x0 + wall->bottom / 2;
+        if (wall->keyDepth > 0) box(k - wall->keyWidth / 2, k + wall->keyWidth / 2, 0, wall->length, -wall->keyDepth, 0);
+    } else if (const auto* tank = std::get_if<model::Tank>(&w.data)) {
+        const double t = tank->wall, a = tank->lx + t, x1 = tank->cells * a + t / 2, y1 = tank->ly + 1.5 * t, low = tank->bottom, top = low + tank->height;
+        box(-t / 2, x1, -t / 2, y1, 0, low);
+        box(-t / 2, x1, -t / 2, t / 2, low, top), box(-t / 2, x1, y1 - t, y1, low, top);
+        for (int i = 0; i <= tank->cells; ++i) box(i * a - t / 2, i * a + t / 2, t / 2, y1 - t, low, top);
+        if (tank->covered) box(-t / 2, x1, -t / 2, y1, top, top + tank->lid);
+    } else if (const auto* corbel = std::get_if<model::Corbel>(&w.data)) {
+        const double x0 = corbel->column / 2, x1 = x0 + corbel->reach;
+        prism({{{x0, -corbel->height}}, {{x1, -corbel->edge}}, {{x1, 0}}, {{x0, 0}}}, -corbel->width / 2, corbel->width / 2);
+    }
+    return out;
+}
+
 Solid stairSolid(int id, const stairs::Layout& layout, double thickness) {
     Solid out;
     out.item = {SolidKind::Stair, id};

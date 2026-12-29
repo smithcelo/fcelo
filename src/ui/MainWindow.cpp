@@ -32,6 +32,7 @@
 #include "ui/ResultsText.h"
 #include "ui/SlabDialog.h"
 #include "ui/StairDialog.h"
+#include "ui/WorkDialog.h"
 
 #include <QVBoxLayout>
 #include <QAction>
@@ -176,6 +177,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(panel_, &PropertiesPanel::detailRequested, this, [this] { openDetail(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::slabsRequested, this, [this] { openSlabs(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::footingsRequested, this, [this] { openFootings(); }, Qt::QueuedConnection);
+    connect(panel_, &PropertiesPanel::worksRequested, this, [this] { openWorks(); }, Qt::QueuedConnection);
     connect(panel_, &PropertiesPanel::stairsRequested, this, [this] { openStairs(); }, Qt::QueuedConnection);
     view3d_->canvas()->setOptions(canvas_);
     connect(panel_, &PropertiesPanel::newSupportChanged, this,
@@ -553,7 +555,8 @@ void MainWindow::buildActions() {
         {"actionShowColumns", tr("Mostrar pilares"), Document::kColumns},
         {"actionShowSlabs", tr("Mostrar lajes"), Document::kSlabs},
         {"actionShowFootings", tr("Mostrar sapatas"), Document::kFootings},
-        {"actionShowStairs", tr("Mostrar escadas e elevadores"), Document::kStairs}};
+        {"actionShowStairs", tr("Mostrar escadas e elevadores"), Document::kStairs},
+        {"actionShowWorks", tr("Mostrar muros, reservatórios e consolos"), Document::kWorks}};
     for (const auto& [name, text, kind] : kinds) {
         auto* show = action(text, name, {}, [] {});
         show->setCheckable(true);
@@ -620,6 +623,7 @@ void MainWindow::buildActions() {
     auto* stairs = action(tr("Escadas e elevadores..."), "actionStairs", {QKeySequence(Qt::Key_U)}, [this] { openStairs(); });
     stairs->setIconText(tr("Escadas (U)"));
     analyzeMenu->addAction(stairs);
+    analyzeMenu->addAction(action(tr("Muros de arrimo, reservatórios e consolos..."), "actionWorks", {QKeySequence(Qt::CTRL | Qt::Key_U)}, [this] { openWorks(); }));
     analyzeMenu->addAction(action(tr("Pilares do térreo ao topo..."), "actionColumnLines", {}, [this] { showColumnLines(); }));
     analyzeMenu->addAction(action(tr("Pavimento-tipo..."), "actionFloorType", {}, [this] { showFloorTypes(); }));
     analyzeMenu->addAction(action(tr("Sugerir seções e padronizar..."), "actionSizing",
@@ -795,7 +799,7 @@ void MainWindow::buildActions() {
         {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
-        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionUnderlay", tr("Planta")},
+        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionUnderlay", tr("Planta")},
         {"actionColumnLines", tr("Pilares")}, {"actionFloorType", tr("Pavimento-tipo")},
         {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
         {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
@@ -853,7 +857,7 @@ void MainWindow::buildActions() {
     };
     fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
                         "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
-                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs",
+                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs", "actionWorks",
                         "actionColumnLines", "actionFloorType", "actionUnderlay"});
     fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
     fill(Stage::Calculate, {"actionConsiderations", "actionAnalyze"});
@@ -861,7 +865,7 @@ void MainWindow::buildActions() {
                           "plotBuckling", nullptr, "actionReactions", "actionValues", "actionAlerts",
                           "actionSkeleton", "actionSolids", nullptr, "actionResultsTable"});
     fill(Stage::Design, {"actionDetail", "actionDetailAll", "actionSlabs", "actionFootings", "actionGroundBeams",
-                         "actionStairs", nullptr, "actionSizing", "actionStudy", nullptr, "actionPending",
+                         "actionStairs", "actionWorks", nullptr, "actionSizing", "actionStudy", nullptr, "actionPending",
                          "actionChanges", "plotDetailing"});
     fill(Stage::Deliver, {"actionReport", "actionSheets", "actionMaterials", "actionCsv", "actionPurchase", nullptr,
                           "actionSave", "actionSaveAs"});
@@ -1043,6 +1047,7 @@ std::vector<SearchBox::Entry> MainWindow::searchEntries() {
         piece(QString::fromStdString(foundations::nameOf(f)), Pending::Target::Footings, id);
     for (const auto& [id, s] : m.stairs()) piece(QString("ESC%1").arg(id), Pending::Target::Stairs, id);
     for (const auto& [id, e] : m.elevators()) piece(QString("EL%1").arg(id), Pending::Target::Stairs, -id);
+    for (const auto& [id, w] : m.works()) piece(QString::fromStdString(model::workName(w)), Pending::Target::Works, id);
     for (const auto& [id, n] : m.nodes()) piece(QString("N%1").arg(id), Pending::Target::Nodes, id);
     for (auto* a : actions()) {
         const QString name = a->objectName();
@@ -1294,6 +1299,18 @@ void MainWindow::openFootings() {
     dialog->open();
 }
 
+void MainWindow::openWorks() {
+    auto* dialog = new WorkDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // As peças só aparecem na vista 3D.
+    connect(dialog, &QDialog::finished, this, [this] {
+        if (document_->selectedWorks().isEmpty() || spatialView()) return;
+        setSpatialView(true);
+        view3d_->canvas()->fit();
+    });
+    dialog->open();
+}
+
 void MainWindow::openStairs() {
     auto* dialog = new StairDialog(document_, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1458,7 +1475,7 @@ void MainWindow::leaveSkeleton() {
 }
 
 void MainWindow::updateGroupBanner() {
-    int bars = 0, slabs = 0, footings = 0, stairs = 0;
+    int bars = 0, slabs = 0, footings = 0, stairs = 0, works = 0;
     if (document_->hidingAny()) {
         const auto& m = document_->model();
         for (const auto& [id, e] : m.elements()) bars += !document_->elementShown(id);
@@ -1466,12 +1483,14 @@ void MainWindow::updateGroupBanner() {
         for (const auto& [id, footing] : m.footings()) footings += !document_->footingShown(footing);
         for (const auto& [id, stair] : m.stairs()) stairs += !document_->stairShown(id);
         for (const auto& [id, elevator] : m.elevators()) stairs += !document_->stairShown(-id);
+        for (const auto& [id, w] : m.works()) works += !document_->workShown(id);
     }
     QStringList parts;
     if (bars) parts << tr("%1 barra(s)").arg(bars);
     if (slabs) parts << tr("%1 laje(s)").arg(slabs);
     if (footings) parts << tr("%1 sapata(s)").arg(footings);
     if (stairs) parts << tr("%1 escada(s) ou elevador(es)").arg(stairs);
+    if (works) parts << tr("%1 muro(s), reservatório(s) ou consolo(s)").arg(works);
     groupBanner_->setVisible(!parts.isEmpty());
     if (!parts.isEmpty())
         groupBanner_->setText(tr("Fora do desenho: %1. Continuam no cálculo. <a href=\"tudo\">Mostrar tudo</a>")
@@ -1707,6 +1726,11 @@ void MainWindow::goToPending(const Pending& item) {
             if (!m.footings().count(id)) break;
             node(m.footings().at(id).node), hidden = hidden || !document_->footingShown(m.footings().at(id));
             break;
+        case Pending::Target::Works:
+            if (!m.works().count(id)) break;
+            for (const auto& face : view::workSolid(m, m.works().at(id)).faces) points.insert(points.end(), face.corners.begin(), face.corners.end());
+            hidden = hidden || !document_->workShown(id);
+            break;
         case Pending::Target::Stairs:
             if (id > 0 && m.stairs().count(id)) node(m.stairs().at(id).node), hidden = hidden || !document_->stairShown(id);
             if (id < 0 && m.elevators().count(-id))
@@ -1718,7 +1742,7 @@ void MainWindow::goToPending(const Pending& item) {
     if (points.empty()) return;
     if (hidden) document_->showEverything();
     leaveSkeleton();
-    if (spatialView() || m.spatial()) {
+    if (spatialView() || m.spatial() || item.target == Pending::Target::Works) {
         setSpatialView(true);
         view3d_->showAll();
         view3d_->canvas()->focusOn(points);
@@ -1731,6 +1755,7 @@ void MainWindow::goToPending(const Pending& item) {
     case Pending::Target::Slabs: document_->selectSlabs(item.ids); break;
     case Pending::Target::Footings: document_->selectFootings(item.ids); break;
     case Pending::Target::Stairs: document_->selectStairs(item.ids); break;
+    case Pending::Target::Works: document_->selectWorks(item.ids); break;
     default: break;
     }
 }
@@ -1751,6 +1776,7 @@ void MainWindow::openPending(const Pending& item) {
     case Pending::Target::Slabs: openSlabs(); break;
     case Pending::Target::Footings: openFootings(); break;
     case Pending::Target::Stairs: openStairs(); break;
+    case Pending::Target::Works: openWorks(); break;
     default: break;
     }
 }
@@ -1856,6 +1882,7 @@ void MainWindow::showResults() {
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
                           stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
+                          worksHtml(document_->model(), document_->workDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
@@ -1865,6 +1892,7 @@ void MainWindow::showResults() {
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
                           stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
+                          worksHtml(document_->model(), document_->workDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
             bottom_->setCurrentWidget(results_);
@@ -2196,6 +2224,7 @@ bool MainWindow::exportSheets(QString path) {
     for (int id : takeoff.slabsFailing) missing << QString("L%1").arg(id);
     for (int id : takeoff.footingsFailing) missing << QString::fromStdString(foundations::nameOf(document_->model().footings().at(id)));
     for (int id : takeoff.stairsFailing) missing << QString("ESC%1").arg(id);
+    for (const auto& name : takeoff.worksFailing) missing << QString::fromStdString(name);
     if (!missing.isEmpty()) text += " " + tr("FORA das pranchas, por não atender: %1.").arg(missing.join("; "));
     if (takeoff.undetailedBeams + takeoff.columns)
         text += " " + tr("Há %1 barra(s) sem detalhamento, que não aparecem.").arg(takeoff.undetailedBeams + takeoff.columns);

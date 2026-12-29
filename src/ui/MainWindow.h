@@ -103,6 +103,7 @@ private:
     void openSlabs();
     void openFootings();
     void openStairs();
+    void openWorks();
     void openSizing();
     void openWalls();
     void updateShown();  // lista do que mostrar: característico, envoltória, combinações

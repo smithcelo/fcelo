@@ -93,7 +93,7 @@ std::string check(const Corbel& c, double cover) {
                         {c.plate, 0.03, 2 * std::min(c.distance, c.reach - c.distance) + 1e-6, "O apoio passa da face do pilar ou da ponta do consolo."},
                         {c.plateWidth, 0.03, c.width, "O apoio é mais largo que o consolo."},
                         {c.dead, 0, 1e8, "As cargas não podem ser negativas."}, {c.live, 0, 1e8, "As cargas não podem ser negativas."},
-                        {c.dead + c.live, 1, 1e8, "Informe a carga do consolo."}, {c.horizontal, -1e8, 1e8, "Força horizontal inválida."},
+                        {c.dead + c.live, 1, 1e8, "Informe a carga do consolo."}, {c.horizontal, 0, 1e8, "A força horizontal não pode ser negativa."},
                         {static_cast<double>(c.joint), 0, 2, "Escolha a ligação com o pilar."},
                         {c.gammaN, 1, 2, "γn deve ficar entre 1 e 2."}});
     if (out.empty()) out = outside({{cover, 0.01, std::min(c.width, c.edge) / 2 - 0.01, "O cobrimento não cabe no consolo."}});

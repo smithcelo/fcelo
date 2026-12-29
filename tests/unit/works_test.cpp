@@ -209,7 +209,7 @@ TEST(Retaining, SuggestionPassesAndIsTight) {
 TEST(CorbelDesign, MatchesAPublishedExample) {
     Corbel b;
     b.width = 0.19, b.height = 0.40, b.edge = 0.25, b.column = 0.40, b.reach = 0.25, b.distance = 0.135, b.plate = 0.10, b.plateWidth = 0.12;
-    b.gammaN = 1, b.dead = 107.78e3 / 1.4, b.live = 0, b.horizontal = 22e3 / 1.4, b.phi = 0.008;
+    b.gammaN = 1, b.dead = 107.78e3 / 1.4, b.live = 0, b.share = false, b.horizontal = 22e3 / 1.4, b.phi = 0.008;
     Concrete c;
     c.weight = 1, c.cover = 0.025;
     const auto d = designCorbel(b, c);
@@ -226,7 +226,7 @@ TEST(CorbelDesign, MatchesAPublishedExample) {
 
 TEST(CorbelDesign, ShortCorbelIsATruss) {
     Corbel b;
-    b.width = 0.30, b.height = 0.45, b.distance = 0.30, b.reach = 0.50, b.edge = 0.25, b.dead = 150e3, b.live = 50e3, b.horizontal = 0, b.gammaN = 1.1;
+    b.width = 0.30, b.height = 0.45, b.distance = 0.30, b.reach = 0.50, b.edge = 0.25, b.dead = 150e3, b.live = 50e3, b.share = false, b.horizontal = 0, b.gammaN = 1.1;
     Concrete c;
     c.weight = 0;
     const auto d = designCorbel(b, c);

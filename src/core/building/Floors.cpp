@@ -293,7 +293,8 @@ void write(StructuralModel& m, double z, const Content& want, bool details, std:
         if (!m.nodes().count(node) || !m.elementsOf(node).empty() || m.supports().count(node)) continue;
         const bool used = std::any_of(m.slabs().begin(), m.slabs().end(), [&](const auto& s) { return std::count(s.second.corners.begin(), s.second.corners.end(), node) > 0; }) ||
                           std::any_of(m.elevators().begin(), m.elevators().end(), [&](const auto& e) { return std::count(e.second.corners.begin(), e.second.corners.end(), node) > 0; }) ||
-                          std::any_of(m.stairs().begin(), m.stairs().end(), [&](const auto& s) { return s.second.node == node; });
+                          std::any_of(m.stairs().begin(), m.stairs().end(), [&](const auto& s) { return s.second.node == node; }) ||
+                          std::any_of(m.works().begin(), m.works().end(), [&](const auto& w) { return w.second.node == node; });
         if (!used) orphans.push_back(node);
     }
     if (!orphans.empty()) m.remove(orphans, {});

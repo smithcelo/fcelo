@@ -21,6 +21,7 @@ struct Expanded {
     std::string withoutWeight;         // barras cujo material não tem peso específico
     double stairLoad = 0, stairWeight = 0, stairGround = 0;  // N: às vigas, peso próprio e direto no solo
     double elevatorLoad = 0;           // N, com o impacto
+    double workLoad = 0, workWeight = 0;  // N: reservatórios elevados e consolos
     int meshed = 0;                    // lajes calculadas por malha
     int joints = 0;                    // pontas de viga com ligação flexibilizada
     bool slabs = false, stairs = false, weighted = false;

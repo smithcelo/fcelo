@@ -20,7 +20,7 @@ public:
             const Piece& o = out_[i];
             if (o.use == piece.use && near(o.diameter, piece.diameter) && near(o.length, piece.length) &&
                 near(o.side0, piece.side0) && near(o.side1, piece.side1) && near(o.hook0, piece.hook0) &&
-                near(o.hook1, piece.hook1) && near(o.offset, piece.offset))
+                near(o.hook1, piece.hook1) && near(o.offset, piece.offset) && o.label == piece.label)
                 piece.number = o.number;
         }
         if (!piece.number) piece.number = last_ + 1;
@@ -389,10 +389,30 @@ std::vector<Piece> stairPieces(const stairs::StairDesign& design) {
     return out;
 }
 
+std::vector<Piece> workPieces(const works::WorkDesign& d) {
+    std::vector<Piece> out;
+    Params p;
+    p.fck = d.fck;
+    Numbering list(out);
+    for (std::size_t i = 0; i < d.bars.size(); ++i) {
+        const auto& bar = d.bars[i];
+        Piece piece;
+        piece.owner = Owner::Work, piece.id = d.id, piece.place = d.name, piece.label = bar.label;
+        piece.part = static_cast<int>(i), piece.use = BarUse::Work;
+        piece.diameter = bar.diameter, piece.grade = steelGrade(bar.diameter, p.fyk);
+        piece.quantity = bar.count, piece.length = piece.straight = bar.length;
+        piece.spacing = bar.spacing;
+        piece.lap = lapLength(p, bar.diameter, false);
+        list.add(std::move(piece));
+    }
+    return out;
+}
+
 std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int, Design>& designs,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& all,
                             const std::map<int, foundations::FootingDesign>& footings,
-                            const std::vector<stairs::StairDesign>& stairs, double stock) {
+                            const std::vector<stairs::StairDesign>& stairs, double stock,
+                            const std::vector<works::WorkDesign>& works) {
     std::vector<Piece> out;
     for (const auto& [id, detail] : m.details()) {
         Piece base;
@@ -410,6 +430,9 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
         if (d.ok() && m.footings().count(id)) footing(m, m.footings().at(id), d, out);
     for (const auto& d : stairs)
         if (d.ok()) stair(d, out);
+    for (const auto& d : works)
+        if (d.ok())
+            for (auto& piece : workPieces(d)) out.push_back(std::move(piece));
     for (auto& piece : out) piece.splices = splicesOf(piece.length, piece.lap, stock);
     return out;
 }

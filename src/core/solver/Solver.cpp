@@ -2,6 +2,7 @@
 #include "core/solver/Solver.h"
 #include "core/slabs/Slabs.h"
 #include "core/stairs/Stairs.h"
+#include "core/works/Building.h"
 #include <cstdio>
 #include "core/results/Checks.h"
 
@@ -807,7 +808,7 @@ std::string kilonewtons(double force) {
 // O que se soma aos resultados por causa das cargas acrescentadas pelo programa.
 template <class R>
 void describe(const Expanded& e, R& r) {
-    r.selfWeight = e.barWeight + e.slabWeight + e.stairWeight;
+    r.selfWeight = e.barWeight + e.slabWeight + e.stairWeight + e.workWeight;
     if (const auto soil = e.model.soilSprings().size())
         r.notes.push_back("Solo elástico em " + std::to_string(soil) +
                           " sapata(s): o recalque e o giro delas entram nos esforços da estrutura.");
@@ -836,6 +837,9 @@ void describe(const Expanded& e, R& r) {
                           ". Elas entram só como carga: a rigidez delas não trava os pisos.");
     if (e.elevatorLoad > 0)
         r.notes.push_back("Elevadores: " + kilonewtons(e.elevatorLoad) + " kN nas vigas do topo do poço, já com o impacto.");
+    if (e.workLoad > 0)
+        r.notes.push_back("Reservatórios e consolos: " + kilonewtons(e.workLoad) + " kN levados aos pilares, com a água como carga acidental. "
+                          "Entram só como carga: a rigidez deles não trava o prédio.");
 }
 
 // Prédio comprido sem a conta da temperatura e da retração.
@@ -887,6 +891,14 @@ Expanded expand(const StructuralModel& original, const Options& options) {
         out.slabLoad = floor.slabs, out.slabWeight = floor.slabWeight, out.slabs = !original.slabs().empty();
         out.stairLoad = floor.stairs, out.stairWeight = floor.stairWeight, out.stairGround = floor.stairGround;
         out.stairs = !original.stairs().empty(), out.elevatorLoad = floor.elevators;
+    }
+    if (!original.works().empty()) {
+        const auto poured = works::pour(out.model, original, options.selfWeight);
+        if (!poured.errors.empty()) {
+            out.errors = poured.errors;
+            return out;
+        }
+        out.workLoad = poured.force, out.workWeight = poured.weight;
     }
     if (options.selfWeight) {
         Weighted weighted = withSelfWeight(out.model);

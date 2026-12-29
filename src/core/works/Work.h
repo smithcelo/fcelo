@@ -69,12 +69,12 @@ struct Corbel {
     double distance = 0.20;            // da face do pilar à força
     double plate = 0.15, plateWidth = 0.25;  // apoio, na direção do consolo e na largura
     double dead = 100e3, live = 40e3;  // N
-    double horizontal = -1;            // N, para fora; negativo = 20% da vertical
+    bool share = true;                 // força horizontal de 20% da vertical, sem outro valor
+    double horizontal = 0;             // N, para fora, sem share
     bool hung = false;                 // a carga chega pendurada (indireta)
     int joint = 0;                     // com o pilar: 0 = concretado junto, 1 = junta rugosa, 2 = junta lisa
     double gammaN = 1.1;
     double phi = 0;
-    double up = 0;                     // topo do consolo acima do nó de referência
     bool operator==(const Corbel&) const = default;
 };
 
@@ -83,7 +83,8 @@ enum class WorkKind { Wall, Tank, Corbel };
 struct Work {
     int id = 0;
     // Posição: o nó de referência, se houver, mais o afastamento. Muro: fundo da base, na ponta, no
-    // começo. Reservatório: canto do fundo, no eixo das paredes. Consolo: centro do pilar.
+    // começo. Reservatório: canto do fundo, no eixo das paredes. Consolo: centro do pilar, no topo do
+    // consolo.
     NodeId node = 0;
     double dx = 0, dy = 0, dz = 0;
     int direction = 0;                 // 0 = +X, 1 = +Y, 2 = −X, 3 = −Y: para onde fica a terra ou sai o consolo

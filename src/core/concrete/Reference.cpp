@@ -52,6 +52,8 @@ struct Service {
 };
 constexpr Service kForms[] = {
     {{49.02, 56.86}, "92518"}, {{143.52, 170.17}, "92460"}, {{80.24, 94.20}, "92423"}, {{157.21, 174.64}, "96535"}, {{313.75, 363.20}, "101980"},
+    // Sem um serviço próprio na tabela: vale o de vigas baldrame, a fôrma em pé mais parecida.
+    {{157.21, 174.64}, "96535 (fundação)", true},
 };
 // Na ordem de actions::masonryTable, sem revestimento. O bloco de concreto de 11,5 cm não está no SINAPI: vale a
 // média entre 9 e 14 cm. A parede estrutural de 19 cm é a 103320 com o bloco estrutural (25067) no lugar do de vedação.
@@ -102,7 +104,7 @@ std::optional<ReferencePrice> referenceFor(const std::string& region, const std:
         return {};
     }
     for (std::size_t i = 0; i < std::size(kForms); ++i)
-        if (name == kFormNames[i]) return ReferencePrice{kForms[i].price[at], {}, std::string("SINAPI ") + kForms[i].code, false};
+        if (name == kFormNames[i]) return ReferencePrice{kForms[i].price[at], {}, std::string("SINAPI ") + kForms[i].code, kForms[i].derived};
     for (std::size_t i = 0; i < std::size(kWalls); ++i)
         if (name.rfind(masonryName(static_cast<int>(i)), 0) == 0)
             return ReferencePrice{kWalls[i].price[at], {}, std::string("SINAPI ") + kWalls[i].code, kWalls[i].derived};

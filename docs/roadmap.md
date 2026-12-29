@@ -58,7 +58,10 @@ armadura nos pisos iguais (0.45.0).
 Prédio e fundação calculados juntos (radier e sapata corrida), temperatura e retração com aviso de junta
 acima de 30 m, e laje lisa ajudando contra o vento, com a armadura e a punção que isso pede (0.46.0).
 
-Próxima etapa sugerida, ainda não combinada: reservatório, muro de arrimo e consolo (0.47.0).
+Muros de arrimo em balanço, reservatórios elevados, apoiados e enterrados, e consolos curtos, com as cargas
+no prédio, armação, pranchas e quantitativo (0.47.0).
+
+A combinar: comparação com exemplos do livro do usuário e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, capitéis, estacas em si, pilar-parede composto e lajes com lados inclinados.

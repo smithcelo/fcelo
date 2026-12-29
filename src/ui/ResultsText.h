@@ -8,6 +8,7 @@
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
+#include "core/works/WorkDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
 
@@ -52,6 +53,10 @@ QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs
 QString stairReportHtml(const model::StructuralModel& model, const stairs::StairDesign& design);
 QString elevatorHtml(const model::StructuralModel& model, const stairs::ElevatorCheck& check);
 // Uma linha da tabela: nome, tipo, cotas, degrau, h, armadura, flecha, aço e situação.
+// Muros, reservatórios e consolos: o resumo, o cálculo de um e a linha dele nas listas.
+QString worksHtml(const model::StructuralModel& model, const std::vector<works::WorkDesign>& designs);
+QString workReportHtml(const works::WorkDesign& design);
+QStringList workCells(const model::StructuralModel& model, const works::WorkDesign& design);
 QStringList stairCells(const model::StructuralModel& model, const stairs::StairDesign& design);
 // Aba de quantitativo: volume por material, aço por bitola, preços e custo. links: com os
 // atalhos para a janela de preços (falso no memorial).

@@ -169,6 +169,18 @@ WorkDesign designWork(const model::StructuralModel& m, const model::Work& w, con
     return out;
 }
 
+bool suggestWork(const model::StructuralModel& m, model::Work& w, const Factors& factors) {
+    const auto material = m.materials().find(w.material);
+    if (material == m.materials().end() || !model::looksConcrete(material->second)) return false;
+    const Concrete c = concreteOf(m, w);
+    return std::visit([&](auto& data) {
+        using T = std::decay_t<decltype(data)>;
+        if constexpr (std::is_same_v<T, model::RetainingWall>) return suggestWall(data, c, factors);
+        else if constexpr (std::is_same_v<T, model::Tank>) return suggestTank(data, c, factors);
+        else return suggestCorbel(data, c, factors);
+    }, w.data);
+}
+
 std::vector<WorkDesign> designWorks(const model::StructuralModel& m, const Factors& factors) {
     std::vector<WorkDesign> out;
     for (const auto& [id, w] : m.works()) out.push_back(designWork(m, w, factors));

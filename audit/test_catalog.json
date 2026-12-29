@@ -7670,6 +7670,286 @@
       "gtest": null,
       "criterion": "Ligar cada opção num projeto real e conferir se o efeito faz sentido",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.46.0)"
+    },
+    {
+      "id": "T-MUR-001-01",
+      "name": "Coeficientes de empuxo",
+      "objective": "Coeficientes de empuxo",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Earth.CoefficientsMatchTheClassicFormulas",
+      "criterion": "Rankine, Coulomb e repouso iguais às fórmulas e a um valor publicado (0,297)",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-02",
+      "name": "Empuxo com coesão e água",
+      "objective": "Empuxo com coesão e água",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Earth.ThrustWithCohesionAndWaterMatchesAPublishedAnswer",
+      "criterion": "Exercício publicado da USP: até 1,5% de 127,3 kN/m",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-03",
+      "name": "Empuxo da terra e da sobrecarga",
+      "objective": "Empuxo da terra e da sobrecarga",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Earth.ThrustMatchesTheTriangleAndTheRectangle",
+      "criterion": "Triângulo e retângulo, na força e no momento",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-04",
+      "name": "Tensão no solo",
+      "objective": "Tensão no solo",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Retaining.SoilContactMatchesAPublishedExample",
+      "criterion": "Exemplo publicado (100,3 e 24,3 kPa) e resultante no triângulo quando a base descola",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-05",
+      "name": "Tombamento, deslizamento e base",
+      "objective": "Tombamento, deslizamento e base",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Retaining.StabilityFollowsStatics",
+      "criterion": "Igual à conta à mão; ponta e talão equilibram o pé da parede",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-06",
+      "name": "Água, terreno inclinado, dente e passivo",
+      "objective": "Água, terreno inclinado, dente e passivo",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Retaining.WaterSlopeAndPassiveAct",
+      "criterion": "Subpressão e parcelas iguais às fórmulas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-07",
+      "name": "Armadura do muro",
+      "objective": "Armadura do muro",
+      "type": "validacao_estrutural",
+      "featureId": "MUR-001",
+      "gtest": "Retaining.SteelCarriesTheMomentsAndIsAnchored",
+      "criterion": "Resiste aos momentos também onde metade das barras para; ancorada na base; muro fraco diz por quê",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-MUR-001-08",
+      "name": "Medidas sugeridas",
+      "objective": "Medidas sugeridas",
+      "type": "unitario",
+      "featureId": "MUR-001",
+      "gtest": "Retaining.SuggestionPassesAndIsTight",
+      "criterion": "Atendem de 2 a 5 m, e 25 cm a menos de talão não atende",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-01",
+      "name": "Cubo com pressão",
+      "objective": "Cubo com pressão",
+      "type": "validacao_estrutural",
+      "featureId": "RES-001",
+      "gtest": "TankBox.CubeUnderPressureIsAClampedPlate",
+      "criterion": "Placa engastada de Timoshenko em até 1%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-02",
+      "name": "Caixa alta",
+      "objective": "Caixa alta",
+      "type": "validacao_estrutural",
+      "featureId": "RES-001",
+      "gtest": "TankBox.TallBoxIsAClosedFrame",
+      "criterion": "Quadro fechado: momento no canto em até 1,5%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-03",
+      "name": "Tração nas paredes",
+      "objective": "Tração nas paredes",
+      "type": "validacao_estrutural",
+      "featureId": "RES-001",
+      "gtest": "TankAnalysis.PullsBalanceTheWater",
+      "criterion": "A caixa cortada ao meio equilibra o empuxo da água em 4% e o fundo em 2%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-04",
+      "name": "Reservatório publicado (Capanema)",
+      "objective": "Reservatório publicado (Capanema)",
+      "type": "validacao_estrutural",
+      "featureId": "RES-001",
+      "gtest": "TankAnalysis.MatchesAPublishedTank",
+      "criterion": "Momentos nas arestas em até 20% (fundo) e 25% (cantos) dos obtidos por tabelas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-05",
+      "name": "Flexo-tração",
+      "objective": "Flexo-tração",
+      "type": "validacao_estrutural",
+      "featureId": "RES-001",
+      "gtest": "TankDesign.SteelCarriesMomentAndPull",
+      "criterion": "O equilíbrio fecha com o aço dado",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-RES-001-06",
+      "name": "Reservatórios usuais",
+      "objective": "Reservatórios usuais",
+      "type": "unitario",
+      "featureId": "RES-001",
+      "gtest": "TankDesign.CommonTanksCloseAndReportFailures",
+      "criterion": "Elevado, apoiado e enterrado com aço de 40 a 160 kg/m³; flutuação e parede fina reprovam",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-CON-001-03",
+      "name": "Exemplo publicado (UNESP)",
+      "objective": "Exemplo publicado (UNESP)",
+      "type": "validacao_estrutural",
+      "featureId": "CON-001",
+      "gtest": "CorbelDesign.MatchesAPublishedExample",
+      "criterion": "Tirante de 1,92 cm², como na fonte",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-CON-001-04",
+      "name": "Consolo curto como treliça",
+      "objective": "Consolo curto como treliça",
+      "type": "validacao_estrutural",
+      "featureId": "CON-001",
+      "gtest": "CorbelDesign.ShortCorbelIsATruss",
+      "criterion": "Tirante e biela iguais às fórmulas; balanço comprido é recusado; junta lisa pede mais aço",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-01",
+      "name": "Consolo no pilar",
+      "objective": "Consolo no pilar",
+      "type": "validacao_estrutural",
+      "featureId": "OBR-001",
+      "gtest": "WorksInBuilding.CorbelsLoadTheColumnWithForceAndMoment",
+      "criterion": "Reações iguais à força e ao momento dela nos quatro sentidos",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-02",
+      "name": "Reservatório nos pilares",
+      "objective": "Reservatório nos pilares",
+      "type": "validacao_estrutural",
+      "featureId": "OBR-001",
+      "gtest": "WorksInBuilding.ElevatedTanksReachTheColumns",
+      "criterion": "Peso, água e sobrecarga chegam inteiros à fundação; sem pilar embaixo o cálculo recusa",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-03",
+      "name": "O que muda o prédio",
+      "objective": "O que muda o prédio",
+      "type": "unitario",
+      "featureId": "OBR-001",
+      "gtest": "WorksInBuilding.OnlyWhatLoadsTheBuildingChangesItsAnalysis",
+      "criterion": "Muro não apaga resultados; consolo apaga",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-04",
+      "name": "Gravar e abrir",
+      "objective": "Gravar e abrir",
+      "type": "unitario",
+      "featureId": "OBR-001",
+      "gtest": "WorksFile.EveryFieldSurvivesSavingAndOpening",
+      "criterion": "Todos os campos voltam iguais; projeto sem as peças não muda",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-05",
+      "name": "Quantitativo e pranchas",
+      "objective": "Quantitativo e pranchas",
+      "type": "unitario",
+      "featureId": "OBR-001",
+      "gtest": "WorksOutput.SteelConcreteAndSheetsAgreeWithTheDesign",
+      "criterion": "Aço, concreto e fôrma iguais aos do cálculo; cada barra no desenho; o que não atende fica fora",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-001-06",
+      "name": "Volume na vista 3D",
+      "objective": "Volume na vista 3D",
+      "type": "unitario",
+      "featureId": "OBR-001",
+      "gtest": "WorksOutput.SolidsHaveTheVolumeOfThePieces",
+      "criterion": "Altura e posição certas, também girado",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-002-01",
+      "name": "Muro na janela",
+      "objective": "Muro na janela",
+      "type": "interface",
+      "featureId": "OBR-002",
+      "gtest": "WorkUi.WallIsPreviewedSuggestedCreatedAndChanged",
+      "criterion": "Digitar só mostra a prévia; criar, aplicar, desfazer, memorial, prancha e excluir",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-002-02",
+      "name": "Consolo na janela",
+      "objective": "Consolo na janela",
+      "type": "interface",
+      "featureId": "OBR-002",
+      "gtest": "WorkUi.CorbelTakesTheColumnAndLoadsIt",
+      "criterion": "Pega as medidas do pilar, carrega o prédio, esconde e mostra",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-OBR-002-03",
+      "name": "Reservatório na janela",
+      "objective": "Reservatório na janela",
+      "type": "interface",
+      "featureId": "OBR-002",
+      "gtest": "WorkUi.TankIsPlacedOnTheColumns",
+      "criterion": "Sobre os quatro pilares, com a nota nos resultados",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-VAL-037-01",
+      "name": "Muro da aula de fundações",
+      "objective": "Muro da aula de fundações",
+      "type": "manual",
+      "featureId": "VAL-037",
+      "gtest": null,
+      "criterion": "Lançar o muro da folha e comparar empuxo, estabilidade e armaduras",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-VAL-037-02",
+      "name": "Exemplos do livro",
+      "objective": "Exemplos do livro",
+      "type": "manual",
+      "featureId": "VAL-037",
+      "gtest": null,
+      "criterion": "Sapatas, divisa, associada, radier e blocos do livro no SIGMA, com as diferenças anotadas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-VAL-037-03",
+      "name": "Reservatório sobre pilares do prédio",
+      "objective": "Reservatório sobre pilares do prédio",
+      "type": "manual",
+      "featureId": "VAL-037",
+      "gtest": null,
+      "criterion": "Criar, calcular e conferir a carga nos pilares",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
     }
   ]
 }

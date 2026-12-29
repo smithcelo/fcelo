@@ -61,7 +61,7 @@ std::pair<QString, QString> splitAdvice(const QString& failure) {
 std::vector<Pending> pendingItems(const Document& document) {
     const auto& m = document.model();
     std::vector<Pending> out;
-    if (m.elements().empty()) return out;
+    if (m.elements().empty() && m.works().empty()) return out;
     const auto add = [&](Level level, const QString& piece, const QString& problem, const QString& advice,
                          Target target = Target::None, QSet<int> ids = {}) {
         out.push_back({level, piece, problem, advice, target, std::move(ids)});
@@ -81,6 +81,10 @@ std::vector<Pending> pendingItems(const Document& document) {
         if (many > 6) sorted.resize(6);
         return text(m.elementNames(sorted)) + (many > 6 ? QString(" e mais %1").arg(many - 6) : QString());
     };
+
+    // Não dependem do cálculo da estrutura.
+    for (const auto& d : document.workDesigns()) failed(text(d.name), d.errors, d.failures, Target::Works, {d.id});
+    if (m.elements().empty()) return out;
 
     // Antes de calcular.
     QSet<int> undefined;
@@ -267,7 +271,7 @@ void PendingPanel::refresh() {
     }
     fitRows(list_);
     const int others = count() - fails;
-    if (document_->model().elements().empty()) summary_->setText(tr("Ainda não há estrutura."));
+    if (document_->model().elements().empty() && document_->model().works().empty()) summary_->setText(tr("Ainda não há estrutura."));
     else if (items_.empty())
         summary_->setText(tr("<b>Nada pendente no que o programa verifica.</b> Isso não aprova o projeto: veja no manual o que ele "
                              "não verifica. A conferência é do engenheiro responsável."));

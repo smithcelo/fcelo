@@ -352,6 +352,28 @@ void PropertiesPanel::refresh() {
         form->addRow(open);
         return;
     }
+    if (const auto& chosen = document_->selectedWorks(); !chosen.isEmpty()) {
+        QStringList names;
+        for (const auto& d : document_->workDesigns())
+            if (chosen.contains(d.id)) names << QString::fromStdString(d.name);
+        auto* title = value(names.join(", "), "selectionTitle");
+        title->setWordWrap(true);
+        form->addRow(title);
+        for (const auto& d : document_->workDesigns())
+            if (chosen.size() == 1 && chosen.contains(d.id)) {
+                const auto cells = workCells(m, d);
+                for (const auto& [label, at] : {std::pair{tr("Medidas"), 1}, std::pair{tr("Situação"), 4}}) {
+                    auto* line = value(cells[at], at == 1 ? "workPanelSize" : "workPanelState");
+                    line->setWordWrap(true);
+                    form->addRow(label, line);
+                }
+            }
+        auto* open = new QPushButton(tr("Abrir muros, reservatórios e consolos"));
+        open->setObjectName("workPanelOpen");
+        connect(open, &QPushButton::clicked, this, [this] { emit worksRequested(); });
+        form->addRow(open);
+        return;
+    }
     if (const auto& chosen = document_->selectedStairs(); !chosen.isEmpty()) {
         std::vector<int> ids(chosen.begin(), chosen.end());
         std::sort(ids.begin(), ids.end(), std::greater<>());

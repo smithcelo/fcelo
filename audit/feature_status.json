@@ -958,10 +958,12 @@
       "description": "Mola rotacional nas pontas das barras.",
       "category": "Pórticos",
       "introducedIn": "0.11.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-CON-001-01",
-        "T-CON-001-02"
+        "T-CON-001-02",
+        "T-CON-001-03",
+        "T-CON-001-04"
       ],
       "lastRun": "2026-12-29T20:57:30Z",
       "testedCommit": "03b096f8a25f87602d506b29085e1b726ceb0801",
@@ -4247,6 +4249,97 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-VAL-036-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "MUR-001",
+      "name": "Muro de arrimo em balanço",
+      "description": "Empuxo de terra e de água, tombamento, deslizamento, tensão no solo e armadura da parede, da ponta e do talão, com sugestão de medidas.",
+      "category": "Fundações",
+      "introducedIn": "0.47.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-MUR-001-01",
+        "T-MUR-001-02",
+        "T-MUR-001-03",
+        "T-MUR-001-04",
+        "T-MUR-001-05",
+        "T-MUR-001-06",
+        "T-MUR-001-07",
+        "T-MUR-001-08"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "RES-001",
+      "name": "Reservatórios",
+      "description": "Reservatório elevado, apoiado ou enterrado, com uma ou duas células: caixa de placas, tração, fissura, vigas-parede, solo, flutuação e armadura.",
+      "category": "Concreto armado",
+      "introducedIn": "0.47.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-RES-001-01",
+        "T-RES-001-02",
+        "T-RES-001-03",
+        "T-RES-001-04",
+        "T-RES-001-05",
+        "T-RES-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "OBR-001",
+      "name": "Muros, reservatórios e consolos no projeto",
+      "description": "Cargas no prédio, arquivo 18.0, quantitativo, lista de materiais, corte do aço e pranchas.",
+      "category": "Cálculo",
+      "introducedIn": "0.47.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-OBR-001-01",
+        "T-OBR-001-02",
+        "T-OBR-001-03",
+        "T-OBR-001-04",
+        "T-OBR-001-05",
+        "T-OBR-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "OBR-002",
+      "name": "Janela de muros, reservatórios e consolos",
+      "description": "Prévia, sugestão, criar, aplicar, excluir, escolher no desenho e esconder.",
+      "category": "Interface",
+      "introducedIn": "0.47.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-OBR-002-01",
+        "T-OBR-002-02",
+        "T-OBR-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-037",
+      "name": "Conferência do usuário: muro, reservatório e consolo",
+      "description": "Testes manuais da 0.47.0, a fazer pelo usuário.",
+      "category": "Validação",
+      "introducedIn": "0.47.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-037-01",
+        "T-VAL-037-02",
+        "T-VAL-037-03"
       ],
       "lastRun": null,
       "testedCommit": null,

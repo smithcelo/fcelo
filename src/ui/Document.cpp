@@ -57,11 +57,12 @@ Document::~Document() { undo_.disconnect(this); }
 
 void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet<int> supports) {
     if (nodes == nodes_ && elements == elements_ && loads == loads_ && supports == supports_ && slabs_.isEmpty() &&
-        footings_.isEmpty() && stairs_.isEmpty())
+        footings_.isEmpty() && stairs_.isEmpty() && works_.isEmpty())
         return;
     slabs_.clear();
     footings_.clear();
     stairs_.clear();
+    works_.clear();
     nodes_ = std::move(nodes);
     elements_ = std::move(elements);
     loads_ = std::move(loads);
@@ -72,7 +73,7 @@ void Document::select(QSet<int> nodes, QSet<int> elements, QSet<int> loads, QSet
 void Document::selectSlabs(const QSet<int>& ids) {
     if (ids.isEmpty()) return clearSelection();
     if (ids == slabs_) return;
-    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), footings_.clear(), stairs_.clear();
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), footings_.clear(), stairs_.clear(), works_.clear();
     slabs_ = ids;
     emit selectionChanged();
 }
@@ -80,7 +81,7 @@ void Document::selectSlabs(const QSet<int>& ids) {
 void Document::selectFootings(const QSet<int>& ids) {
     if (ids.isEmpty()) return clearSelection();
     if (ids == footings_) return;
-    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), stairs_.clear();
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), stairs_.clear(), works_.clear();
     footings_ = ids;
     emit selectionChanged();
 }
@@ -88,8 +89,16 @@ void Document::selectFootings(const QSet<int>& ids) {
 void Document::selectStairs(const QSet<int>& ids) {
     if (ids.isEmpty()) return clearSelection();
     if (ids == stairs_) return;
-    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), footings_.clear();
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), footings_.clear(), works_.clear();
     stairs_ = ids;
+    emit selectionChanged();
+}
+
+void Document::selectWorks(const QSet<int>& ids) {
+    if (ids.isEmpty()) return clearSelection();
+    if (ids == works_) return;
+    nodes_.clear(), elements_.clear(), loads_.clear(), supports_.clear(), slabs_.clear(), footings_.clear(), stairs_.clear();
+    works_ = ids;
     emit selectionChanged();
 }
 
@@ -846,6 +855,54 @@ const std::vector<stairs::ElevatorCheck>& Document::elevatorChecks() const {
     return *elevatorChecks_;
 }
 
+works::Factors Document::workFactors() const {
+    const auto& c = project_.analysis.combinations;
+    return c.enabled ? works::Factors{c.gammaG, c.gammaQ} : works::Factors{};
+}
+
+const std::vector<works::WorkDesign>& Document::workDesigns() const {
+    // Um reservatório leva décimos de segundo: só se recalcula o que muda nele.
+    const auto factors = workFactors();
+    auto& kept = workDesigns_;
+    const auto& m = project_.model;
+    if (!kept || kept->works != m.works() || kept->materials != m.materials() || kept->factors != factors)
+        kept = {m.works(), m.materials(), factors, works::designWorks(m, factors)};
+    return kept->designs;
+}
+
+works::WorkDesign Document::tryWork(model::Work work) const {
+    auto next = project_.model;
+    work.material = adoptMaterial(next, work.material);
+    return works::designWork(next, work, workFactors());
+}
+
+bool Document::suggestWork(model::Work& work) const {
+    auto next = project_.model;
+    auto one = work;
+    one.material = adoptMaterial(next, one.material);
+    if (!works::suggestWork(next, one, workFactors())) return false;
+    work.data = one.data;
+    return true;
+}
+
+bool Document::putWork(model::Work work, int* created) {
+    auto next = project_.model;
+    work.material = adoptMaterial(next, work.material);
+    const bool fresh = !work.id;
+    int id = work.id;
+    if (const auto error = next.putWork(work, fresh ? &id : nullptr)) return refuse(*error);
+    if (created) *created = id;
+    if (!commit(next, fresh ? tr("Criar peça") : tr("Alterar peça"))) return false;
+    selectWorks({id});
+    return true;
+}
+
+bool Document::removeWorks(const QSet<int>& ids) {
+    auto next = project_.model;
+    for (int id : ids) next.removeWork(id);
+    return commit(next, tr("Excluir muro, reservatório ou consolo"));
+}
+
 int Document::createStairs(const model::Stair& data, const std::vector<stairs::Bay>& bays, int side, bool beams) {
     auto next = project_.model;
     const auto& c = project_.analysis.combinations;
@@ -1351,7 +1408,7 @@ std::map<int, std::array<double, 2>> Document::columnFeet() const {
 
 concrete::Takeoff Document::takeoff() const {
     return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns(),
-                             project_.purchase.stock);
+                             project_.purchase.stock, workDesigns());
 }
 
 const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {
@@ -1522,13 +1579,15 @@ const std::vector<Document::GroupView>& Document::groupViews() const {
     // Tipos.
     const std::tuple<int, const char*, QString> kinds[] = {
         {kBeams, "k:vigas", tr("Vigas")}, {kColumns, "k:pilares", tr("Pilares")}, {kBraces, "k:inclinadas", tr("Inclinadas")},
-        {kSlabs, "k:lajes", tr("Lajes")}, {kFootings, "k:fundacoes", tr("Fundações")}, {kStairs, "k:escadas", tr("Escadas e elevadores")}};
+        {kSlabs, "k:lajes", tr("Lajes")}, {kFootings, "k:fundacoes", tr("Fundações")}, {kStairs, "k:escadas", tr("Escadas e elevadores")},
+        {kWorks, "k:obras", tr("Muros, reservatórios e consolos")}};
     std::map<int, Pieces> byKind;
     for (const auto& [id, e] : m.elements()) byKind[kindOf(id)].bars << id;
     for (const auto& [id, s] : m.slabs()) byKind[kSlabs].slabs << id;
     for (const auto& [id, f] : m.footings()) byKind[kFootings].footings << id;
     for (const auto& [id, s] : m.stairs()) byKind[kStairs].stairs << id;
     for (const auto& [id, e] : m.elevators()) byKind[kStairs].stairs << -id;
+    for (const auto& [id, w] : m.works()) byKind[kWorks].works << id;
     for (const auto& [kind, key, name] : kinds)
         if (byKind.count(kind)) out.push_back({key, name, Family::Kind, kind, byKind[kind]});
     // Pavimentos: as cotas das vigas horizontais e das lajes. Pilares e inclinadas são do piso que
@@ -1596,13 +1655,13 @@ Document::Pieces Document::cross(const QStringList& keys) const {
     for (const auto& view : groupViews())
         if (keys.contains(view.key)) {
             auto& f = families[view.family];
-            f.bars += view.pieces.bars, f.slabs += view.pieces.slabs, f.footings += view.pieces.footings, f.stairs += view.pieces.stairs;
+            f.bars += view.pieces.bars, f.slabs += view.pieces.slabs, f.footings += view.pieces.footings, f.stairs += view.pieces.stairs, f.works += view.pieces.works;
         }
     Pieces out;
     bool first = true;
     for (const auto& [family, f] : families) {
         if (first) out = f;
-        else out.bars &= f.bars, out.slabs &= f.slabs, out.footings &= f.footings, out.stairs &= f.stairs;
+        else out.bars &= f.bars, out.slabs &= f.slabs, out.footings &= f.footings, out.stairs &= f.stairs, out.works &= f.works;
         first = false;
     }
     return out;
@@ -1613,6 +1672,7 @@ bool Document::selectPieces(const Pieces& p) {
     else if (!p.slabs.isEmpty()) selectSlabs(p.slabs);
     else if (!p.footings.isEmpty()) selectFootings(p.footings);
     else if (!p.stairs.isEmpty()) selectStairs(p.stairs);
+    else if (!p.works.isEmpty()) selectWorks(p.works);
     return p.count() > 0;
 }
 
@@ -1632,10 +1692,12 @@ const Document::Pieces& Document::hidden() const {
     for (const auto& [id, f] : m.footings()) hide(f, out.footings, id, kFootings);
     for (const auto& [id, s] : m.stairs()) hide(s, out.stairs, id, kStairs);
     for (const auto& [id, e] : m.elevators()) hide(e, out.stairs, -id, kStairs);
+    if (visibility_.kinds.contains(kWorks))
+        for (const auto& [id, w] : m.works()) out.works << id;
     if (!visibility_.views.isEmpty())
         for (const auto& view : groupViews())
             if (visibility_.views.contains(view.key))
-                out.bars += view.pieces.bars, out.slabs += view.pieces.slabs, out.footings += view.pieces.footings, out.stairs += view.pieces.stairs;
+                out.bars += view.pieces.bars, out.slabs += view.pieces.slabs, out.footings += view.pieces.footings, out.stairs += view.pieces.stairs, out.works += view.pieces.works;
     if (!visibility_.only.isEmpty()) {
         const Pieces kept = cross(visibility_.only);
         for (const auto& [id, e] : m.elements()) if (!kept.bars.contains(id)) out.bars << id;
@@ -1643,6 +1705,7 @@ const Document::Pieces& Document::hidden() const {
         for (const auto& [id, f] : m.footings()) if (!kept.footings.contains(id)) out.footings << id;
         for (const auto& [id, s] : m.stairs()) if (!kept.stairs.contains(id)) out.stairs << id;
         for (const auto& [id, e] : m.elevators()) if (!kept.stairs.contains(-id)) out.stairs << -id;
+        for (const auto& [id, w] : m.works()) if (!kept.works.contains(id)) out.works << id;
     }
     return out;
 }
@@ -1660,7 +1723,7 @@ bool Document::viewShown(const GroupView& view) const {
         // Vendo só alguns: marcado é o que ainda tem peça à vista.
         const auto& gone = hidden();
         return !(gone.bars.contains(view.pieces.bars) && gone.slabs.contains(view.pieces.slabs) && gone.footings.contains(view.pieces.footings) &&
-                 gone.stairs.contains(view.pieces.stairs));
+                 gone.stairs.contains(view.pieces.stairs) && gone.works.contains(view.pieces.works));
     }
     return view.family == Family::Kind ? !v.kinds.contains(view.id) : view.family == Family::Own ? !v.groups.contains(view.id) : !v.views.contains(view.key);
 }
@@ -1699,12 +1762,15 @@ void Document::setVisibility(Visibility wanted) {
     });
     QSet<int> slabs = slabs_, footings = footings_, passages = stairs_;
     passages.removeIf([this](int id) { return !stairShown(id); });
+    QSet<int> others = works_;
+    others.removeIf([this](int id) { return !workShown(id); });
     slabs.removeIf([this](int id) { return !slabShown(project_.model.slabs().at(id)); });
     footings.removeIf([this](int id) { return !footingShown(project_.model.footings().at(id)); });
     emit visibilityChanged();
     if (!slabs_.isEmpty()) selectSlabs(slabs);
     else if (!footings_.isEmpty()) selectFootings(footings);
     else if (!stairs_.isEmpty()) selectStairs(passages);
+    else if (!works_.isEmpty()) selectWorks(others);
     else select(nodes, elements, loads, supports);
 }
 
@@ -1727,6 +1793,7 @@ bool Document::nodeShown(int id) const {
 
 bool Document::slabShown(const model::Slab& slab) const { return !hidingAny() || !hidden().slabs.contains(slab.id); }
 bool Document::footingShown(const model::Footing& footing) const { return !hidingAny() || !hidden().footings.contains(footing.id); }
+bool Document::workShown(int id) const { return !hidingAny() || !hidden().works.contains(id); }
 bool Document::stairShown(int id) const { return !hidingAny() || !hidden().stairs.contains(id); }
 
 void Document::restore(const model::StructuralModel& m) {
@@ -1741,6 +1808,7 @@ void Document::restore(const model::StructuralModel& m) {
                           (elastic(project_.model) == elastic(m) && (elastic(m).empty() || project_.model.materials() == m.materials()));
     const bool sameAnalysis = sameBeds && project_.model.sameAnalysis(m);
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
+    const bool sameWorks = project_.model.works() == m.works();
     project_.model = m;
     footingDesigns_.reset();
     shownNodes_.reset(), hidden_.reset(), views_.reset(), lines_.reset(), positions_.reset();
@@ -1761,11 +1829,12 @@ void Document::restore(const model::StructuralModel& m) {
     slabs_.removeIf([&](int id) { return !m.slabs().count(id) || !slabShown(m.slabs().at(id)); });
     footings_.removeIf([&](int id) { return !m.footings().count(id) || !footingShown(m.footings().at(id)); });
     stairs_.removeIf([&](int id) { return !(id > 0 ? m.stairs().count(id) : m.elevators().count(-id)) || !stairShown(id); });
+    works_.removeIf([&](int id) { return !m.works().count(id) || !workShown(id); });
     if (sameAnalysis) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
         emit changed();
-        if (!sameFootings && solved()) emit resultsChanged();
+        if ((!sameFootings || !sameWorks) && solved()) emit resultsChanged();
         emit selectionChanged();
         return;
     }
@@ -1827,6 +1896,8 @@ void Document::reveal(const model::StructuralModel& before) {
     for (const auto& [id, f] : m.footings()) show(!before.footings().count(id), footingShown(f), f, kFootings, &Pieces::footings, id);
     for (const auto& [id, t] : m.stairs()) show(!before.stairs().count(id), stairShown(id), t, kStairs, &Pieces::stairs, id);
     for (const auto& [id, e] : m.elevators()) show(!before.elevators().count(id), stairShown(-id), e, kStairs, &Pieces::stairs, -id);
+    for (const auto& [id, w] : m.works())
+        if (!before.works().count(id) && !workShown(id)) wanted.kinds.remove(kWorks), wanted.views.remove("k:obras"), wanted.only.clear();
     setVisibility(std::move(wanted));
 }
 
@@ -1905,6 +1976,7 @@ bool Document::deleteSelection() {
     if (!slabs_.isEmpty()) return removeSlabs(slabs_);
     if (!footings_.isEmpty()) return removeFootings(footings_);
     if (!stairs_.isEmpty()) return removeStairs(stairs_);
+    if (!works_.isEmpty()) return removeWorks(works_);
     if (nodes_.isEmpty() && elements_.isEmpty() && loads_.isEmpty() && supports_.isEmpty()) return false;
     auto next = project_.model;
     for (int node : supports_) next.setSupport(node, {});
@@ -2553,6 +2625,7 @@ void Document::reset() {
     slabs_.clear();
     footings_.clear();
     stairs_.clear();
+    works_.clear();
     emit analysisChanged();
     emit changed();
     emit selectionChanged();

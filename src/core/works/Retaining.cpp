@@ -272,9 +272,9 @@ WorkDesign designWall(const RetainingWall& w, const Concrete& c, const Factors& 
     cut.ground.push_back({{backAt(w, soilAtStem(w)), soilAtStem(w)}, {far, soilAtEnd(w) + (far - b) * std::tan(rad(w.slope))}});
     cut.ground.push_back({{-0.35, std::max(w.front, 0.0)}, {w.front > w.base ? w.toe : 0, std::max(w.front, 0.0)}});
     if (w.water > 0) cut.water.push_back({{w.water > w.base ? backAt(w, w.water) : b, w.water}, {far, w.water}});
-    const double low = -w.keyDepth - 0.15;
+    const double low = -w.keyDepth - 0.27;
     cut.sizes = {{{0, low}, {w.toe, low}, centimetres(w.toe)}, {{w.toe, low}, {foot, low}, centimetres(w.bottom)}, {{foot, low}, {b, low}, centimetres(w.heel)},
-                 {{0, low - 0.15}, {b, low - 0.15}, centimetres(b)}, {{-0.15, 0}, {-0.15, w.base}, centimetres(w.base)}, {{-0.15, w.base}, {-0.15, w.height}, centimetres(hs)},
+                 {{0, low - 0.18}, {b, low - 0.18}, centimetres(b)}, {{-0.15, 0}, {-0.15, w.base}, centimetres(w.base)}, {{-0.15, w.base}, {-0.15, w.height}, centimetres(hs)},
                  {{freeTop(w), w.height + 0.12}, {backTop(w), w.height + 0.12}, centimetres(w.top)}};
     std::erase_if(cut.sizes, [](const Size& q) { return std::hypot(q.a.x - q.b.x, q.a.y - q.b.y) < 1e-6; });
     if (w.keyDepth > 0) {

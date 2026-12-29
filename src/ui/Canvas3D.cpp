@@ -681,6 +681,10 @@ std::vector<model::Point3> Canvas3D::visiblePoints() const {
     for (const auto& [id, n] : document_->model().nodes())
         if (visibleNode(id)) out.push_back(document_->model().point3d(id));
     for (const auto& [id, at] : columnMarks()) out.push_back(at);
+    if (show_ == Show::All)
+        for (const auto& [id, w] : document_->model().works())
+            if (document_->workShown(id))
+                for (const auto& face : view::workSolid(document_->model(), w).faces) out.insert(out.end(), face.corners.begin(), face.corners.end());
     return out;
 }
 
@@ -849,7 +853,7 @@ void Canvas3D::click(QPointF screen, Qt::KeyboardModifiers modifiers) {
         // No vazio: arrastar abre a janela; soltar no lugar escolhe a laje ou a sapata.
         windowFrom_ = screen;
         if (additive && (!document_->selectedSlabs().isEmpty() || !document_->selectedFootings().isEmpty() ||
-                         !document_->selectedStairs().isEmpty())) return;
+                         !document_->selectedStairs().isEmpty() || !document_->selectedWorks().isEmpty())) return;
     }
     document_->select(nodes, elements, loads, supports);
 }
@@ -873,12 +877,14 @@ bool Canvas3D::pickPanel(QPointF screen, bool additive) {
     if (const auto* solid = solidUnder(screen); solid && solid->kind != view::SolidKind::Beam && solid->kind != view::SolidKind::Column) {
         // A peça que aparece no ponto, e não a que está atrás dela.
         if (solid->kind == view::SolidKind::Footing) document_->selectFootings(toggled(document_->selectedFootings(), solid->id));
+        else if (solid->kind == view::SolidKind::Work) document_->selectWorks(toggled(document_->selectedWorks(), solid->id));
         else if (solid->kind == view::SolidKind::Stair) document_->selectStairs(toggled(document_->selectedStairs(), solid->id));
         else document_->selectSlabs(toggled(document_->selectedSlabs(), solid->id));
         return true;
     }
     if (const int id = under(footingAreas_)) document_->selectFootings(toggled(document_->selectedFootings(), id));
     else if (const int stair = under(stairAreas_)) document_->selectStairs(toggled(document_->selectedStairs(), stair));
+    else if (const int work = under(workAreas_)) document_->selectWorks(toggled(document_->selectedWorks(), work));
     else if (const int slab = under(slabAreas_)) document_->selectSlabs(toggled(document_->selectedSlabs(), slab));
     else return false;
     return true;
@@ -1115,7 +1121,7 @@ void Canvas3D::paintEvent(QPaintEvent*) {
     drawTarget(p);
     drawReadout(p);
     drawCursor(p);
-    if (document_->model().nodes().empty() && !start_) {
+    if (document_->model().nodes().empty() && document_->model().works().empty() && !start_) {
         p.setPen(Qt::gray);
         p.drawText(rect().adjusted(20, 20, -20, -20), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
                    tr("Escolha Elemento (E) e clique, ou digite as coordenadas e tecle Enter."));
@@ -1138,6 +1144,7 @@ void Canvas3D::drawScene(QPainter& p) {
     slabAreas_.clear();
     footingAreas_.clear();
     stairAreas_.clear();
+    workAreas_.clear();
     hidden_ = 0;
     solidImage_.clear();
     solidBars_.clear();
@@ -1169,6 +1176,7 @@ void Canvas3D::drawScene(QPainter& p) {
     drawFootings(p);
     drawSlabs(p);
     drawStairs(p);
+    drawWorks(p);
     drawDiagrams(p);
     drawStructure(p);
     drawFaceMarks(p);
@@ -1388,6 +1396,47 @@ void Canvas3D::drawFootings(QPainter& p) const {
 }
 
 // Escadas com os degraus e poços de elevador tracejados. Vermelhos se não atendem.
+void Canvas3D::drawWorks(QPainter& p) const {
+    workAreas_.clear();
+    if (show_ != Show::All) return;
+    const auto& m = document_->model();
+    for (const auto& d : document_->workDesigns()) {
+        if (!document_->workShown(d.id)) continue;
+        const auto solid = view::workSolid(m, m.works().at(d.id));
+        const bool bad = showAlerts_ && !d.ok(), chosen = document_->selectedWorks().contains(d.id);
+        p.setPen(QPen(chosen ? kSelected : bad ? QColor(200, 60, 50) : QColor(95, 125, 95), chosen ? 2 : 1));
+        p.setBrush(chosen ? QColor(230, 126, 34, 30) : bad ? QColor(225, 90, 75, 30) : QColor(150, 180, 150, 30));
+        Panel panel{d.id, {}, 0};
+        panel.area.setFillRule(Qt::WindingFill);
+        Point3 middle, highest{0, 0, -1e30};
+        double count = 0;
+        for (const auto& face : solid.faces) {
+            QPolygonF shape;
+            for (const auto& q : face.corners) {
+                shape << camera_.toScreen(q);
+                middle = {middle.x + q.x, middle.y + q.y, middle.z + q.z}, ++count;
+                if (q.z > highest.z) highest = q;
+            }
+            if (!(solids_ & SolidWorks)) p.drawPolygon(shape);
+            QPainterPath part;
+            part.addPolygon(shape);
+            part.closeSubpath();
+            panel.area = panel.area.united(part);
+        }
+        middle = {middle.x / count, middle.y / count, middle.z / count};
+        panel.depth = camera_.depth(middle);
+        if (!solidImage_.covers({middle.x, middle.y, highest.z}, camera_)) {
+            p.setPen(bad ? QColor(170, 30, 30) : QColor(50, 90, 50));
+            const QPointF at = camera_.toScreen({middle.x, middle.y, highest.z});
+            const QRectF where(at.x() - 30, at.y() - 20, 60, 18);
+            p.drawText(where, Qt::AlignCenter, QString::fromStdString(d.name));
+            written_ << where.adjusted(12, 2, -12, -2);
+        }
+        workAreas_.push_back(std::move(panel));
+    }
+    p.setBrush(Qt::NoBrush);
+}
+
 void Canvas3D::drawStairs(QPainter& p) const {
     const auto& m = document_->model();
     stairAreas_.clear();
@@ -1557,6 +1606,13 @@ void Canvas3D::drawSolids(QPainter& p) const {
                                            stair.thickness));
             all.back().colour = shade(document_->selectedStairs().contains(d.id) ? kSelected
                                       : showAlerts_ && !d.ok() ? QColor(222, 120, 108) : QColor(219, 200, 160));
+        }
+    if ((solids_ & SolidWorks) && show_ == Show::All)
+        for (const auto& d : document_->workDesigns()) {
+            if (!document_->workShown(d.id)) continue;
+            all.push_back(view::workSolid(m, m.works().at(d.id)));
+            all.back().colour = shade(document_->selectedWorks().contains(d.id) ? kSelected
+                                      : showAlerts_ && !d.ok() ? QColor(222, 120, 108) : QColor(188, 200, 186));
         }
     if (all.empty()) return;
     // O dobro da resolução suaviza as linhas; girando ou arrastando, vale a rapidez.

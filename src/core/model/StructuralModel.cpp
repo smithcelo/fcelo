@@ -137,6 +137,11 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
         for (auto& [id, slab] : m.slabs_) clearGroups(slab);
         for (auto& [id, stair] : m.stairs_) clearGroups(stair);
         for (auto& [id, elevator] : m.elevators_) clearGroups(elevator);
+        // Muro, reservatório no chão e peça que não descarrega no prédio não mudam os esforços dele.
+        std::erase_if(m.works_, [](const auto& item) {
+            const auto* tank = std::get_if<Tank>(&item.second.data);
+            return !item.second.toBuilding || item.second.kind() == WorkKind::Wall || (tank && tank->place != 0);
+        });
         // Material ou seção que nada da análise usa também não a altera.
         std::erase_if(m.materials_, [&m](const auto& item) { return m.materialUse(item.first) == 0; });
         std::erase_if(m.sections_, [&m](const auto& item) { return m.sectionUse(item.first) == 0; });

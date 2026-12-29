@@ -13,9 +13,9 @@
 // alvenaria das paredes lançadas pelo programa. Unidades SI; massa em kg.
 namespace viga::concrete {
 
-enum class BillPart { Slabs, Beams, Columns, Foundations, Stairs, Walls };
+enum class BillPart { Slabs, Beams, Columns, Foundations, Stairs, Works, Walls };
 enum class BillKind { Concrete, Steel, Masonry, Form, Other };
-inline constexpr int kBillParts = 6, kBillKinds = 5;
+inline constexpr int kBillParts = 7, kBillKinds = 5;
 const char* billPartName(BillPart p);
 const char* billKindName(BillKind k);
 
@@ -71,5 +71,5 @@ struct Bill {
 
 Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector<CutGroup>& cuts, const Purchase& p,
             const std::vector<slabs::SlabDesign>& floors, const std::map<int, foundations::FootingDesign>& footings,
-            const std::vector<stairs::StairDesign>& stairs);
+            const std::vector<stairs::StairDesign>& stairs, const std::vector<works::WorkDesign>& works = {});
 }

@@ -60,7 +60,7 @@ PASSO A PASSO
   6. Viga ou pilar de concreto: selecione as barras e tecle D para detalhar.
   7. Lajes: tecle L para criá-las nos vãos fechados pelas vigas, ou C para desenhar
      uma de outro contorno (em L, em balanço, com abertura).
-  8. Escadas e elevadores: tecle U.
+  8. Escadas e elevadores: tecle U. Muros de arrimo, reservatórios e consolos: Ctrl+U.
   9. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
   As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
   inclinadas E.
@@ -982,6 +982,65 @@ LAJE LISA: APOIADA DIRETO NO PILAR
   - O aço depende do vento: calcule (F5) antes de olhar a laje.
   Não faz: capitel, laje treliçada ou nervurada direto no pilar, pilar que nasce na laje.
 
+MUROS DE ARRIMO, RESERVATÓRIOS E CONSOLOS (Ctrl+U)
+  Uma janela com três abas. À esquerda os dados, à direita a lista das peças, o desenho
+  da armação e o cálculo. O que você digita aparece na hora como prévia; só entra no
+  projeto em "Criar nova" ou "Aplicar à escolhida" (Ctrl+Z desfaz).
+  - "Sugerir medidas": procura as espessuras e larguras mais baratas que atendem aos dados
+    digitados. Mostra a prévia, não grava. Confira antes de usar.
+  - Posição: um nó de referência, se quiser que a peça ande junto com ele, mais o
+    afastamento. Sem nó, vale a coordenada digitada.
+  - As peças aparecem na vista 3D (T), com o volume delas ("Seção real") ou só o contorno.
+    Clique escolhe, Delete exclui, e o painel abre a janela. Exibir > "Mostrar muros,
+    reservatórios e consolos" esconde e mostra.
+  - Entram no memorial, no CSV, nas pranchas (com o número de cada barra nos cortes), no
+    quantitativo, no corte do aço, na lista de materiais e em "O que falta". Peça que não
+    atende não soma aço e não vai para as pranchas.
+  - Não dependem do F5: um projeto pode ter só um muro. Copiar e colar barras não as leva.
+  - Preço da fôrma: a tabela não tem um serviço próprio; vale o de fundação, marcado como
+    aproximado. Troque na janela de preços.
+
+  MURO DE ARRIMO (em L ou T invertido, em balanço)
+  - Empuxo ativo de Rankine ou de Coulomb, ou em repouso; coesão, terreno inclinado,
+    sobrecarga, água atrás do muro e carga no topo. A parte em que a coesão faria a terra
+    puxar o muro conta como zero.
+  - Tombamento e deslizamento com a sobrecarga pesando sobre o talão e sem ela: vale o pior.
+    Tensão no solo pelo trapézio, ou pelo triângulo se a base descola; no mínimo 2/3 dela
+    comprimida. Dente embaixo e terra na frente (passivo) são opcionais.
+  - Parede, ponta e talão: flexão, cortante sem estribos, fissura e armadura mínima. Metade
+    das barras da parede para onde a outra metade basta, já com a ancoragem.
+  - Segurança de fábrica: 2,0 ao tombamento e 1,5 ao deslizamento. A NBR 11682 muda com o
+    risco do local: confira e altere nos dados do solo.
+  - Fora do cálculo: ruptura global do talude, recalque, sismo, contrafortes e tirantes.
+
+  RESERVATÓRIO (elevado, apoiado no solo ou enterrado; uma ou duas células)
+  - A caixa inteira é calculada de uma vez: fundo, paredes e tampa são placas ligadas nas
+    arestas, então o momento de um lado passa para o outro. Entram também a tração que a
+    água põe nas paredes vizinhas e no fundo.
+  - Carregamentos: cheio, uma célula cheia, e vazio com a terra e o lençol em volta. Cada
+    peça é armada pelo pior deles, nas duas faces.
+  - Fissura máxima de fábrica: 0,20 mm. É ela, quase sempre, que manda no aço.
+  - Elevado: as paredes são também vigas-parede entre os pilares, com a armadura delas. O
+    peso, a água e a sobrecarga vão para os nós dos pilares que estiverem nos cantos (até
+    30 cm do eixo das paredes). Sem pilar ali, o cálculo avisa e não segue. A água entra
+    como carga acidental. Com duas células e pilares no meio, as paredes contínuas podem
+    levar até 25% a mais para os do meio: o programa divide sem esse acréscimo.
+  - No solo: tensão, molas sob o fundo e flutuação do reservatório vazio (mínimo 1,2, só com
+    o peso dele).
+  - Fora do cálculo: vento no reservatório vazio, retração presa, recalque desigual,
+    impermeabilização e a abertura de visita na tampa.
+
+  CONSOLO (curto, numa face do pilar)
+  - Força até meia altura útil da face do pilar: atrito-cisalhamento. Daí até uma vez a
+    altura útil: treliça de tirante e biela. Passou disso é viga em balanço, e o programa
+    recusa. Vale sempre o maior tirante dos dois modelos.
+  - Tirante em laços deitados, que ancoram na ponta sem depender de solda, costura, estribos em pé
+    e a ancoragem dentro do pilar. "Pegar as medidas do pilar" copia a seção dele.
+  - Força horizontal: 20% da vertical, se não houver outra. Com apoio soldado ou rígido ela é
+    maior: desmarque a caixa e digite.
+  - A carga e o momento dela vão para o pilar, na altura do topo do consolo. A força horizontal
+    não vai: ela depende de como a viga está presa. Se for real, lance-a como carga no pilar.
+
 ESCADAS E ELEVADORES (tecla U)
   Escada de laje maciça, armada no sentido do lance, com degraus retos: reta (com ou
   sem patamar), em L com patamar e em U com patamar.
@@ -1325,7 +1384,8 @@ DIAGRAMAS
 LIMITES DESTA VERSÃO
   Vigas, pórticos planos e espaciais (Euler-Bernoulli), lajes maciças,
   treliçadas e nervuradas com lados paralelos a X e Y, análise estática linear e de 2ª ordem, flambagem elástica e
-  frequências naturais, escadas retas, em L e em U. Não entram: deformação por cortante, rótulas plásticas,
+  frequências naturais, escadas retas, em L e em U, muros de arrimo em balanço,
+  reservatórios de seção retangular e consolos curtos. Não entram: deformação por cortante, rótulas plásticas,
   empenamento na torção, flambagem lateral com torção e sismo. Molas
   são só de rotação, lineares.
   Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,
