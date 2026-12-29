@@ -3761,6 +3761,85 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LAJ-017",
+      "name": "Momento da laje onde outra viga termina no apoio",
+      "description": "No encontro, o momento elástico cresce com a malha; vale a média numa faixa que depende de quanto a seção trabalha. Nos outros apoios nada muda.",
+      "category": "Lajes",
+      "introducedIn": "0.40.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-017-01",
+        "T-LAJ-017-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LAJ-018",
+      "name": "Laje maciça biapoiada",
+      "description": "Vence um vão só e descarrega em duas vigas; opção por laje, desligada por padrão.",
+      "category": "Lajes",
+      "introducedIn": "0.40.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LAJ-018-01",
+        "T-LAJ-018-02",
+        "T-LAJ-018-03",
+        "T-LAJ-018-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-013",
+      "name": "Sapata isolada com face inclinada",
+      "description": "Tronco de pirâmide com borda, rampa e mesa pelas regras usuais; opção desmarcada por padrão.",
+      "category": "Fundações",
+      "introducedIn": "0.40.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-013-01",
+        "T-FUN-013-02",
+        "T-FUN-013-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "QTD-012",
+      "name": "Lista de materiais e custos",
+      "description": "Do total ao detalhe por elemento, material, classe e bitola, em Excel com fórmulas ou PDF.",
+      "category": "Quantitativo",
+      "introducedIn": "0.40.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-QTD-012-01",
+        "T-QTD-012-02",
+        "T-QTD-012-03",
+        "T-QTD-012-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-031",
+      "name": "Teste da 0.40.0 pelo usuário",
+      "description": "Conferir no seu PC a sapata inclinada, as lajes, as setas e a lista de custos.",
+      "category": "Validação",
+      "introducedIn": "0.40.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-031-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

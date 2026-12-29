@@ -81,6 +81,9 @@ struct SlabDesign {
     PlateField field;                   // carga total (índice 0) e quase permanente (1)
     double mxBottom = 0, myBottom = 0;  // momentos característicos de Wood-Armer
     std::array<double, 4> top{};        // momento negativo de cada lado (positivo = traciona em cima)
+    // Lados em que outra viga termina no meio (ou na ponta) do apoio: ali o momento elástico cresce
+    // sem limite quando a malha afina, e vale a média numa faixa. 0 = vale o maior valor.
+    std::array<double, 4> averaged{};   // largura da faixa (m)
     double corner = 0;                  // torção |Mxy| nos cantos apoiados
     double vd = 0, vrd = 0;             // cortante de cálculo nos apoios e resistente sem estribos
     double elastic = 0;                 // flecha elástica quase permanente, seção bruta
@@ -119,6 +122,17 @@ struct SlabDesign {
 double crackingFactor(double h, double d, double fck, double modulus, double moment, double area);
 // Cortante resistente sem estribos (19.4.1), por metro. ratio = As / d, até 0,02.
 double plainShear(const concrete::Params& p, double d, double ratio);
+
+// Momento negativo ao longo de um apoio (at e value, em ordem), com pontos em que outra viga termina
+// nele. Junto deles vale a média numa faixa, e fora dela, o maior valor. A largura segue Pacoste,
+// Plos e Johansson (KTH, 2012, 4.2.1): de 3h ou ℓ/10 com x/d = 0,45 a ℓ/4 com x/d até 0,25, nunca
+// menos de 2h; e a média, nunca menos de 60% da média em 2h. d <= 0: a mais estreita.
+struct SupportMoment {
+    double moment = 0;
+    double width = 0;  // da faixa; 0 = não há ponto assim
+};
+SupportMoment supportMoment(const std::vector<double>& at, const std::vector<double>& value, const std::vector<double>& ends,
+                            double h, double span, const concrete::Params& p, double d);
 
 // Bitola e espaçamento que dão s.required; spacing 0 se não houver.
 SlabSteel chooseBars(SlabSteel s, double forced, double h);

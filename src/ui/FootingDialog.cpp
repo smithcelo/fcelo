@@ -152,6 +152,14 @@ void FootingDrawing::drawPlan(QPainter& p, const QRectF& area) const {
     }
     p.setPen(QPen(kLine, 1.6));
     p.drawRect(base);
+    if (f.sloped && layout_.edge < f.h - 1e-6) {
+        // As arestas da face inclinada, dos cantos à mesa.
+        const QRectF seat(at(-layout_.topA / 2, layout_.topB / 2), at(layout_.topA / 2, -layout_.topB / 2));
+        p.setPen(QPen(kLine, 1.3));
+        p.drawRect(seat);
+        p.drawLine(base.topLeft(), seat.topLeft()), p.drawLine(base.topRight(), seat.topRight());
+        p.drawLine(base.bottomLeft(), seat.bottomLeft()), p.drawLine(base.bottomRight(), seat.bottomRight());
+    }
     p.setBrush(QColor(90, 95, 105));
     p.drawRect(QRectF(at(-design_.ap / 2, design_.bp / 2), at(design_.ap / 2, -design_.bp / 2)));
     p.setBrush(Qt::NoBrush);
@@ -186,7 +194,8 @@ void FootingDrawing::drawSection(QPainter& p, const QRectF& area) const {
     p.setPen(QPen(kLine, 1.5));
     p.setBrush(kConcrete);
     p.drawRect(QRectF(at(-design_.ap / 2, f.depth + stub), at(design_.ap / 2, f.h)));
-    p.drawRect(QRectF(at(-f.a / 2, f.h), at(f.a / 2, 0)));
+    const double edge = f.sloped ? layout_.edge : f.h, seat = edge < f.h - 1e-6 ? layout_.topA / 2 : f.a / 2;
+    p.drawPolygon(QPolygonF{at(-f.a / 2, 0), at(f.a / 2, 0), at(f.a / 2, edge), at(seat, f.h), at(-seat, f.h), at(-f.a / 2, edge)});
     p.setBrush(Qt::NoBrush);
     // Armadura com os ganchos, a outra direção em corte e os arranques.
     const auto& x = design_.steel[0];
@@ -213,6 +222,7 @@ void FootingDrawing::drawSection(QPainter& p, const QRectF& area) const {
     const double right = at(f.a / 2, 0).x() + 14, left = at(-f.a / 2, 0).x() - 14;
     dimension(p, {right, at(0, f.h).y()}, {right, at(0, 0).y()}, tr("h %1").arg(centimetres(f.h)));
     dimension(p, {left, at(0, f.depth).y()}, {left, at(0, 0).y()}, centimetres(f.depth));
+    if (edge < f.h - 1e-6) dimension(p, {left + 26, at(0, edge).y()}, {left + 26, at(0, 0).y()}, centimetres(edge));
     p.setPen(QColor(40, 45, 55));
     p.drawText(QRectF(area.left(), bottom + 6, area.width(), 18), Qt::AlignCenter,
                tr("Medidas em cm · concreto %1 m³ · aço %2 kg").arg(decimal(design_.volume, 2), decimal(design_.steelMass, 1)));
@@ -516,6 +526,11 @@ FootingDialog::FootingDialog(Document* document, QWidget* parent)
     };
     pillars(column_, "footingColumn", tr("Pilar"));
     pillars(other_, "footingOther", tr("Outro pilar"));
+    sloped_ = new QCheckBox(tr("Face de cima inclinada (menos concreto)"));
+    sloped_->setObjectName("footingSloped");
+    sloped_->setToolTip(tr("A altura diminui do pilar até a borda. O programa escolhe a altura da borda: pelo menos h/3 e 15 cm, com rampa de "
+                           "até 30° para dispensar fôrma em cima. Desmarcada: altura constante."));
+    form->addRow(sloped_);
     atLimit_ = new QCheckBox(tr("O primeiro pilar está na divisa"));
     atLimit_->setObjectName("footingAtLimit");
     form->addRow(atLimit_);
@@ -796,6 +811,7 @@ void FootingDialog::showKind() {
     form_->setRowVisible(other_, joint);
     const bool strip = now == FootingKind::Strip, raft = now == FootingKind::Raft, elastic = strip || raft;
     form_->setRowVisible(way_, strip);
+    form_->setRowVisible(sloped_, now == FootingKind::Isolated);
     form_->setRowVisible(atLimit_, joint || elastic);
     atLimit_->setText(elastic ? tr("Não passar dessa borda") : tr("O primeiro pilar está na divisa"));
     form_->setRowVisible(gap_, strap || joint || elastic);
@@ -847,6 +863,7 @@ bool FootingDialog::readForm(model::Footing& f, bool sizes) {
     }
     f.piles = piles_->currentData().toInt();
     f.atLimit = atLimit_->isChecked();
+    f.sloped = f.kind == model::FootingKind::Isolated && sloped_->isChecked();
     if (f.kind == model::FootingKind::Combined) f.node = column_->currentData().toInt(), f.partner = other_->currentData().toInt();
     for (const auto& [edit, target, factor] : fields) {
         const auto value = units::parseDecimal(edit->text().toStdString());
@@ -874,6 +891,7 @@ void FootingDialog::loadForm(const model::Footing& f) {
     beamHeight_->setText(centimetres(f.beamHeight));
     turned_->setChecked(f.turned);
     atLimit_->setChecked(f.atLimit);
+    sloped_->setChecked(f.sloped);
     if (f.kind == model::FootingKind::Combined)
         column_->setCurrentIndex(column_->findData(f.node)), other_->setCurrentIndex(other_->findData(f.partner));
     if (const int i = material_->findData(f.material); i >= 0) material_->setCurrentIndex(i);
@@ -931,7 +949,8 @@ void FootingDialog::refresh() {
                 (d.partner ? (f.kind == model::FootingKind::Combined ? " e " : " → ") + QString::fromStdString(m.elementName(d.partner)) : QString()),
             solved ? decimal(d.n / 1000, 1) : QString("—"),
             cap ? tr("%1 φ%2, h %3").arg(f.piles).arg(centimetres(f.pileDiameter), centimetres(f.h))
-                : QString("%1 × %2 × %3").arg(centimetres(f.a), centimetres(f.b), centimetres(f.h)),
+                : QString("%1 × %2 × %3").arg(centimetres(f.a), centimetres(f.b), centimetres(f.h)) +
+                      (f.sloped && d.edge > 0 && d.edge < f.h - 1e-6 ? tr(" (borda %1)").arg(centimetres(d.edge)) : QString()),
             !solved ? QString("—")
             : cap   ? decimal(d.pilePeak / 1000, 0) + " / " + decimal(f.pileLoad / 1000, 0)
                     : decimal(d.peak / 1000, 0) + " / " + decimal(f.soil / 1000, 0),

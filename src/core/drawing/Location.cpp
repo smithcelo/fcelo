@@ -191,6 +191,13 @@ Location locationPlan(const SheetData& data) {
         Path path{Layer::Axis, {}, true, false};
         for (const auto& q : plan.outline) path.points.push_back(at(node.x + q[0], node.y + q[1]));
         d.paths.push_back(std::move(path));
+        if (f.sloped && plan.edge < plan.height - 1e-6) {
+            const Point a = at(node.x - plan.topA / 2, node.y - plan.topB / 2), b = at(node.x + plan.topA / 2, node.y + plan.topB / 2);
+            d.rectangle(Layer::Axis, a.x, a.y, b.x, b.y);
+            for (const double u : {-1.0, 1.0})
+                for (const double v : {-1.0, 1.0})
+                    d.line(Layer::Axis, at(node.x + u * f.a / 2, node.y + v * f.b / 2), at(node.x + u * plan.topA / 2, node.y + v * plan.topB / 2));
+        }
         for (const auto& q : plan.piles) {
             const Point c = at(node.x + q[0], node.y + q[1]);
             const double r = cm(f.pileDiameter / 2) * zoom;
@@ -231,7 +238,8 @@ Location locationPlan(const SheetData& data) {
         const auto node = m.point3d(f.node);
         Box box;
         for (const auto& q : plan.outline) box.add(at(node.x + q[0], node.y + q[1]));
-        const std::string text = foundations::nameOf(f) + " " + centimetres(box.width() / 100 / zoom) + "×" + centimetres(box.height() / 100 / zoom) + "×" + centimetres(f.h);
+        const std::string text = foundations::nameOf(f) + " " + centimetres(box.width() / 100 / zoom) + "×" + centimetres(box.height() / 100 / zoom) + "×" + centimetres(f.h) +
+                                 (f.sloped && plan.edge < plan.height - 1e-6 ? "/" + centimetres(plan.edge) : std::string());
         // Ao lado do eixo, para a linha não cortar o texto; o terceiro lugar é do outro lado.
         const double axis = at(node.x, 0).x, beside = std::max(axis, box.x0) + mm(2), before = axis - mm(2);
         std::vector<std::pair<Point, Align>> places;

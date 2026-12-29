@@ -27,7 +27,8 @@ struct Base {
 };
 Base atBase(const Case& c, double h, double weight);
 double momentAt(const Contact& c, double a, double b, int along, int sign, double from, double weight);
-void chooseBars(Direction& s, double phi, double length, double across, double cover, double h);
+// h: altura na borda, que limita os ganchos. tips: exige ponta de 8φ neles.
+void chooseBars(Direction& s, double phi, double length, double across, double cover, double h, bool tips = false);
 
 struct Column {
     model::ElementId id = 0;

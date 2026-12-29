@@ -1,4 +1,4 @@
-SIGMA 0.39.0
+SIGMA 0.40.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -317,10 +317,12 @@ ARQUIVOS
     cada pilar e o centro de cada fundação. A origem é o cruzamento do eixo 1 com o eixo A. Sai em
     1:50, 1:100 ou 1:200, conforme o tamanho do prédio. Os eixos passam no centro dos pilares:
     confira com a arquitetura e com os limites do terreno.
+  - "Exportar lista de materiais e custos (Excel ou PDF)": o custo do geral para o detalhe. Veja
+    LISTA DE MATERIAIS E CUSTOS.
   - "Exportar resultados para planilha (CSV)": reações, deslocamentos, esforços
     a cada 0,5 m, armaduras e quantitativo, separados por ";" e com vírgula
     decimal (abre direto no Excel em português).
-  Projeto gravado antes da 0.38.0: ao calcular, uma janela lista as peças em que as regras de
+  Projeto gravado antes da 0.40.0: ao calcular, uma janela lista as peças em que as regras de
   armação mudaram, e por quê (também em Analisar > O que mudou na armação). Nada do desenho muda.
   Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
   anteriores à 0.21.0 não os abrem.
@@ -749,6 +751,16 @@ LAJES MACIÇAS (tecla L)
   - Na janela: tabela, planta colorida (situação, flecha, Mx, My, Mxy) e o
     cálculo completo da laje escolhida.
   - Copiar um pavimento (Ctrl+C) leva as lajes junto.
+  - Setas: uma para cada lado em que a laje se apoia, no desenho 3D e na planta da janela.
+  - "Apoio": "Em todas as vigas" é o normal. "Biapoiada" vence um vão só (o menor, o em X ou o em Y) e
+    entrega metade da carga a cada uma das duas vigas que as setas indicam, sem contar com as lajes
+    vizinhas. Só muda a laje em que você escolher, na janela (L) ou no painel da direita. Leva ρmin no vão
+    e, na outra direção, 20% da principal, no mínimo 0,9 cm²/m; em cima dos apoios, um quarto do momento
+    do vão entre lajes. Se os lados forem parecidos, a laje real também leva carga às outras duas vigas,
+    e o programa lembra disso.
+  - Onde outra viga termina no meio do apoio, o momento calculado crescia sem limite num ponto só. Desde a
+    0.40.0 vale a média numa faixa, de 1/4 do vão nas seções folgadas até 3h ou 1/10 do vão nas muito
+    carregadas, e nunca menos de 60% da média em 2h. Nos outros apoios nada mudou.
   Limites deste método: as vigas são consideradas indeformáveis, e a flecha delas se soma
   à da laje; a carga é aplicada em todos os vãos ao mesmo tempo; sem paredes sobre a laje.
   - "Armadura em cima nas bordas": o mínimo da norma onde a laje se liga à viga e não há outra
@@ -853,7 +865,7 @@ FUNDAÇÕES (tecla B)
   reações das mesmas combinações. Um pilar só pode ter uma fundação.
 
 SAPATA ISOLADA
-  Retangular, de altura constante e centrada num pilar vertical de
+  Retangular, de altura constante ou com a face de cima inclinada, centrada num pilar vertical de
   seção Retangular, Quadrada ou Circular (entra o quadrado de mesma área), no nó do apoio.
   Sob pilar em L ainda não. O nó é o topo da sapata.
   - Informe a TENSÃO ADMISSÍVEL do solo (kPa): vem da sondagem e do projeto
@@ -865,6 +877,12 @@ SAPATA ISOLADA
   - As medidas nunca mudam sozinhas. Se a estrutura mudar, calcule (F5): a sapata é
     verificada de novo e fica vermelha se deixar de atender.
   - Clique na sapata, no desenho, para ver e mudar as medidas no painel.
+  - "Face de cima inclinada (menos concreto)": a altura diminui do pilar até a borda, como um tronco de
+    pirâmide. Marque antes de criar, ou marque, selecione as sapatas na tabela e use "Redimensionar
+    marcadas". O programa escolhe a altura da borda: pelo menos h/3, 15 cm e o que os ganchos das
+    barras pedem, com rampa de até 30°, que costuma dispensar fôrma em cima, e uma mesa plana 5 cm
+    além do pilar. Sapata pequena, sem espaço para a rampa, fica com altura constante, e o programa
+    avisa. Só a isolada tem esta opção; divisa, associada e corrida continuam com altura constante.
   Solo (NBR 6122:2019): reações características, combinações raras e as últimas
   divididas por γf, com o peso da sapata e do aterro (no mínimo 5% da carga). A
   força horizontal gera momento na base. O solo não traciona: a tensão sai da área
@@ -1063,6 +1081,25 @@ QUANTITATIVO DE MATERIAIS
   perfis de aço e madeira, R$/kg. O que ficar em branco sai do custo, com aviso. O
   aço é cobrado pelas barras inteiras. Os preços ficam gravados no projeto e nenhum vem
   do programa. Não entram fôrma, mão de obra nem perdas de concreto.
+
+LISTA DE MATERIAIS E CUSTOS (Arquivo > Exportar lista de materiais e custos)
+  Em Excel ou PDF, começando pelo total e abrindo aos poucos:
+  1. Custo total, com tudo somado.
+  2. Por elemento: lajes, vigas, pilares, fundações, escadas e paredes.
+  3. Por material: concreto, aço, alvenaria e fôrma, e as classes de cada um (C25, CA-50...).
+  4. Detalhe de cada elemento: concreto por classe (m³), aço por bitola (kg, metros e barras de 12 m),
+     fôrma e alvenaria (m²), com o preço e o custo de cada linha.
+  5. Aço por bitola e por comprimento de corte.
+  No Excel, clique nos sinais de + à esquerda para abrir cada grupo. Os preços ficam na aba "Preços", nas
+  células amarelas: mude um, e a planilha inteira se atualiza. Isso não muda o preço no projeto: para isso,
+  use Analisar > Preços e barra comercial, onde também estão a fôrma e a alvenaria (R$/m²).
+  - Sem algum preço, o total sai sem ele, e a lista diz quantos faltam.
+  - Peças que não atendem ou sem detalhamento ficam sem o aço, com aviso.
+  - Paredes: valem as lançadas por Analisar > Paredes sobre vigas a partir da 0.40.0, que guarda o tipo, a
+    altura e o desconto de vãos. As antigas ficam de fora, com aviso: aplique-as de novo.
+  - Fôrma: área de contato, sem reaproveitamento. Nas vigas, fundo e as duas laterais inteiras, sem
+    descontar a laje. As treliçadas não levam fôrma.
+  - Não entram mão de obra, escavação, lastro, impermeabilização, revestimento nem acabamento.
 
 CORTE DO AÇO (aba ao lado do quantitativo)
   Quantas barras inteiras comprar de cada bitola e como cortar cada uma.

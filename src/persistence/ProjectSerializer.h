@@ -34,8 +34,10 @@ inline constexpr int kFormatMajorFoundations = 12;
 inline constexpr int kFormatMajorJoints = 13;
 // Sapata corrida e radier.
 inline constexpr int kFormatMajorRafts = 14;
+// Laje maciça biapoiada e sapata inclinada: versões anteriores calculariam outra peça.
+inline constexpr int kFormatMajorShapes = 15;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
-inline constexpr int kDetailingRules = 38;
+inline constexpr int kDetailingRules = 40;
 
 struct Project {
     model::StructuralModel model;

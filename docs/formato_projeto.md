@@ -177,7 +177,7 @@ Só passa a 13.0 o projeto que usa uma destas escolhas; os outros continuam no f
   (largura b) e no eixo y (altura h) da barra de baixo.
 - `detailingRules` (raiz): regras de armação com que o arquivo foi gravado; 36 na 0.36.0 e 37 a partir da
   0.37.0. Sem o campo, ou com número menor, o programa mostra a lista do que mudou depois do primeiro cálculo.
-  38 na 0.38.0: pilar preso só pela laje.
+  38 na 0.38.0: pilar preso só pela laje. 40 na 0.40.0: momento da laje onde outra viga termina no apoio.
 
 ## Sapata corrida e radier (14.0)
 
@@ -187,3 +187,12 @@ Só passa a 14.0 o projeto que tem uma das duas.
   `shiftY` (m, do nó ao centro da base, em X e em Y), `added` (carga permanente a mais: N/m² no radier e
   N/m no eixo da corrida). `gap` é a borda mínima além dos pilares e, com `atLimit`, também a máxima.
   `beamWidth` e `beamHeight` só na corrida.
+
+## Laje biapoiada e sapata inclinada (15.0)
+
+Só passa a 15.0 o projeto que usa uma das duas: versões anteriores calculariam outra peça.
+
+- `slabs[]`: `oneWay`, só nas maciças: 1 = vence o menor vão, 2 = o vão em X, 3 = o vão em Y. Ausente = apoiada em todas as vigas.
+- `footings[]`: `sloped`, só na isolada: verdadeiro = face de cima inclinada. A altura da borda não é gravada: sai das medidas.
+- `loads[]` com `origin` "wall": `wall`: {`name` (tipo da alvenaria), `height` (m), `openings` (fração de vãos)}. Serve só à lista de
+  materiais, não muda o cálculo nem a versão do formato. Ausente nas paredes lançadas antes da 0.40.0.

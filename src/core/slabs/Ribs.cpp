@@ -68,8 +68,8 @@ RibSection ribSection(const model::Slab& slab) {
 }
 
 RibWays ribWays(const model::Slab& slab, const Rect& box) {
-    if (!slab.ribbed()) return {};
-    switch (slab.ribs.way) {
+    if (!slab.ribbed() && slab.way == 0) return {};
+    switch (slab.ribbed() ? slab.ribs.way : slab.way - 1) {
     case 1: return {true, false};
     case 2: return {false, true};
     case 3: return {};
@@ -115,9 +115,14 @@ SlabVolumes slabVolumes(const model::Slab& slab, const Region& region) {
 
 PlateStiffness slabStiffness(const model::Material& material, const model::Slab& slab, const Region& region) {
     const double nu = material.poisson > 0 ? material.poisson : 0.2, h = slab.thickness;
+    const RibWays ways = ribWays(slab, region.box());
+    if (!slab.ribbed() && ways.one()) {
+        // Biapoiada: a outra direção quase não leva carga.
+        const double main = material.e * h * h * h / 12, other = main / 100;
+        return {ways.x ? main : other, ways.y ? main : other, 0, other / 2};
+    }
     if (!slab.ribbed()) return PlateStiffness::isotropic(material.e * h * h * h / (12 * (1 - nu * nu)), nu);
     const RibSection r = ribSection(slab);
-    const RibWays ways = ribWays(slab, region.box());
     const auto flange = PlateStiffness::isotropic(material.e * std::pow(r.hf, 3) / (12 * (1 - nu * nu)), nu);
     const double rib = material.e * r.inertia / r.s;
     return {ways.x ? rib : flange.dx, ways.y ? rib : flange.dy, 0, flange.g};

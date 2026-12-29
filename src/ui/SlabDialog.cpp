@@ -1,4 +1,5 @@
 #include "ui/SlabDialog.h"
+#include "ui/SlabBearing.h"
 
 #include "core/units/Number.h"
 #include "ui/DetailViews.h"
@@ -52,6 +53,8 @@ void SlabPlanDrawing::show(const model::StructuralModel& model, const std::vecto
     floors_.clear();
     for (const auto& d : floors)
         if (d.errors.empty() && std::abs(d.rect.z - level) < 1e-4) floors_.push_back(d);
+    sides_.clear();
+    for (const auto& d : floors_) sides_[d.id] = slabs::supportSides(model, model.slabs().at(d.id));
     quantity_ = quantity;
     marked_ = marked;
     // Mesmo enquadramento em todos os pisos.
@@ -188,8 +191,11 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
         // O nome vai na maior parte da laje; num retângulo, no centro.
         const auto parts = d.region.parts();
         const QRectF box = screenRect(*std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.lx() * a.ly() < b.lx() * b.ly(); }));
-        const QRectF needed = p.boundingRect(box, Qt::AlignCenter, label);
-        if (needed.width() <= box.width() && needed.height() <= box.height()) {
+        QRectF needed = p.boundingRect(box, Qt::AlignCenter, label);
+        // Com espaço também para as setas; senão, só o nome.
+        const bool fits = needed.width() + 48 <= box.width() && needed.height() + 44 <= box.height();
+        if (!fits) needed = p.boundingRect(box, Qt::AlignCenter, QString("L%1").arg(d.id));
+        if (fits) {
             p.fillRect(needed.adjusted(-3, -1, 3, 1), QColor(255, 255, 255, 215));
             p.setPen(QColor(25, 30, 40));
             p.drawText(box, Qt::AlignCenter, label);
@@ -197,13 +203,15 @@ void SlabPlanDrawing::paintEvent(QPaintEvent*) {
             p.setPen(QColor(25, 30, 40));
             p.drawText(box, Qt::AlignCenter, QString("L%1").arg(d.id));
         }
+        drawBearing(p, *std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.lx() * a.ly() < b.lx() * b.ly(); }),
+                    sides_.at(d.id), [this](double x, double y) { return screenPoint(x, y); }, needed.size(), QColor(35, 80, 140));
     }
     p.setPen(QColor(60, 65, 75));
     QString legend;
     switch (quantity_) {
     case Quantity::Situation:
-        legend = tr("Verde atende, vermelho não atende. Tracejado: lado contínuo (engastado). Linha grossa: "
-                    "viga de um piso por malha.");
+        legend = tr("Verde atende, vermelho não atende. Setas: lados em que a laje se apoia. Tracejado: lado contínuo (engastado). "
+                    "Linha grossa: viga de um piso por malha.");
         if (std::any_of(floors_.begin(), floors_.end(), [](const auto& d) { return !d.columns.empty(); }))
             legend = tr("Verde atende, vermelho não atende. Nos pilares, a punção: verde passa sem armadura, laranja com conectores, vermelho não passa.");
         break;
@@ -243,6 +251,9 @@ SlabDialog::SlabDialog(Document* document, QWidget* parent)
     kind_->addItem(tr("Maciça"), static_cast<int>(model::SlabKind::Solid));
     kind_->addItem(tr("Treliçada (vigotas)"), static_cast<int>(model::SlabKind::Joist));
     kind_->addItem(tr("Nervurada moldada no local"), static_cast<int>(model::SlabKind::Ribbed));
+    combo(bearing_, "slabBearing", tr("Apoio"), tr("Em todas as vigas: a laje trabalha nas duas direções. Biapoiada: vence um vão só e descarrega em duas "
+                                                    "vigas, sem contar com as lajes vizinhas. As setas na planta mostram onde ela se apoia."));
+    addSlabBearings(bearing_);
     combo(preset_, "slabPreset", tr("Medidas prontas"), tr("Preenche altura, capa, nervura e distância entre eixos. Depois dá para mudar."));
     material_ = new QComboBox;
     material_->setObjectName("slabMaterial");
@@ -524,7 +535,7 @@ std::optional<model::Slab> SlabDialog::readForm() {
     slab.ribs.filler = filler_->currentData().toDouble();
     slab.ribs.truss = truss_->currentData().toString().toStdString();
     slab.ribs.continuous = continuous_->isChecked();
-    if (!slab.ribbed()) slab.ribs = {};
+    if (!slab.ribbed()) slab.ribs = {}, slab.way = bearing_->currentData().toInt();
     status_->clear();
     return slab;
 }
@@ -533,6 +544,7 @@ void SlabDialog::showKind() {
     const auto kind = static_cast<model::SlabKind>(kind_->currentData().toInt());
     const bool ribbed = kind != model::SlabKind::Solid, joist = kind == model::SlabKind::Joist;
     for (QWidget* w : std::initializer_list<QWidget*>{preset_, topping_, ribWidth_, ribSpacing_, way_, filler_, solid_, camber_, continuous_}) form_->setRowVisible(w, ribbed);
+    form_->setRowVisible(bearing_, !ribbed);
     form_->setRowVisible(truss_, joist);
     if (auto* label = qobject_cast<QLabel*>(form_->labelForField(thickness_))) label->setText(ribbed ? tr("Altura total h (cm)") : tr("Espessura h (cm)"));
     const auto way = way_->currentData();
@@ -571,6 +583,7 @@ void SlabDialog::loadForm(const model::Slab& slab) {
     pick(psi_, slab.psi2);
     kind_->setCurrentIndex(kind_->findData(static_cast<int>(slab.kind)));
     showKind();
+    bearing_->setCurrentIndex(std::max(0, bearing_->findData(slab.way)));
     if (slab.ribbed()) {
         const auto& r = slab.ribs;
         topping_->setText(plain(r.topping * 100)), ribWidth_->setText(plain(r.width * 100)), ribSpacing_->setText(plain(r.spacing * 100));

@@ -742,21 +742,39 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
         d->topField = std::max(top[0], top[1]);
 
         const bool ribbed = d->ribbed();
+        const RibWays ways = ribWays(slab, d->rect);
+        // O maior trecho entre apoios que o vão cruza nesta direção.
+        const auto spanOf = [&](bool alongX) {
+            double out = 0;
+            for (const Rect& band : d->region.parts(alongX)) {
+                const double middle = alongX ? (band.y0 + band.y1) / 2 : (band.x0 + band.x1) / 2;
+                std::vector<double> stops{alongX ? band.x0 : band.y0, alongX ? band.x1 : band.y1};
+                for (const auto& l : d->lines)
+                    if (l.support.alongX != alongX && middle > l.support.from && middle < l.support.to) stops.push_back(l.support.at);
+                std::sort(stops.begin(), stops.end());
+                for (std::size_t n = 1; n < stops.size(); ++n) out = std::max(out, stops[n] - stops[n - 1]);
+            }
+            return out;
+        };
+        const bool one = !ribbed && ways.one();  // maciça biapoiada
+        if (one) {
+            // O vão se resolve sozinho, mesmo com lajes vizinhas.
+            const double span = spanOf(ways.x), simple = span * span / 8;
+            auto& main = bottom[ways.x ? 0 : 1];
+            main = std::max(main, d->design / kGammaF * simple), bottom[ways.x ? 1 : 0] = 0;
+            service = std::max(service, d->quasi * simple), serviceX = ways.x;
+            deepest = std::max(deepest, 5 * d->quasi * std::pow(span, 4) / (384 * material.e * h * h * h / 12));
+            if (!d->cantilever) d->span = span;
+            d->mxBottom = bottom[0], d->myBottom = bottom[1];
+            d->notes.push_back(std::string("Biapoiada: vence o vão em ") + (ways.x ? "X" : "Y") + " e descarrega nas vigas dos lados que as setas indicam.");
+            if (d->cantilever) d->failures.push_back("Laje biapoiada não pode ter balanço: use a laje apoiada em todos os lados.");
+        }
         if (ribbed) {
-            const RibWays ways = ribWays(slab, d->rect);
             RibEfforts e;
             e.elastic = deepest, e.limitSpan = d->span;
             for (std::size_t k = 0; k < 2; ++k) {
                 const bool alongX = k == 0;
-                // O maior trecho entre apoios que as nervuras cruzam.
-                for (const Rect& band : d->region.parts(alongX)) {
-                    const double middle = alongX ? (band.y0 + band.y1) / 2 : (band.x0 + band.x1) / 2;
-                    std::vector<double> stops{alongX ? band.x0 : band.y0, alongX ? band.x1 : band.y1};
-                    for (const auto& l : d->lines)
-                        if (l.support.alongX != alongX && middle > l.support.from && middle < l.support.to) stops.push_back(l.support.at);
-                    std::sort(stops.begin(), stops.end());
-                    for (std::size_t n = 1; n < stops.size(); ++n) e.span[k] = std::max(e.span[k], stops[n] - stops[n - 1]);
-                }
+                e.span[k] = spanOf(alongX);
                 for (int j = own.j0; j <= own.j0 + own.field.ny; ++j)
                     for (int i = own.i0; i <= own.i0 + own.field.nx; ++i)
                         if (const auto* q = own.at(i, j); q && !onSupport(i, j) && !nearStiff(q->x, q->y, h))
@@ -791,9 +809,14 @@ void designMeshed(const StructuralModel& m, const FloorSolution& floor, const st
             designRibs(slab, material, *d, e);
         }
         // Embaixo, em faixas que seguem o contorno.
-        for (const bool alongX : {true, false}) {
+        double mainSteel = 0;  // da biapoiada, a primeira a ser calculada
+        for (const bool alongX : {!one || ways.x, one && !ways.x}) {
             if (ribbed) break;
-            const SlabSteel main = steel(alongX ? SlabFace::BottomX : SlabFace::BottomY, kGammaF * bottom[alongX ? 0 : 1], alongX ? dx : dy, 0.67 * rho);
+            const bool crossing = one && alongX != ways.x;
+            // Na biapoiada, a outra direção leva 20% da principal, 0,9 cm²/m e metade do ρmin (tabela 19.1).
+            SlabSteel main = steel(alongX ? SlabFace::BottomX : SlabFace::BottomY, kGammaF * bottom[alongX ? 0 : 1], alongX ? dx : dy,
+                                   !one ? 0.67 * rho : crossing ? std::max({0.5 * rho, 0.9e-4 / h, 0.2 * mainSteel / h}) : rho);
+            if (!crossing) mainSteel = main.provided;
             for (const Rect& band : d->region.parts(alongX)) {
                 double length = alongX ? band.lx() : band.ly();
                 const double middle = alongX ? (band.y0 + band.y1) / 2 : (band.x0 + band.x1) / 2;

@@ -61,6 +61,7 @@ struct FootingPart {
     std::vector<std::array<double, 2>> outline;
     double low = 0, high = 0;
     bool pile = false;
+    std::vector<std::array<double, 2>> top;  // contorno em cima, com os mesmos cantos; vazio = igual ao de baixo
 };
 std::vector<FootingPart> footingParts(const model::StructuralModel& m, const model::Footing& f);
 Solid footingSolid(const model::StructuralModel& m, int id);

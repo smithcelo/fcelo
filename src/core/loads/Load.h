@@ -2,6 +2,7 @@
 #include "core/model/Ids.h"
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace viga::model {
@@ -34,6 +35,15 @@ struct Segment {
     bool operator==(const Segment&) const = default;
 };
 
+// A parede que deu origem à carga, para a lista de materiais. Nome vazio: não informada (projetos
+// anteriores à versão 0.40).
+struct WallInfo {
+    std::string name;     // tipo da alvenaria, com a espessura e o revestimento
+    double height = 0;    // m
+    double openings = 0;  // fração de portas e janelas
+    bool operator==(const WallInfo&) const = default;
+};
+
 // Sinais: positivo no sentido do eixo escolhido; momento positivo anti-horário.
 // Unidades: N, N·m, N/m.
 struct Load {
@@ -48,6 +58,7 @@ struct Load {
     MomentAxis axis = MomentAxis::Front;  // só para momentos
     Action action = Action::Permanent;
     LoadOrigin origin = LoadOrigin::User;
+    WallInfo wall;                   // só com origin == Wall
     double endValue() const { return valueEnd.value_or(value); }
     // Só existe no cálculo 3D.
     bool outOfPlane() const { return direction == LoadDirection::Depth || axis != MomentAxis::Front; }

@@ -51,7 +51,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorRafts)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorShapes)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -212,6 +212,8 @@ Project fromJson(const std::string& text) {
             if (action < 0 || origin < 0) throw std::runtime_error("Tipo de ação desconhecido.");
             load.action = static_cast<model::Action>(action);
             load.origin = static_cast<model::LoadOrigin>(origin);
+            if (const auto w = l.find("wall"); w != l.end() && load.origin == model::LoadOrigin::Wall)
+                load.wall = {w->value("name", std::string()), w->value("height", 0.0), w->value("openings", 0.0)};
             if (!p.model.insertLoad(load)) throw std::runtime_error("Identificador de carga repetido ou inválido.");
         }
         for (const auto& s : j.value("footings", Json::array())) {
@@ -233,6 +235,7 @@ Project fromJson(const std::string& text) {
             f.pileLoad = s.value("pileLoad", f.pileLoad), f.pileSpacing = s.value("pileSpacing", f.pileSpacing);
             f.pileEmbed = s.value("pileEmbed", f.pileEmbed), f.pileMargin = s.value("pileMargin", f.pileMargin);
             f.turned = s.value("turned", false);
+            f.sloped = s.value("sloped", false);
             f.others = s.value("others", f.others), f.shiftY = s.value("shiftY", 0.0), f.added = s.value("added", 0.0);
             if (!p.model.insertFooting(f)) throw std::runtime_error("Sapata inválida ou repetida.");
         }
@@ -243,6 +246,7 @@ Project fromJson(const std::string& text) {
             slab.outline = s.value("outline", slab.outline);
             slab.openings = s.value("openings", slab.openings);
             slab.edgeLoad = s.value("edgeLoad", 0.0);
+            slab.way = s.value("oneWay", 0);
             if (const std::string kind = s.value("kind", "solid"); kind != "solid") {
                 if (kind != "joist" && kind != "ribbed") throw std::runtime_error("Tipo de laje desconhecido: " + kind + ".");
                 slab.kind = kind == "joist" ? model::SlabKind::Joist : model::SlabKind::Ribbed;
@@ -363,7 +367,10 @@ std::string toJson(const Project& p) {
                             const auto& d = item.second;
                             return d.alignB || d.alignH || d.params.drop != 0 || d.params.phiBottom2 > 0 || d.params.phiTop2 > 0;
                         });
-    const int major = rafts        ? kFormatMajorRafts
+    const bool shapes = std::any_of(p.model.slabs().begin(), p.model.slabs().end(), [](const auto& s) { return s.second.way > 0; }) ||
+                        std::any_of(p.model.footings().begin(), p.model.footings().end(), [](const auto& f) { return f.second.sloped; });
+    const int major = shapes       ? kFormatMajorShapes
+                      : rafts      ? kFormatMajorRafts
                       : joints     ? kFormatMajorJoints
                       : linked     ? kFormatMajorFoundations
                       : walls      ? kFormatMajorWalls
@@ -375,7 +382,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -500,6 +507,9 @@ std::string toJson(const Project& p) {
         else item.erase("action");
         if (l.origin != model::LoadOrigin::User) item["origin"] = kOriginNames[static_cast<int>(l.origin)];
         else item.erase("origin");
+        if (l.origin == model::LoadOrigin::Wall && !l.wall.name.empty())
+            item["wall"] = {{"name", l.wall.name}, {"height", l.wall.height}, {"openings", l.wall.openings}};
+        else item.erase("wall");
         item["node"] = l.node;
         Json segments = Json::array();
         for (const auto& s : l.segments) segments.push_back({{"element", s.element}, {"a", s.a}, {"b", s.b}});
@@ -555,6 +565,7 @@ std::string toJson(const Project& p) {
             if (s.freeform()) floors.back()["outline"] = s.outline;
             if (!s.openings.empty()) floors.back()["openings"] = s.openings;
             if (s.edgeLoad > 0) floors.back()["edgeLoad"] = s.edgeLoad;
+            if (s.way) floors.back()["oneWay"] = s.way;
             if (s.ribbed()) {
                 floors.back()["kind"] = s.kind == model::SlabKind::Joist ? "joist" : "ribbed";
                 floors.back()["ribs"] = {{"width", s.ribs.width}, {"spacing", s.ribs.spacing}, {"topping", s.ribs.topping}, {"way", s.ribs.way},
@@ -588,6 +599,7 @@ std::string toJson(const Project& p) {
                          {"shift", f.shift}, {"beamWidth", f.beamWidth}, {"beamHeight", f.beamHeight}, {"piles", f.piles},
                          {"pileDiameter", f.pileDiameter}, {"pileLoad", f.pileLoad}, {"pileSpacing", f.pileSpacing},
                          {"pileEmbed", f.pileEmbed}, {"pileMargin", f.pileMargin}, {"turned", f.turned}});
+        if (f.sloped) item["sloped"] = true;
         if (f.elastic()) item.update({{"others", f.others}, {"shiftY", f.shiftY}, {"added", f.added}});
         j["footings"].push_back(std::move(item));
     }

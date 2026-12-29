@@ -1,0 +1,191 @@
+#include "core/concrete/Bill.h"
+
+#include "core/concrete/Formulas.h"
+#include "core/materials/Material.h"
+#include "core/sections/Shapes.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <set>
+#include <tuple>
+
+namespace viga::concrete {
+namespace {
+std::string tenth(double v) {
+    std::string t = std::to_string(static_cast<int>(std::lround(v * 10)));
+    const std::string last = t.substr(t.size() - 1);
+    t.resize(t.size() - 1);
+    return (t.empty() ? "0" : t) + (last == "0" ? "" : "," + last);
+}
+
+// Perímetro molhado por fôrma de uma barra, por metro: nos pilares, em volta; nas vigas, sem o topo.
+double formOf(const model::Section& s, bool column) {
+    const auto& d = s.dimensions;
+    if (s.shape == "circle" && !d.empty()) return std::numbers::pi * d[0];
+    const auto p = sections::compute(s.shape, d);
+    if (!p) return 0;
+    // Em contornos de cantos retos sem furo, a volta é a da caixa que os envolve.
+    const double height = p->top + p->bottom;
+    return column ? 2 * (p->width + height) : p->width + 2 * height;
+}
+
+double around(const std::vector<std::array<double, 2>>& outline) {
+    double out = 0;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const auto &a = outline[i], &b = outline[(i + 1) % outline.size()];
+        out += std::hypot(a[0] - b[0], a[1] - b[1]);
+    }
+    return out;
+}
+
+// Fundo inclinado, espelhos e laterais ficam por conta do fundo e dos espelhos, que mandam.
+double formOf(const stairs::StairDesign& d) {
+    double out = 0;
+    for (const auto& q : d.plan.panels) {
+        const bool alongX = q.direction < 0 || q.direction % 2 == 0;
+        const double length = alongX ? q.x1 - q.x0 : q.y1 - q.y0, width = alongX ? q.y1 - q.y0 : q.x1 - q.x0;
+        const double rise = q.direction < 0 ? 0 : q.z1 - q.z0;
+        out += width * std::hypot(length, rise) + width * std::abs(rise);
+    }
+    return out;
+}
+}
+
+const char* billPartName(BillPart p) {
+    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Paredes"};
+    return names[static_cast<int>(p)];
+}
+const char* billKindName(BillKind k) {
+    static constexpr const char* names[] = {"Concreto", "Aço", "Alvenaria", "Fôrma", "Outros"};
+    return names[static_cast<int>(k)];
+}
+
+Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector<CutGroup>& cuts, const Purchase& p,
+            const std::vector<slabs::SlabDesign>& floors, const std::map<int, foundations::FootingDesign>& footings,
+            const std::vector<stairs::StairDesign>& stairs) {
+    Bill out;
+    out.stock = p.stock;
+    std::map<std::tuple<BillPart, BillKind, std::string, int, std::string>, BillItem> all;
+    const auto item = [&](BillPart part, BillKind kind, const std::string& grade, const std::string& name, const char* unit,
+                          double diameter = 0, int steel = 0) -> BillItem& {
+        auto& at = all[{part, kind, grade, static_cast<int>(std::lround(diameter * 1e5)), name}];
+        at.part = part, at.kind = kind, at.grade = grade, at.name = name, at.unit = unit, at.diameter = diameter, at.steel = steel;
+        return at;
+    };
+    const auto solid = [&](BillPart part, int material, double volume) {
+        const auto found = m.materials().find(material);
+        if (found == m.materials().end() || !(volume > 0)) return;
+        const auto& name = found->second.name;
+        if (pricedByVolume(m, material)) item(part, BillKind::Concrete, name, name, "m³").quantity += volume;
+        else item(part, BillKind::Other, name, name, "kg").quantity += volume * found->second.unitWeight / 9.81;
+    };
+    const auto form = [&](BillPart part, double area) {
+        if (area > 0) item(part, BillKind::Form, kFormName, kFormName, "m²").quantity += area;
+    };
+    const auto studs = [&](BillPart part, const slabs::StudLayout& s) {
+        if (!s.layers) return;
+        auto& at = item(part, BillKind::Steel, "Conectores de punção",
+                        "Conector de punção φ" + tenth(s.diameter * 1000) + " × " + tenth(s.height * 100) + " cm", "un");
+        at.quantity += s.count(), at.net += s.mass(), at.mass += s.mass();
+    };
+
+    for (const auto& [id, e] : m.elements()) {
+        const auto section = m.sections().find(e.section);
+        if (section == m.sections().end() || !m.materials().count(e.material)) continue;
+        const bool column = m.vertical(id);
+        const auto part = column ? BillPart::Columns : BillPart::Beams;
+        solid(part, e.material, section->second.area * m.length(id));
+        if (pricedByVolume(m, e.material)) form(part, formOf(section->second, column) * m.length(id));
+    }
+    for (const auto& [id, slab] : m.slabs()) {
+        const auto shape = slabs::region(m, slab);
+        if (!shape || !m.materials().count(slab.material)) continue;
+        const auto parts = slabs::slabVolumes(slab, *shape);
+        solid(BillPart::Slabs, slab.material, parts.concrete);
+        // Na treliçada, as vigotas e o enchimento fazem as vezes da fôrma.
+        if (slab.kind != model::SlabKind::Joist) form(BillPart::Slabs, shape->area());
+        else {
+            const auto& truss = slabs::trussFor(slab);
+            auto& at = item(BillPart::Slabs, BillKind::Steel, "Treliças", "Treliça " + truss.name, "m");
+            at.quantity += parts.trusses, at.net += parts.trusses * truss.mass, at.mass += parts.trusses * truss.mass;
+        }
+        if (slab.ribbed() && slab.ribs.filler > 0 && parts.filler > 0) {
+            const auto name = slabs::fillerName(slab.ribs.filler);
+            item(BillPart::Slabs, BillKind::Other, name, name, "m³").quantity += parts.filler;
+        }
+    }
+    for (const auto& [id, f] : m.footings()) {
+        const auto plan = foundations::layoutOf(m, f);
+        if (!m.materials().count(f.material)) continue;
+        solid(BillPart::Foundations, f.material, plan.volume);
+        double area = around(plan.outline) * plan.edge;
+        if (plan.beam) area += 2 * std::max(0.0, f.beamHeight - f.h) * (plan.to - plan.from);
+        form(BillPart::Foundations, area);
+    }
+    for (const auto& d : stairs) {
+        const auto found = m.stairs().find(d.id);
+        if (found == m.stairs().end() || !(d.volume > 0)) continue;
+        solid(BillPart::Stairs, found->second.material, d.volume);
+        form(BillPart::Stairs, formOf(d));
+    }
+    for (const auto& d : floors)
+        if (d.ok())
+            for (const auto& c : d.columns) studs(BillPart::Slabs, c.result.studs);
+    for (const auto& [id, d] : footings)
+        if (d.ok() && d.raft)
+            for (const auto& c : d.raft->columns) studs(BillPart::Foundations, c.result.studs);
+    for (const auto& [id, load] : m.loads()) {
+        if (load.origin != model::LoadOrigin::Wall) continue;
+        if (load.wall.name.empty()) {
+            ++out.unknownWalls;
+            continue;
+        }
+        double length = 0;
+        for (const auto& s : load.segments) length += std::abs(s.b - s.a);
+        item(BillPart::Walls, BillKind::Masonry, load.wall.name, load.wall.name, "m²").quantity +=
+            length * load.wall.height * (1 - load.wall.openings);
+    }
+
+    // Aço: cada elemento leva a parte dele das barras inteiras, na proporção da massa.
+    std::map<SteelKey, std::pair<double, const CutGroup*>> whole;
+    for (const auto& s : t.steel) whole[steelKey(s.diameter, s.grade)].first = s.mass;
+    for (const auto& g : cuts) {
+        whole[steelKey(g.diameter, g.grade)].second = &g;
+        out.bought.push_back({g.diameter, g.grade, g.plan.bars});
+    }
+    std::map<std::tuple<int, int, int>, BarLength> lengths;
+    for (const auto& piece : t.pieces) {
+        static constexpr BillPart parts[] = {BillPart::Beams, BillPart::Columns, BillPart::Slabs, BillPart::Foundations, BillPart::Stairs};
+        const auto& [mass, group] = whole.at(steelKey(piece.diameter, piece.grade));
+        auto& at = item(parts[static_cast<int>(piece.owner)], BillKind::Steel, "CA-" + std::to_string(piece.grade / 10),
+                        "φ" + tenth(piece.diameter * 1000) + " mm", "kg", piece.diameter, piece.grade);
+        const double own = piece.mass(), share = mass > 0 ? own / mass : 0;
+        at.net += own;
+        at.length += piece.quantity * (piece.length + piece.splices * piece.lap);
+        at.quantity += group ? group->boughtMass * share : own;
+        at.bars += group ? group->plan.bars * share : 0;
+        const int cm = static_cast<int>(std::ceil(piece.length * 100 - 1e-6));
+        auto& row = lengths[{piece.grade, static_cast<int>(std::lround(piece.diameter * 1e5)), -cm}];
+        row.diameter = piece.diameter, row.steel = piece.grade, row.length = cm;
+        row.quantity += piece.quantity, row.mass += piece.quantity * piece.length * barMass(piece.diameter);
+    }
+    for (const auto& [key, row] : lengths) out.lengths.push_back(row);
+
+    std::set<std::string> missing;
+    for (auto& [key, at] : all) {
+        if (at.diameter > 0) {
+            at.mass = at.quantity;
+            if (const auto found = p.steel.find(steelKey(at.diameter, at.steel)); found != p.steel.end()) at.price = found->second;
+        } else if (const auto found = p.materials.find(at.name); found != p.materials.end()) {
+            at.price = found->second;
+        }
+        if (const auto cost = at.cost()) out.total += *cost;
+        else missing.insert(at.grade + "/" + at.name);
+        out.items.push_back(at);
+    }
+    out.unpriced = static_cast<int>(missing.size());
+    return out;
+}
+}

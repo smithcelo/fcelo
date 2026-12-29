@@ -13,7 +13,7 @@ namespace viga::model {
 enum class FootingKind { Isolated, Boundary, Combined, PileCap, Strip, Raft };
 
 // Fundação do pilar que nasce no nó de apoio. O nó fica no topo dela. Sapatas: retangulares,
-// de altura constante. Unidades SI (m, N, Pa).
+// de altura constante ou, na isolada, com a face de cima inclinada. Unidades SI (m, N, Pa).
 struct Footing {
     int id = 0;
     NodeId node = 0;
@@ -27,6 +27,8 @@ struct Footing {
     double cover = 0.04;
     double phi = 0;             // bitola; 0 = o programa escolhe
     int group = 0;              // grupo de exibição
+    // Isolada: a altura diminui do pilar até a borda (tronco de pirâmide). A da borda sai de taperOf.
+    bool sloped = false;
     // Coeficiente de reação vertical do solo (N/m³), para o recalque entrar no cálculo da
     // estrutura; 0 = apoio indeslocável.
     double subgrade = 0;

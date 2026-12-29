@@ -129,7 +129,7 @@ std::string check(const StructuralModel& m, const model::Slab& slab, const MeshO
 namespace {
 // Leva momento através deste lado?
 bool carries(const model::Slab& slab, const Rect& r, int edge) {
-    if (!slab.ribbed()) return true;
+    if (!slab.ribbed()) return slab.way == 0;
     const RibWays ways = ribWays(slab, r);
     return slab.ribs.continuous && (edge % 2 == 0 ? ways.y : ways.x);
 }
@@ -169,6 +169,29 @@ double strip(const model::Slab& slab, const Rect& r, const std::array<bool, 4>& 
     const double span = edge % 2 == 0 ? r.ly() : r.lx();
     const bool own = continuous[static_cast<std::size_t>(edge)], other = continuous[static_cast<std::size_t>((edge + 2) % 4)];
     return span * (own == other ? 0.5 : own ? 0.625 : 0.375);
+}
+
+std::array<bool, 4> supportSides(const StructuralModel& m, const model::Slab& slab) {
+    std::array<bool, 4> out{};
+    const auto shape = region(m, slab);
+    if (!shape) return out;
+    const RibWays ways = ribWays(slab, shape->box());
+    const auto lines = linesAt(m, shape->z);
+    const auto& loop = shape->outline;
+    for (std::size_t k = 0; k < loop.size(); ++k) {
+        const auto &a = loop[k], &b = loop[(k + 1) % loop.size()];
+        const bool alongX = same(a[1], b[1]);
+        if (!(alongX ? ways.y : ways.x)) continue;
+        const double at = alongX ? a[1] : a[0], middle = alongX ? (a[0] + b[0]) / 2 : (a[1] + b[1]) / 2;
+        if (std::none_of(lines.begin(), lines.end(), [&](const Line& l) {
+                return l.alongX == alongX && same(l.at, at) && middle > l.from - kTol && middle < l.to + kTol;
+            }))
+            continue;
+        // De que lado da borda está a laje?
+        const bool above = alongX ? shape->contains(middle, at + 1e-3) : shape->contains(at + 1e-3, middle);
+        out[alongX ? (above ? 0 : 2) : (above ? 3 : 1)] = true;
+    }
+    return out;
 }
 
 std::vector<std::array<NodeId, 4>> bays(const StructuralModel& m, const std::set<ElementId>& elements,

@@ -1,5 +1,6 @@
 #include "ui/PurchaseDialog.h"
 
+#include "core/concrete/Bill.h"
 #include "core/concrete/Formulas.h"
 #include "core/units/Number.h"
 #include "ui/ResultsText.h"
@@ -63,6 +64,13 @@ PurchaseDialog::PurchaseDialog(Document* document, QWidget* parent) : QDialog(pa
     std::map<std::string, std::string> supplies;
     for (const auto& item : takeoff.supplies)
         if (!used.count(item.name)) used.insert(item.name), materials_.push_back(item.name), supplies[item.name] = item.unit;
+    // Fôrma e alvenaria, por m²: entram na lista de materiais e custos.
+    std::vector<std::string> areas{concrete::kFormName};
+    for (const auto& [id, load] : m.loads())
+        if (load.origin == model::LoadOrigin::Wall && !load.wall.name.empty() && !std::count(areas.begin(), areas.end(), load.wall.name))
+            areas.push_back(load.wall.name);
+    for (const auto& name : areas)
+        if (!used.count(name)) used.insert(name), materials_.push_back(name), supplies[name] = "m²";
     filling_ = true;
     materialTable_ = new QTableWidget(static_cast<int>(materials_.size()), 2);
     materialTable_->setObjectName("purchaseMaterials");

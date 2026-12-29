@@ -261,13 +261,20 @@ std::vector<FootingPart> footingParts(const model::StructuralModel& m, const mod
     std::vector<FootingPart> out;
     const auto plan = foundations::layoutOf(m, f);
     const double base = -plan.height;
-    out.push_back({plan.outline, base, f.kind == model::FootingKind::PileCap ? 0 : base + f.h, false});
+    if (plan.edge < plan.height - 1e-6 && f.sloped) {
+        // Inclinada: a borda reta e, em cima, o tronco de pirâmide até a mesa.
+        const double u = plan.topA / 2, v = plan.topB / 2;
+        out.push_back({plan.outline, base, base + plan.edge, false, {}});
+        out.push_back({plan.outline, base + plan.edge, 0, false, {{-u, -v}, {u, -v}, {u, v}, {-u, v}}});
+        return out;
+    }
+    out.push_back({plan.outline, base, f.kind == model::FootingKind::PileCap ? 0 : base + f.h, false, {}});
     if (plan.beam && plan.error.empty()) {
         const auto strip = [&](double from, double to, double low) {
             const double half = f.beamWidth / 2, t0 = std::min(plan.sign * from, plan.sign * to), t1 = std::max(plan.sign * from, plan.sign * to);
             if (t1 - t0 < 1e-6 || low > -1e-6) return;
-            if (plan.alongX) out.push_back({{{t0, -half}, {t1, -half}, {t1, half}, {t0, half}}, low, 0, false});
-            else out.push_back({{{-half, t0}, {half, t0}, {half, t1}, {-half, t1}}, low, 0, false});
+            if (plan.alongX) out.push_back({{{t0, -half}, {t1, -half}, {t1, half}, {t0, half}}, low, 0, false, {}});
+            else out.push_back({{{-half, t0}, {half, t0}, {half, t1}, {-half, t1}}, low, 0, false, {}});
         };
         const double end = plan.from + (plan.alongX ? f.a : f.b);
         strip(plan.from, end, base + f.h);  // sobre a sapata
@@ -275,7 +282,7 @@ std::vector<FootingPart> footingParts(const model::StructuralModel& m, const mod
     }
     constexpr int kSides = 16;
     for (const auto& pile : plan.piles) {
-        FootingPart part{{}, base - 1.0, base, true};
+        FootingPart part{{}, base - 1.0, base, true, {}};
         for (int i = 0; i < kSides; ++i) {
             const double turn = 2 * std::numbers::pi * i / kSides;
             part.outline.push_back({pile[0] + f.pileDiameter / 2 * std::cos(turn), pile[1] + f.pileDiameter / 2 * std::sin(turn)});
@@ -291,6 +298,19 @@ Solid footingSolid(const model::StructuralModel& m, int id) {
     const auto& f = m.footings().at(id);
     const Point3 top = m.point3d(f.node);
     for (const auto& part : footingParts(m, f)) {
+        if (!part.top.empty()) {
+            const auto corner = [&](std::size_t i, bool above) {
+                const auto& q = (above ? part.top : part.outline)[i % part.outline.size()];
+                return top + Point3{q[0], q[1], above ? part.high : part.low};
+            };
+            SolidFace roof;
+            for (std::size_t i = 0; i < part.outline.size(); ++i) {
+                roof.corners.push_back(corner(i, true));
+                out.faces.push_back({{corner(i, false), corner(i + 1, false), corner(i + 1, true), corner(i, true)}, false});
+            }
+            out.faces.push_back(roof);
+            continue;
+        }
         Outline plan;
         plan.parts.emplace_back();
         for (const auto& p : part.outline) plan.parts.front().push_back({p[0], p[1]});

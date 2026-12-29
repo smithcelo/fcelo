@@ -69,7 +69,7 @@ private:
     int current_ = 0;
     bool filling_ = false;
     QComboBox *material_, *phi_, *kind_, *limitSide_, *way_, *column_, *other_, *piles_, *sheet_;
-    QCheckBox *atLimit_, *turned_;
+    QCheckBox *sloped_, *atLimit_, *turned_;
     QLineEdit *gap_, *added_, *pile_, *pileLoad_, *spacing_, *margin_, *beamWidth_, *beamHeight_;
     QFormLayout *form_, *sizes_;
     QPushButton* create_;

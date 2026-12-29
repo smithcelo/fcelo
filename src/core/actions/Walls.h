@@ -20,6 +20,7 @@ struct WallSettings {
     double weight = 0;               // N/m² de parede
     double height = 0;               // m; 0 = até a viga do nível de cima
     double openings = 0;             // fração descontada por portas e janelas
+    std::string name;                // tipo da alvenaria, para a lista de materiais
 };
 
 // Do topo desta viga ao fundo da viga do nível de cima; vazio no último nível.

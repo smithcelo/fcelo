@@ -557,6 +557,13 @@ std::optional<actions::WallSettings> WallDialog::read(QString* problem) const {
     else if (!openings || *openings < 0 || *openings >= 100) *problem = tr("O desconto vai de 0 a 99%.");
     else {
         out.weight = units::fromKilo(*weight), out.height = *height, out.openings = *openings / 100;
+        // O nome que vai para a lista de materiais.
+        const auto& all = actions::masonryTable();
+        const auto index = static_cast<std::size_t>(masonry_->currentIndex());
+        const QString name = index < all.size()
+                                 ? tr("%1, %2 cm, revestimento %3").arg(QString::fromUtf8(all[index].name), plain(all[index].thickness), finish_->currentText())
+                                 : tr("Alvenaria de %1 kN/m²").arg(plain(*weight));
+        out.name = QString(name).replace(tr("revestimento sem revestimento"), tr("sem revestimento")).toStdString();
         return out;
     }
     return std::nullopt;

@@ -979,6 +979,14 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     // Os pilares e a viga, com a origem no nó.
     const double ox = a / 2 - cm(place.cx) * kZoom, oy = plan + b / 2 - cm(place.cy) * kZoom;
     out.rectangle(Layer::Concrete, ox - ap / 2, oy - bp / 2, ox + ap / 2, oy + bp / 2);
+    const bool sloped = f.sloped && place.edge < f.h - 1e-6;
+    const double seatA = cm(place.topA) * kZoom, seatB = cm(place.topB) * kZoom, edge = cm(place.edge) * kZoom;
+    if (sloped) {
+        out.rectangle(Layer::Concrete, ox - seatA / 2, oy - seatB / 2, ox + seatA / 2, oy + seatB / 2);
+        for (const double u : {-1.0, 1.0})
+            for (const double v : {-1.0, 1.0})
+                out.line(Layer::Concrete, {ox + u * a / 2, oy + v * b / 2}, {ox + u * seatA / 2, oy + v * seatB / 2});
+    }
     for (const auto& s : d.starters)
         for (const auto& q : s.places) out.circles.push_back({Layer::Steel, {ox + q[0] * k, oy + q[1] * k}, std::max(s.diameter / 2 * k, mm(0.4)), true});
     double lowest = plan, highest = plan + b, rightmost = a;
@@ -1017,7 +1025,8 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
     if (px) write(out, {a / 2, plan - mm(4)}, spaced(*px) + " (X)", kSmall, Align::Center);
     if (py) write(out, {rightmost + mm(4), plan + b / 2}, spaced(*py) + " (Y)", kSmall, Align::Center, 90);
     // Corte paralelo a X.
-    out.rectangle(Layer::Concrete, 0, 0, a, h);
+    if (sloped) out.paths.push_back({Layer::Concrete, {{0, 0}, {a, 0}, {a, edge}, {a / 2 + seatA / 2, h}, {a / 2 - seatA / 2, h}, {0, edge}}, true, false});
+    else out.rectangle(Layer::Concrete, 0, 0, a, h);
     if (place.beam && !place.alongX) {  // a viga em corte, em cima da aba
         const double half = cm(f.beamWidth) * kZoom / 2, H = cm(f.beamHeight) * kZoom;
         if (H > h + 1) out.rectangle(Layer::Concrete, a / 2 - half, h, a / 2 + half, H);
@@ -1042,6 +1051,7 @@ Drawing footingBlock(const SheetData& data, const Group& group) {
             out.circles.push_back({Layer::Steel, {cover + (a - 2 * cover) * (py->quantity > 1 ? static_cast<double>(i) / (py->quantity - 1) : 0.5), cover + 2 * r}, r, true});
         }
     dimension(out, {-mm(4), 0}, {-mm(4), h}, centimetres(f.h));
+    if (sloped) dimension(out, {a + mm(4), 0}, {a + mm(4), edge}, centimetres(place.edge), -1);
     write(out, {a / 2, -mm(4)}, "Corte (assentamento " + centimetres(f.depth) + " cm abaixo do terreno)", kSmall, Align::Center);
     double foot = -mm(4);
     starterNotes(out, group, d, foot);
@@ -1681,6 +1691,7 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
                  const auto& d = data.footings->at(id);
                  key << tenth(f.a) << ' ' << tenth(f.b) << ' ' << tenth(f.h) << ' ' << tenth(f.depth) << ' ' << tenth(f.cover) << ' '
                      << tenth(d.ap) << ' ' << tenth(d.bp) << ' ' << d.fck << ' ' << f.soil;
+                 if (f.sloped) key << " s";
                  if (f.kind == model::FootingKind::Raft) key << " r" << id;  // cada um tem a sua planta
                  if (f.kind == model::FootingKind::Isolated) return;
                  const auto place = foundations::layoutOf(m, f);

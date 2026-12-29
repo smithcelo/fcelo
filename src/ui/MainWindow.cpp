@@ -10,6 +10,7 @@
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
 #include "ui/Pending.h"
+#include "ui/MaterialList.h"
 #include "ui/PurchaseDialog.h"
 #include "ui/SheetExport.h"
 #include "ui/SizingDialog.h"
@@ -221,7 +222,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     bottom_->addTab(cutting_, tr("Corte do aço"));
     for (auto* view : {takeoff_, cutting_}) {
         view->setOpenLinks(false);  // os atalhos abrem a janela de preços
-        connect(view, &QTextBrowser::anchorClicked, this, [this] { openPurchase(); });
+        connect(view, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) { link.toString() == "lista" ? void(exportMaterials()) : openPurchase(); });
     }
     messages->setWidget(bottom_);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
@@ -329,6 +330,8 @@ void MainWindow::buildActions() {
                            [this] { exportReport(); }));
     file->addAction(action(tr("Exportar pranchas de armação (DXF ou PDF)..."), "actionSheets", {},
                            [this] { exportSheets(); }));
+    file->addAction(action(tr("Exportar &lista de materiais e custos (Excel ou PDF)..."), "actionMaterials", {},
+                           [this] { exportMaterials(); }));
     file->addAction(action(tr("Exportar resultados para &planilha (CSV)..."), "actionCsv", {},
                            [this] { exportCsv(); }));
     file->addSeparator();
@@ -1485,6 +1488,7 @@ void MainWindow::showChanges() {
     if (!document_->solved() && !document_->analyze()) return;
     auto* dialog = new ChangesDialog(*document_, this);
     connect(dialog, &ChangesDialog::goTo, this, [this](int detail) {
+        if (detail < 0) return document_->selectSlabs({-detail});
         const auto found = document_->model().details().find(detail);
         if (found == document_->model().details().end()) return;
         document_->select({}, QSet<int>(found->second.elements.begin(), found->second.elements.end()));
@@ -1494,7 +1498,8 @@ void MainWindow::showChanges() {
 
 void MainWindow::showResults() {
     // Projeto de regras anteriores: na primeira vez que é calculado, diz o que mudou.
-    if (document_->solved() && document_->project().rules < persistence::kDetailingRules && !document_->model().details().empty() &&
+    if (document_->solved() && document_->project().rules < persistence::kDetailingRules &&
+        !(document_->model().details().empty() && document_->model().slabs().empty()) &&
         warned_ != document_->filePath()) {
         warned_ = document_->filePath();
         QTimer::singleShot(0, this, [this] {
@@ -1703,6 +1708,34 @@ bool MainWindow::exportReport(QString path) {
     QGuiApplication::restoreOverrideCursor();
     if (!error.isEmpty()) return refuse(error);
     emit document_->message(tr("Memorial gravado em %1.").arg(QDir::toNativeSeparators(path)));
+    return true;
+}
+
+bool MainWindow::exportMaterials(QString path) {
+    const auto refuse = [this](const QString& why) {
+        emit document_->message(why);
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Lista de materiais e custos"), why, QMessageBox::Ok, this);
+        box->setObjectName("exportRefused");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return false;
+    };
+    if (!document_->solved() && !document_->analyze())
+        return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
+    QString filter;
+    if (path.isEmpty())
+        path = QFileDialog::getSaveFileName(this, tr("Lista de materiais e custos"), beside(document_->filePath(), " - materiais.xlsx"),
+                                            tr("Excel (*.xlsx);;PDF (*.pdf)"), &filter);
+    if (path.isEmpty()) return false;
+    if (!path.endsWith(".pdf", Qt::CaseInsensitive) && !path.endsWith(".xlsx", Qt::CaseInsensitive))
+        path += filter.startsWith("PDF") ? ".pdf" : ".xlsx";
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const QString error = writeMaterials(*document_, path);
+    QGuiApplication::restoreOverrideCursor();
+    if (!error.isEmpty()) return refuse(error);
+    const int missing = materialBill(*document_).unpriced;
+    emit document_->message(tr("Lista de materiais gravada em %1.").arg(QDir::toNativeSeparators(path)) +
+                            (missing ? tr(" Faltam %1 preço(s): o total sai sem eles. Informe em Analisar > Preços e barra comercial.").arg(missing) : QString()));
     return true;
 }
 

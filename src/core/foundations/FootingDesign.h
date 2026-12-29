@@ -118,6 +118,7 @@ struct FootingDesign {
     double tau = 0, tauAxial = 0, tauLimit = 0;  // compressão diagonal no contorno do pilar
     std::string tauCase;
     double volume = 0, steelMass = 0;
+    double edge = 0;                    // altura na borda; menor que h na sapata inclinada
     // Recalque pelo coeficiente de reação, em cada caso de serviço, na ordem de Loads::soil:
     // só a carga do pilar, que o peso da sapata troca com o do solo escavado.
     std::vector<double> settlements;
@@ -168,6 +169,8 @@ struct Layout {
     std::vector<std::array<double, 2>> piles;
     double area = 0, volume = 0;
     double height = 0;                             // do topo à base
+    double edge = 0;                               // altura na borda; menor que height só na inclinada
+    double topA = 0, topB = 0;                     // na inclinada, a mesa plana em volta do pilar
     // Viga de equilíbrio ou de rigidez: do começo ao fim, no sentido do outro pilar.
     bool beam = false, alongX = true;
     double sign = 1, distance = 0, from = 0, to = 0;
@@ -181,6 +184,14 @@ struct Layout {
     std::vector<Pillar> pillars;
 };
 Layout layoutOf(const model::StructuralModel& m, const model::Footing& f);
+// Sapata isolada inclinada: altura na borda, mesa e volume. Borda de pelo menos h/3, 15 cm e o que os
+// ganchos de φ 10 pedem; rampa de até 30°, para dispensar fôrma em cima; mesa 5 cm além do pilar
+// (Bastos, UNESP: 3 cm no mínimo). Sem espaço para a rampa, a altura fica constante.
+struct Taper {
+    double edge = 0, topA = 0, topB = 0, volume = 0;
+    bool sloped = false;
+};
+Taper taperOf(const model::Footing& f, double ap, double bp);
 
 // Recalque diferencial entre duas sapatas, dividido pela distância entre elas.
 struct Distortion {

@@ -107,6 +107,25 @@ std::vector<Change> changesOf(const Document& document, int rules) {
         what[0][0] = what[0][0].toUpper(), why[0][0] = why[0][0].toUpper();
         add(Level::Steel, id, what.join("; ") + ".", why.join("; ") + ".");
     }
+    for (const auto& d : document.slabDesigns()) {
+        if (rules >= 40) break;
+        if (!d.errors.empty() || d.meshed) continue;
+        const auto& f = d.field;
+        QStringList sides;
+        for (int e = 0; e < 4; ++e) {
+            if (!(d.averaged[static_cast<std::size_t>(e)] > 0)) continue;
+            // O valor de antes: o maior da malha neste lado.
+            double before = 0;
+            for (int k = 0; k <= (e % 2 ? f.ny : f.nx); ++k)
+                before = std::max(before, e % 2 ? -f.at(e == 1 ? f.nx : 0, k).mx[0] : -f.at(k, e ? f.ny : 0).my[0]);
+            const double now = d.top[static_cast<std::size_t>(e)];
+            if (before > 1.02 * now)
+                sides << QObject::tr("%1: %2 em vez de %3 kN·m/m").arg(QString::fromUtf8(slabs::kEdgeNames[e]), number(now / 1000, 1), number(before / 1000, 1));
+        }
+        if (!sides.isEmpty())
+            out.push_back({d.ok() ? Level::Steel : Level::Fails, -d.id, QString("L%1").arg(d.id), QObject::tr("Momento negativo menor (%1).").arg(sides.join("; ")),
+                           QObject::tr("Outra viga termina nesse apoio, e ali o momento calculado crescia sem limite num ponto só. Agora vale a média numa faixa.")});
+    }
     std::stable_sort(out.begin(), out.end(), [](const Change& a, const Change& b) { return a.level < b.level; });
     return out;
 }

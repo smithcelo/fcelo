@@ -38,6 +38,7 @@ public:
     // Memorial (PDF) e resultados (CSV). Sem caminho, pergunta onde gravar.
     bool exportReport(QString path = {});
     bool exportCsv(QString path = {});
+    bool exportMaterials(QString path = {});  // .xlsx ou .pdf, pela extensão
     // Pranchas de armação em DXF ou PDF, conforme a extensão.
     bool exportSheets(QString path = {});
     // Calcula se preciso; devolve false (e fica na estrutura) se não houver resultado.

@@ -31,6 +31,62 @@ double plainShear(const concrete::Params& p, double d, double ratio) {
     return 0.25 * concrete::fctd(p) * std::max(1.6 - d, 1.0) * (1.2 + 40 * std::min(ratio, 0.02)) * d;
 }
 
+SupportMoment supportMoment(const std::vector<double>& at, const std::vector<double>& value, const std::vector<double>& ends,
+                            double h, double span, const concrete::Params& p, double d) {
+    SupportMoment out;
+    for (double v : value) out.moment = std::max(out.moment, v);
+    if (ends.empty() || at.size() < 2 || !(out.moment > 0)) return out;
+    // Integral do momento desde o começo do apoio, linear entre os pontos da malha.
+    std::vector<double> sum(at.size(), 0);
+    for (std::size_t i = 1; i < at.size(); ++i) sum[i] = sum[i - 1] + (value[i] + value[i - 1]) / 2 * (at[i] - at[i - 1]);
+    const auto until = [&](double t) {
+        const auto i = std::clamp<std::ptrdiff_t>(std::upper_bound(at.begin(), at.end(), t) - at.begin(), 1, static_cast<std::ptrdiff_t>(at.size()) - 1);
+        const auto k = static_cast<std::size_t>(i);
+        const double u = t - at[k - 1], length = at[k] - at[k - 1];
+        return sum[k - 1] + u * (value[k - 1] + (value[k] - value[k - 1]) * u / length / 2);
+    };
+    const double length = at.back() - at.front();
+    const auto average = [&](double width) {
+        if (width >= length) return std::max(0.0, sum.back() / length);
+        const int steps = std::max(1, static_cast<int>(std::ceil((length - width) / 0.02)));
+        double best = 0;
+        for (int i = 0; i <= steps; ++i) {
+            const double a = at.front() + (length - width) * i / steps;
+            best = std::max(best, (until(a + width) - until(a)) / width);
+        }
+        return best;
+    };
+    // Largura permitida para a profundidade da linha neutra que o momento exige.
+    const double tight = std::min(3 * h, span / 10), medium = std::min(5 * h, span / 5), wide = span / 4, least = 2 * h;
+    const auto allowed = [&](double moment) {
+        const double area = d > 0 ? concrete::requiredSteel(p, 1.0, d, 1.4 * moment) : -1;
+        if (area < 0) return std::max(least, tight);
+        const double x = area * concrete::fyd(p) / (0.8 * concrete::blockStress(p) * d);
+        const double w = x <= 0.25   ? wide
+                         : x <= 0.30 ? wide + (medium - wide) * (x - 0.25) / 0.05
+                                     : medium + (tight - medium) * std::min(1.0, (x - 0.30) / 0.15);
+        return std::max(least, w);
+    };
+    out.width = std::max(least, wide);
+    double mean = average(out.width);
+    while (out.width > least + 1e-9 && out.width > allowed(mean) + 1e-9) {
+        out.width = std::max(least, out.width - 0.02);
+        mean = average(out.width);
+    }
+    out.moment = std::max(mean, 0.6 * average(least));
+    for (std::size_t i = 0; i < at.size(); ++i)
+        if (std::none_of(ends.begin(), ends.end(), [&](double e) { return std::abs(at[i] - e) < out.width / 2 - 1e-9; }))
+            out.moment = std::max(out.moment, value[i]);
+    // Também na divisa da faixa, entre dois pontos da malha.
+    for (const double e : ends)
+        for (const double t : {e - out.width / 2, e + out.width / 2}) {
+            if (t < at.front() || t > at.back() || std::any_of(ends.begin(), ends.end(), [&](double o) { return std::abs(t - o) < out.width / 2 - 1e-9; })) continue;
+            const auto k = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(std::upper_bound(at.begin(), at.end(), t) - at.begin(), 1, static_cast<std::ptrdiff_t>(at.size()) - 1));
+            out.moment = std::max(out.moment, value[k - 1] + (value[k] - value[k - 1]) * (t - at[k - 1]) / (at[k] - at[k - 1]));
+        }
+    return out;
+}
+
 namespace {
 using model::StructuralModel;
 
@@ -89,6 +145,51 @@ SlabSteel chooseColumnBars(SlabSteel out, double forced, double h) {
 }
 
 namespace {
+// Pontos deste lado em que termina uma viga: o canto de uma laje no meio do lado de outra.
+std::vector<double> beamEnds(const std::vector<Rect>& floor, const Rect& r, int edge) {
+    std::vector<double> out;
+    const Side s = side(r, edge);
+    const auto on = [&](const Rect& o, double t) {  // o ponto t desta linha está no meio de um lado de o?
+        for (int e = s.alongX ? 0 : 1; e < 4; e += 2) {
+            const Side f = side(o, e);
+            if (std::abs(f.at - s.at) < 1e-4 && t > f.from + 1e-4 && t < f.to - 1e-4) return true;
+        }
+        return false;
+    };
+    for (const Rect& o : floor)
+        for (int e = s.alongX ? 0 : 1; e < 4; e += 2) {
+            const Side f = side(o, e);
+            if (std::abs(f.at - s.at) > 1e-4) continue;
+            for (double t : {f.from, f.to})
+                if (t > s.from - 1e-4 && t < s.to + 1e-4 && std::any_of(floor.begin(), floor.end(), [&](const Rect& q) { return on(q, t); }))
+                    out.push_back(t);
+        }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end(), [](double a, double b) { return b - a < 1e-4; }), out.end());
+    return out;
+}
+
+// Momentos negativos dos quatro lados.
+void topMoments(SlabDesign& out, const model::Slab& slab, const std::vector<Rect>& floor) {
+    const PlateField& f = out.field;
+    concrete::Params p;
+    p.fck = out.fck, p.cover = slab.cover;
+    const double phi = slab.phi > 0 ? slab.phi : 0.008;
+    for (int edge = 0; edge < 4; ++edge) {
+        const bool alongX = edge % 2 == 0;
+        std::vector<double> at, value;
+        for (int k = 0; k <= (alongX ? f.nx : f.ny); ++k) {
+            const PlatePoint& q = alongX ? f.at(k, edge == 0 ? 0 : f.ny) : f.at(edge == 1 ? f.nx : 0, k);
+            at.push_back(alongX ? q.x : q.y), value.push_back(std::max(0.0, alongX ? -q.my[0] : -q.mx[0]));
+        }
+        const auto e = static_cast<std::size_t>(edge);
+        const double d = slab.ribbed() ? 0 : slab.thickness - slab.cover - (alongX ? 1.5 : 0.5) * phi;
+        const auto ends = out.continuous[e] ? beamEnds(floor, out.rect, edge) : std::vector<double>{};
+        const SupportMoment top = supportMoment(at, value, ends, slab.thickness, std::min(out.rect.lx(), out.rect.ly()), p, d);
+        out.top[e] = std::max(0.0, top.moment), out.averaged[e] = top.width;
+    }
+}
+
 void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, bool edgeSteel) {
     const auto& material = m.materials().at(slab.material);
     concrete::Params p;
@@ -109,27 +210,23 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, 
                 out.mxBottom = std::max(out.mxBottom, q.mx[0] + twist);
                 out.myBottom = std::max(out.myBottom, q.my[0] + twist);
             }
-            if (i == 0 || i == f.nx) {
-                auto& top = out.top[i == 0 ? 3 : 1];
-                top = std::max(top, -q.mx[0]);
-            }
-            if (j == 0 || j == f.ny) {
-                auto& top = out.top[j == 0 ? 0 : 2];
-                top = std::max(top, -q.my[0]);
-            }
         }
+    const RibWays ways = ribWays(slab, r);
+    const bool one = ways.one();  // biapoiada
     // Torção nos cantos em que os dois lados são simplesmente apoiados.
-    const bool corners[4] = {!out.continuous[0] && !out.continuous[3], !out.continuous[0] && !out.continuous[1],
-                             !out.continuous[2] && !out.continuous[1], !out.continuous[2] && !out.continuous[3]};
+    const bool corners[4] = {!one && !out.continuous[0] && !out.continuous[3], !one && !out.continuous[0] && !out.continuous[1],
+                             !one && !out.continuous[2] && !out.continuous[1], !one && !out.continuous[2] && !out.continuous[3]};
     const int cornerAt[4][2] = {{0, 0}, {f.nx, 0}, {f.nx, f.ny}, {0, f.ny}};
     for (int c = 0; c < 4; ++c)
         if (corners[c]) out.corner = std::max(out.corner, std::abs(f.at(cornerAt[c][0], cornerAt[c][1]).mxy[0]));
 
     // Armaduras. A de x fica por fora (d maior).
     const double phiGuess = slab.phi > 0 ? slab.phi : 0.008;
-    const double dx = h - slab.cover - phiGuess / 2, dy = h - slab.cover - 1.5 * phiGuess;
-    out.d = dx;
-    if (!(dy > 0.02)) {
+    const double outer = h - slab.cover - phiGuess / 2, inside = h - slab.cover - 1.5 * phiGuess;
+    const bool outerX = !one || ways.x;  // na biapoiada, por fora vão as barras do vão
+    const double dx = outerX ? outer : inside, dy = outerX ? inside : outer;
+    out.d = outer;
+    if (!(inside > 0.02)) {
         out.errors.push_back("Laje fina demais para o cobrimento escolhido.");
         return;
     }
@@ -161,16 +258,39 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, 
         }
         out.steel.push_back(s);
     };
-    place(add(SlabFace::BottomX, -1, out.mxBottom, dx, 0.67 * rho), r.ly(), r.lx() + inner);
-    place(add(SlabFace::BottomY, -1, out.myBottom, dy, 0.67 * rho), r.lx(), r.ly() + inner);
+    if (!one) {
+        place(add(SlabFace::BottomX, -1, out.mxBottom, dx, 0.67 * rho), r.ly(), r.lx() + inner);
+        place(add(SlabFace::BottomY, -1, out.myBottom, dy, 0.67 * rho), r.lx(), r.ly() + inner);
+    } else {
+        // Numa direção (tabela 19.1): ρmin no vão; na outra, 20% dela, 0,9 cm²/m e metade do ρmin, a
+        // cada 33 cm no máximo.
+        const SlabSteel main = add(ways.x ? SlabFace::BottomX : SlabFace::BottomY, -1, ways.x ? out.mxBottom : out.myBottom, outer, rho);
+        SlabSteel cross;
+        cross.face = ways.x ? SlabFace::BottomY : SlabFace::BottomX;
+        cross.required = std::max({0.2 * main.provided, 0.9e-4, 0.5 * rho * h});
+        for (double phi : slabDiameters()) {
+            cross.diameter = phi;
+            cross.spacing = std::floor(std::min(0.33, concrete::barArea(phi) / cross.required) * 200 + 1e-6) / 200;
+            if (cross.spacing >= 0.15) break;
+        }
+        cross.provided = concrete::barArea(cross.diameter) / cross.spacing;
+        const SlabSteel &alongX = ways.x ? main : cross, &alongY = ways.x ? cross : main;
+        place(alongX, r.ly(), r.lx() + inner);
+        place(alongY, r.lx(), r.ly() + inner);
+    }
     const double hook = std::max(0.0, h - 2 * slab.cover);
     for (int edge = 0; edge < 4; ++edge) {
         const bool alongX = edge % 2 == 0;
         if (!out.continuous[static_cast<std::size_t>(edge)]) {
             // Borda (19.3.3.2) ou vizinha nervurada que não conta com a continuidade: só o mínimo.
             const bool beside = neighbour(m, slab, edge);
+            // Na biapoiada, sobre os apoios, um quarto do momento do vão entre lajes e 15% na borda, contra
+            // fissuras (a proporção do Eurocódigo 2, 9.3.1.2).
+            const bool bears = one && (alongX ? ways.y : ways.x);
+            const double part = bears ? (beside ? 0.25 : 0.15) * (ways.x ? out.mxBottom : out.myBottom) : 0;
+            const double reach = bears ? (ways.x ? r.lx() : r.ly()) : shortest;
             if (beside || edgeSteel)
-                place(add(SlabFace::Top, edge, 0, alongX ? dy : dx, 0.67 * rho), alongX ? r.lx() : r.ly(), (beside ? 0.25 : 0.15) * shortest + hook);
+                place(add(SlabFace::Top, edge, part, alongX ? dy : dx, 0.67 * rho), alongX ? r.lx() : r.ly(), (beside ? 0.25 : 0.15) * reach + hook);
             continue;
         }
         // Um quarto do menor vão para cada lado do apoio; aqui entra a metade desta laje.
@@ -198,14 +318,20 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, 
     double widest = 0;
     for (int edge = 0; edge < 4; ++edge) {
         const double length = edge % 2 == 0 ? r.lx() : r.ly();
+        if (one) {
+            widest = std::max(widest, strip(slab, r, out.continuous, edge));
+            continue;
+        }
         for (int i = 0; i <= 200; ++i)
             widest = std::max(widest, tributary(r, out.continuous, edge, length * i / 200));
     }
     out.vd = out.design * widest;
     double area = 1e30;
     for (const auto& s : out.steel)
-        if (s.face == SlabFace::BottomX || s.face == SlabFace::BottomY) area = std::min(area, s.provided);
-    out.vrd = plainShear(p, dy, area / dy);
+        if (one ? s.face == (ways.x ? SlabFace::BottomX : SlabFace::BottomY) : s.face == SlabFace::BottomX || s.face == SlabFace::BottomY)
+            area = std::min(area, s.provided);
+    const double depth = one ? outer : inside;
+    out.vrd = plainShear(p, depth, area / depth);
     if (out.vd > out.vrd)
         out.failures.push_back("Cortante acima de VRd1 (" + fixed(out.vd / 1000, 1) + " > " + fixed(out.vrd / 1000, 1) +
                                " kN/m): aumente a espessura (laje sem estribos).");
@@ -227,13 +353,20 @@ void design(const StructuralModel& m, const model::Slab& slab, SlabDesign& out, 
     out.cracking = crackingFactor(h, alongX ? dx : dy, out.fck, material.e, service, provided);
     out.creep = kCreep;
     out.deflection = wMax * out.cracking * (1 + kCreep);
-    out.limit = shortest / 250;
+    out.limit = (one ? (ways.x ? r.lx() : r.ly()) : shortest) / 250;
     if (out.deflection > out.limit * (1 + 1e-6))
         out.failures.push_back("Flecha " + fixed(out.deflection * 1000, 1) + " mm acima do limite l/250 = " +
                                fixed(out.limit * 1000, 1) + " mm: aumente a espessura.");
 
     // Recados.
-    if (longest > 2 * shortest) out.notes.push_back("Vão maior passa de 2 vezes o menor: a laje trabalha quase só no "
+    if (one) {
+        out.notes.push_back(std::string("Biapoiada: vence o vão em ") + (ways.x ? "X" : "Y") + " e descarrega só nas vigas dos lados que as setas indicam. "
+                            "As vigas paralelas ao vão ficam sem carga da laje.");
+        if ((ways.x ? r.lx() : r.ly()) > shortest + 1e-6) out.notes.push_back("O vão escolhido é o maior: no menor, a laje ficaria mais leve.");
+        else if (longest <= 2 * shortest)
+            out.notes.push_back("Lados parecidos: moldada junto com as quatro vigas, a laje real também leva parte da carga às outras duas. "
+                                "Confira essas vigas com a laje apoiada nos quatro lados.");
+    } else if (longest > 2 * shortest) out.notes.push_back("Vão maior passa de 2 vezes o menor: a laje trabalha quase só no "
                                                     "vão menor.");
     if (p.fck != material.strengthCompression)
         out.notes.push_back("fck de 25 MPa adotado: o material não informa a resistência entre 20 e 50 MPa.");
@@ -253,8 +386,6 @@ void designRibbed(const StructuralModel& m, const model::Slab& slab, SlabDesign&
         for (int i = 0; i <= f.nx; ++i) {
             const PlatePoint& q = f.at(i, j);
             out.elastic = std::max(out.elastic, q.w[1]);
-            if (i == 0 || i == f.nx) out.top[i == 0 ? 3 : 1] = std::max(out.top[i == 0 ? 3 : 1], -q.mx[0]);
-            if (j == 0 || j == f.ny) out.top[j == 0 ? 0 : 2] = std::max(out.top[j == 0 ? 0 : 2], -q.my[0]);
             if (i == 0 || j == 0 || i == f.nx || j == f.ny) continue;
             const double twist = ways.one() ? 0 : std::abs(q.mxy[0]);
             out.mxBottom = std::max(out.mxBottom, q.mx[0] + twist), out.myBottom = std::max(out.myBottom, q.my[0] + twist);
@@ -433,7 +564,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             continue;
         }
         std::vector<PlatePanel> panels;
-        const bool ribbed = std::any_of(members.begin(), members.end(), [&](std::size_t i) { return out[i].ribbed(); });
+        const bool ribbed = std::any_of(members.begin(), members.end(), [&](std::size_t i) { return out[i].ribbed() || m.slabs().at(out[i].id).way > 0; });
         for (std::size_t i : members) {
             const SlabDesign& d = out[i];
             const model::Slab& slab = m.slabs().at(d.id);
@@ -449,7 +580,7 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             // não muda o resultado e, igual à das nervuras, deixa a malha precisa.
             if (const RibWays ways = ribWays(slab, d.rect); ways.one()) {
                 panel.held = {ways.y, ways.x, ways.y, ways.x};
-                const double strong = std::max(panel.ribs->dx, panel.ribs->dy);
+                const double strong = panel.ribs ? std::max(panel.ribs->dx, panel.ribs->dy) : material.e * std::pow(slab.thickness, 3) / 12;
                 panel.ribs = PlateStiffness{strong, strong, 0, strong / 2};
             }
             // Com γg = γq é a carga característica; senão, a que dá os momentos de
@@ -458,7 +589,13 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             panels.push_back(panel);
         }
         auto fields = solvePlates(panels);
-        for (std::size_t k = 0; k < members.size(); ++k) out[members[k]].field = std::move(fields[k]);
+        std::vector<Rect> rects;
+        for (std::size_t i : members) rects.push_back(out[i].rect);
+        for (std::size_t k = 0; k < members.size(); ++k) {
+            SlabDesign& d = out[members[k]];
+            d.field = std::move(fields[k]);
+            topMoments(d, m.slabs().at(d.id), rects);
+        }
     }
     for (auto& d : out) {
         if (!d.errors.empty()) continue;

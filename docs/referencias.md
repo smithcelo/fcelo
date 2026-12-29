@@ -206,3 +206,17 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - kv = 120·σadm quando não é informado: Bowles, como nas sapatas isoladas.
 - Escolhas do programa, sem regra de norma: média dos momentos em 3h, até 0,8% de armadura sob o pilar para
   dispensar conectores, e 1 m³ de concreto valendo 60 kg de aço na escolha da espessura.
+
+## Lajes onde uma viga termina no apoio, biapoiadas e sapata inclinada (0.40.0)
+
+- Largura da média do momento: Pacoste, Plos e Johansson, KTH, 2012, seção 4.2.1,
+  https://publications.lib.chalmers.se/records/fulltext/176734/local_176734.pdf. A regra é para apoios concentrados, e o texto diz que
+  em apoios de linha a faixa pode ser maior. O caso da viga que termina no meio do apoio não está lá: usar a regra nele é escolha do
+  programa, assim como parar em ℓ/4 (o texto vai até ℓ/2) e medir os 60% sobre a média em 2h. Nos testes: o pico cresce com a malha, e a
+  média não.
+- Armaduras mínimas da laje em uma direção (tabela 19.1 da NBR 6118): Bastos, UNESP, Lajes de Concreto, 2015,
+  https://professor.pucgoias.edu.br/SiteDocente/admin/arquivosUpload/3922/material/Paulo%20Bastos_Lajes%20de%20Concreto_2015.pdf.
+- Um quarto do momento do vão em cima dos apoios da biapoiada, e 15% na borda: Eurocode 2, 9.3.1.2, citado de memória, sem o texto em mãos.
+- Sapata com face inclinada: Bastos, UNESP, Sapatas de Fundação, https://wwwp.feb.unesp.br/pbastos/concreto3/Sapatas.pdf: borda de
+  pelo menos h/3 e 15 cm, rampa de até 30° e mesa de pelo menos 3 cm em volta do pilar. O exemplo 1 dá 25 cm, como o programa.
+  Ponta de 8φ nos ganchos da borda: escolha do programa.

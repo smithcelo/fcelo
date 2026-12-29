@@ -643,14 +643,22 @@ QString slabReportHtml(const model::StructuralModel& model, const slabs::SlabDes
             sides << QString("%1: %2").arg(QString::fromUtf8(slabs::kEdgeNames[e]),
                                            d.continuous[static_cast<std::size_t>(e)] ? "contínuo" : "apoiado");
         out += "<p>Lados — " + sides.join("; ") + ".</p>";
-        const bool one = d.ribbed() && d.ribs.ways.one();
-        out += "<p>Momentos característicos (kN·m/m): " + (one ? "positivo " + kn(d.ribs.ways.x ? d.mxBottom : d.myBottom) : "positivo x " + kn(d.mxBottom) + ", positivo y " + kn(d.myBottom));
+        const slabs::RibWays ways = slabs::ribWays(slab, d.rect);
+        const bool one = ways.one();
+        out += "<p>Momentos característicos (kN·m/m): " + (one ? "positivo " + kn(ways.x ? d.mxBottom : d.myBottom) : "positivo x " + kn(d.mxBottom) + ", positivo y " + kn(d.myBottom));
         for (int e = 0; e < 4; ++e)
             if (d.continuous[static_cast<std::size_t>(e)])
                 out += QString(", negativo no lado %1 %2").arg(QString::fromUtf8(slabs::kEdgeNames[e]),
                                                                 kn(d.top[static_cast<std::size_t>(e)]));
         if (d.corner > 0) out += ", torção no canto " + kn(d.corner);
         out += ".</p>";
+        if (!d.ribbed() && one)
+            out += QString("<p>Biapoiada: vence %1 m em %2 e entrega metade da carga a cada uma das duas vigas que as setas indicam, sem contar com as lajes "
+                           "vizinhas.</p>").arg(places(ways.x ? d.rect.lx() : d.rect.ly(), 2), ways.x ? "x" : "y");
+        for (int e = 0; e < 4; ++e)
+            if (const double width = d.averaged[static_cast<std::size_t>(e)]; width > 0)
+                out += QString("<p>No lado %1 outra viga termina no apoio. Nesse ponto o momento elástico cresce sem limite, e vale a média em %2 m "
+                               "(Pacoste, Plos e Johansson, KTH, 2012).</p>").arg(QString::fromUtf8(slabs::kEdgeNames[e]), places(width, 2));
     }
     out += punchingHtml(model, d.columns);
     out += "<table cellspacing='0'>";
@@ -868,7 +876,8 @@ QString footingsHtml(const model::StructuralModel& m, const std::map<int, founda
                     !solved ? "<b style='color:#c81e1e'>fora do cálculo</b>"
                     : d.ok() ? "<span style='color:#288c46'>atende</span>"
                              : "<b style='color:#c81e1e'>não atende</b>",
-                    places(f.a * 100, 0) + " × " + places(f.b * 100, 0) + " × " + places(f.h * 100, 0),
+                    places(f.a * 100, 0) + " × " + places(f.b * 100, 0) + " × " + places(f.h * 100, 0) +
+                        (f.sloped && d.edge > 0 && d.edge < f.h - 1e-6 ? " (borda " + places(d.edge * 100, 0) + ")" : QString()),
                     solved ? places(d.peak / 1000, 0) + " / " + places(f.soil / 1000, 0) : QString("—"),
                     d.raft ? raftBars(d, 0) : d.steel[0].bars ? footingSteelChoice(d.steel[0]) : QString("—"),
                     d.raft ? raftBars(d, 1) : d.steel[1].bars ? footingSteelChoice(d.steel[1]) : QString("—"),
@@ -1057,6 +1066,9 @@ QString footingReportHtml(const model::StructuralModel& m, const model::Footing&
                .arg(places(f.a * 100, 0), places(f.b * 100, 0), places(f.h * 100, 0),
                     strip ? foundationColumns(m, f) : QString::fromStdString(m.elementName(d.column)), places(d.ap * 100, 0), places(d.bp * 100, 0),
                     places(d.fck / 1e6, 0), places(f.cover * 100, 1));
+    if (f.sloped && d.edge > 0 && d.edge < f.h - 1e-6)
+        out += "<p>Face de cima inclinada: " + places(f.h * 100, 0) + " cm junto do pilar e " + places(d.edge * 100, 0) + " cm na borda, com mesa de 5 cm em "
+               "volta do pilar. " + places(d.volume, 2) + " m³, contra " + places(f.a * f.b * f.h, 2) + " m³ com altura constante.</p>";
     for (const auto& s : d.failures) out += "<p><b style='color:#c81e1e'>" + text(s) + "</b></p>";
     if (strip) out += soilHtml(f, d) + sinkingHtml(m, foundations::layoutOf(m, f), d);
     else out += "<p><b>Solo</b> — peso da sapata " + kn(d.self) + " kN e do aterro " + kn(d.backfill) +
@@ -1301,7 +1313,8 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
     }
     out += cost > 0 || !missing ? "<p><b>Custo dos materiais: R$ " + money(cost) + "</b>" +
                                       (missing ? QString(", sem contar %1 item(ns) sem preço").arg(missing) : QString()) +
-                                      ". O aço é o das barras inteiras, com as sobras.</p>"
+                                      ". O aço é o das barras inteiras, com as sobras. Aqui não entram fôrma nem alvenaria" +
+                                      QString(links ? ": elas estão na <a href='lista'>lista de materiais e custos (Excel ou PDF)</a>.</p>" : ".</p>")
                                 : "<p>Informe os preços para ver o custo" +
                                       QString(links ? ": <a href='precos'>preços e barra comercial</a>.</p>" : ".</p>");
 

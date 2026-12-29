@@ -4,6 +4,7 @@
 #include "ui/ActionDialogs.h"
 #include "ui/PresetItems.h"
 #include "ui/ResultsText.h"
+#include "ui/SlabBearing.h"
 #include "visualization/Symbols.h"
 
 #include <algorithm>
@@ -212,6 +213,20 @@ void PropertiesPanel::refresh() {
             form->addRow(tr("Tipo"), type);
             if (ids.size() == 1)
                 form->addRow(tr("Nervuras"), value(tr("%1 a cada %2 cm, capa de %3").arg(number(r.width * 100), number(r.spacing * 100), number(r.topping * 100)), "slabPanelRibs"));
+        }
+        if (kinds.size() == 1 && !*kinds.begin()) {
+            // Em que vigas a maciça se apoia.
+            auto* box = new QComboBox;
+            box->setObjectName("slabPanelBearing");
+            addSlabBearings(box);
+            QSet<int> ways;
+            for (int id : ids) ways << m.slabs().at(id).way;
+            box->setCurrentIndex(ways.size() == 1 ? box->findData(*ways.begin()) : -1);
+            connect(box, &QComboBox::activated, this, [this, chosen, box] {
+                const int way = box->currentData().toInt();
+                document_->changeSlabs(chosen, [way](model::Slab& slab) { slab.way = way; });
+            });
+            form->addRow(tr("Apoio"), box);
         }
         shared("slabPanelThickness", kinds.contains(0) ? tr("Espessura h (cm)") : tr("Altura total h (cm)"), values(&model::Slab::thickness, 1e-2),
                change(&model::Slab::thickness, 1e-2));

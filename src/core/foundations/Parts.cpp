@@ -76,13 +76,13 @@ double momentAt(const Contact& c, double a, double b, int along, int sign, doubl
     return up - weight / (a * b) * across * arm * arm / 2;
 }
 
-void chooseBars(Direction& s, double phi, double length, double across, double cover, double h) {
+void chooseBars(Direction& s, double phi, double length, double across, double cover, double h, bool tips) {
     double best = 1e300;
     for (double d : concrete::barDiameters()) {
         if (phi > 0 ? std::abs(d - phi) > 1e-6 : d < 0.0099 || d > 0.0251) continue;
         // De 10 a 20 cm entre barras; a bitola escolhida pelo usuário pode ir a 7 cm.
         const double room = across - 2 * cover - d;
-        if (room <= 0) continue;
+        if (room <= 0 || (tips && h - 2 * cover < 8 * d - 1e-9)) continue;
         const int least = static_cast<int>(std::ceil(room / 0.20 - 1e-9)) + 1;
         const int count = std::max({2, least, static_cast<int>(std::ceil(s.required / concrete::barArea(d) - 1e-9))});
         const double spacing = room / (count - 1);

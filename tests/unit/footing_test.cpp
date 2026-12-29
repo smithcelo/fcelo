@@ -280,3 +280,70 @@ TEST(Presets, UsualConcretesAndSectionsAreValid) {
     const auto& first = m.sections().begin()->second;
     EXPECT_NEAR(first.area, 0.14 * 0.30, 1e-12);
 }
+
+// Exemplo 1 de Bastos outra vez, agora com a face inclinada.
+TEST(Footing, SlopedTopFollowsThePublishedRules) {
+    auto m = column(0.20, 0.80);
+    model::Footing f{0, 1, 1, 2.65, 2.05, 0.70, 0.70, 260e3};
+    f.cover = 0.04, f.phi = 0.0125;
+    const auto force = loads(0, 0, 1250e3, 0, 0, 0.016);
+    const auto flat = foundations::designFooting(m, f, force);
+    f.sloped = true;
+    const auto t = foundations::taperOf(f, 0.80, 0.20);
+    ASSERT_TRUE(t.sloped);
+    EXPECT_NEAR(t.edge, 0.25, 1e-9);  // h/3 = 23,3 cm, em múltiplos de 5
+    EXPECT_LE((0.70 - t.edge) / ((2.05 - t.topB) / 2), std::tan(std::acos(-1.0) / 6) + 1e-9);
+    // Volume por fatias horizontais.
+    double volume = 2.65 * 2.05 * t.edge;
+    const int slices = 2000;
+    for (int i = 0; i < slices; ++i) {
+        const double u = (i + 0.5) / slices;
+        volume += (2.65 + (t.topA - 2.65) * u) * (2.05 + (t.topB - 2.05) * u) * (0.70 - t.edge) / slices;
+    }
+    EXPECT_NEAR(t.volume, volume, 1e-5);
+    EXPECT_NEAR(foundations::layoutOf(m, f).volume, t.volume, 1e-12);
+    const auto d = foundations::designFooting(m, f, force);
+    ASSERT_TRUE(d.ok()) << (d.failures.empty() ? "" : d.failures.front());
+    EXPECT_LT(d.volume, 0.75 * flat.volume);
+    // O solo troca concreto por aterro; o esforço do pilar é o mesmo.
+    EXPECT_NEAR(d.self + d.backfill, 25e3 * d.volume + 18e3 * (2.65 * 2.05 * 0.70 - d.volume), 1);
+    EXPECT_DOUBLE_EQ(d.tau, flat.tau);
+    EXPECT_NEAR(d.steel[0].md, flat.steel[0].md, 0.02 * flat.steel[0].md);
+    EXPECT_GE(d.steel[0].md, flat.steel[0].md - 1);  // o alívio do peso não aumenta
+    EXPECT_LT(d.steel[1].minimum, flat.steel[1].minimum);
+    for (const auto& s : d.steel) EXPECT_LE((s.length - (&s == &d.steel[0] ? 2.65 : 2.05) + 0.08) / 2, t.edge - 0.08 + 1e-9) << "o gancho cabe na borda";
+}
+
+TEST(Footing, SlopeIsAnOptionAndSmallOnesStayFlat) {
+    auto m = column(0.20, 0.40);
+    model::Footing f{0, 1, 1, 1, 1, 0.40, 1.0, 200e3};
+    EXPECT_FALSE(f.sloped);
+    const auto force = loads(5e3, 0, 900e3, 0, 20e3, 0.0125);
+    const auto flat = foundations::sizeFooting(m, f, force);
+    f.sloped = true;
+    std::string why;
+    const auto sized = foundations::sizeFooting(m, f, force, &why);
+    ASSERT_TRUE(flat && sized) << why;
+    EXPECT_TRUE(sized->sloped);
+    const auto a = foundations::designFooting(m, *flat, force), b = foundations::designFooting(m, *sized, force);
+    EXPECT_TRUE(b.ok()) << (b.failures.empty() ? "" : b.failures.front());
+    EXPECT_LT(b.volume, a.volume);
+    EXPECT_LT(b.edge, sized->h);
+    // Pequena: sem espaço para a rampa.
+    model::Footing small{0, 1, 1, 0.60, 0.60, 0.40, 1.0, 200e3};
+    small.sloped = true;
+    EXPECT_FALSE(foundations::taperOf(small, 0.40, 0.40).sloped);
+    EXPECT_NEAR(foundations::taperOf(small, 0.40, 0.40).volume, 0.6 * 0.6 * 0.4, 1e-12);
+    // O arquivo guarda, e só quem usa passa ao formato novo.
+    ASSERT_FALSE(m.putFooting(*flat));
+    persistence::Project project;
+    project.model = m;
+    EXPECT_EQ(persistence::toJson(project).find("sloped"), std::string::npos);
+    auto own = m.footings().begin()->second;
+    own.sloped = true;
+    ASSERT_FALSE(m.putFooting(own));
+    project.model = m;
+    const auto text = persistence::toJson(project);
+    EXPECT_NE(text.find("\"formatVersion\": \"15.0\""), std::string::npos);
+    EXPECT_EQ(persistence::fromJson(text).model.footings(), m.footings());
+}

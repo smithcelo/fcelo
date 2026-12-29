@@ -323,7 +323,13 @@ void Canvas::paintScene(QPainter& p) {
         p.setPen(QPen(document_->selectedFootings().contains(id) ? kSelected : bad ? QColor(200, 60, 50) : QColor(110, 105, 95),
                       document_->selectedFootings().contains(id) ? 3 : 1.5));
         p.setBrush(bad ? QColor(225, 90, 75, 60) : QColor(170, 160, 140, 90));
-        p.drawRect(box);
+        const auto plan = foundations::layoutOf(m, f);
+        if (f.sloped && plan.edge < plan.height - 1e-6) {
+            const double scale = camera_.scale(), half = plan.topA / 2 * scale, middle = nodeOnScreen(f.node).x(), low = box.bottom() - plan.edge * scale;
+            p.drawPolygon(QPolygonF{box.bottomLeft(), box.bottomRight(), {box.right(), low}, {middle + half, box.top()}, {middle - half, box.top()}, {box.left(), low}});
+        } else {
+            p.drawRect(box);
+        }
         p.drawText(QRectF(box.center().x() - 30, box.bottom() + 1, 60, 18), Qt::AlignCenter, QString::fromStdString(foundations::nameOf(f)));
         p.setBrush(Qt::NoBrush);
     }

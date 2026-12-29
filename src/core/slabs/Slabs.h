@@ -95,6 +95,9 @@ double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge,
 // Largura da faixa que vai a cada lado, com as nervuras numa direção só: tudo vai aos dois lados
 // que elas cruzam, metade a cada um (5/8 e 3/8 se só um deles é contínuo).
 double strip(const model::Slab& slab, const Rect& r, const std::array<bool, 4>& continuous, int edge);
+// Lados que recebem a laje, um para cada sentido (y menor, x maior, y maior, x menor): onde há viga e,
+// nas que trabalham numa direção só, só os que o vão cruza. Serve para desenhar as setas de apoio.
+std::array<bool, 4> supportSides(const model::StructuralModel& m, const model::Slab& slab);
 // Há outra laje encostada em mais da metade deste lado?
 bool neighbour(const model::StructuralModel& m, const model::Slab& slab, int edge);
 

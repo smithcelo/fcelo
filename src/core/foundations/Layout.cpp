@@ -71,12 +71,27 @@ Points hexagon(const Points& piles, double reach) {
 }
 }
 
+Taper taperOf(const Footing& f, double ap, double bp) {
+    Taper out{f.h, f.a, f.b, f.a * f.b * f.h, false};
+    if (!f.sloped || f.kind != FootingKind::Isolated) return out;
+    constexpr double kSeat = 0.05;
+    const double topA = std::min(f.a, ap + 2 * kSeat), topB = std::min(f.b, bp + 2 * kSeat);
+    const double run = std::min(f.a - topA, f.b - topB) / 2;
+    if (run < 0.05) return out;
+    const double edge = upTo(std::max({0.15, f.h / 3, 2 * f.cover + 8 * 0.010, f.h - run * std::tan(std::numbers::pi / 6)}));
+    if (edge > f.h - 0.05 + 1e-6) return out;
+    out.sloped = true, out.edge = edge, out.topA = topA, out.topB = topB;
+    // Prismatoide: áreas de baixo, do meio e de cima da parte inclinada.
+    out.volume = f.a * f.b * edge + (f.h - edge) / 6 * (f.a * f.b + (f.a + topA) * (f.b + topB) + topA * topB);
+    return out;
+}
+
 Layout layoutOf(const model::StructuralModel& m, const Footing& f) {
     Layout out;
     Column column;
     out.error = columnAt(m, f.node, column);
     out.column = column.id, out.ap = column.ap, out.bp = column.bp;
-    out.height = f.h;
+    out.height = out.edge = f.h;
     if (f.kind == FootingKind::PileCap) {
         out.piles = pilesOf(f);
         const double reach = f.pileDiameter / 2 + f.pileMargin;
@@ -151,7 +166,9 @@ Layout layoutOf(const model::StructuralModel& m, const Footing& f) {
     }
     out.outline = box(out.cx - f.a / 2, out.cy - f.b / 2, out.cx + f.a / 2, out.cy + f.b / 2);
     out.area = f.a * f.b;
-    out.volume += out.area * f.h;
+    const Taper taper = taperOf(f, out.ap, out.bp);
+    out.edge = taper.edge, out.topA = taper.topA, out.topB = taper.topB;
+    out.volume += taper.volume;
     return out;
 }
 }

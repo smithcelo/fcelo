@@ -427,6 +427,7 @@ std::optional<std::string> StructuralModel::putSlab(Slab slab, int* created) {
     };
     if (!sane(slab.outline) || slab.openings.size() > 50 || !std::all_of(slab.openings.begin(), slab.openings.end(), sane))
         return "Contorno da laje inválido.";
+    if (slab.way < 0 || slab.way > 3) return "Direção de apoio da laje inválida.";
     if (!(slab.edgeLoad >= 0 && slab.edgeLoad < 1e5)) return "A carga na borda da laje não pode ser negativa.";
     if (!materials_.count(slab.material)) return "Escolha o material da laje.";
     if (!(slab.thickness >= 0.05 && slab.thickness <= 0.5)) return "A espessura da laje deve ficar entre 5 e 50 cm.";

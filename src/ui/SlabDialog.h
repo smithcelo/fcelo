@@ -6,7 +6,9 @@
 #include <QPainterPath>
 #include <QSet>
 #include <QWidget>
+#include <array>
 #include <functional>
+#include <map>
 #include <optional>
 
 class QCheckBox;
@@ -43,6 +45,7 @@ private:
     std::vector<slabs::SlabDesign> floors_;  // só as do piso mostrado
     Quantity quantity_ = Quantity::Situation;
     QSet<int> marked_;
+    std::map<int, std::array<bool, 4>> sides_;  // onde cada laje se apoia
     double x0_ = 0, x1_ = 1, y0_ = 0, y1_ = 1;
 };
 
@@ -73,7 +76,7 @@ private:
     QCheckBox *irregular_, *mesh_, *edges_, *continuous_;
     QFormLayout* form_;
     // Só nas treliçadas e nervuradas.
-    QComboBox *kind_, *preset_, *way_, *filler_, *truss_;
+    QComboBox *kind_, *bearing_, *preset_, *way_, *filler_, *truss_;
     QLineEdit *ribWidth_, *ribSpacing_, *topping_, *solid_, *camber_;
     QTableWidget* table_;
     SlabPlanDrawing* plan_;

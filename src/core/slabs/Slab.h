@@ -48,6 +48,9 @@ struct Slab {
     double edgeLoad = 0;     // permanente nas bordas sem viga (N/m): guarda-corpo, mureta
     SlabKind kind = SlabKind::Solid;
     Ribs ribs;               // só nas treliçadas e nervuradas
+    // Só nas maciças: 0 = apoiada em todos os lados com viga; biapoiada, sem contar com as lajes
+    // vizinhas: 1 = vence o menor vão, 2 = o vão em X, 3 = o vão em Y.
+    int way = 0;
     bool ribbed() const { return kind != SlabKind::Solid; }
     bool freeform() const { return !outline.empty(); }
     // Só a malha calcula esta laje; as charneiras exigem o retângulo cheio.

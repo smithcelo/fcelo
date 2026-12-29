@@ -165,6 +165,13 @@ std::vector<int> overlapping(const StructuralModel& m, const Footing& footing) {
     return out;
 }
 
+namespace {
+// Aterro sobre a sapata (m³): o que sobra da caixa até o terreno, sem o pilar.
+double backfillOf(const Footing& f, double ap, double bp, const Taper& taper) {
+    return std::max(0.0, f.a * f.b - ap * bp) * (f.depth - f.h) + f.a * f.b * f.h - taper.volume;
+}
+}
+
 FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Loads& loads) {
     if (f.kind == FootingKind::PileCap) return designCap(m, f, loads);
     if (f.kind == FootingKind::Strip) return designStrip(m, f, loads);
@@ -203,9 +210,13 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
     p.fck = out.fck = material->second.strengthCompression;
     p.cover = f.cover;
     const double unit = material->second.unitWeight > 0 ? material->second.unitWeight : 25e3;
-    out.volume = f.a * f.b * f.h;
+    const Taper taper = taperOf(f, out.ap, out.bp);
+    out.edge = taper.edge;
+    out.volume = taper.volume;
     out.self = out.volume * unit;
-    out.backfill = std::max(0.0, f.a * f.b - out.ap * out.bp) * (f.depth - f.h) * f.soilWeight;
+    out.backfill = backfillOf(f, out.ap, out.bp, taper) * f.soilWeight;
+    if (f.sloped && !taper.sloped)
+        out.notes.push_back("Sapata pequena demais para inclinar a face de cima: ficou com altura constante.");
 
     if (std::min(f.a, f.b) < 0.60 - 1e-9)
         out.failures.push_back("Lado menor que 60 cm, o mínimo da NBR 6122.");
@@ -287,6 +298,8 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
         return r <= 1 ? 0.45 + (r - 0.5) * 0.30 : r <= 2 ? 0.60 + (r - 1) * 0.10 : 0.70 + (r - 2) * 0.10;
     };
     const double weight = out.self + out.backfill;
+    // Na inclinada o concreto se junta no meio: no balanço conta só o peso que há na borda, o menor.
+    const double relief = taper.sloped ? std::min(weight, f.a * f.b * (taper.edge * unit + (f.depth - taper.edge) * f.soilWeight)) : weight;
     bool lifted = false;
     for (const Case& c : ultimate) {
         const Base q = atBase(c, f.h, weight);
@@ -301,7 +314,7 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
         for (int k = 0; k < 2; ++k)
             for (int sign : {-1, 1}) {
                 const double from = 0.35 * (k ? out.bp : out.ap);
-                const double md = momentAt(*pressed, f.a, f.b, k, sign, from, weight);
+                const double md = momentAt(*pressed, f.a, f.b, k, sign, from, relief);
                 auto& s = out.steel[static_cast<std::size_t>(k)];
                 if (md > s.md) s.md = md, s.worst = c.name;
             }
@@ -334,9 +347,11 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
         auto& s = out.steel[static_cast<std::size_t>(k)];
         const double length = k ? f.b : f.a, across = k ? f.a : f.b;
         const double needed = s.md / (0.85 * s.d * concrete::fyd(p));
-        s.minimum = 0.67 * concrete::minimumRatio(out.fck) * across * f.h;
+        // Área da seção junto do pilar: retângulo na borda e trapézio em cima, na inclinada.
+        const double section = across * taper.edge + (f.h - taper.edge) * (across + (k ? taper.topA : taper.topB)) / 2;
+        s.minimum = 0.67 * concrete::minimumRatio(out.fck) * section;
         s.required = std::max(needed, s.minimum);
-        chooseBars(s, f.phi, length, across, f.cover, f.h);
+        chooseBars(s, f.phi, length, across, f.cover, taper.edge, taper.sloped);
         if (!s.bars)
             out.failures.push_back(std::string("A armadura paralela a ") + (k ? "Y" : "X") +
                                    " não cabe com espaçamento de 10 a 20 cm: mude a bitola ou aumente a altura.");
@@ -406,8 +421,9 @@ std::optional<Footing> sizeFooting(const StructuralModel& m, Footing f, const Lo
         // A profundidade só cresce se a altura não couber nela.
         f.h = h, f.depth = std::max(depth, h);
         bool soil = true;
-        double weight = f.a * f.b * f.h * (material->second.unitWeight > 0 ? material->second.unitWeight : 25e3) +
-                        std::max(0.0, f.a * f.b - column.ap * column.bp) * (f.depth - f.h) * f.soilWeight;
+        const Taper taper = taperOf(f, column.ap, column.bp);
+        double weight = taper.volume * (material->second.unitWeight > 0 ? material->second.unitWeight : 25e3) +
+                        backfillOf(f, column.ap, column.bp, taper) * f.soilWeight;
         for (const Case& c : soils) {
             const Base real = atBase(c, f.h, weight);
             const Base heavy = atBase(c, f.h, std::max(weight, 0.05 * std::max(c.reaction[2], 0.0)));

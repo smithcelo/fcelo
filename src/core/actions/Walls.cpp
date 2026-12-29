@@ -78,6 +78,7 @@ WallReport applyWalls(StructuralModel& m, const std::vector<ElementId>& beams, c
         load.type = model::LoadType::Distributed;
         load.value = -s.weight * height * (1 - s.openings);
         load.origin = model::LoadOrigin::Wall;
+        load.wall = {s.name, height, s.openings};
         if (const auto error = next.addLoadOnElement(load, id, 0, next.length(id))) {
             out.errors.push_back(*error);
             return out;

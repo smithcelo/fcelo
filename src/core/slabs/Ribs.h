@@ -24,7 +24,7 @@ RibSection ribSection(const model::Slab& slab);
 std::string fillerName(double weight);
 
 struct RibWays {
-    bool x = true, y = true;  // há nervuras paralelas a este eixo; nas maciças, nas duas
+    bool x = true, y = true;  // há nervuras (ou, na maciça, vão) nesta direção
     bool one() const { return x != y; }
 };
 RibWays ribWays(const model::Slab& slab, const Rect& box);

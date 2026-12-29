@@ -6670,6 +6670,146 @@
       "gtest": null,
       "criterion": "O usuário confirma que as listas estão em ordem e que o F6 detalha o projeto",
       "reference": "Pedido do usuário de 25/12/2026 (versão 0.39.0)"
+    },
+    {
+      "id": "T-LAJ-017-01",
+      "name": "Pico e média com três malhas",
+      "objective": "Pico e média com três malhas",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-017",
+      "gtest": "Slab.MomentWhereABeamEndsDoesNotFollowTheMesh",
+      "criterion": "O pico cresce mais de 20% a cada malha; a média fica dentro de 5% e supera o momento total do apoio",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-LAJ-017-02",
+      "name": "Só onde a viga termina",
+      "objective": "Só onde a viga termina",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-017",
+      "gtest": "Slab.OnlyTheSupportsWhereABeamEndsAreAveraged",
+      "criterion": "Numa grade completa, os momentos são os mesmos de antes; sem uma viga, só o lado comum muda",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-LAJ-018-01",
+      "name": "Conta à mão",
+      "objective": "Conta à mão",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-018",
+      "gtest": "Slab.OneWaySpansBetweenTwoBeams",
+      "criterion": "q·ℓ²/8, flecha 5qℓ⁴/384EI, cortante qℓ/2, aço e metade da carga em cada viga",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-LAJ-018-02",
+      "name": "Com vizinhas e por malha",
+      "objective": "Com vizinhas e por malha",
+      "type": "validacao_estrutural",
+      "featureId": "LAJ-018",
+      "gtest": "Slab.OneWayDoesNotCountOnTheNeighbours",
+      "criterion": "Sem continuidade, armadura de cima contra fissuras e a carga inteira nas vigas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-LAJ-018-03",
+      "name": "Arquivo",
+      "objective": "Arquivo",
+      "type": "unitario",
+      "featureId": "LAJ-018",
+      "gtest": "Slab.FilesKeepTheBearingAndOldOnesDoNotChange",
+      "criterion": "Grava a escolha no formato 15.0; sem ela, nada muda no arquivo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-LAJ-018-04",
+      "name": "Escolha e setas",
+      "objective": "Escolha e setas",
+      "type": "interface",
+      "featureId": "LAJ-018",
+      "gtest": "SlabBearingUi.IsChosenInTheWindowAndShownWithArrows",
+      "criterion": "A escolha vale só na laje marcada; quatro setas ou duas, nos sentidos certos",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-FUN-013-01",
+      "name": "Exemplo publicado (UNESP)",
+      "objective": "Exemplo publicado (UNESP)",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-013",
+      "gtest": "Footing.SlopedTopFollowsThePublishedRules",
+      "criterion": "Borda de 25 cm como no exemplo, rampa até 30°, volume conferido por fatias, esforços no pilar iguais",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-FUN-013-02",
+      "name": "Opção, sapata pequena e arquivo",
+      "objective": "Opção, sapata pequena e arquivo",
+      "type": "validacao_estrutural",
+      "featureId": "FUN-013",
+      "gtest": "Footing.SlopeIsAnOptionAndSmallOnesStayFlat",
+      "criterion": "Menos concreto, tudo atende; a pequena fica reta; grava no formato 15.0",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-FUN-013-03",
+      "name": "Caixa na janela",
+      "objective": "Caixa na janela",
+      "type": "interface",
+      "featureId": "FUN-013",
+      "gtest": "SlabBearingUi.SlopedFootingIsACheckBox",
+      "criterion": "Desmarcada por padrão; marcada e redimensionada, todas ficam inclinadas e atendem",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-QTD-012-01",
+      "name": "Fecha com o quantitativo",
+      "objective": "Fecha com o quantitativo",
+      "type": "interface",
+      "featureId": "QTD-012",
+      "gtest": "MaterialListUi.TotalsMatchTheTakeoffAndEveryElementIsThere",
+      "criterion": "Concreto, aço, barras inteiras, fôrma e alvenaria iguais às contas; custo total igual à soma",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-QTD-012-02",
+      "name": "Excel e PDF",
+      "objective": "Excel e PDF",
+      "type": "interface",
+      "featureId": "QTD-012",
+      "gtest": "MaterialListUi.ExcelAndPdfAreWrittenFromTheMenu",
+      "criterion": "Quatro abas, total em cima, grupos recolhidos, fórmulas ligadas aos preços",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-QTD-012-03",
+      "name": "O que falta é dito",
+      "objective": "O que falta é dito",
+      "type": "interface",
+      "featureId": "QTD-012",
+      "gtest": "MaterialListUi.WhatIsMissingIsSaid",
+      "criterion": "Preços, peças sem detalhamento e paredes antigas aparecem como aviso",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-QTD-012-04",
+      "name": "Arquivo .xlsx",
+      "objective": "Arquivo .xlsx",
+      "type": "unitario",
+      "featureId": "QTD-012",
+      "gtest": "Xlsx.IsAWellFormedZipWithTheRightChecksums",
+      "criterion": "Estrutura, textos protegidos e CRC conferidos por outra conta",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
+    },
+    {
+      "id": "T-VAL-031-01",
+      "name": "Uso da 0.40.0 no PC do usuário",
+      "objective": "Uso da 0.40.0 no PC do usuário",
+      "type": "manual",
+      "featureId": "VAL-031",
+      "gtest": null,
+      "criterion": "O usuário confirma a sapata inclinada, as setas, a laje biapoiada e a planilha no Excel dele",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.40.0)"
     }
   ]
 }

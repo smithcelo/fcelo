@@ -8,6 +8,7 @@
 #include "core/solver/Spatial.h"
 #include "core/units/Number.h"
 #include "ui/Canvas3DDraw.h"
+#include "ui/SlabBearing.h"
 #include "visualization/Symbols.h"
 
 #include <QKeyEvent>
@@ -1168,6 +1169,10 @@ void Canvas3D::drawSlabs(QPainter& p) const {
         if (!solid) p.drawPath(outline);
         const QPointF centre = camera_.toScreen(middle);
         const auto* front = solid ? solidUnder(centre) : nullptr;
+        // Uma seta para cada lado que recebe a laje. Na vista do esqueleto e girando, não.
+        if (!skeleton_ && !lightFrame() && (!solid || (front && *front == view::SolidItem{view::SolidKind::Slab, id})))
+            drawBearing(p, widest, slabs::supportSides(m, slab), [&](double x, double y) { return camera_.toScreen({x, y, shape->z}); }, {30, 16},
+                        bad ? QColor(170, 30, 30) : QColor(35, 80, 140));
         if (m.slabs().size() <= 120 && (!solid || (front && *front == view::SolidItem{view::SolidKind::Slab, id}))) {
             p.setPen(bad ? QColor(170, 30, 30) : QColor(80, 95, 115));
             p.drawText(QRectF(centre - QPointF(30, 9), QSizeF(60, 18)), Qt::AlignCenter, QString("L%1").arg(id));
@@ -1192,7 +1197,7 @@ void Canvas3D::drawFootings(QPainter& p) const {
         for (const auto& part : view::footingParts(m, f)) {
             lowest = std::min(lowest, part.pile ? 0 : part.low);
             const auto corner = [&](std::size_t i, double z) {
-                const auto& q = part.outline[i % part.outline.size()];
+                const auto& q = (z == part.high && !part.top.empty() ? part.top : part.outline)[i % part.outline.size()];
                 return camera_.toScreen({top.x + q[0], top.y + q[1], top.z + z});
             };
             const std::size_t count = part.outline.size();
