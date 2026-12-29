@@ -328,11 +328,16 @@ TEST(View3dUi, ElevationAndIsolationOnlyShowTheirElements) {
 TEST(View3dUi, ClickSelectsABarAndThePanelShowsThreeCoordinates) {
     Screen s;
     ASSERT_TRUE(s.example());
+    s.view().setShowLoads(false);  // o valor de uma carga, escrito sobre a viga, também recebe o clique
+    const auto kind = [&s] {
+        const auto* label = s.w.findChild<QLabel*>("elementKind");
+        return label ? label->text() : QString("nada: %1 barras, %2 nós, %3 cargas").arg(s.doc().selectedElements().size()).arg(s.doc().selectedNodes().size()).arg(s.doc().selectedLoads().size());
+    };
     s.click({0, 0, 1.5});
     EXPECT_EQ(s.doc().selectedElements(), QSet<int>{1});
-    EXPECT_EQ(s.w.findChild<QLabel*>("elementKind")->text(), "Pilar");
+    EXPECT_EQ(kind(), "Pilar");
     s.click({2, 0, 6});
-    EXPECT_EQ(s.w.findChild<QLabel*>("elementKind")->text(), "Viga");
+    EXPECT_EQ(kind(), "Viga");
     s.click({0, 5, 6});
     ASSERT_EQ(s.doc().selectedNodes().size(), 1);
     ASSERT_NE(s.w.findChild<QLineEdit*>("nodeDepth"), nullptr);
