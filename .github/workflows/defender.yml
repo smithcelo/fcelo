@@ -1,0 +1,55 @@
+# Diagnóstico: examina, arquivo por arquivo, um pacote já compilado. Não compila nem publica nada.
+name: Diagnostico Defender
+on:
+  push:
+    branches: [diag-defender]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  examinar:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [52497833886, 52511181195, 52517907616]
+    steps:
+      - name: Ligar a protecao em nuvem (sem enviar amostras)
+        run: |
+          try { Update-MpSignature -ErrorAction Stop } catch { "Assinaturas: $_" }
+          Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -ErrorAction Continue
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ValidateMapsConnection
+          "MAPS_EXIT=$LASTEXITCODE"
+          Get-MpPreference | Format-List MAPSReporting, SubmitSamplesConsent, CloudBlockLevel, DisableRealtimeMonitoring, DisableBlockAtFirstSeen, ExclusionPath, ExclusionExtension
+          Get-MpComputerStatus | Format-List AMServiceEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion
+      - name: Baixar o pacote pronto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[] | select(.name=="SIGMA-windows") | .id'
+          Invoke-WebRequest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip" -OutFile C:\pacote.zip
+          Get-FileHash C:\pacote.zip | Format-List Hash
+      - name: Examinar o ZIP e cada arquivo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          # A marca de "veio da internet", como num download pelo navegador.
+          function Marcar($f) { Set-Content -LiteralPath $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+          Marcar C:\pacote.zip
+          & $mp -Scan -ScanType 3 -File C:\pacote.zip -DisableRemediation | Out-String | Write-Output
+          "ZIP_EXIT=$LASTEXITCODE"
+          Expand-Archive C:\pacote.zip C:\aberto -Force
+          $linhas = Get-ChildItem C:\aberto -Recurse -File | ForEach-Object {
+            Marcar $_.FullName
+            $saida = & $mp -Scan -ScanType 3 -File $_.FullName -DisableRemediation | Out-String
+            $code = $LASTEXITCODE
+            $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $ameaca = if ($saida -match 'Threat\s*:\s*(\S+)') { $Matches[1] } else { '-' }
+            "ARQ|$code|$ameaca|$($sig.Status)|$($_.Length)|$((Get-FileHash -LiteralPath $_.FullName).Hash)|$($_.FullName.Substring(10))"
+          }
+          $linhas
+          "DETECCOES:"
+          Get-MpThreatDetection | Format-List InitialDetectionTime, ThreatID, Resources
+          exit 0
