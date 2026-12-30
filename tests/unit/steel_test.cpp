@@ -564,22 +564,38 @@ TEST(SteelMember, CrossBracingCountsOnlyInTension) {
     ASSERT_FALSE(m.addLoad(push, {0, 3}, {0, 3}));
     const auto r = solver::analyze(m, {});
     ASSERT_TRUE(r.results) << (r.errors.empty() ? "" : r.errors.front());
-    const auto of = [&](int id) {
-        for (const auto& d : verify(m, *r.results))
-            if (d.elements.front() == id) return d;
-        return MemberDesign{};
+    std::string numbers;  // para a mensagem, se algo não bater
+    for (const auto& p : r.results->pieces) numbers += "N" + std::to_string(p.element) + " = " + std::to_string(p.axial((p.s0 + p.s1) / 2)) + "; ";
+    const auto free = verify(m, *r.results);
+    ASSERT_EQ(free.size(), 5u) << numbers;
+    for (const auto& d : free) {
+        numbers += d.name + " [" + std::to_string(d.elements.front()) + "] " + d.skipped + ": ";
+        for (const auto& c : d.checks) numbers += c.name + " " + std::to_string(c.demand) + "; ";
+    }
+    // Uma diagonal traciona e a outra comprime.
+    const auto at = [](const std::vector<MemberDesign>& all, int id) {
+        const MemberDesign* found = nullptr;
+        for (const auto& d : all)
+            if (d.elements.front() == id) found = &d;
+        return found;
     };
-    ASSERT_TRUE(find(of(up), "Tração") || find(of(up), "Compressão"));
-    EXPECT_TRUE(find(of(up), "Compressão") || find(of(down), "Compressão"));
+    const auto *rising = at(free, up), *falling = at(free, down);
+    ASSERT_TRUE(rising && falling) << numbers;
+    ASSERT_TRUE(find(*rising, "Tração")) << numbers;
+    ASSERT_TRUE(find(*falling, "Compressão")) << numbers;
+    EXPECT_FALSE(falling->ok()) << "sem marcar, a comprimida reprova pela esbeltez";
     m.setSteelRules(up, {2.5, 2.5, 0, 0.75, false, true}), m.setSteelRules(down, {2.5, 2.5, 0, 0.75, false, true});
     // Só com a tracionada, F / cos θ = 80 / 0,8 = 100 kN.
+    const auto tied = verify(m, *r.results);
     for (int id : {up, down}) {
-        const auto d = of(id);
-        ASSERT_TRUE(find(d, "Tração"));
-        EXPECT_NEAR(find(d, "Tração")->demand, 100e3, 6e3);
-        EXPECT_FALSE(find(d, "Compressão"));
-        EXPECT_NEAR(find(d, "Esbeltez L/r")->capacity, 300, 1e-9);
-        EXPECT_TRUE(d.ok()) << (d.failures.empty() ? "" : d.failures.front());
+        const auto* d = at(tied, id);
+        ASSERT_TRUE(d) << numbers;
+        ASSERT_TRUE(find(*d, "Tração")) << numbers;
+        EXPECT_NEAR(find(*d, "Tração")->demand, 100e3, 6e3);
+        EXPECT_FALSE(find(*d, "Compressão"));
+        ASSERT_TRUE(find(*d, "Esbeltez L/r")) << numbers;
+        EXPECT_NEAR(find(*d, "Esbeltez L/r")->capacity, 300, 1e-9);
+        EXPECT_TRUE(d->ok()) << (d->failures.empty() ? "" : d->failures.front());
     }
 }
 
