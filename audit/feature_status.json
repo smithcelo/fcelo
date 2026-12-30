@@ -4667,14 +4667,15 @@
       "description": "Girar só projeta o que já está pronto; pintor próprio em todos os núcleos.",
       "category": "Desempenho",
       "introducedIn": "0.53.0",
-      "status": "PASS",
+      "status": "PARTIAL",
       "testIds": [
         "T-VEL-001-01",
         "T-VEL-001-02",
         "T-VEL-001-03",
         "T-VEL-001-04",
         "T-VEL-001-05",
-        "T-VEL-001-06"
+        "T-VEL-001-06",
+        "T-VEL-001-07"
       ],
       "lastRun": "2026-12-30T15:28:15Z",
       "testedCommit": "3c4ae91289849746923596f5df50a4501cd5e731",
@@ -4689,6 +4690,78 @@
       "status": "NOT_TESTED",
       "testIds": [
         "T-VAL-042-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "CHD-001",
+      "name": "Chapa dobrada (NBR 14762)",
+      "description": "U enrijecido e U simples de chapa dobrada: propriedades com cantos arredondados, flambagem por faixas finitas, resistência direta, terça com telha.",
+      "category": "Barras de aço",
+      "introducedIn": "0.54.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CHD-001-01",
+        "T-CHD-001-02",
+        "T-CHD-001-03",
+        "T-CHD-001-04",
+        "T-CHD-001-05",
+        "T-CHD-001-06",
+        "T-CHD-001-07",
+        "T-CHD-001-08",
+        "T-CHD-001-09",
+        "T-CHD-001-10",
+        "T-CHD-001-11",
+        "T-CHD-001-12",
+        "T-CHD-001-13"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "CHD-002",
+      "name": "Chapa dobrada nas janelas e no galpão",
+      "description": "Exemplo com terças dobradas, sugestão, desenho da seção e gusset em dois planos.",
+      "category": "Barras de aço",
+      "introducedIn": "0.54.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CHD-002-01",
+        "T-CHD-002-02",
+        "T-CHD-002-03",
+        "T-CHD-002-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "RES-054",
+      "name": "Resumo do cálculo em uma linha",
+      "description": "Tempo, barras, combinações, peças verificadas, o que não passa e o que ficou de fora.",
+      "category": "Desempenho",
+      "introducedIn": "0.54.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-RES-054-01",
+        "T-RES-054-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-043",
+      "name": "Terças dobradas e resumo conferidos pelo usuário",
+      "description": "Uso do exemplo do galpão e do resumo num projeto do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.54.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-043-01"
       ],
       "lastRun": null,
       "testedCommit": null,

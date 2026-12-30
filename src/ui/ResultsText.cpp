@@ -799,7 +799,7 @@ QStringList steelCells(const metal::MemberDesign& d) {
 
 QString steelHtml(const std::vector<metal::MemberDesign>& designs) {
     if (designs.empty()) return {};
-    QString out = "<h3>Barras de aço (NBR 8800)</h3><table cellspacing='0'>" + row({"Barra", "Perfil", "Comprimento (m)", "Uso", "O que manda", "Massa (kg)", "Situação"}, "th");
+    QString out = "<h3>Barras de aço (NBR 8800 e, na chapa dobrada, NBR 14762)</h3><table cellspacing='0'>" + row({"Barra", "Perfil", "Comprimento (m)", "Uso", "O que manda", "Massa (kg)", "Situação"}, "th");
     for (const auto& d : designs) {
         auto cells = steelCells(d);
         cells.last() = d.ok() ? "<span style='color:#288c46'>atende</span>" : d.verified() ? "<b style='color:#c81e1e'>" + cells.last().toHtmlEscaped() + "</b>" : "<span style='color:#a05a00'>" + cells.last().toHtmlEscaped() + "</span>";
@@ -818,7 +818,7 @@ QString steelReportHtml(const metal::MemberDesign& d) {
     const auto shown = [](const metal::Check& c, double v) {
         switch (c.unit) {
         case metal::Check::Unit::Force: return places(v / 1000, 1) + " kN";
-        case metal::Check::Unit::Moment: return places(v / 1000, 1) + " kN·m";
+        case metal::Check::Unit::Moment: return places(v / 1000, std::abs(v) < 10e3 ? 2 : 1) + " kN·m";
         case metal::Check::Unit::Length: return places(v * 1000, 1) + " mm";
         case metal::Check::Unit::Plain: break;
         }

@@ -1,6 +1,7 @@
 #include "visualization/Solids.h"
 
 #include "core/foundations/FootingDesign.h"
+#include "core/sections/Folded.h"
 #include "core/slabs/Ribs.h"
 #include "core/slabs/Slabs.h"
 #include "core/concrete/Supports.h"
@@ -135,6 +136,13 @@ Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
         if (shape != "u")
             for (const Point p : {Point{-b, -h + tf}, Point{left, -h + tf}, Point{left, h - tf}, Point{-b, h - tf}}) loop.push_back(p);
         out.loops = {loop};
+    } else if (shape == "ue" || shape == "ud") {
+        // Uma volta só pela chapa, com as dobras em arco; as partes vão de trecho em trecho.
+        const auto loop = sections::outline(sections::foldedOf(shape, d), 3);
+        std::vector<Point> all;
+        for (const auto& q : loop) all.push_back({q[0], q[1]});
+        for (std::size_t i = 0, n = all.size(); i + 1 < n / 2; ++i) out.parts.push_back({all[i], all[i + 1], all[n - 2 - i], all[n - 1 - i]});
+        out.loops = {all};
     } else if (shape == "t" || shape == "t_inverted") {
         const double h = d[0], b = d[1] / 2, w = d[2] / 2, hf = d[3];
         const double sign = shape == "t" ? 1 : -1;  // y medido da face da mesa para dentro

@@ -1,4 +1,4 @@
-SIGMA 0.53.0
+SIGMA 0.54.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -410,7 +410,13 @@ VER COM A SEÇÃO REAL (3D)
   - O memorial em PDF ganhou uma figura assim.
   - Em estruturas grandes, só os textos somem enquanto a vista gira, anda ou aproxima, e voltam ao
     parar. Diagramas, cargas, reações, deformada e seções continuam à vista. Se o computador não
-    acompanhar, os quadros em movimento saem um pouco menos nítidos; o parado, não.
+    acompanhar, os quadros em movimento saem um pouco menos nítidos; o parado, não. Na planta, os quadrados e os nomes dos pilares ficam.
+
+RESUMO DO CÁLCULO
+  Depois do F5, uma linha acima das abas de baixo diz quanto tempo levou, quantas barras e combinações entraram, quantas
+  peças foram verificadas, quantas coisas não passam e o que ficou de fora. Vermelho: algo não passa. Laranja: há barra sem
+  verificação ou algo por fazer. Verde: tudo verificado, e passa.
+  Um clique abre "O que falta". Isso não aprova o projeto: a conferência é do engenheiro responsável.
 
 O QUE FALTA PARA APROVAR (F8, ou a aba "O que falta")
   Uma lista só, da estrutura toda, com três situações:
@@ -679,6 +685,8 @@ VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e n
   - Pórtico plano: informe a faixa que descarrega nele e o comprimento do galpão, em "Largura total da fachada".
   - Mudou a geometria: aplique de novo. "O que falta" avisa quando o vento ficou velho, e também quando um galpão de
     aço está sem vento no telhado.
+  - CONTRAVENTO DO TELHADO: o galpão precisa de X também na cobertura, de um beiral ao outro. Só com o das paredes, as vigas
+    dos pórticos tombam juntas de lado, porque as terças apenas ligam uma na outra; o programa acusa carga crítica menor que 1.
   - Terça de aço: flecha até vão/180 (NBR 8800), se o limite do projeto for o de fábrica (vão/250). Digitou outro
     limite, vale o seu.
   Não entram: telhado de uma água, águas desiguais, arco e shed, galpões geminados, lanternim, platibanda, marquise,
@@ -1051,12 +1059,31 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   ligações confere a seção com os furos de verdade.
   SUGERIR: o perfil mais leve do catálogo que atende, mantendo iguais as barras que hoje são iguais, um para
   cada barra ou um só para todas as marcadas. A estrutura é recalculada a cada volta, e nada muda até aplicar.
-  U e tubo: escolhe entre os que já estão no projeto.
+  U laminado e tubo: escolhe entre os que já estão no projeto. Chapa dobrada: entre os do catálogo, sem trocar de forma.
   FATORES: a NBR 8800 usa 1,5 nas cargas acidentais; as Combinações (F7) vêm com 1,4, do concreto. Se houver
   barra de aço, "O que falta" lembra. Sem combinações, todas as cargas são multiplicadas por 1,5.
   Na vista 3D, as barras de aço levam a cor do uso, como as de concreto detalhadas.
   NÃO ENTRAM: vigas de alma esbelta, empenamento na
-  torção de perfis abertos, chapa dobrada (NBR 14762), fogo e fadiga.
+  torção de perfis abertos, fogo e fadiga.
+
+CHAPA DOBRADA (U enrijecido "Ue" e U simples, NBR 14762)
+  O perfil usual das terças. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "U dobrado 100 x 50 x 3,00"); para outra
+  medida, Seções > U enrijecido de chapa dobrada. Exemplo pronto: exemplos/galpao_tercas_dobradas.viga.
+  - Os cantos entram arredondados, com raio interno igual à espessura.
+  - O QUE É VERIFICADO, pelo método da resistência direta: tração, compressão, flexão nos dois eixos, cortante, momento
+    com cortante, normal com flexão, esbeltez e flecha. A chapa fina falha de três jeitos: a barra inteira tomba, a chapa
+    ondula (flambagem local) ou a mesa gira com o enrijecedor (distorção). O programa calcula os três para cada seção, sem tabela.
+  - Flecha: se a chapa ondula em serviço, a inércia é reduzida, e o cálculo diz quanto.
+  - TERÇA COM TELHA. Em Barras de aço, marque "Terça com telha de aço aparafusada em cima". Com a carga para baixo, a telha
+    prende a mesa comprimida. Com o vento para cima, a mesa de baixo fica comprimida e solta: vale o melhor entre o tombamento
+    e 0,40 do momento da seção (0,60 em terça contínua). Essa ajuda só vale para Ue de até 255 mm, nas proporções ensaiadas;
+    fora delas, o cálculo diz por quê.
+  - Linha de corrente (tirante entre as terças): desenhe-a chegando num nó no meio da terça. Ela corta o comprimento livre, e
+    costuma ser o que mais alivia a terça.
+  - Limites: alma com h/t até 200 e mesa com b/t até 60.
+  - NÃO ENTRAM: a ligação da ponta (parafuso em chapa fina e suporte da terça), o esmagamento da alma se a terça se sentar
+    direto na mesa, perfil Z, cartola e tubo de chapa dobrada, furos na alma, o trespasse das terças e a torção da carga fora
+    do centro de cisalhamento. "O que falta" lembra da ligação.
 
 VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
   A laje de concreto, presa ao aço por conectores, trabalha junto com a viga. Vale para perfil I ou W na horizontal, com
@@ -1084,7 +1111,7 @@ VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
 
 LIGAÇÕES METÁLICAS (Ctrl+L)
   Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de
-  todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 70 ligações dele.
+  todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 86 ligações dele.
   - "Criar as que faltam" põe uma ligação em cada ponta de barra de aço que ainda não tem, escolhe o tipo pelo
     modelo e procura as medidas mais leves que atendem. Pontas iguais recebem a mesma ligação. Ctrl+Z desfaz.
   - Uma de cada vez: escolha o tipo, o nó e a barra, "Sugerir medidas" e "Criar nova". O que você digita aparece
@@ -1101,7 +1128,8 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
   - Base de pilar: placa, chumbadores, solda, pressão no concreto, arrancamento do cone e força horizontal (atrito,
     barra de cisalhamento ou chumbadores). Rotulada, com os chumbadores entre as mesas, ou engastada, com eles fora.
   - Emenda de viga com chapas nas mesas e na alma.
-  - Nó com chapa gusset: as diagonais em cantoneira ou U que chegam ao nó, num plano só.
+  - Nó com chapa gusset: as diagonais em cantoneira ou U que chegam ao nó, num plano só. Se chegam diagonais da parede e do
+    telhado no mesmo nó, crie um gusset para cada plano: escreva o nome de uma diagonal em "Barra que chega".
   PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
   FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos. Nas terças
   o programa já desmarca; nas outras, a caixa fica na janela.

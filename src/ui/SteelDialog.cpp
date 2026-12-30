@@ -101,6 +101,10 @@ SteelDialog::SteelDialog(Document* document, QWidget* parent) : QDialog(parent),
     braced_->setToolTip(tr("A viga não tomba de lado. Use só se algo contínuo a prende também onde a mesa de baixo está comprimida."));
     connect(braced_, &QCheckBox::toggled, this, [this](bool on) { lb_->setEnabled(!on); });
     form->addRow(braced_);
+    sheeted_ = new QCheckBox(tr("Terça com telha de aço aparafusada em cima"));
+    sheeted_->setObjectName("steelSheeted");
+    sheeted_->setToolTip(tr("A telha segura a mesa de cima. No vento para cima, a mesa de baixo fica comprimida: no U enrijecido de chapa dobrada, a telha ainda ajuda (fator R da NBR 14762); nos outros perfis, vale a distância entre travamentos."));
+    form->addRow(sheeted_);
     auto* joint = new QGroupBox(tr("Ligação das marcadas"));
     auto* joints = new QFormLayout(joint);
     net_ = edit("steelNet", tr("Tração: quanto sobra da seção na ligação, por causa dos furos e de só parte do perfil estar presa (Ct · An / Ag). 100% se for toda soldada."));
@@ -283,7 +287,7 @@ void SteelDialog::showCurrent() {
     if (d && d->composite) view_->show(drawing::compositeDrawing(*d, false));
     if (!d) {
         report_->setHtml(metal::steelMembers(document_->model()).empty()
-                             ? tr("<p>Para verificar uma barra de aço, dê a ela um material de aço (A36 ou A572 grau 50) e um perfil W, HP, U, tubo ou cantoneira, no painel Propriedades. "
+                             ? tr("<p>Para verificar uma barra de aço, dê a ela um material de aço (A36 ou A572 grau 50) e um perfil W, HP, U, tubo, cantoneira ou U de chapa dobrada, no painel Propriedades. "
                                   "Os perfis laminados estão no fim da lista de seções.</p>")
                              : QString());
         return;
@@ -297,7 +301,7 @@ void SteelDialog::showCurrent() {
     braced_->setChecked(rules.lb < 0);
     lb_->setEnabled(rules.lb >= 0);
     net_->setText(rules.net == metal::Rules{}.net ? QString() : plain(rules.net * 100));
-    centred_->setChecked(rules.centred), tie_->setChecked(rules.tie);
+    centred_->setChecked(rules.centred), tie_->setChecked(rules.tie), sheeted_->setChecked(rules.sheeted);
     const auto& mix = rules.composite;
     const metal::Composite usual;
     mixed_->setChecked(mix.on), alongDeck_->setChecked(mix.alongDeck), shored_->setChecked(mix.shored);
@@ -323,7 +327,7 @@ void SteelDialog::applyRules(bool automatic) {
             *to = *value / scale;
         }
         if (braced_->isChecked()) rules.lb = -1;
-        rules.centred = centred_->isChecked(), rules.tie = tie_->isChecked();
+        rules.centred = centred_->isChecked(), rules.tie = tie_->isChecked(), rules.sheeted = sheeted_->isChecked();
     }
     if (mixed_->isChecked()) {
         auto& mix = rules.composite;

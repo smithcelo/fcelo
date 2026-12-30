@@ -110,6 +110,39 @@ const std::vector<model::Section>& catalog() {
             };
             out.push_back({0, "L " + text(leg) + " x " + text(t), 0, 0, "cm2", "cm4", "l", {leg / 1000, leg / 1000, t / 1000}, "mm"});
         }
+        // Chapa dobrada: medidas usuais de U enrijecido e U simples (altura, mesa, enrijecedor e chapas, em milímetros).
+        struct Folded {
+            double h, b, lip;
+            std::vector<double> plates;
+        };
+        for (const Folded& f : std::vector<Folded>{{50, 25, 10, {1.5, 2, 2.25, 2.65, 3}},
+                 {75, 40, 15, {1.5, 2, 2.25, 2.65, 3}},
+                 {100, 40, 17, {1.5, 2, 2.25, 2.65, 3}},
+                 {100, 50, 17, {1.5, 2, 2.25, 2.65, 3}},
+                 {127, 50, 17, {1.5, 2, 2.25, 2.65, 3}},
+                 {150, 60, 20, {1.5, 2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {200, 75, 20, {1.5, 2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {200, 75, 25, {2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {200, 100, 25, {2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {250, 85, 25, {2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {250, 100, 25, {2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75}},
+                 {300, 85, 25, {2, 2.25, 2.65, 3, 3.35, 3.75, 4.25, 4.75, 6.3}},
+                 {300, 100, 25, {2.65, 3, 3.35, 3.75, 4.25, 4.75, 6.3}},
+                 {50, 25, 0, {2, 2.25, 2.65, 3}},
+                 {75, 40, 0, {2, 2.25, 2.65, 3, 3.75, 4.75}},
+                 {100, 50, 0, {2, 2.25, 2.65, 3, 3.75, 4.75, 6.3}},
+                 {127, 50, 0, {2, 2.25, 2.65, 3, 3.75, 4.75, 6.3}},
+                 {150, 50, 0, {2, 2.25, 2.65, 3, 3.75, 4.75, 6.3}},
+                 {200, 75, 0, {2.65, 3, 3.75, 4.75, 6.3}},
+                 {250, 100, 0, {3, 3.75, 4.75, 6.3}},
+                 {300, 100, 0, {3.75, 4.75, 6.3}}})
+            for (double t : f.plates) {
+                const int hundredths = static_cast<int>(t * 100 + 0.5);
+                const std::string plate = std::to_string(hundredths / 100) + "," + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100);
+                const std::string size = std::to_string(static_cast<int>(f.h)) + " x " + std::to_string(static_cast<int>(f.b));
+                if (f.lip > 0) out.push_back({0, "Ue " + size + " x " + std::to_string(static_cast<int>(f.lip)) + " x " + plate, 0, 0, "cm2", "cm4", "ue", {f.h / 1000, f.b / 1000, f.lip / 1000, t / 1000}, "mm"});
+                else out.push_back({0, "U dobrado " + size + " x " + plate, 0, 0, "cm2", "cm4", "ud", {f.h / 1000, f.b / 1000, t / 1000}, "mm"});
+            }
         return out;
     }();
     return all;

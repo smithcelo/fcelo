@@ -1,5 +1,7 @@
 #include "core/sections/Shapes.h"
 
+#include "core/sections/Folded.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -17,6 +19,8 @@ const std::vector<Shape>& shapes() {
         {"h", "Perfil H", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"w", "Perfil laminado W ou HP", {"Altura d", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf", "Raio R"}},
         {"u", "Perfil U (alma vertical)", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
+        {"ue", "U enrijecido de chapa dobrada (Ue)", {"Altura h", "Largura da mesa bf", "Enrijecedor D", "Espessura t"}},
+        {"ud", "U simples de chapa dobrada", {"Altura h", "Largura da mesa bf", "Espessura t"}},
         {"l", "L (pilar ou cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
         {"t", "T (mesa em cima)", {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
         {"t_inverted", "T invertido (mesa embaixo)",
@@ -105,6 +109,13 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
         return Properties{area, (bf * cube(h) - (bf - tw) * cube(web)) / 12, h / 2, h / 2, weak,
                           (2 * bf * cube(tf) + web * cube(tw)) / 3, bf, std::max(tf, tw)};
     }
+    if (id == "ue" || id == "ud") {
+        const Folded f = foldedOf(id, d);
+        const char* why = nullptr;
+        if (!possible(f, &why)) return fail(why);
+        const auto q = propertiesOf(f);
+        return Properties{q.area, q.ix, f.h / 2, f.h / 2, q.iy, q.j, f.b, f.t};
+    }
     if (id == "t" || id == "t_inverted") {
         const double h = d[0], bf = d[1], bw = d[2], hf = d[3], web = h - hf;
         if (web <= 0) return fail("A mesa deve ser mais baixa que a altura total.");
@@ -158,6 +169,10 @@ std::vector<std::pair<double, double>> corners(const std::string& id, const std:
         const double centre = (tf * bf * bf + web * tw * tw / 2) / p->area;
         both(p->top, -centre, bf - centre);
         both(-p->bottom, -centre, bf - centre);
+    } else if (id == "ue" || id == "ud") {
+        const double centre = propertiesOf(foldedOf(id, d)).centre;
+        both(p->top, -centre, d[1] - centre);
+        both(-p->bottom, -centre, d[1] - centre);
     } else {
         both(p->top, -half, half);
         both(-p->bottom, -half, half);

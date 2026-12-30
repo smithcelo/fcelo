@@ -204,6 +204,26 @@ https://repositorio.ufmg.br/bitstream/1843/RAOA-BDAHEM/1/tp_final_esp_rev0.pdf.
 Conferidos só por contas à mão: as cargas de cada fase, as flechas (5ql⁴/384EI) e a armadura de costura (`CompositeBeam.*`). Os exemplos seguem a edição de
 2008.
 
+## Chapa dobrada, NBR 14762 (0.54.0)
+
+D1 a D4 estão em `referencias.md`.
+
+| O que | Fonte | Publicado | SIGMA | Diferença |
+|---|---|---|---|---|
+| Ue 300x85x25x2,00: área (cm²), Ix e Iy (cm⁴) | D1 | 10,14; 1339,09 e 93,89 | 10,14; 1335,75 e 93,97 | −0,2% e +0,1% |
+| Ue 250x85x25x2,25: centro de gravidade e de cisalhamento (cm) | D4 | 2,432 e 6,062 | 2,432 e 6,051 | 0 e −0,2% |
+| Placa apoiada, k na compressão e na flexão; borda livre | Timoshenko | 4,00; 23,9 e 0,425 | dentro de 1%; 1% e 2,5% | |
+| Ue 300x85x25x2,00: forças críticas local (kN) e momento local (kN·m) | D1 | 48,12 e 23,13 | 47,7 e 22,6 | −1% e −2% |
+| Ue 300x100x25x4,75: idem | D1 | 671,65 e 323,10 | 656 e 309 | −2% e −4% |
+| Ue 300x85x25x3,00: Nex, Ney e Nexz (kN) | D1 | 364,02; 399,95 e 276,48 | 364,0; 399,9 e 276,7 | 0 a +0,1% |
+| Idem: força resistente de cálculo (kN) | D1 | 136,59 a 137,89 | 135,31 | −1% a −2% |
+| Idem: momento resistente em x (kN·m) | D1 | 25,23 a 28,50 | 27,15 | entre os dois |
+| Idem: momento resistente em y (kN·m) | D1 | 4,64 a 4,73 | 4,37 | −6% a −8%, com a alma comprimida |
+| Ue 90x40x9x0,80: momento da distorção (kN·m) | D2 | 0,770 | 0,76 | −1% |
+
+A flambagem por distorção sai de 10% a 32% abaixo da de D1, que separa os modos; a curva completa, com tudo solto, dá menos. Fica do lado seguro. Cortante,
+fator da telha e flecha: só contas à mão (`ColdFormed.*`).
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

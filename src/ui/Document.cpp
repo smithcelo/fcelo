@@ -580,7 +580,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
     auto members = wholeMembers(project_.model, bars);
     std::erase_if(members, [&](const auto& member) { return !metal::profileOf(out.to.sections().at(out.to.elements().at(member.front()).section)); });
     if (members.empty()) {
-        out.error = "Não há barra de aço com perfil I, H, U, W, tubo ou cantoneira entre as escolhidas.";
+        out.error = "Não há barra de aço com perfil I, H, U, W, tubo, cantoneira ou chapa dobrada entre as escolhidas.";
         return out;
     }
     // Um grupo por perfil a escolher.
@@ -873,6 +873,7 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
 
 bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
     solver::Analysis analysis;
+    clock_.start(), ++calculations_;
     footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
     shown_ = kCharacteristic;
     combined_.reset();

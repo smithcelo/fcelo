@@ -26,6 +26,9 @@ struct Rules {
     bool centred = false;
     // Diagonal de contravento em X que só trabalha à tração: a comprimida flamba e a outra leva a força das duas.
     bool tie = false;
+    // Terça com telha de aço aparafusada na mesa de cima: essa mesa não tomba; a de baixo, comprimida pelo vento
+    // para cima, é segura só em parte (NBR 14762, fator R).
+    bool sheeted = false;
     Composite composite;
     bool operator==(const Rules&) const = default;
 };

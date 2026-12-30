@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas) e 23.0 (laje como mesa das vigas)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas), 23.0 (laje como mesa das vigas) e 24.0 (chapa dobrada)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -268,3 +268,11 @@ Só passa a 22.0 o projeto com viga mista ligada.
 ## Laje como mesa (23.0)
 
 Só passa a 23.0 o projeto com a opção ligada em alguma viga: `details[].slabFlange` = true. `detailingRules` = 53 marca as regras de armação da 0.53.0.
+
+## Chapa dobrada (24.0)
+
+Só passa a 24.0 o projeto com perfil de chapa dobrada ou com terça presa à telha.
+
+- `sections[].shape`: `ue` (altura, mesa, enrijecedor e espessura) ou `ud` (U simples: altura, mesa e espessura), em metros e por fora.
+- `elements[].steel.sheeted`: true na terça com telha aparafusada na mesa de cima.
+- `connections[].bar` num gusset: a diagonal que define o plano. Ausente ou 0, todas as diagonais do nó. Versões até a 0.53.0 ignoram o campo.

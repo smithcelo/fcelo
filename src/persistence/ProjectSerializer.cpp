@@ -83,7 +83,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSlabFlange)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFolded)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -243,7 +243,7 @@ Project fromJson(const std::string& text) {
             if (e.value("follow", false)) p.model.setFollow(e.at("id"), true);
             if (e.contains("steel")) {
                 const auto& s = e.at("steel");
-                metal::Rules rules{s.value("lx", 0.0), s.value("ly", 0.0), s.value("lb", 0.0), s.value("net", 0.75), s.value("centred", false), s.value("tie", false)};
+                metal::Rules rules{s.value("lx", 0.0), s.value("ly", 0.0), s.value("lb", 0.0), s.value("net", 0.75), s.value("centred", false), s.value("tie", false), s.value("sheeted", false), {}};
                 if (!(rules.lx >= 0) || !(rules.ly >= 0) || !std::isfinite(rules.lx + rules.ly + rules.lb) || !(rules.net > 0) || !(rules.net <= 1))
                     throw std::runtime_error("Dados de barra de aço inválidos.");
                 if (s.contains("composite")) {
@@ -501,7 +501,10 @@ std::string toJson(const Project& p) {
                       std::any_of(p.model.loads().begin(), p.model.loads().end(), [](const auto& item) { return model::secondWind(item.second.action); });
     const bool composite = std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& item) { return item.second.steel.composite != metal::Composite{}; });
     const bool tee = std::any_of(p.model.details().begin(), p.model.details().end(), [](const auto& item) { return item.second.params.slabFlange; });
-    const int major = tee          ? kFormatMajorSlabFlange
+    const bool folded = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "ue" || s.second.shape == "ud"; }) ||
+                        std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& e) { return e.second.steel.sheeted; });
+    const int major = folded       ? kFormatMajorFolded
+                      : tee        ? kFormatMajorSlabFlange
                       : composite  ? kFormatMajorComposite
                       : shed       ? kFormatMajorShedWind
                       : connected  ? kFormatMajorJointsOfSteel
@@ -620,6 +623,7 @@ std::string toJson(const Project& p) {
         else item.erase("follow");
         if (e.steel == metal::Rules{}) item.erase("steel");
         else item["steel"] = {{"lx", e.steel.lx}, {"ly", e.steel.ly}, {"lb", e.steel.lb}, {"net", e.steel.net}, {"centred", e.steel.centred}, {"tie", e.steel.tie}};
+        if (e.steel.sheeted) item["steel"]["sheeted"] = true;
         if (const auto& c = e.steel.composite; c != metal::Composite{})
             item["steel"]["composite"] = {{"on", c.on}, {"stud", c.stud}, {"studs", c.studs}, {"deck", c.deck}, {"pitch", c.pitch}, {"alongDeck", c.alongDeck}, {"shored", c.shored}, {"camber", c.camber}};
         elements.push_back(item);

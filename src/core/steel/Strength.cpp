@@ -1,6 +1,8 @@
 #include "core/steel/Strength.h"
 
+#include "core/sections/Folded.h"
 #include "core/sections/Shapes.h"
+#include "core/steel/ColdFormed.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,6 +68,16 @@ std::optional<Profile> profileOf(const model::Section& section) {
         p.cw = p.tf * cube(b) * h * h / 12 * (3 * b * p.tf + 2 * h * p.tw) / (6 * b * p.tf + h * p.tw);
         return p;
     }
+    if (id == "ue" || id == "ud") {
+        const sections::Folded f = sections::foldedOf(id, v);
+        const auto q = sections::propertiesOf(f);
+        p.family = Family::Folded, p.welded = false;
+        p.d = f.h, p.bf = f.b, p.lip = f.lip, p.tw = p.tf = f.t, p.flat = f.h - 2 * (f.t + f.radius());
+        p.cw = q.cw, p.x0 = q.shear, p.skew = q.skew;
+        p.wyWeb = q.wyWeb, p.wyLip = q.wyLip, p.wy = std::min(q.wyWeb, q.wyLip);
+        p.zx = p.wx, p.zy = p.wy;  // a plastificação não é aproveitada na chapa fina
+        return p;
+    }
     if (id == "l") {
         p.family = Family::Angle;
         p.d = v[0], p.bf = v[1], p.tw = p.tf = v[2], p.flat = p.d;
@@ -114,6 +126,7 @@ Capacity tension(const Profile& p, const Steel& s, double net) {
 }
 
 Capacity compression(const Profile& p, const Steel& s, double lx, double ly, double lz, bool oneLeg) {
+    if (p.family == Family::Folded) return cold::compression(p, s, lx, ly, lz);
     Capacity out;
     const auto euler = [](double inertia, double length) { return length > 1e-6 ? kPi * kPi * kModulus * inertia / (length * length) : 1e30; };
     double critical = 0;
@@ -171,6 +184,7 @@ Capacity compression(const Profile& p, const Steel& s, double lx, double ly, dou
         else if (ratio > 0.11 * kModulus / s.fy) effective *= 0.038 * kModulus / (ratio * s.fy) + 2.0 / 3;
         break;
     }
+    case Family::Folded: break;  // já tratada
     }
     out.steps.emplace_back("Esbeltez reduzida λ0", slender), out.steps.emplace_back("Fator χ", chi);
     out.steps.emplace_back("Área efetiva (m²)", effective);
@@ -199,6 +213,7 @@ double interpolated(double plastic, const Limits& l) {
 }
 
 Capacity bendingStrong(const Profile& p, const Steel& s, double lb, double cb) {
+    if (p.family == Family::Folded) return cold::bendingStrong(p, s, lb, cb);
     Capacity out;
     const double plastic = p.zx * s.fy, residual = 0.7 * s.fy;
     double least = plastic;
@@ -263,13 +278,15 @@ Capacity bendingStrong(const Profile& p, const Steel& s, double lb, double cb) {
         if (leg / p.tw > limitOf(0.91, s.fy)) out.error = "Aba esbelta demais para a flexão da cantoneira.";
         break;
     }
+    case Family::Folded: break;  // já tratada
     }
     if (const double cap = 1.5 * p.wx * s.fy; least > cap) least = cap, out.mode = "limite de 1,5 W fy";
     out.value = least / kGammaYield;
     return out;
 }
 
-Capacity bendingWeak(const Profile& p, const Steel& s) {
+Capacity bendingWeak(const Profile& p, const Steel& s, double lb) {
+    if (p.family == Family::Folded) return cold::bendingWeak(p, s, lb);
     Capacity out;
     const double plastic = p.zy * s.fy;
     double least = plastic;
@@ -311,6 +328,7 @@ Capacity shearStrong(const Profile& p, const Steel& s) {
     case Family::Box: return sheared(2 * (p.d - 3 * p.tw) * p.tw, (p.d - 3 * p.tw) / p.tw, 5.0, s.fy);
     case Family::Pipe: return sheared(0.5 * p.area, 0, 5.0, s.fy);
     case Family::Angle: return sheared(p.d * p.tw, p.d / p.tw, 1.2, s.fy);
+    case Family::Folded: return cold::shearWeb(p, s);
     default: return sheared(p.d * p.tw, p.flat / p.tw, 5.34, s.fy);  // 5,0 na edição de 2008
     }
 }
@@ -320,6 +338,7 @@ Capacity shearWeak(const Profile& p, const Steel& s) {
     case Family::Box: return sheared(2 * (p.bf - 3 * p.tw) * p.tw, (p.bf - 3 * p.tw) / p.tw, 5.0, s.fy);
     case Family::Pipe: return shearStrong(p, s);
     case Family::Angle: return sheared(p.bf * p.tw, p.bf / p.tw, 1.2, s.fy);
+    case Family::Folded: return cold::shearFlanges(p, s);
     default: return sheared(2 * p.bf * p.tf, (p.family == Family::I ? p.bf / 2 : p.bf) / p.tf, 1.2, s.fy);
     }
 }

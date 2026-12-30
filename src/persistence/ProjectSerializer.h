@@ -54,6 +54,8 @@ inline constexpr int kFormatMajorShedWind = 21;
 inline constexpr int kFormatMajorComposite = 22;
 // Laje como mesa das vigas.
 inline constexpr int kFormatMajorSlabFlange = 23;
+// Perfis de chapa dobrada e terças presas à telha.
+inline constexpr int kFormatMajorFolded = 24;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 53;
 

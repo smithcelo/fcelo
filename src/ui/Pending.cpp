@@ -107,7 +107,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         for (const auto& bar : overload->bars) bars.insert(bar.element);
         add(Level::Fails, bars.isEmpty() ? "Estrutura" : barNames(bars),
             "As cargas passam da carga crítica de flambagem (fator " + number(overload->factor, 2) + ").",
-            "Aumente a seção ou trave as barras comprimidas.", bars.isEmpty() ? Target::None : Target::Bars, bars);
+            (actions::looksShed(m) ? QString("Num galpão, confira se há contravento em X também no telhado, de um beiral ao outro: sem ele, os pórticos tombam juntos de lado. ") : QString()) + "Aumente a seção ou trave as barras comprimidas.", bars.isEmpty() ? Target::None : Target::Bars, bars);
     }
     const auto& gamma = document.spatialResults() ? document.spatialResults()->gammaZ
                         : document.results()      ? document.results()->gammaZ
@@ -189,8 +189,26 @@ std::vector<Pending> pendingItems(const Document& document) {
         const auto material = m.materials().find(m.elements().at(element).material);
         return material != m.materials().end() && model::looksConcrete(material->second);
     };
+    // Chapa dobrada: a ligação dela não é calculada, e isso é um aviso só.
+    QSet<int> folded;
+    const auto foldedBar = [&](int id) {
+        const auto joint = m.joints().find(id);
+        if (joint == m.joints().end() || !m.elements().count(joint->second.bar)) return false;
+        const auto section = m.sections().find(m.elements().at(joint->second.bar).section);
+        return section != m.sections().end() && (section->second.shape == "ue" || section->second.shape == "ud");
+    };
     for (const auto& d : document.jointDesigns())
-        for (const auto* list : {&d.errors, &d.failures})
+        if (foldedBar(d.id)) folded.insert(d.id);
+    QSet<int> thin;
+    for (const auto& d : document.steelDesigns())
+        if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && (section->second.shape == "ue" || section->second.shape == "ud")) thin.insert(d.elements.front());
+    if (!thin.isEmpty())
+        add(Level::Attention, barNames(thin), QString("Chapa dobrada (%1): a ligação das pontas não é calculada pelo programa.").arg(thin.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(thin.size())),
+            QString("Calcule à parte o suporte e os parafusos na chapa fina, com as tabelas do fabricante.") +
+                (folded.isEmpty() ? QString() : QString(" E apague as %1 ligações que eram do perfil anterior.").arg(folded.size())), Target::Bars, thin);
+    for (const auto& d : document.jointDesigns())
+        if (folded.contains(d.id)) continue;
+        else for (const auto* list : {&d.errors, &d.failures})
             for (const auto& f : *list) {
                 const auto [problem, advice] = splitAdvice(text(f));
                 add(Level::Fails, text(d.name) + (d.place.empty() ? QString() : " (" + text(d.place) + ")"), problem, advice.isEmpty() ? "Peça outra medida em Ligações > Sugerir medidas, ou troque o tipo." : advice, Target::Joints, {d.id});

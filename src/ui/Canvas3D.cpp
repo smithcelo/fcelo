@@ -1200,6 +1200,7 @@ void Canvas3D::drawScene(QPainter& p) {
         if (showLoads_) drawLoads(p, &raster_);
         drawResults(p, &raster_);
         stamp(p, raster_);
+        drawColumnMarks(p);
         drawSupports(p);
         drawFaceMarks(p);
         drawLegend(p);
@@ -1812,9 +1813,10 @@ void Canvas3D::drawScenery(view::Raster& raster) const {
     }
 }
 
-void Canvas3D::drawStructure(QPainter& p) const {
+// Na planta, o quadrado e o nome de cada pilar que passa pela cota; também com a vista em movimento.
+void Canvas3D::drawColumnMarks(QPainter& p) const {
+    if (show_ != Show::Plan) return;
     const auto& m = document_->model();
-    const bool labels = m.elements().size() <= 150;
     // Pilar que chega e pilar que continua ficam no mesmo quadrado: "E1/E4".
     struct Mark {
         QPointF at;
@@ -1838,6 +1840,12 @@ void Canvas3D::drawStructure(QPainter& p) const {
         p.setPen(kInk);
         p.drawText(mark.at + QPointF(9, 16), mark.names.join('/'));
     }
+}
+
+void Canvas3D::drawStructure(QPainter& p) const {
+    const auto& m = document_->model();
+    const bool labels = m.elements().size() <= 150;
+    drawColumnMarks(p);
     // Sem diagramas e com a escala ligada, o aviso vira um contorno: a cor de
     // tensão da barra continua visível por dentro. Desenhado antes de todas as
     // barras para não cobrir as vizinhas nos nós.

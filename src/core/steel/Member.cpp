@@ -3,6 +3,7 @@
 #include "core/materials/Material.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Spatial.h"
+#include "core/steel/ColdFormed.h"
 
 #include <algorithm>
 #include <cmath>
@@ -235,11 +236,12 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     out.elements = line.elements, out.length = line.length;
     out.name = m.elementNames(line.elements), out.section = section.name, out.sectionId = section.id, out.material = material.name;
     out.slab = line.slab;
-    const Steel steel = steelOf(material.strengthTension);
+    Steel steel = steelOf(material.strengthTension);
+    if (section.shape == "ue" || section.shape == "ud") steel.fu = std::min(steel.fu, 430e6);  // as chapas finas de fy 345 têm fu menor que o laminado
     out.fy = steel.fy, out.fu = steel.fu;
     const auto profile = profileOf(section);
     if (!profile) {
-        out.skipped = "a seção não é um perfil que o programa verifica (I, H, U, W, tubo ou cantoneira): só a tensão é comparada";
+        out.skipped = "a seção não é um perfil que o programa verifica (I, H, U, W, tubo, cantoneira ou chapa dobrada): só a tensão é comparada";
         return out;
     }
     const Profile& p = *profile;
@@ -255,7 +257,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     Check bendX{"Flexão em torno de x", 0, 0, Check::Unit::Moment, 0, {}, {}, {}}, bendY{"Flexão em torno de y", 0, 0, Check::Unit::Moment, 0, {}, {}, {}};
     Check cutY{"Cortante na alma", 0, 0, Check::Unit::Force, 0, {}, {}, {}}, cutX{"Cortante nas mesas", 0, 0, Check::Unit::Force, 0, {}, {}, {}};
     Check twist{"Torção", 0, 0, Check::Unit::Moment, 0, {}, {}, {}}, both{"Esforços combinados", 0, 1, Check::Unit::Plain, 0, {}, {}, {}};
-    const bool closed = p.family == Family::Box || p.family == Family::Pipe;
+    Check cutBent{"Momento com cortante", 0, 1, Check::Unit::Plain, 0, {}, "alma com as duas tensões juntas", {}};
+    const bool folded = p.family == Family::Folded, closed = p.family == Family::Box || p.family == Family::Pipe;
     if (closed) cutX.name = "Cortante na largura", cutY.name = "Cortante na altura";
     if (p.family == Family::Angle) cutX.name = "Cortante na aba horizontal", cutY.name = "Cortante na aba vertical";
     std::set<std::string> errors;
@@ -274,6 +277,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         std::vector<Demand> demands;
         for (const auto& [key, d] : most) demands.push_back(d);
         if (!line.over.error.empty()) refused = line.over.error;
+        else if (section.shape == "ue" || section.shape == "ud") refused = "a conta não vale para perfil de chapa dobrada";
         else if (ends > 0.02 * inside + 1) refused = "a conta vale para viga biapoiada: libere o momento nas duas pontas";
         else {
             auto choice = designComposite(p, steel, rules.composite, line.over, line.length, demands, line.stages, settings.stages ? settings.stages->psi2 : 0.3, settings.sagRatio);
@@ -295,7 +299,13 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         }
         return found->second;
     };
-    const auto pulled = tension(p, steel, rules.net), weakM = bendingWeak(p, steel), webV = shearStrong(p, steel), flangeV = shearWeak(p, steel);
+    double foldedLb = 0, peak = 0;  // chapa dobrada: o tombamento em torno de y e o maior momento, para a flecha
+    if (folded)
+        for (const auto& s : weak) foldedLb = std::max(foldedLb, lbAt((s.from + s.to) / 2));
+    const double wholeM = folded ? cold::sectionMoment(p, steel) : 0;
+    // Vento para cima com a telha segurando a mesa de cima.
+    const Capacity lifted = folded && rules.sheeted ? cold::uplift(p, steel, line.strong.size() > 2) : Capacity{};
+    const auto pulled = tension(p, steel, rules.net), weakM = bendingWeak(p, steel, foldedLb), webV = shearStrong(p, steel), flangeV = shearWeak(p, steel);
     const double torque = torsionCapacity(p, steel);
     std::map<std::pair<double, double>, Capacity> pushed;
     double worstSlender = 0, amplified = 1;
@@ -330,7 +340,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
                 }
                 // Com a distância digitada, o diagrama do trecho não é conhecido: Cb = 1. Balanço também.
                 const double lb = lbAt(at), cb = segment.free || rules.lb > 0 ? 1 : momentFactor(most, quarter[0], quarter[1], quarter[2]);
-                Bent both{bendingStrong(p, steel, line.slab ? 0 : lb, cb), bendingStrong(p, steel, lb, cb)};
+                Bent both{bendingStrong(p, steel, line.slab || rules.sheeted ? 0 : lb, cb), bendingStrong(p, steel, lb, cb)};
+                if (lifted.value > both.down.value) both.down = lifted;
                 found = bent.emplace(segment.from, std::move(both)).first;
             }
             return moment >= 0 ? found->second.up : found->second.down;
@@ -398,7 +409,10 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
             take(cutY, std::abs(s.f.vy), webV, where), take(cutX, std::abs(s.f.vz), flangeV, where);
             const double t = std::abs(s.f.t);
             if (t > 1e-6) take(twist, t, Capacity{torque, closed ? "escoamento por cisalhamento" : "tensão de torção uniforme (Saint-Venant)", {}, {}}, where);
-            double joined = interaction(std::abs(s.f.n), axial->value, mx, strongM.value, my, weakM.value);
+            peak = std::max(peak, mx);
+            if (folded && s.f.vy != 0 && mx > 0)
+                if (const double r = std::hypot(mx / wholeM, s.f.vy / webV.value); r > cutBent.ratio) cutBent.demand = cutBent.ratio = r, cutBent.where = where();
+            double joined = folded ? std::abs(s.f.n) / axial->value + mx / strongM.value + my / weakM.value : interaction(std::abs(s.f.n), axial->value, mx, strongM.value, my, weakM.value);
             if (closed && t > 0.2 * torque) {
                 const double cut = std::hypot(s.f.vy / webV.value, s.f.vz / flangeV.value) + t / torque;
                 joined += cut * cut;
@@ -412,7 +426,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     else both.ratio = 0;
     const double tau = torque > 0 ? twist.ratio : 0;
     if (!closed && tau <= 0.05) twist.ratio = 0;  // o giro que a laje ou a ligação já segura
-    for (auto* check : {&pull, &push, &bendX, &bendY, &cutY, &cutX, &twist, &both})
+    if (cutBent.ratio <= std::max(cutY.ratio, wholeM > 0 ? peak / wholeM : 0) * 1.001) cutBent.ratio = 0;
+    for (auto* check : {&pull, &push, &bendX, &bendY, &cutY, &cutX, &cutBent, &twist, &both})
         if (check->ratio > 5e-4) out.checks.push_back(std::move(*check));
     if (worstSlender > 0) {
         const double most = rules.tie ? 300 : 200;
@@ -442,10 +457,12 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         if (d.hairpin) out.notes.push_back("Laje que acaba junto à viga: a costura vai em grampos, em volta dos conectores. Deixe pelo menos " + decimal(6 * d.stud * 1000, 0) + " mm do eixo do conector à borda do concreto.");
         if (d.frequency > 0 && d.frequency < 4) out.notes.push_back("Frequência do piso de " + decimal(d.frequency, 1) + " Hz, pela flecha: abaixo de 4 Hz, o andar das pessoas pode incomodar. Use viga mais alta.");
     }
+    // A chapa fina que ondula em serviço perde rigidez; com o momento de cálculo, a favor da segurança.
+    const double softer = folded ? cold::stiffnessShare(p, peak) : 1;
     for (const auto& span : settings.spans) {
         if (out.composite) break;  // a flecha do cálculo não conta com a laje
         if (rules.tie || std::none_of(span.elements.begin(), span.elements.end(), [&](int id) { return std::find(line.elements.begin(), line.elements.end(), id) != line.elements.end(); }) || !(span.limit > 0)) continue;
-        const double moved = span.deflection * stretch;
+        const double moved = span.deflection * stretch / softer;
         const auto found = std::find_if(out.checks.begin(), out.checks.end(), [](const Check& c) { return c.name == "Flecha"; });
         if (found != out.checks.end() && found->ratio >= moved / span.limit) continue;
         Check sag{"Flecha", moved, span.limit, Check::Unit::Length, moved / span.limit, "vão de " + decimal(span.length, 2) + " m", "limite do projeto (vão/" + decimal(span.length / span.limit, 0) + ")", {}};
@@ -472,6 +489,15 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     if (!closed && tau > 0.05) out.notes.push_back("Há torção num perfil aberto: a parcela de empenamento não é calculada. Prefira tubo, ou evite a torção.");
     if (amplified > 1.001 && amplified < 900) out.notes.push_back("Momentos multiplicados por até " + decimal(amplified, 2) + " pelo efeito da normal na barra curvada (B1), porque a análise é linear.");
     if (p.family == Family::Channel && bendX.capacity > 0) out.notes.push_back("Perfil U: a conta supõe que a carga não o torce, por estar presa à laje, às telhas ou passar pelo centro de cisalhamento.");
+    if (folded) {
+        if (bendX.capacity > 0) out.notes.push_back("Chapa dobrada (NBR 14762, resistência direta): a conta supõe a barra presa pela alma nos apoios (suporte parafusado) e a carga sem torcê-la, por passar pela telha ou pelo centro de cisalhamento. Sentada direto na mesa, falta verificar o esmagamento da alma.");
+        if (rules.sheeted) {
+            if (lifted.error.empty()) out.notes.push_back("Telha aparafusada na mesa de cima: vale para telha de aço presa com parafusos até 30 cm um do outro, em terça sem linha de corrente. Com linhas de corrente, vale o tombamento entre elas, se for melhor.");
+            else out.notes.push_back("No vento para cima, a telha não foi contada: " + lifted.error + ". Valeu o tombamento entre os pontos travados.");
+        }
+        if (softer < 0.999) out.notes.push_back("Flecha com " + decimal(softer * 100, 0) + "% da inércia, porque a chapa fina ondula.");
+    }
+    if (rules.sheeted && !folded) out.notes.push_back("Telha aparafusada: só trava a mesa de cima. No vento para cima, vale o tombamento entre os pontos travados.");
     if (rules.tie) out.notes.push_back("Contravento em X que só trabalha à tração: a força é o dobro da calculada, porque a diagonal comprimida não conta. Os deslocamentos da estrutura foram calculados com as duas.");
     if (pull.capacity > 0 && rules.net == Rules{}.net) out.notes.push_back("Tração: área líquida efetiva de 75% da bruta, enquanto a ligação não está definida.");
     if (!settings.secondOrder && !rules.tie && push.capacity > 0 && rules.lx <= 0) out.notes.push_back("Flambagem com K = 1 entre os nós travados: vale com γz até 1,1 ou com a análise P-Delta. Se a barra depender de um pórtico muito deslocável, use a P-Delta ou digite os comprimentos.");

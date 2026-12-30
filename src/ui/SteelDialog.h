@@ -35,7 +35,7 @@ private:
     bool filling_ = false;
     std::optional<Document::SteelSizing> sizing_;
     QComboBox *filter_, *profile_;
-    QCheckBox *selected_, *braced_, *centred_, *tie_;
+    QCheckBox *selected_, *braced_, *sheeted_, *centred_, *tie_;
     QLineEdit *lx_, *ly_, *lb_, *net_;
     // Viga mista.
     QCheckBox *mixed_, *alongDeck_, *shored_;

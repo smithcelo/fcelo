@@ -14,7 +14,7 @@ namespace viga::metal {
 inline constexpr double kModulus = 200e9, kShearModulus = 77e9;
 inline constexpr double kGammaYield = 1.10, kGammaRupture = 1.35;
 
-enum class Family { I, Channel, Angle, Box, Pipe };
+enum class Family { I, Channel, Angle, Box, Pipe, Folded };  // Folded: U de chapa dobrada (core/steel/ColdFormed)
 
 struct Profile {
     Family family = Family::I;
@@ -26,6 +26,8 @@ struct Profile {
     double zx = 0, zy = 0;          // módulos plásticos
     double x0 = 0;                  // do centro de gravidade ao de cisalhamento, no eixo x (U)
     double imin = 0;                // menor inércia principal (cantoneira)
+    // Só da chapa dobrada: enrijecedor de borda (0 no U simples), módulos em y e assimetria.
+    double lip = 0, wyWeb = 0, wyLip = 0, skew = 0;
     double rx() const;
     double ry() const;
 };
@@ -52,7 +54,7 @@ Capacity tension(const Profile& p, const Steel& s, double net);
 Capacity compression(const Profile& p, const Steel& s, double lx, double ly, double lz, bool oneLeg = false);
 // Flexão em torno de x, com a mesa comprimida livre no comprimento lb.
 Capacity bendingStrong(const Profile& p, const Steel& s, double lb, double cb);
-Capacity bendingWeak(const Profile& p, const Steel& s);
+Capacity bendingWeak(const Profile& p, const Steel& s, double lb = 0);  // lb: só na chapa dobrada
 Capacity shearStrong(const Profile& p, const Steel& s);  // força na direção da altura
 Capacity shearWeak(const Profile& p, const Steel& s);
 

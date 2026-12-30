@@ -28,6 +28,7 @@ class Session;
 class PropertiesPanel;
 class GroupPanel;
 class PasteBar;
+class CalcSummary;
 class PendingPanel;
 struct Pending;
 class MainWindow : public QMainWindow {
@@ -166,6 +167,7 @@ private:
     QAction* unitLabel_ = nullptr;
     QStringList problems_;
     QTabWidget* bottom_ = nullptr;
+    CalcSummary* summary_ = nullptr;
     QTextEdit* results_ = nullptr;
     QTextBrowser* takeoff_ = nullptr;
     QTextBrowser* cutting_ = nullptr;

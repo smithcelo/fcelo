@@ -77,7 +77,10 @@ Vigas mistas de aço e concreto: conectores, fase de obra, flecha por fases, cos
 Encontros do concreto armado: barras de baixo que se cruzam, barras da laje sobre a viga, nó completo em 3D, topo do
 pilar, laje como mesa e laje pendurada em viga invertida; vista 3D que só projeta ao girar (0.53.0).
 
-Próxima etapa sugerida: chapa dobrada pela NBR 14762, nas terças do galpão (0.54.0). Quando o usuário mandar:
+Chapa dobrada pela NBR 14762 (Ue e U simples): faixas finitas, resistência direta, terça com telha; linha com o resumo do cálculo
+(0.54.0).
+
+Próxima etapa sugerida: ligação das terças de chapa dobrada (parafuso em chapa fina, suporte, esmagamento da alma) e perfil Z (0.55.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

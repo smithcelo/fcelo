@@ -235,8 +235,9 @@ TEST(SteelUi, ShippedExampleOpensAndIsVerified) {
     w.confirmDiscard = [] { return true; };
     ASSERT_TRUE(w.document()->open(VIGA_TESTS_DIR "/integration/exemplo_galpao.viga"));
     ASSERT_TRUE(w.document()->analyze());
-    ASSERT_EQ(w.document()->steelDesigns().size(), 41u);
+    ASSERT_EQ(w.document()->steelDesigns().size(), 53u);
+    EXPECT_FALSE(w.document()->overload()) << "com o contravento do telhado, os pórticos não tombam juntos de lado";
     for (const auto& d : w.document()->steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
-    ASSERT_EQ(w.document()->jointDesigns().size(), 70u);
+    ASSERT_EQ(w.document()->jointDesigns().size(), 86u);
     for (const auto& d : w.document()->jointDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << d.place;
 }

@@ -341,3 +341,26 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Laje em viga invertida: 18.3.6 com a carga distribuída, na razão entre a altura até o fundo da laje e a da viga. A carga é a queda do cortante, com o peso da viga dentro.
 - Topo do pilar: 9.4.2, com 0,7 do gancho se a barra está tracionada (excentricidade acima de 1/6 do lado), na fração do aço que o topo usa; dobra de 35φ como nas
   pontas das vigas.
+
+## Chapa dobrada (0.54.0)
+
+O texto da NBR 14762:2010 e o da NBR 6355 não foram consultados. As expressões vieram de:
+
+- D1: Araújo, UFMG, 2025, <https://repositorio.ufmg.br//bitstreams/cb22bff6-78d0-44d6-a84e-3fee00b061bd/download>: resistência direta (global, local e distorção na
+  compressão e na flexão), forças críticas de flambagem elástica, tabelas de propriedades e o exemplo do Ue 300x85x25x3,00.
+- D2: Kleina e Casker, UFPR, <https://estruturas.ufpr.br/wp-content/uploads/2015/08/TFC-MarioMilena.pdf>: momentos do Ue 90x40x9 e o coeficiente 0,22 da distorção
+  (D1 imprime 0,25; a AISI também usa 0,22).
+- D3: Vieira Júnior, EESC-USP, 2007, <https://producaocientifica.eesc.usp.br/producao/2007ME_LuizCarlosMarcosVieiraJunior.pdf>: fator R da telha (0,40 biapoiada e 0,60 contínua,
+  no Ue sem linha de corrente) e os limites dos ensaios de LaBoube: altura até 25,5 cm, h/t de 60 a 170, altura de 2 a 5 vezes a mesa, mesa com b/t de 16 a 43.
+- D4: UFMG, <https://repositorio.ufmg.br//bitstreams/54eb83dd-8684-41f7-9222-da96089cc482/download>: propriedades de Ue (centro de gravidade e de cisalhamento).
+
+Critérios do programa:
+
+- Tensões de flambagem por faixas finitas próprias (uma meia onda, chapa com ν = 0,3, cantos vivos na linha média). Local: as dobras não saem do lugar. Distorção: o menor
+  entre o segundo vale da curva e a expressão fechada de Schafer (apêndice da AISI S100), escrita de memória e conferida com os números de D1.
+- Cortante: kv = 5, sem enrijecedores (9.8.3), de memória, conferido só à mão. Momento com cortante: soma dos quadrados até 1.
+- Flecha: inércia pela curva da flambagem local, com o momento de cálculo no lugar do de serviço, a favor da segurança.
+- Normal com flexão: soma simples das três razões, até 1. O fator B1 é o mesmo das outras barras de aço.
+- fu de no máximo 430 MPa no aço de fy 345, como nas chapas finas.
+- Limites de esbeltez das paredes (h/t 200 e b/t 60): de memória, da tabela 4 da norma.
+- Vento para cima com telha: o maior entre o fator R e o tombamento do perfil sozinho; os dois são caminhos da norma.

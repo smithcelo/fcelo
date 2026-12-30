@@ -1,0 +1,110 @@
+#include "core/sections/Folded.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace viga::sections {
+namespace {
+using Point = std::array<double, 2>;
+
+// Os vértices da linha a uma distância off da face de fora, com os cantos em arco de raio round.
+std::vector<Point> path(const Folded& f, double off, double round, int arc) {
+    const double top = f.h / 2 - off, right = f.b - off, tip = f.h / 2 - f.lip;
+    std::vector<Point> corners;
+    if (f.lip > 0) corners.push_back({right, -tip});
+    else corners.push_back({f.b, -top});
+    if (f.lip > 0) corners.push_back({right, -top});
+    corners.push_back({off, -top}), corners.push_back({off, top});
+    if (f.lip > 0) corners.push_back({right, top}), corners.push_back({right, tip});
+    else corners.push_back({f.b, top});
+    std::vector<Point> out{corners.front()};
+    for (std::size_t i = 1; i + 1 < corners.size(); ++i) {
+        const Point &a = corners[i - 1], &c = corners[i], &b = corners[i + 1];
+        const double la = std::hypot(a[0] - c[0], a[1] - c[1]), lb = std::hypot(b[0] - c[0], b[1] - c[1]);
+        const Point u{(a[0] - c[0]) / la, (a[1] - c[1]) / la}, v{(b[0] - c[0]) / lb, (b[1] - c[1]) / lb};
+        const Point middle{c[0] + (u[0] + v[0]) * round, c[1] + (u[1] + v[1]) * round};
+        for (int k = 0; k <= arc; ++k) {
+            const double turn = std::numbers::pi / 2 * k / arc;
+            out.push_back({middle[0] - v[0] * round * std::cos(turn) - u[0] * round * std::sin(turn), middle[1] - v[1] * round * std::cos(turn) - u[1] * round * std::sin(turn)});
+        }
+    }
+    out.push_back(corners.back());
+    return out;
+}
+}
+
+Folded foldedOf(const std::string& shape, const std::vector<double>& d) {
+    return shape == "ue" ? Folded{d[0], d[1], d[2], d[3]} : Folded{d[0], d[1], 0, d[2]};
+}
+
+bool possible(const Folded& f, const char** problem) {
+    const char* why = nullptr;
+    const double corner = f.t + f.radius();
+    if (!(f.h > 0) || !(f.b > 0) || !(f.t > 0) || !(f.lip >= 0)) why = "Todas as medidas devem ser maiores que zero.";
+    else if (f.h <= 2 * corner + (f.lip > 0 ? 2 * std::max(0.0, f.lip - corner) : 0)) why = "As mesas e os enrijecedores não cabem na altura.";
+    else if (f.b <= (f.lip > 0 ? 2 : 1) * corner) why = "A mesa é estreita demais para as dobras desta chapa.";
+    else if (f.lip > 0 && f.lip <= corner) why = "O enrijecedor é curto demais para a dobra desta chapa.";
+    if (problem) *problem = why;
+    return !why;
+}
+
+std::vector<Point> middleLine(const Folded& f, int arc) { return path(f, f.t / 2, f.radius() + f.t / 2, arc); }
+
+std::vector<Point> outline(const Folded& f, int arc) {
+    auto out = path(f, 0, f.radius() + f.t, arc), inner = path(f, f.t, f.radius(), arc);
+    out.insert(out.end(), inner.rbegin(), inner.rend());
+    return out;
+}
+
+FoldedProperties propertiesOf(const Folded& f) {
+    FoldedProperties out;
+    if (!possible(f)) return out;
+    const auto line = middleLine(f, 24);
+    const double t = f.t;
+    double first = 0, length = 0;
+    // Corda e arco diferem pouco com 24 pedaços, e o comprimento se corrige sozinho na soma.
+    for (std::size_t i = 1; i < line.size(); ++i) {
+        const double l = std::hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+        length += l, first += l * (line[i][0] + line[i - 1][0]) / 2;
+    }
+    out.area = length * t, out.centre = first / length, out.j = length * t * t * t / 3;
+    // ∫ g dA de uma função que varia em cada pedaço: Simpson, exata até o terceiro grau.
+    const auto integral = [&](auto g) {
+        double sum = 0;
+        for (std::size_t i = 1; i < line.size(); ++i) {
+            const Point a{line[i - 1][0] - out.centre, line[i - 1][1]}, b{line[i][0] - out.centre, line[i][1]}, m{(a[0] + b[0]) / 2, (a[1] + b[1]) / 2};
+            sum += std::hypot(b[0] - a[0], b[1] - a[1]) * t / 6 * (g(a, i, 0.0) + 4 * g(m, i, 0.5) + g(b, i, 1.0));
+        }
+        return sum;
+    };
+    out.ix = integral([](const Point& q, std::size_t, double) { return q[1] * q[1]; });
+    out.iy = integral([](const Point& q, std::size_t, double) { return q[0] * q[0]; });
+    // A espessura de cada pedaço em torno da linha média.
+    for (std::size_t i = 1; i < line.size(); ++i) {
+        const double dx = line[i][0] - line[i - 1][0], dy = line[i][1] - line[i - 1][1], l = std::hypot(dx, dy);
+        out.ix += l * t * t * t / 12 * (dx / l) * (dx / l), out.iy += l * t * t * t / 12 * (dy / l) * (dy / l);
+    }
+    // Coordenada setorial com o polo em (px, 0), a partir do centro de gravidade.
+    const auto sectorial = [&](double px) {
+        std::vector<double> w(line.size(), 0);
+        for (std::size_t i = 1; i < line.size(); ++i) {
+            const double x0 = line[i - 1][0] - out.centre - px, y0 = line[i - 1][1], x1 = line[i][0] - out.centre - px, y1 = line[i][1];
+            w[i] = w[i - 1] + x0 * y1 - x1 * y0;
+        }
+        const double mean = integral([&](const Point&, std::size_t i, double s) { return w[i - 1] + (w[i] - w[i - 1]) * s; }) / out.area;
+        for (double& v : w) v -= mean;
+        return w;
+    };
+    const auto about = sectorial(0);
+    const double coupling = integral([&](const Point& q, std::size_t i, double s) { return q[1] * (about[i - 1] + (about[i] - about[i - 1]) * s); });
+    const double at = coupling / out.ix;  // posição do centro de cisalhamento
+    out.shear = std::abs(at);
+    const double sc = -out.shear;         // sempre para o lado da alma
+    const auto w = sectorial(sc);
+    out.cw = integral([&](const Point&, std::size_t i, double s) { const double v = w[i - 1] + (w[i] - w[i - 1]) * s; return v * v; });
+    out.skew = integral([](const Point& q, std::size_t, double) { return q[0] * (q[0] * q[0] + q[1] * q[1]); }) / (2 * out.iy) - sc;
+    out.wx = out.ix / (f.h / 2), out.wyWeb = out.iy / out.centre, out.wyLip = out.iy / (f.b - out.centre);
+    return out;
+}
+}

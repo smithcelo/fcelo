@@ -16,6 +16,7 @@
 #include "ui/UnderlayDialog.h"
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
+#include "ui/CalcSummary.h"
 #include "ui/Pending.h"
 #include "core/concrete/Reference.h"
 #include "ui/MaterialList.h"
@@ -278,7 +279,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
             document_->setPurchase(p);
         });
     }
-    messages->setWidget(bottom_);
+    auto* lower = new QWidget;
+    auto* stacked = new QVBoxLayout(lower);
+    stacked->setContentsMargins(0, 0, 0, 0), stacked->setSpacing(0);
+    summary_ = new CalcSummary(document_);
+    connect(summary_, &QPushButton::clicked, this, [this] { bottom_->setCurrentWidget(pending_); });
+    stacked->addWidget(summary_), stacked->addWidget(bottom_, 1);
+    messages->setWidget(lower);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
     resizeDocks({messages}, {170}, Qt::Vertical);
 
@@ -298,6 +305,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     connect(document_, &Document::resultsChanged, this, &MainWindow::showResults);
     connect(document_, &Document::resultsChanged, pending_, &PendingPanel::refresh);
     connect(document_, &Document::changed, pending_, &PendingPanel::refresh);
+    // Depois da lista, que já traz tudo verificado.
+    for (auto signal : {&Document::resultsChanged, &Document::changed}) connect(document_, signal, this, [this] { summary_->refresh(pending_->items()); });
     connect(document_, &Document::analysisChanged, this, &MainWindow::syncAnalysis);
     connect(document_, &Document::changed, this, &MainWindow::updateState);
     connect(document_, &Document::changed, this, &MainWindow::reportProblems);

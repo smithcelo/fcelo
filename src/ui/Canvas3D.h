@@ -244,6 +244,7 @@ private:
     };
     mutable std::vector<Panel> slabAreas_, footingAreas_, stairAreas_, workAreas_;
     void drawStructure(QPainter& p) const;
+    void drawColumnMarks(QPainter& p) const;
     // quick: em movimento, só as setas, sem textos.
     void drawLoads(QPainter& p, view::Raster* quick = nullptr) const;
     void drawAxes(QPainter& p) const;

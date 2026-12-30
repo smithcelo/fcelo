@@ -4,6 +4,9 @@
 #include "core/slabs/MeshDesign.h"
 
 #include <algorithm>
+#include <atomic>
+#include <future>
+#include <thread>
 #include <cmath>
 #include <map>
 
@@ -556,6 +559,8 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
         floors[std::llround(d.rect.z * 1e4)].push_back(out.size());
         out.push_back(std::move(d));
     }
+    // Um piso não depende do outro: as placas são resolvidas em paralelo, um piso por tarefa.
+    std::vector<std::pair<const std::vector<std::size_t>*, std::vector<PlatePanel>>> plates;
     for (const auto& [z, members] : floors) {
         if (out[members.front()].meshed) {
             std::vector<SlabDesign*> list;
@@ -588,15 +593,26 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
             panel.load = {d.design / kGammaF, d.quasi};
             panels.push_back(panel);
         }
-        auto fields = solvePlates(panels);
-        std::vector<Rect> rects;
-        for (std::size_t i : members) rects.push_back(out[i].rect);
-        for (std::size_t k = 0; k < members.size(); ++k) {
-            SlabDesign& d = out[members[k]];
-            d.field = std::move(fields[k]);
-            topMoments(d, m.slabs().at(d.id), rects);
-        }
+        plates.emplace_back(&members, std::move(panels));
     }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::future<void>> running;
+    const std::size_t workers = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), plates.size());
+    for (std::size_t w = 0; w < workers; ++w)
+        running.push_back(std::async(std::launch::async, [&] {
+            for (std::size_t n = next++; n < plates.size(); n = next++) {
+                const auto& members = *plates[n].first;
+                auto fields = solvePlates(plates[n].second);
+                std::vector<Rect> rects;
+                for (std::size_t i : members) rects.push_back(out[i].rect);
+                for (std::size_t k = 0; k < members.size(); ++k) {
+                    SlabDesign& d = out[members[k]];
+                    d.field = std::move(fields[k]);
+                    topMoments(d, m.slabs().at(d.id), rects);
+                }
+            }
+        }));
+    for (auto& r : running) r.get();
     for (auto& d : out) {
         if (!d.errors.empty()) continue;
         const model::Slab& slab = m.slabs().at(d.id);

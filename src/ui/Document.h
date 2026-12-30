@@ -22,6 +22,7 @@
 #include "persistence/ProjectSerializer.h"
 #include "persistence/RobotFile.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QSet>
 #include <QUndoStack>
@@ -162,6 +163,9 @@ public:
         return shown_ >= 0 ? combined_->analyses[static_cast<std::size_t>(shown_)].spatial : spatial_;
     }
     bool solved() const { return results_ || spatial_; }
+    // Quantos cálculos já foram feitos e há quanto tempo o último começou (s).
+    int calculations() const { return calculations_; }
+    double sinceCalculation() const { return clock_.isValid() ? clock_.nsecsElapsed() / 1e9 : 0; }
     // Combinações de ações do último cálculo; vazio se estiverem desligadas. O campo
     // "characteristic" fica vazio: esses resultados são os de results().
     const std::optional<solver::Combined>& combined() const { return combined_; }
@@ -465,6 +469,8 @@ signals:
     void underlaysChanged();
 
 private:
+    QElapsedTimer clock_;
+    int calculations_ = 0;
     std::optional<model::Slab> slabTemplate_;
     // Pilares vinculados e pavimentos-tipo acompanham a mudança no mesmo passo. solution: as seções
     // já vêm escolhidas uma a uma (estudo, sugestão), e pilar nenhum segue o de baixo.

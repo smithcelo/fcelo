@@ -67,7 +67,7 @@ bool barOf(const StructuralModel& m, int id, int node, Bar& out) {
     const auto& e = m.elements().at(id);
     const auto& section = m.sections().at(e.section);
     const auto p = metal::profileOf(section);
-    if (!p) return false;
+    if (!p || p->family == Family::Folded) return false;  // ligação de chapa dobrada não é calculada
     const auto steel = metal::steelOf(m.materials().at(e.material).strengthTension);
     out.id = id, out.p = *p, out.fy = steel.fy, out.fu = steel.fu;
     out.k = section.shape == "w" ? p->tf + section.dimensions[4] : p->tf + (p->family == Family::I ? 0.006 : 0);
@@ -287,7 +287,7 @@ std::string supportText(const Support& s) {
 // ------------------------------------------------------------------ viga pela alma
 void designWeb(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     Bar beam;
-    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou tem um perfil cuja ligação o programa não verifica (a chapa dobrada, por exemplo)."), void();
     const auto s = supportOf(m, beam, j.node);
     if (s.face == Support::Face::None) return out.errors.push_back("Não há outra barra de aço neste nó em que esta se apoie."), void();
     if (beam.p.family != Family::I && beam.p.family != Family::Channel) return out.errors.push_back("A ligação pela alma serve para perfis I, H, W e U."), void();
@@ -477,7 +477,7 @@ void designWeb(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
 // ------------------------------------------------------------------ chapa de topo
 void designEndPlate(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     Bar beam;
-    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou tem um perfil cuja ligação o programa não verifica (a chapa dobrada, por exemplo)."), void();
     if (beam.p.family != Family::I) return out.errors.push_back("A chapa de topo serve para vigas I, H e W."), void();
     auto s = supportOf(m, beam, j.node);
     // Cumeeira: duas vigas com as chapas uma contra a outra.
@@ -689,7 +689,7 @@ void designEndPlate(const StructuralModel& m, const Joint& j, const Ends& ends, 
 // ------------------------------------------------------------------ base de pilar
 void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     Bar bar;
-    if (!barOf(m, j.bar, j.node, bar)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (!barOf(m, j.bar, j.node, bar)) return out.errors.push_back("A barra não é de aço ou tem um perfil cuja ligação o programa não verifica (a chapa dobrada, por exemplo)."), void();
     if (bar.p.family == Family::Angle) return out.errors.push_back("Base de cantoneira não é verificada."), void();
     if (!m.supports().count(j.node)) return out.errors.push_back("O nó não tem apoio: a base liga o pilar à fundação."), void();
     out.place = "base de " + bar.name, out.bars = {bar.id};
@@ -847,7 +847,7 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
 // ------------------------------------------------------------------ emenda
 void designSplice(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     Bar beam, other;
-    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou tem um perfil cuja ligação o programa não verifica (a chapa dobrada, por exemplo)."), void();
     if (beam.p.family != Family::I) return out.errors.push_back("A emenda com chapas serve para perfis I, H e W."), void();
     const int opposite = oppositeOf(m, beam, j.node);
     if (!opposite || !barOf(m, opposite, j.node, other)) return out.errors.push_back("A emenda precisa de duas barras em linha neste nó."), void();
@@ -976,11 +976,36 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
         if (all[i].p.family != Family::Angle && all[i].p.family != Family::Channel && (chord < 0 || all[i].p.d > all[static_cast<std::size_t>(chord)].p.d)) chord = static_cast<int>(i);
     for (std::size_t i = 0; chord < 0 && i < all.size(); ++i)
         if (oppositeOf(m, all[i], j.node)) chord = static_cast<int>(i);
+    // Gusset de um plano só: a peça em que a chapa encosta de frente, com a diagonal no plano de um dos eixos dela
+    // (a do telhado vai na viga do pórtico; a da lateral, no pilar).
+    if (const auto chosen = std::find_if(all.begin(), all.end(), [&](const Bar& b) { return b.id == j.bar; }); j.bar) {
+        if (chosen == all.end() || (chosen->p.family != Family::Angle && chosen->p.family != Family::Channel)) return out.errors.push_back("No gusset de um plano só, a barra precisa ser uma das diagonais (cantoneira ou U) do nó."), void();
+        double best = 1;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            if (all[i].p.family == Family::Angle || all[i].p.family == Family::Channel) continue;
+            const double off = std::min(std::abs(dot(chosen->out, all[i].axes.y)), std::abs(dot(chosen->out, all[i].axes.z)));
+            const bool better = off < best - 0.02 || (off < best + 0.02 && chord >= 0 && all[i].p.d > all[static_cast<std::size_t>(chord)].p.d);
+            if (better && std::abs(dot(chosen->out, all[i].out)) < 0.98) best = std::min(best, off), chord = static_cast<int>(i);
+        }
+    }
     if (chord < 0) return out.errors.push_back("A chapa gusset precisa de uma peça contínua neste nó (banzo, viga ou pilar) em que ser soldada."), void();
     const Bar main = all[static_cast<std::size_t>(chord)];
     const int beyond = oppositeOf(m, main, j.node);
     for (const auto& b : all)
         if (b.id != main.id && b.id != beyond && (b.p.family == Family::Angle || b.p.family == Family::Channel)) braces.push_back(b);
+    if (j.bar) {
+        std::stable_partition(braces.begin(), braces.end(), [&](const Bar& b) { return b.id == j.bar; });
+        const Point3 side = cross(main.axes.x, braces.front().out);
+        const double across = std::sqrt(dot(side, side));
+        std::erase_if(braces, [&](const Bar& b) { return across > 1e-6 && std::abs(dot(b.out, side)) > 0.02 * across; });
+    }
+    for (int id : steelAt(m, j.node)) {
+        const auto& section = m.sections().at(m.elements().at(id).section);
+        const auto along = solver::localAxes(m, id).x;
+        if (std::abs(along.z) < 0.01 && std::abs(dot(along, main.axes.x)) < 0.02) continue;  // terça, que passa por cima
+        if ((section.shape == "ue" || section.shape == "ud") && !braces.empty() && std::abs(dot(along, cross(main.axes.x, braces[0].out))) < 0.02)
+            return out.errors.push_back("Há barra de chapa dobrada neste nó, e a ligação dela não é calculada pelo programa."), void();
+    }
     if (braces.empty()) return out.errors.push_back("Não há cantoneira nem U chegando a este nó para parafusar no gusset."), void();
     // O plano: a linha do banzo e a primeira diagonal.
     const Point3 along = main.axes.x;
@@ -991,7 +1016,7 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     const Point3 normal = cross(along, up);
     std::string names;
     for (const auto& b : braces) {
-        if (std::abs(dot(b.out, normal)) > 0.02) return out.errors.push_back("As barras deste nó não estão num plano só: faça uma ligação em cada plano."), void();
+        if (std::abs(dot(b.out, normal)) > 0.02) return out.errors.push_back("As barras deste nó não estão num plano só: faça uma ligação em cada plano, com o nome de uma diagonal dele."), void();
         names += (names.empty() ? "" : ", ") + b.name, out.bars.push_back(b.id);
     }
     out.place = names + " em " + main.name, out.bars.push_back(main.id);
@@ -1498,7 +1523,9 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
     std::set<int> gussets, pairs;
     for (const auto& [id, j] : m.joints()) {
         taken.insert({j.node, j.bar});
-        if (j.kind == JointKind::Gusset) gussets.insert(j.node);
+        if (j.kind == JointKind::Gusset && !j.bar) gussets.insert(j.node);
+        if (j.kind == JointKind::Gusset && j.bar)
+            for (int bar : designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).bars) taken.insert({j.node, bar});
         if (j.kind == JointKind::EndPlate || j.kind == JointKind::Splice) pairs.insert(j.node);
     }
     std::set<std::pair<int, int>> inside;  // nós no meio de uma barra contínua
@@ -1518,7 +1545,16 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
             if (bar.p.family == Family::Angle) {
                 if (gussets.count(node) || inside.count({node, id})) continue;
                 j.kind = JointKind::Gusset, j.bar = 0, j.plate = 0.0063;
-                if (designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).errors.empty()) gussets.insert(node), out.push_back(j);
+                const Ends none(m, std::vector<concrete::LoadCase<solver::Results>>{});
+                if (const auto all = designJoint(m, j, none); all.errors.empty()) gussets.insert(node), out.push_back(j);
+                else if (all.errors.front().find("num plano só") != std::string::npos) {
+                    j.bar = id;
+                    const auto own = designJoint(m, j, none);
+                    if (!own.errors.empty()) continue;
+                    for (int bar : own.bars)
+                        if (Bar b; barOf(m, bar, node, b) && b.p.family == Family::Angle) taken.insert({node, bar});
+                    out.push_back(j);
+                }
                 continue;
             }
             const auto support = m.supports().find(node);

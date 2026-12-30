@@ -8970,6 +8970,216 @@
       "gtest": null,
       "criterion": "O giro fica fluido, e as barras do nó fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-CHD-001-01",
+      "name": "Propriedades da seção",
+      "objective": "Propriedades da seção",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.GeometryMatchesPublishedTables",
+      "criterion": "Até 0,5% das tabelas publicadas",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-02",
+      "name": "Medidas impossíveis",
+      "objective": "Medidas impossíveis",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.ImpossibleSizesAreRefusedWithAReason",
+      "criterion": "Recusadas com o motivo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-03",
+      "name": "Placas de solução conhecida",
+      "objective": "Placas de solução conhecida",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "FiniteStrip.SimplySupportedPlates",
+      "criterion": "k = 4; 23,9 e 0,425",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-04",
+      "name": "Forças críticas de flambagem",
+      "objective": "Forças críticas de flambagem",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.BucklingMatchesPublishedValues",
+      "criterion": "Seis seções publicadas: local até 5% (13% na chapa grossa); distorção do lado seguro",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-05",
+      "name": "Exemplos publicados",
+      "objective": "Exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.ColumnAndBeamMatchThePublishedExample",
+      "criterion": "Compressão até 2%; flexão entre os valores publicados; distorção até 3%",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-06",
+      "name": "Catálogo inteiro",
+      "objective": "Catálogo inteiro",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.ResistancesAreContinuousAndMonotonic",
+      "criterion": "Mais comprimento nunca aumenta a resistência, sem saltos",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-07",
+      "name": "Cortante na alma",
+      "objective": "Cortante na alma",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.WebShearByHand",
+      "criterion": "As três faixas, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-08",
+      "name": "Fator da telha",
+      "objective": "Fator da telha",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.SheetingFactorAndItsLimits",
+      "criterion": "0,40 e 0,60, e recusa fora dos ensaios",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-09",
+      "name": "Vários núcleos",
+      "objective": "Vários núcleos",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.SameAnswerFromManyThreads",
+      "criterion": "Mesma resposta",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-10",
+      "name": "Terça com telha",
+      "objective": "Terça com telha",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.PurlinWithSheetingByHand",
+      "criterion": "Carga para baixo, vento para cima e linha de corrente, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-11",
+      "name": "Flecha",
+      "objective": "Flecha",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.DeflectionUsesTheReducedInertia",
+      "criterion": "Inércia menor quando a chapa ondula",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-12",
+      "name": "Arquivo 24.0",
+      "objective": "Arquivo 24.0",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.FilesKeepTheProfileAndTheSheeting",
+      "criterion": "Volta igual; sem chapa dobrada, a versão não muda",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-001-13",
+      "name": "Ligação não calculada",
+      "objective": "Ligação não calculada",
+      "type": "unitario",
+      "featureId": "CHD-001",
+      "gtest": "ColdFormed.ConnectionsSayTheyAreNotCalculated",
+      "criterion": "O programa diz que não calcula",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-002-01",
+      "name": "Galpão com terças dobradas",
+      "objective": "Galpão com terças dobradas",
+      "type": "interface",
+      "featureId": "CHD-002",
+      "gtest": "ColdFormedUi.ShippedShedWithFoldedPurlins",
+      "criterion": "Todas atendem; a ligação não calculada vira um aviso só",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-002-02",
+      "name": "Janela das barras de aço",
+      "objective": "Janela das barras de aço",
+      "type": "interface",
+      "featureId": "CHD-002",
+      "gtest": "ColdFormedUi.SteelWindowSizesAndRemembersTheSheeting",
+      "criterion": "Guarda a telha e sugere entre perfis Ue",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-002-03",
+      "name": "Gusset da parede e do telhado",
+      "objective": "Gusset da parede e do telhado",
+      "type": "interface",
+      "featureId": "CHD-002",
+      "gtest": "ColdFormedUi.GussetsInTwoPlanesAtTheSameNode",
+      "criterion": "Um por plano, cada um na peça certa",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-002-04",
+      "name": "Desenho da seção",
+      "objective": "Desenho da seção",
+      "type": "interface",
+      "featureId": "CHD-002",
+      "gtest": "ColdFormedUi.OutlineAndPreviewFollowTheSheet",
+      "criterion": "Área e centro iguais aos do cálculo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-RES-054-01",
+      "name": "Texto do resumo",
+      "objective": "Texto do resumo",
+      "type": "interface",
+      "featureId": "RES-054",
+      "gtest": "CalcSummaryUi.WordsCountEverythingAndSayWhatWasLeftOut",
+      "criterion": "Contagens e plurais certos",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-RES-054-02",
+      "name": "Linha na tela",
+      "objective": "Linha na tela",
+      "type": "interface",
+      "featureId": "RES-054",
+      "gtest": "CalcSummaryUi.LineMatchesTheProjectAndOpensTheList",
+      "criterion": "Confere com o projeto, não fica verde sem verificação e abre a lista",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-VEL-001-07",
+      "name": "Pilares na planta ao arrastar",
+      "objective": "Pilares na planta ao arrastar",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastView.ColumnsStayOnThePlanWhilePanning",
+      "criterion": "Os mesmos quadrados parado e em movimento",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-VAL-043-01",
+      "name": "Abrir exemplos/galpao_tercas_dobradas.viga, calcular, ver as terças em Barras de aço e clicar na linha do resumo",
+      "objective": "Abrir exemplos/galpao_tercas_dobradas.viga, calcular, ver as terças em Barras de aço e clicar na linha do resumo",
+      "type": "manual",
+      "featureId": "VAL-043",
+      "gtest": null,
+      "criterion": "As terças e o resumo fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
     }
   ]
 }
