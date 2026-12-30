@@ -304,7 +304,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         for (const auto& s : weak) foldedLb = std::max(foldedLb, lbAt((s.from + s.to) / 2));
     const double wholeM = folded ? cold::sectionMoment(p, steel) : 0;
     // Vento para cima com a telha segurando a mesa de cima.
-    const Capacity lifted = folded && rules.sheeted ? cold::uplift(p, steel, line.strong.size() > 2) : Capacity{};
+    const bool sheeted = folded && rules.sheeted;
+    const Capacity lifted = sheeted ? cold::uplift(p, steel, false) : Capacity{}, liftedOn = sheeted ? cold::uplift(p, steel, true) : Capacity{};
     const auto pulled = tension(p, steel, rules.net), weakM = bendingWeak(p, steel, foldedLb), webV = shearStrong(p, steel), flangeV = shearWeak(p, steel);
     const double torque = torsionCapacity(p, steel);
     std::map<std::pair<double, double>, Capacity> pushed;
@@ -323,6 +324,10 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
             Capacity up, down;  // mesa de cima comprimida; de baixo
         };
         std::map<double, Bent> bent;
+        // Terça contínua só com apoio no meio que de fato inverte o momento: um tirante que chega não basta.
+        double lowest = 0, highest = 0;
+        for (const auto& s : stations) lowest = std::min(lowest, s.f.mx), highest = std::max(highest, s.f.mx);
+        const auto& held = line.strong.size() > 2 && std::min(-lowest, highest) > 0.3 * std::max(-lowest, highest) ? liftedOn : lifted;
         const auto capacityAt = [&](double at, double moment) -> const Capacity& {
             const auto& segment = segmentAt(weak, at);
             auto found = bent.find(segment.from);
@@ -341,7 +346,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
                 // Com a distância digitada, o diagrama do trecho não é conhecido: Cb = 1. Balanço também.
                 const double lb = lbAt(at), cb = segment.free || rules.lb > 0 ? 1 : momentFactor(most, quarter[0], quarter[1], quarter[2]);
                 Bent both{bendingStrong(p, steel, line.slab || rules.sheeted ? 0 : lb, cb), bendingStrong(p, steel, lb, cb)};
-                if (lifted.value > both.down.value) both.down = lifted;
+                if (held.value > both.down.value) both.down = held;
                 found = bent.emplace(segment.from, std::move(both)).first;
             }
             return moment >= 0 ? found->second.up : found->second.down;

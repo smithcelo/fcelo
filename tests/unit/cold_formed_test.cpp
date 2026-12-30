@@ -215,7 +215,7 @@ namespace {
 struct Purlin {
     model::StructuralModel m;
     MemberDesign design;
-    Purlin(const std::string& name, double load, bool sheeted, bool rods = false, double span = 5) {
+    Purlin(const std::string& name, double load, bool sheeted, bool rods = false, double span = 5, bool middle = false) {
         model::Section section;
         for (const auto& s : catalog())
             if (s.name == name) section = s;
@@ -241,6 +241,7 @@ struct Purlin {
         EXPECT_FALSE(m.setSupport(ids[0], held));
         held.ux = false;
         EXPECT_FALSE(m.setSupport(ids[2], held));
+        if (middle) EXPECT_FALSE(m.setSupport(ids[1], held));
         if (rods) {
             int out = 0, id = 0;
             EXPECT_FALSE(m.addNode3d({span / 2, 2.5, 3}, false, &out));
@@ -278,6 +279,15 @@ TEST(ColdFormed, PurlinWithSheetingByHand) {
     EXPECT_GT(free, held);
     EXPECT_NEAR(find(up.design, "Flexão em torno de x")->capacity, free, 0.005 * free) << "em 5 m, o perfil sozinho já dá mais";
     EXPECT_NEAR(find(wide.design, "Flexão em torno de x")->capacity, held, 1e-6 * held) << "em 7 m, a telha ajuda";
+    // Contínua em dois vãos de 7 m: 0,60, porque o apoio do meio inverte o momento.
+    const Purlin twice("Ue 200 x 75 x 20 x 2,00", -1500, true, false, 14, true);
+    const auto* bent = find(twice.design, "Flexão em torno de x");
+    ASSERT_TRUE(bent);
+    // Com 0,40, o meio do vão mandaria; com 0,60, manda o apoio, em que a mesa comprimida é a da telha.
+    const double onSupport = 1500 * 49.0 / 8, inSpan = 0.0703 * 1500 * 49;
+    EXPECT_GT(inSpan / held, onSupport / bendingStrong(p, s, 0, 1).value);
+    EXPECT_LT(inSpan / cold::uplift(p, s, true).value, onSupport / bendingStrong(p, s, 0, 1).value);
+    EXPECT_NEAR(bent->demand, onSupport, 0.01 * onSupport) << bent->mode;
     // Fora dos limites da regra, o texto diz por quê.
     const Purlin out("Ue 200 x 75 x 20 x 4,75", -1500, true);
     EXPECT_TRUE(std::any_of(out.design.notes.begin(), out.design.notes.end(), [](const auto& n) { return n.find("a telha não foi contada") != std::string::npos; }));
