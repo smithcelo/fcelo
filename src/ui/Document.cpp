@@ -2,6 +2,8 @@
 #include "core/foundations/Starters.h"
 #include "ui/Document.h"
 
+#include "core/actions/ShedWind.h"
+
 #include "core/concrete/Node.h"
 
 #include "core/materials/Material.h"
@@ -1664,6 +1666,17 @@ bool Document::removeSlabs(const QSet<int>& ids) {
 }
 
 bool Document::applyWind(const actions::WindSettings& settings) {
+    if (settings.shed.on) {
+        const auto wind = actions::computeShedWind(project_.model, settings);
+        if (!wind.errors.empty()) return refuse(wind.errors.front());
+        auto next = project_.model;
+        const int created = actions::applyShedWind(next, wind);
+        if (settings != project_.wind) project_.wind = settings, settingsModified_ = true;
+        if (!commit(next, tr("Vento"))) return false;
+        emit changed();
+        emit message(tr("Vento no galpão: %1 carga(s) nas paredes e no telhado, em %2 sentido(s).").arg(created).arg(wind.cases.size()));
+        return true;
+    }
     const auto wind = actions::computeWind(project_.model, settings);
     if (!wind.errors.empty()) return refuse(wind.errors.front());
     auto next = project_.model;
@@ -1746,6 +1759,7 @@ bool Document::removeWalls(const QSet<int>& beams) {
 bool Document::loadShown(const model::Load& load) const {
     const auto action = static_cast<std::size_t>(load.action);
     if (loads_.contains(load.id)) return true;
+    if (load.origin == model::LoadOrigin::WindBalance) return false;
     if (hidingAny() &&
         (load.node ? !nodeShown(load.node)
                    : std::none_of(load.segments.begin(), load.segments.end(),
@@ -1757,7 +1771,8 @@ bool Document::loadShown(const model::Load& load) const {
         return c.factors[action] != 0;
     }
     if (combined_ && shown_ == kCharacteristic) return combined_->base.factors[action] != 0;
-    const bool mirrored = load.action == model::Action::WindXMinus || load.action == model::Action::WindYMinus;
+    // Antes de calcular, um sentido só: os outros se desenhariam por cima.
+    const bool mirrored = model::isWind(load.action) && load.action != model::Action::WindXPlus && (load.action != model::Action::WindYPlus || project_.wind.shed.on);
     return !(mirrored && load.origin == model::LoadOrigin::Wind);
 }
 

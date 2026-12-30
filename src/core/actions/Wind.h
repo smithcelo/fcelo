@@ -9,6 +9,17 @@
 // nos nós de cada nível. Unidades SI.
 namespace viga::actions {
 
+// Vento em galpão: paredes e telhado, com pressão interna (ShedWind.h).
+struct ShedSettings {
+    bool on = false;
+    enum class Openings { AllFaces, TwoFacesX, TwoFacesY, Dominant, Sealed, Given } openings = Openings::AllFaces;
+    int face = 0;          // Dominant: a face da abertura, pelo lado do prédio: −X, +X, −Y, +Y
+    double ratio = 3;      // Dominant: área dela sobre a soma das outras aberturas
+    std::array<double, 2> given{0.2, -0.3};  // Given: maior e menor cpi
+    bool peaks = true;     // terças com o cpe médio nas faixas de borda
+    bool operator==(const ShedSettings&) const = default;
+};
+
 struct WindSettings {
     double v0 = 40;       // velocidade básica (m/s), do mapa de isopletas
     double s1 = 1.0;      // fator topográfico
@@ -21,6 +32,7 @@ struct WindSettings {
     double influence = 5, facade = 0;
     // Sentidos a gerar: +X, −X, +Y, −Y.
     std::array<bool, 4> directions{true, true, true, true};
+    ShedSettings shed;
     bool operator==(const WindSettings&) const = default;
 };
 

@@ -221,7 +221,7 @@ Wind computeWind(const StructuralModel& m, const WindSettings& s) {
 int applyWind(StructuralModel& m, const Wind& wind, const WindSettings& s) {
     std::vector<int> old;
     for (const auto& [id, load] : m.loads())
-        if (load.origin == model::LoadOrigin::Wind) old.push_back(id);
+        if (model::madeByWind(load.origin)) old.push_back(id);
     m.remove({}, {}, old);
     if (!wind.errors.empty()) return 0;
     int created = 0;

@@ -64,6 +64,7 @@ std::vector<int> needAlternation(const model::StructuralModel& m, bool selfWeigh
 // 13.3): H/1700 no topo e Hi/850 entre pavimentos.
 struct WindDrift {
     model::Action action = model::Action::WindXPlus;
+    bool steel = false;     // pilares de aço: vento característico, H/300 em um pavimento, H/400 e Hi/500 em mais (NBR 8800)
     double height = 0, top = 0, topLimit = 0;       // m
     double storey = 0, storeyLimit = 0, z = 0;      // o pavimento mais crítico e sua cota
     double ratio() const;                           // maior das duas razões

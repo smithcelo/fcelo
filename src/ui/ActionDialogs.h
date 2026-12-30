@@ -8,6 +8,7 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QFormLayout;
 class QLineEdit;
 class QTableWidget;
 class QTextEdit;
@@ -58,6 +59,10 @@ private:
     Document* document_;
     QLineEdit *v0_, *s1_, *dragX_, *dragY_, *influence_ = nullptr, *facade_ = nullptr;
     QComboBox *category_, *s3_;
+    QComboBox *building_, *openings_, *face_;  // galpão: tipo, aberturas e a face da dominante
+    QLineEdit *ratio_, *insideHigh_, *insideLow_;
+    QCheckBox* peaks_;
+    QFormLayout* form_;
     std::array<QCheckBox*, 4> directions_{};
     QTextEdit* report_;
     QLabel* status_;

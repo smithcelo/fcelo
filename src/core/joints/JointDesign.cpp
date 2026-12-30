@@ -393,7 +393,9 @@ void designWeb(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
             const double leg = j.weld, shear = v / (2 * h), across = 3 * v * arm / (h * h) + a / (2 * h), per = std::hypot(shear, across);
             sheet.check("Solda da chapa no apoio (por mm)", per / 1000, fillet(leg, fw) / 1000, where);
             const double around = 0.6 * s.bar.fu * s.thickness / kGammaRupture;
-            sheet.check("Parede do apoio junto à solda (por mm)", per * joined / v / 1000, around / 1000, where);
+            // A viga do outro lado soma o cortante e o momento dela, sem multiplicar a força normal desta.
+            const double other2 = (joined - v) * std::hypot(1 / (2 * h), 3 * arm / (h * h));
+            sheet.check("Parede do apoio junto à solda (por mm)", (per + other2) / 1000, around / 1000, where);
         }
     }
     if (weak > 1e3) out.notes.push_back("Há momento de " + decimal(weak / 1e3, 1) + " kN·m no eixo fraco nesta ponta: a ligação pela alma não o leva. Libere o momento no modelo ou trave a viga de outro jeito.");

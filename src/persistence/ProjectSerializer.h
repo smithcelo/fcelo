@@ -48,6 +48,8 @@ inline constexpr int kFormatMajorWorks = 18;
 inline constexpr int kFormatMajorSteel = 19;
 // Ligações: versões anteriores as perderiam.
 inline constexpr int kFormatMajorJointsOfSteel = 20;
+// Vento em galpão: ações com a segunda pressão interna.
+inline constexpr int kFormatMajorShedWind = 21;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 40;
 

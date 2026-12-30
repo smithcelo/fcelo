@@ -181,6 +181,31 @@ TEST(JointDesign, TabByHand) {
     EXPECT_EQ(d.views.size(), 2u);
 }
 
+TEST(JointDesign, AxialForceIsNotMultipliedByTheOtherBeam) {
+    // Duas vigas rotuladas na alma do mesmo pilar, uma quase sem cortante e com força normal.
+    Bench p;
+    const int a = p.node(0, 0, 0), b = p.node(0, 0, 4), c = p.node(0, 5, 4), d = p.node(0, -5, 4), e = p.node(0, 5, 0), f = p.node(0, -5, 0);
+    p.bar(a, b, "HP 310 x 79,0"), p.bar(e, c, "HP 310 x 79,0"), p.bar(f, d, "HP 310 x 79,0");
+    const int light = p.bar(b, c, "W 250 x 32,7"), heavy = p.bar(d, b, "W 250 x 32,7");
+    for (int id : {a, e, f}) ASSERT_FALSE(p.m.setSupport(id, model::kFixed3d));
+    for (int id : {light, heavy}) ASSERT_FALSE(p.m.setReleases(id, model::kReleaseMoment, model::kReleaseMoment));
+    p.load(heavy, -20e3, 5), p.load(light, -1, 5);
+    model::Load push;
+    push.type = model::LoadType::PointForce, push.value = 20e3, push.direction = model::LoadDirection::Depth;
+    ASSERT_FALSE(p.m.addLoadOnNode(push, c));
+    Joint j;
+    j.kind = JointKind::Tab, j.node = b, j.bar = light, j.minimum = false, j.rows = 2, j.pitch = 0.070, j.edge = 0.035, j.plate = 0.008, j.weld = 0.005;
+    const auto ends = p.ends();
+    const double n = std::abs(ends.at(light, b)[0].n), v = std::abs(ends.at(heavy, b)[0].vy), h = 0.140, arm = 0.047;
+    ASSERT_GT(n, 1e3);
+    ASSERT_NEAR(v, 50e3, 100);
+    const auto got = designJoint(p.m, j, ends);
+    ASSERT_TRUE(got.errors.empty()) << words(got);
+    const auto* wall = find(got, "Parede do apoio junto à solda (por mm)");
+    ASSERT_TRUE(wall) << words(got);
+    EXPECT_NEAR(wall->demand, (n / (2 * h) + v * std::hypot(1 / (2 * h), 3 * arm / (h * h))) / 1000, 5);
+}
+
 TEST(JointDesign, RigidEndRefusesAPinnedConnection) {
     Portal p(false);
     Joint j;

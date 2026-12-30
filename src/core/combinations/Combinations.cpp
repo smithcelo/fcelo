@@ -19,7 +19,7 @@ using model::ElementId;
 using model::kActions;
 using model::StructuralModel;
 
-constexpr Action kWinds[] = {Action::WindXPlus, Action::WindXMinus, Action::WindYPlus, Action::WindYMinus};
+constexpr Action kWinds[] = {Action::WindXPlus, Action::WindXPlus2, Action::WindXMinus, Action::WindXMinus2, Action::WindYPlus, Action::WindYPlus2, Action::WindYMinus, Action::WindYMinus2};
 constexpr std::size_t at(Action a) { return static_cast<std::size_t>(a); }
 
 // Extremos exatos de um polinômio no trecho.
@@ -211,8 +211,21 @@ std::vector<Level> levelsOf(const Analysis& a) {
     return out;
 }
 
-std::vector<WindDrift> driftOf(const Combined& all) {
+std::vector<WindDrift> driftOf(const Combined& all, const StructuralModel& m) {
     std::vector<WindDrift> out;
+    // Pilares todos de aço seguem os limites da NBR 8800.
+    int columns = 0, steel = 0;
+    std::set<long> tops;
+    double ground = 1e30;
+    for (const auto& [id, e] : m.elements()) {
+        const double a = m.point3d(e.start).z, b = m.point3d(e.end).z;
+        ground = std::min({ground, a, b});
+        if (!m.vertical(id)) continue;
+        ++columns, tops.insert(std::lround(std::max(a, b) * 20));
+        const auto material = m.materials().find(e.material);
+        steel += material != m.materials().end() && model::looksSteel(material->second);
+    }
+    const bool metal = columns > 0 && steel == columns, single = tops.size() == 1;
     int still = -1;
     for (std::size_t i = 0; i < all.list.size(); ++i)
         if (all.list[i].state == LimitState::QuasiPermanent) still = static_cast<int>(i);
@@ -226,23 +239,26 @@ std::vector<WindDrift> driftOf(const Combined& all) {
             // A diferença para a combinação sem vento (mesmos G e Q) é só o vento.
             const auto moved = levelsOf(all.analyses[i]);
             if (moved.size() != rest.size() || moved.empty()) continue;
-            const bool alongX = wind == Action::WindXPlus || wind == Action::WindXMinus;
+            const bool alongX = model::windDirection(wind) < 2;
             WindDrift d;
-            d.action = wind;
+            d.action = wind, d.steel = metal;
+            const double scale = metal ? 1 / c.factors[at(wind)] : 1;
             double below = 0;
             for (std::size_t k = 0; k < moved.size(); ++k) {
-                const double u = alongX ? moved[k].x - rest[k].x : moved[k].y - rest[k].y;
+                const double u = (alongX ? moved[k].x - rest[k].x : moved[k].y - rest[k].y) * scale;
                 const double h = moved[k].height;
+                // No galpão conta o topo dos pilares, e não os nós do telhado.
+                if (metal && single && moved[k].z > *tops.begin() / 20.0 + 0.05) break;
                 d.height += h;
                 d.top = std::abs(u);
-                if (h > 0) {
-                    const double step = std::abs(u - below), limit = h / 850;
+                if (h > 0 && !(metal && single)) {
+                    const double step = std::abs(u - below), limit = h / (metal ? 500 : 850);
                     if (d.storeyLimit == 0 || step / limit > d.storey / d.storeyLimit)
                         d.storey = step, d.storeyLimit = limit, d.z = moved[k].z;
                 }
                 below = u;
             }
-            d.topLimit = d.height / 1700;
+            d.topLimit = d.height / (!metal ? 1700 : single ? 300 : 400);
             if (d.height > 0) out.push_back(d);
         }
     }
@@ -255,13 +271,15 @@ double WindDrift::ratio() const {
 }
 
 const char* actionSymbol(Action a) {
-    constexpr const char* names[] = {"G", "Q", "W+X", "W−X", "W+Y", "W−Y"};
+    constexpr const char* names[] = {"G", "Q", "W+X", "W−X", "W+Y", "W−Y", "W+X₂", "W−X₂", "W+Y₂", "W−Y₂"};
     return names[at(a)];
 }
 
 const char* actionName(Action a) {
     constexpr const char* names[] = {"Permanente (G)", "Acidental (Q)", "Vento no sentido +X", "Vento no sentido −X",
-                                     "Vento no sentido +Y", "Vento no sentido −Y"};
+                                     "Vento no sentido +Y", "Vento no sentido −Y",
+                                     "Vento +X, 2ª pressão interna", "Vento −X, 2ª pressão interna",
+                                     "Vento +Y, 2ª pressão interna", "Vento −Y, 2ª pressão interna"};
     return names[at(a)];
 }
 
@@ -559,7 +577,7 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
     else if (auto& flat = out.characteristic.results)
         mergeWarnings(original, out, *flat,
                       [](const Analysis& a) { return a.results ? &*a.results : nullptr; });
-    out.drift = driftOf(out);
+    out.drift = driftOf(out, expanded.model);
     // O piso que quer encurtar e os pilares não deixam: a laje fica tracionada.
     if (auto& r = out.characteristic.spatial) {
         // Só o encurtamento, sem carga nenhuma: as outras forças no plano do piso não são dele.

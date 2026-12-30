@@ -202,14 +202,16 @@ QString combinationsHtml(const model::StructuralModel& m, const solver::Combined
                              : gamma[k] > 1.1 ? " Nós móveis: calcule em segunda ordem (P-Delta)."
                                               : " Nós fixos.");
     if (!all.drift.empty()) {
-        html += "<b>Deslocamento horizontal do vento, combinação frequente (NBR 6118, tabela 13.3)</b><table>" +
-                row({"Sentido", "Topo (mm)", "Limite H/1700 (mm)", "Entre pavimentos (mm)", "Limite Hi/850 (mm)", ""},
+        const auto& first = all.drift.front();
+        const bool shed = first.steel && first.storeyLimit == 0;
+        html += (first.steel ? QString("<b>Deslocamento horizontal do vento, valor característico (NBR 8800, anexo C)</b><table>") : QString("<b>Deslocamento horizontal do vento, combinação frequente (NBR 6118, tabela 13.3)</b><table>")) +
+                row({"Sentido", first.steel && shed ? "Topo dos pilares (mm)" : "Topo (mm)", !first.steel ? "Limite H/1700 (mm)" : shed ? "Limite H/300 (mm)" : "Limite H/400 (mm)", "Entre pavimentos (mm)", first.steel ? "Limite Hi/500 (mm)" : "Limite Hi/850 (mm)", ""},
                     "th");
         for (const auto& d : all.drift)
             html += row({QString::fromUtf8(solver::actionSymbol(d.action)).mid(1), number(units::toMilli(d.top)),
                          number(units::toMilli(d.topLimit)),
-                         number(units::toMilli(d.storey)) + " (cota " + number(d.z) + " m)",
-                         number(units::toMilli(d.storeyLimit)),
+                         d.storeyLimit > 0 ? number(units::toMilli(d.storey)) + " (cota " + number(d.z) + " m)" : QString("—"),
+                         d.storeyLimit > 0 ? number(units::toMilli(d.storeyLimit)) : QString("—"),
                          d.ratio() <= 1 + 1e-9 ? "<span style='color:#288c46'>dentro</span>"
                                                : "<b style='color:#c81e1e'>ACIMA DO LIMITE</b>"});
         html += "</table><br>";

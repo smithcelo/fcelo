@@ -163,6 +163,26 @@ https://repositorio.ufmg.br/handle/1843/52976; [L3] UFMG, efeito de alavanca pel
 
 Conferidos só por contas à mão ou por equilíbrio, sem exemplo publicado completo: ligação pela alma, chapa de topo no pilar, emenda e gusset (`JointDesign.*`).
 
+## Vento em galpões, NBR 6123 (0.51.0)
+
+Testes `ShedWind.*` (`tests/unit/shed_wind_test.cpp`). Fontes: [V1] UNESP, dissertação que reproduz as tabelas de paredes, telhados e pressão interna,
+https://repositorio.unesp.br/bitstreams/13b0e2d9-9233-42e7-81c6-cba25c40442f/download; [V2] UFMG, galpão de 15 × 54 × 6 m com 10°,
+https://repositorio.ufmg.br/bitstream/1843/RAOA-BD9HFG/1/espees___trabalho_final_de_curso___armando_f_f_oliveira.pdf; [V3] UFMG, edifício de 12 × 42 × 6,5 m com 20°,
+https://repositorio.ufmg.br/bitstream/1843/BUOS-A3XMMN/1/trabalho_final_do_curso_trabalho_pr_tico_estrutura_final_atualizado_ernesto__final.pdf; [V4] UFU, galpão com 10°,
+https://repositorio.ufu.br/bitstream/123456789/21838/1/CalculoEstruturalProjetoGalpaoMetalico.pdf.
+
+| Exemplo | Fonte | Publicado | SIGMA |
+|---|---|---|---|
+| Telhado com 10°, h/b 0,4: barlavento e sotavento | V2, V4 | −1,2 e −0,4 | −1,2 e −0,4 |
+| Telhado com 20°, h/b 0,54: barlavento e sotavento | V3 | −0,7 e −0,5 | −0,7 e −0,5 |
+| Paredes, vento na face maior: frente e trás | V3 | +0,7 e −0,6 | +0,7 e −0,6 |
+| Paredes, vento na face menor: frente e trás | V3 | +0,7 e −0,3 | +0,7 e −0,3 |
+| Duas faces opostas permeáveis: cpi | V1, V3, V4 | +0,2 e −0,3 | +0,2 e −0,3 |
+| Quatro faces permeáveis: cpi | V1, V2 | 0 e −0,3 | 0 e −0,3 |
+
+A soma das cargas em cada caso é conferida com a conta à mão, e é a mesma por terças, por vigas ou por longarinas. Nenhum exemplo publicado achado traz as
+reações de um galpão inteiro com todos os dados; os números da soma não têm essa conferência.
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

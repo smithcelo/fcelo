@@ -19,14 +19,20 @@ enum class LoadDirection { Y, X, Local, ProjectedY, Depth };
 enum class MomentAxis { Front, X, Z };
 
 // Natureza da carga, para as combinações (NBR 8681 e NBR 6118). O vento tem um
-// caso por sentido: dois sentidos nunca atuam juntos.
-enum class Action { Permanent, Live, WindXPlus, WindXMinus, WindYPlus, WindYMinus };
-inline constexpr int kActions = 6;
+// caso por sentido: dois sentidos nunca atuam juntos. Nos galpões, o mesmo sentido volta
+// com a outra pressão interna (os quatro últimos).
+enum class Action { Permanent, Live, WindXPlus, WindXMinus, WindYPlus, WindYMinus, WindXPlus2, WindXMinus2, WindYPlus2, WindYMinus2 };
+inline constexpr int kActions = 10;
 inline constexpr bool isWind(Action a) { return a >= Action::WindXPlus; }
+inline constexpr bool secondWind(Action a) { return a >= Action::WindXPlus2; }
+// 0 a 3: +X, −X, +Y, −Y.
+inline constexpr int windDirection(Action a) { return (static_cast<int>(a) - static_cast<int>(Action::WindXPlus)) % 4; }
 
 // Quem criou a carga: o vento e as paredes calculados pelo programa podem ser
-// refeitos sem tocar nas cargas desenhadas pelo usuário.
-enum class LoadOrigin { User, Wall, Wind };
+// refeitos sem tocar nas cargas desenhadas pelo usuário. WindBalance: nos nós das terças, o contrário
+// do pico de sucção, que não passa para os pórticos; não aparece no desenho.
+enum class LoadOrigin { User, Wall, Wind, WindBalance };
+inline constexpr bool madeByWind(LoadOrigin o) { return o == LoadOrigin::Wind || o == LoadOrigin::WindBalance; }
 
 // Trecho sobre um elemento: distâncias (m) desde o nó inicial. Carga pontual: a == b.
 struct Segment {

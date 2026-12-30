@@ -4504,6 +4504,73 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "VGA-001",
+      "name": "Coeficientes e forças do vento em galpões (NBR 6123)",
+      "description": "Paredes, telhado plano ou de duas águas, pressão interna pelas aberturas e distribuição às terças, longarinas, vigas e pilares.",
+      "category": "Vento",
+      "introducedIn": "0.51.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VGA-001-01",
+        "T-VGA-001-02",
+        "T-VGA-001-03",
+        "T-VGA-001-04",
+        "T-VGA-001-05",
+        "T-VGA-001-06",
+        "T-VGA-001-07",
+        "T-VGA-001-08",
+        "T-VGA-001-09",
+        "T-VGA-001-10"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VGA-002",
+      "name": "Janela, desenho e memorial do vento em galpões",
+      "description": "Modo galpão na janela do vento, desenho dos coeficientes, 3D, memorial e avisos.",
+      "category": "Vento",
+      "introducedIn": "0.51.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VGA-002-01",
+        "T-VGA-002-02",
+        "T-VGA-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LGM-004",
+      "name": "Parede do pilar com vigas dos dois lados",
+      "description": "Correção: a força normal de uma viga era multiplicada pelo cortante da outra.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.51.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LGM-004-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-040",
+      "name": "Vento em galpão conferido pelo usuário",
+      "description": "Uso do modo galpão num projeto do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.51.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-040-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -131,7 +131,7 @@ Content read(const StructuralModel& m, double z, bool details) {
     }
     // As cargas de barras vizinhas voltam a ser uma só, como ao copiar.
     for (const auto& load : model::copyFragment(m, chosen).loads) {
-        if (load.spec.origin == model::LoadOrigin::Wind || model::isWind(load.spec.action)) continue;
+        if (model::madeByWind(load.spec.origin) || model::isWind(load.spec.action)) continue;
         for (const auto& part : load.parts) {
             Weight w{load.spec, {part.a.x, part.a.y}, {part.b.x, part.b.y}};
             w.spec.value = part.first;
@@ -278,7 +278,7 @@ void write(StructuralModel& m, double z, const Content& want, bool details, std:
         for (const auto& [key, id] : barsAt(m, z)) bars.insert(id), nodes.insert(m.elements().at(id).start), nodes.insert(m.elements().at(id).end);
         std::vector<int> old;
         for (const auto& [id, l] : m.loads()) {
-            if (l.origin == model::LoadOrigin::Wind || model::isWind(l.action)) continue;
+            if (model::madeByWind(l.origin) || model::isWind(l.action)) continue;
             if (l.node ? nodes.count(l.node) > 0 : std::any_of(l.segments.begin(), l.segments.end(), [&](const auto& s) { return bars.count(s.element) > 0; })) old.push_back(id);
         }
         m.remove({}, {}, old);

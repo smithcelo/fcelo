@@ -1,5 +1,8 @@
 #include "ui/ActionDialogs.h"
 
+#include "core/actions/ShedWind.h"
+#include "ui/WindSketch.h"
+
 #include "core/solver/Expanded.h"
 #include "core/solver/Joints.h"
 #include "core/units/Number.h"
@@ -17,6 +20,9 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTextEdit>
+#include <algorithm>
+#include <QUrl>
+#include <QTextDocument>
 #include <QVBoxLayout>
 
 namespace viga::ui {
@@ -105,7 +111,7 @@ void fillActions(QComboBox* box, bool spatial) {
     box->clear();
     for (int i = 0; i < model::kActions; ++i) {
         const auto action = static_cast<model::Action>(i);
-        if (!spatial && action >= model::Action::WindYPlus) break;
+        if (!spatial && model::windDirection(action) > 1 && model::isWind(action)) continue;
         box->addItem(QString::fromUtf8(solver::actionName(action)), i);
     }
 }
@@ -284,8 +290,16 @@ WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), d
     setWindowTitle(tr("Vento (NBR 6123:2023)"));
     const auto& w = document_->windSettings();
     auto* layout = new QVBoxLayout(this);
-    auto* form = new QFormLayout;
+    auto* form = form_ = new QFormLayout;
     layout->addLayout(form);
+    // Abre no modo galpão se o projeto já usa, ou se tem cara de galpão e ainda não tem vento.
+    const auto& loads = document_->model().loads();
+    const bool blown = std::any_of(loads.begin(), loads.end(), [](const auto& item) { return model::madeByWind(item.second.origin); });
+    building_ = new QComboBox;
+    building_->setObjectName("windBuilding");
+    building_->addItems({tr("Prédio: forças nos pisos"), tr("Galpão: pressão nas paredes e no telhado")});
+    building_->setCurrentIndex(w.shed.on || (!blown && actions::looksShed(document_->model())));
+    form->addRow(tr("Construção"), building_);
     const auto field = [&](const char* name, const QString& label, const QString& text, const QString& hint) {
         auto* edit = new QLineEdit(text);
         edit->setObjectName(name);
@@ -331,13 +345,35 @@ WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), d
                     tr("igual à faixa"));
     form->setRowVisible(influence_, flat);
     form->setRowVisible(facade_, flat);
+    openings_ = new QComboBox;
+    openings_->setObjectName("windOpenings");
+    openings_->addItems({tr("Nas quatro faces, parecidas (0 ou −0,3)"), tr("Só nas faces −X e +X (+0,2 ou −0,3)"), tr("Só nas faces −Y e +Y (+0,2 ou −0,3)"),
+                         tr("Uma bem maior que as outras (portão)"), tr("Nenhuma: fechado, com vidro fixo (0 ou −0,2)"), tr("Digitar a pressão interna")});
+    openings_->setCurrentIndex(static_cast<int>(w.shed.openings));
+    openings_->setToolTip(tr("Definem a pressão do vento dentro do galpão, que soma com a de fora."));
+    form->addRow(tr("Aberturas"), openings_);
+    face_ = new QComboBox;
+    face_->setObjectName("windFace");
+    face_->addItems({tr("no lado −X"), tr("no lado +X"), tr("no lado −Y"), tr("no lado +Y")});
+    face_->setCurrentIndex(w.shed.face);
+    form->addRow(tr("O portão fica"), face_);
+    ratio_ = field("windRatio", tr("Área do portão ÷ a das outras aberturas"), plain(w.shed.ratio), {});
+    ratio_->setToolTip(tr("6 ou mais dá a maior pressão interna. O caso com o portão fechado também entra."));
+    insideHigh_ = field("windInsideHigh", tr("cpi maior"), plain(w.shed.given[0]), {});
+    insideLow_ = field("windInsideLow", tr("cpi menor"), plain(w.shed.given[1]), {});
+    peaks_ = new QCheckBox(tr("terças das bordas com a sucção de pico"));
+    peaks_->setObjectName("windPeaks");
+    peaks_->setChecked(w.shed.peaks);
+    peaks_->setToolTip(tr("Junto aos oitões, beirais e cumeeira a sucção é bem maior. Ela vale para as terças e as telhas, não para os pórticos."));
+    form->addRow(tr("Telhado"), peaks_);
+    connect(peaks_, &QCheckBox::toggled, this, [this] { refresh(); });
     auto* boxes = new QHBoxLayout;
     const char* names[] = {"+X", "−X", "+Y", "−Y"};
     for (int i = 0; i < 4; ++i) {
         auto* box = new QCheckBox(QString::fromUtf8(names[i]));
         box->setObjectName(QString("windDirection%1").arg(i));
         box->setChecked(w.directions[static_cast<std::size_t>(i)]);
-        box->setVisible(i < 2 || !flat);
+        connect(box, &QCheckBox::toggled, this, [this] { refresh(); });
         boxes->addWidget(box);
         directions_[static_cast<std::size_t>(i)] = box;
     }
@@ -367,8 +403,8 @@ WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), d
         status_->setText(document_->removeWind() ? tr("Vento removido.") : tr("Não há vento criado pelo programa."));
     });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
-    for (auto* box : {category_, s3_}) connect(box, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
-    resize(680, 700);
+    for (auto* box : {category_, s3_, building_, openings_, face_}) connect(box, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+    resize(760, 780);
     refresh();
 }
 
@@ -400,16 +436,47 @@ std::optional<actions::WindSettings> WindDialog::read(QString* problem) const {
             return std::nullopt;
         }
     for (std::size_t i = 0; i < 4; ++i) out.directions[i] = directions_[i]->isChecked();
+    out.shed = document_->windSettings().shed;
+    out.shed.on = building_->currentIndex() == 1;
+    if (!out.shed.on) return out;
+    out.shed.openings = static_cast<actions::ShedSettings::Openings>(openings_->currentIndex());
+    out.shed.face = face_->currentIndex(), out.shed.peaks = peaks_->isChecked();
+    if (out.shed.openings == actions::ShedSettings::Openings::Dominant && !need(ratio_, out.shed.ratio, false, tr("Área do portão"))) return std::nullopt;
+    if (out.shed.openings == actions::ShedSettings::Openings::Given) {
+        const auto high = parse(insideHigh_), low = parse(insideLow_);
+        if (!high || !low) {
+            if (problem) *problem = tr("Valor inválido na pressão interna.");
+            return std::nullopt;
+        }
+        out.shed.given = {*high, *low};
+    }
     return out;
 }
 
 void WindDialog::refresh() {
+    // Só as linhas que valem para o tipo escolhido.
+    using Openings = actions::ShedSettings::Openings;
+    const bool shed = building_->currentIndex() == 1, flat = !document_->model().spatial() && document_->model().planar();
+    const auto openings = static_cast<Openings>(openings_->currentIndex());
+    form_->setRowVisible(dragX_, !shed), form_->setRowVisible(dragY_, !shed && !flat);
+    form_->setRowVisible(openings_, shed), form_->setRowVisible(peaks_, shed && !flat);
+    form_->setRowVisible(face_, shed && openings == Openings::Dominant), form_->setRowVisible(ratio_, shed && openings == Openings::Dominant);
+    form_->setRowVisible(insideHigh_, shed && openings == Openings::Given), form_->setRowVisible(insideLow_, shed && openings == Openings::Given);
+    for (int i = 0; i < 4; ++i) directions_[static_cast<std::size_t>(i)]->setVisible(i < 2 || !flat || (shed && i == 2));
     QString problem;
     const auto settings = read(&problem);
     status_->setStyleSheet("color: #b02020");
     report_->clear();
     if (!settings) {
         status_->setText(problem);
+        return;
+    }
+    if (shed) {
+        const auto wind = actions::computeShedWind(document_->model(), *settings);
+        if (!wind.errors.empty()) return status_->setText(QString::fromStdString(wind.errors.front()));
+        status_->setStyleSheet({}), status_->setText({});
+        report_->document()->addResource(QTextDocument::ImageResource, QUrl("galpao"), shedWindImage(wind, 680));
+        report_->setHtml("<p><img src='galpao' width='680'></p>" + shedWindHtml(wind, *settings));
         return;
     }
     const auto wind = actions::computeWind(document_->model(), *settings);
@@ -462,7 +529,8 @@ void WindDialog::apply() {
         return;
     }
     status_->setText(document_->analysisOptions().combinations.enabled
-                         ? tr("Vento aplicado nos nós. Calcule (F5) para ver as combinações.")
+                         ? settings->shed.on ? tr("Vento aplicado nas paredes e no telhado. Calcule (F5) e confira barras (Ctrl+B) e ligações (Ctrl+L).")
+                                             : tr("Vento aplicado nos nós. Calcule (F5) para ver as combinações.")
                          : tr("Vento aplicado, mas as combinações estão desligadas: ligue em Ações e combinações, ou "
                               "todos os sentidos atuarão juntos."));
 }

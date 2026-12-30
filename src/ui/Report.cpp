@@ -1,5 +1,7 @@
 #include "ui/Report.h"
 
+#include "ui/WindSketch.h"
+
 #include "core/concrete/Reference.h"
 
 #include "BuildInfo.h"
@@ -292,7 +294,11 @@ std::vector<ReportFigure> reportFigures(Document& document) {
     // envoltória das combinações.
     const int shown = document.shownCombination();
     const bool envelope = document.combined() && !document.combined()->envelope.high.empty();
-    if (envelope) document.showCombination(Document::kEnvelope);
+    const bool shed = document.windSettings().shed.on;
+    if (envelope) document.showCombination(shed ? Document::kCharacteristic : Document::kEnvelope);  // oito ventos juntos não se leem
+    if (shed)
+        if (const auto wind = actions::computeShedWind(m, document.windSettings()); wind.errors.empty())
+            out.push_back({"Vento no galpão: coeficientes externos (sucção em vermelho, pressão em azul)", shedWindImage(wind, 900)});
     if (m.spatial()) {
         Canvas3D canvas(&document);
         canvas.resize(size);
@@ -493,7 +499,12 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (m.loads().empty()) out += "<p>Nenhuma carga aplicada nas barras ou nós.</p>";
     else {
         out += table({"Nº", "Tipo", "Natureza", "Valor", "Direção", "Onde"});
-        for (const auto& [id, load] : m.loads()) out += loadText(m, load);
+        const bool shed = doc.windSettings().shed.on;
+        int hidden = 0;
+        for (const auto& [id, load] : m.loads())
+            if (shed && model::madeByWind(load.origin)) ++hidden;
+            else out += loadText(m, load);
+        if (hidden) out += QString("<tr><td colspan='6'>Mais %1 cargas do vento no galpão, resumidas abaixo.</td></tr>").arg(hidden);
         out += "</table><p><i>G: permanente; Q: acidental; W: vento e seu sentido.</i></p>";
     }
     if (std::any_of(m.loads().begin(), m.loads().end(),
@@ -501,7 +512,8 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         const auto& w = doc.windSettings();
         out += "<p>Vento (NBR 6123:2023): V0 = " + trimmed(w.v0) + " m/s, S1 = " + trimmed(w.s1) + ", categoria " +
                QStringList{"I", "II", "III", "IV", "V"}.at(w.category - 1) + ", S3 = " + trimmed(w.s3) + ".</p>";
-        const auto wind = actions::computeWind(m, w);
+        if (w.shed.on) out += shedWindHtml(actions::computeShedWind(m, w), w);
+        const auto wind = w.shed.on ? actions::Wind{} : actions::computeWind(m, w);
         for (const auto& c : wind.cases) {
             out += QString("<p>Vento em %1: coeficiente %2, classe %3, força total %4 kN.</p>")
                        .arg(c.alongX ? "X" : "Y", num(c.coefficient, 2))

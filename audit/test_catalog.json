@@ -8510,6 +8510,156 @@
       "gtest": null,
       "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-VGA-001-01",
+      "name": "Telhado, com exemplos publicados",
+      "objective": "Telhado, com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.RoofCoefficientsFollowTheTable",
+      "criterion": "Dois galpões publicados iguais; interpolação contínua na inclinação",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-02",
+      "name": "Paredes",
+      "objective": "Paredes",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.WallCoefficientsAgreeWithTheBuildingOnes",
+      "criterion": "Iguais às do vento de prédio em dezenas de proporções, e um caso publicado",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-03",
+      "name": "Pressão interna",
+      "objective": "Pressão interna",
+      "type": "validacao_estrutural",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.InternalPressure",
+      "criterion": "Todas as opções de abertura, com as relações da tabela do portão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-04",
+      "name": "Reconhecer o galpão",
+      "objective": "Reconhecer o galpão",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.TheShedIsRecognised",
+      "criterion": "Vão, comprimento, altura, inclinação e terças tirados do desenho; telhado torto é recusado",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-05",
+      "name": "Força total à mão",
+      "objective": "Força total à mão",
+      "type": "validacao_estrutural",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.ForcesMatchTheHandCalculation",
+      "criterion": "Os quatro sentidos e as duas pressões internas em até 20 N; reaplicar troca, não soma",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-06",
+      "name": "Terças, vigas ou longarinas",
+      "objective": "Terças, vigas ou longarinas",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.EveryPathCarriesTheSameWind",
+      "criterion": "A soma não depende de quem recebe",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-07",
+      "name": "Pico de sucção nas bordas",
+      "objective": "Pico de sucção nas bordas",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.PeaksStayInThePurlins",
+      "criterion": "A terça leva; soma, momento e reações do galpão não mudam",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-08",
+      "name": "Arrancamento e combinações",
+      "objective": "Arrancamento e combinações",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.UpliftReachesTheBases",
+      "criterion": "Um vento por combinação; a base levanta; limite H/300",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-09",
+      "name": "Pórtico plano",
+      "objective": "Pórtico plano",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.FlatFrameInThePlane",
+      "criterion": "Faixa informada; forças iguais à conta",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-001-10",
+      "name": "Arquivo 21.0 e recusas",
+      "objective": "Arquivo 21.0 e recusas",
+      "type": "unitario",
+      "featureId": "VGA-001",
+      "gtest": "ShedWind.SavedAndRefusedWhenItDoesNotApply",
+      "criterion": "Volta igual; dados impossíveis e telhado sem apoio são recusados",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-002-01",
+      "name": "Janela, aplicar, combinar e memorial",
+      "objective": "Janela, aplicar, combinar e memorial",
+      "type": "interface",
+      "featureId": "VGA-002",
+      "gtest": "ShedWindUi.WindowAppliesAndEverythingFollows",
+      "criterion": "Só as linhas do modo escolhido; cada combinação mostra as cargas dela; desfazer volta",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-002-02",
+      "name": "Avisos",
+      "objective": "Avisos",
+      "type": "interface",
+      "featureId": "VGA-002",
+      "gtest": "ShedWindUi.PendingListAsksForTheWindAndSaysWhenItIsOld",
+      "criterion": "Galpão sem vento no telhado e vento de uma geometria antiga",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VGA-002-03",
+      "name": "Desenho dos coeficientes",
+      "objective": "Desenho dos coeficientes",
+      "type": "interface",
+      "featureId": "VGA-002",
+      "gtest": "ShedWindUi.SketchCoversEveryCase",
+      "criterion": "Plantas curta e comprida, com um ou mais sentidos",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-LGM-004-01",
+      "name": "Força normal e cortante somados",
+      "objective": "Força normal e cortante somados",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-004",
+      "gtest": "JointDesign.AxialForceIsNotMultipliedByTheOtherBeam",
+      "criterion": "Igual à conta à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VAL-040-01",
+      "name": "Abrir o galpão de exemplo, ver o vento, mudar as aberturas, aplicar e calcular",
+      "objective": "Abrir o galpão de exemplo, ver o vento, mudar as aberturas, aplicar e calcular",
+      "type": "manual",
+      "featureId": "VAL-040",
+      "gtest": null,
+      "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
     }
   ]
 }

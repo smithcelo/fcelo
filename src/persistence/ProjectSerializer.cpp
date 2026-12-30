@@ -17,8 +17,10 @@ using Json = nlohmann::ordered_json;
 constexpr const char* kLoadNames[] = {"point_force", "point_moment", "distributed"};
 constexpr const char* kDirectionNames[] = {"y", "x", "local", "projected_y", "depth"};
 constexpr const char* kAxisNames[] = {"front", "x", "z"};
-constexpr const char* kActionNames[] = {"permanent", "live", "wind_x_plus", "wind_x_minus", "wind_y_plus", "wind_y_minus"};
-constexpr const char* kOriginNames[] = {"user", "wall", "wind"};
+constexpr const char* kActionNames[] = {"permanent", "live", "wind_x_plus", "wind_x_minus", "wind_y_plus", "wind_y_minus",
+                                         "wind_x_plus_2", "wind_x_minus_2", "wind_y_plus_2", "wind_y_minus_2"};
+constexpr const char* kOpeningNames[] = {"all", "two_x", "two_y", "dominant", "sealed", "given"};
+constexpr const char* kOriginNames[] = {"user", "wall", "wind", "wind_balance"};
 constexpr const char* kFacingNames[] = {"down", "left", "up", "right"};
 constexpr const char* kAnalysisNames[] = {"linear", "p_delta", "large_displacement", "buckling"};
 
@@ -81,7 +83,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorJointsOfSteel)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorShedWind)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -165,6 +167,12 @@ Project fromJson(const std::string& text) {
             o.drag = w.value("drag", o.drag);
             o.influence = w.value("influence", o.influence), o.facade = w.value("facade", o.facade);
             o.directions = w.value("directions", o.directions);
+            if (w.contains("shed")) {
+                const auto& g = w.at("shed");
+                o.shed.on = g.value("on", true), o.shed.face = std::clamp(g.value("face", 0), 0, 3), o.shed.ratio = g.value("ratio", o.shed.ratio);
+                o.shed.openings = static_cast<actions::ShedSettings::Openings>(std::max(indexOf(kOpeningNames, g.value("openings", "all")), 0));
+                o.shed.given = g.value("internal", o.shed.given), o.shed.peaks = g.value("peaks", true);
+            }
         }
         if (settings.contains("purchase")) {
             const auto& w = settings.at("purchase");
@@ -481,7 +489,10 @@ std::string toJson(const Project& p) {
     const bool steel = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "w"; }) ||
                        std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& e) { return !(e.second.steel == metal::Rules{}); });
     const bool connected = !p.model.joints().empty();
-    const int major = connected    ? kFormatMajorJointsOfSteel
+    const bool shed = p.wind.shed != actions::ShedSettings{} ||
+                      std::any_of(p.model.loads().begin(), p.model.loads().end(), [](const auto& item) { return model::secondWind(item.second.action); });
+    const int major = shed         ? kFormatMajorShedWind
+                      : connected  ? kFormatMajorJointsOfSteel
                       : steel      ? kFormatMajorSteel
                       : works      ? kFormatMajorWorks
                       : together   ? kFormatMajorTogether
@@ -551,6 +562,9 @@ std::string toJson(const Project& p) {
         j["settings"]["wind"] = {{"v0", p.wind.v0}, {"s1", p.wind.s1}, {"category", p.wind.category},
                                  {"s3", p.wind.s3}, {"drag", p.wind.drag}, {"influence", p.wind.influence},
                                  {"facade", p.wind.facade}, {"directions", p.wind.directions}};
+    if (p.wind.shed != actions::ShedSettings{})
+        j["settings"]["wind"]["shed"] = {{"on", p.wind.shed.on}, {"openings", kOpeningNames[static_cast<int>(p.wind.shed.openings)]}, {"face", p.wind.shed.face},
+                                         {"ratio", p.wind.shed.ratio}, {"internal", p.wind.shed.given}, {"peaks", p.wind.shed.peaks}};
     if (p.purchase != concrete::Purchase{} || j["settings"].contains("purchase")) {
         Json materials = Json::array(), steel = Json::array();
         for (const auto& [name, price] : p.purchase.materials) materials.push_back({{"name", name}, {"price", price}});

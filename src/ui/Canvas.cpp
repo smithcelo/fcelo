@@ -835,6 +835,11 @@ QString Canvas::alertBanner(Alert type) const {
     }
     for (const auto& w : document_->deflectionWarnings()) ids.insert(w.elements.begin(), w.elements.end());
     if (ids.empty()) return {};
+    // Terças de aço têm limite próprio.
+    const auto& all = document_->deflectionWarnings();
+    const double ratio = document_->analysisOptions().deflectionRatio;
+    if (std::any_of(all.begin(), all.end(), [&](const auto& w) { return !w.cantilever && w.limit > w.length / ratio * 1.001; }))
+        return tr("FLECHA ACIMA DO LIMITE (%1).").arg(names(ids));
     return tr("FLECHA ACIMA DO LIMITE L/%1 (%2).")
         .arg(QString::number(document_->analysisOptions().deflectionRatio, 'g', 6).replace('.', ','), names(ids));
 }

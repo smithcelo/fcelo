@@ -301,3 +301,16 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Momento na chapa de topo: as mesas levam a força até escoarem e a alma leva o resto. O esforço é o do eixo do pilar, a favor da segurança.
 - Força mínima de 45 kN, dispensada em terças, longarinas e travejamentos: NBR 8800, citada nos trabalhos acima.
 - Medidas mínimas entre furos e às bordas, pernas de solda e folga dos furos: tabelas da NBR 8800, das mesmas fontes.
+
+## Vento em galpões (0.51.0)
+
+- Edição em vigor: ABNT NBR 6123:2023. O texto não foi consultado. As tabelas de coeficientes são as de 1988, como reproduzidas nos trabalhos V1 a V4 de
+  `conferencia.md`; um trabalho de 2023 em diante (UFOB) cita a edição nova com um programa que usa as antigas. Se a edição de 2023 mudou alguma célula, isso não foi visto.
+- Tabela do telhado, h/b acima de 3/2, com 15° e 20°: o texto extraído da fonte V1 está embaralhado (−0,6 e −0,5 numa coluna); ficou −0,8, o mesmo das linhas vizinhas, a favor
+  da segurança.
+- cpe médio: a norma dá até quatro valores por linha, conforme a posição na borda. O programa usa o pior deles em toda a borda.
+- Pressão dinâmica: a das paredes, na altura do beiral; a do telhado, na da cumeeira. Picos com a classe A.
+- Portão: a relação 1, 1,5, 2, 3 e 6 dá +0,1, +0,3, +0,5, +0,6 e +0,8; entre elas, interpola. Portão a sotavento ou de lado: o coeficiente da parede em que está. O caso com ele
+  fechado (−0,3 ou 0) é critério do programa.
+- Limites de deslocamento: H/300, L/180 nas terças e L/250 nas vigas: manual da Gerdau, Galpões em pórticos com perfis laminados, item 3.3.2. H/400 e Hi/500 em prédios de mais
+  andares: NBR 8800:2008, anexo C, citada de memória.

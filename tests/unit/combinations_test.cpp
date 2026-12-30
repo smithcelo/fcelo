@@ -136,7 +136,11 @@ TEST(Combinations, FactorsFollowTheNorm) {
     present.fill(true);
     const auto all = solver::combinationsFor(present, {});
     for (const auto& c : all) EXPECT_LE(std::count_if(c.factors.begin() + 2, c.factors.end(), [](double k) { return k != 0; }), 1);
-    EXPECT_EQ(std::count_if(all.begin(), all.end(), [](const auto& c) { return c.state == LimitState::Ultimate; }), 27);
+    EXPECT_EQ(std::count_if(all.begin(), all.end(), [](const auto& c) { return c.state == LimitState::Ultimate; }), 51);
+    // Num prédio só há quatro ventos.
+    for (std::size_t i = 6; i < present.size(); ++i) present[i] = false;
+    const auto four = solver::combinationsFor(present, {});
+    EXPECT_EQ(std::count_if(four.begin(), four.end(), [](const auto& c) { return c.state == LimitState::Ultimate; }), 27);
     EXPECT_EQ(all[4].formula(), "1,4 G + 0,7 Q + 1,4 W+X");
 
     // Só permanentes: nada a combinar.

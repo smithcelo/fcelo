@@ -1,4 +1,4 @@
-SIGMA 0.50.0
+SIGMA 0.51.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -605,6 +605,8 @@ AÇÕES E COMBINAÇÕES (F7)
   Aba Resultados: envoltória por barra e das reações (com o número da combinação
   que manda), maior γz, e o deslocamento do vento na combinação frequente contra
   H/1700 no topo e Hi/850 entre pavimentos (NBR 6118, tabela 13.3).
+  Com todos os pilares de aço valem os limites da NBR 8800, com o vento inteiro: H/300 no
+  topo dos pilares de um galpão; H/400 no topo e Hi/500 entre pisos em prédio de mais andares.
   Avisos: a tensão usa a pior das combinações raras. A flecha usa a quase
   permanente nas barras de concreto e a pior das raras nas demais.
   Alternância da sobrecarga: marque a caixa na janela. Entram combinações com Q em
@@ -658,6 +660,28 @@ VENTO (Analisar > Vento, NBR 6123:2023)
     combinação deles.
   Não entram: excentricidade da força (torção do prédio), vizinhança, efeitos
   dinâmicos, platibanda e cobertura.
+
+VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e no telhado")
+  Para planta retangular com telhado plano ou de duas águas iguais, sem lajes. A janela já abre nesse modo quando
+  o desenho tem cara de galpão. O exemplo exemplos/galpao_de_aco.viga já vem com ele.
+  - O desenho mostra os coeficientes de cada parede e de cada trecho do telhado: vermelho puxa para fora, azul
+    empurra para dentro. Embaixo, a força total de cada caso. "Para cima" positivo quer dizer que o vento levanta.
+  - Aberturas: definem a pressão dentro do galpão. Com portão grande, diga de que lado ele fica e quantas vezes ele
+    é maior que as outras aberturas juntas; o caso com o portão fechado entra também. Na dúvida, digite os dois cpi.
+  - Cada sentido vira dois casos quando há duas pressões internas. O segundo aparece com o número 2 pequeno (W+X₂).
+    Dois ventos nunca entram juntos numa combinação.
+  - No telhado, quem recebe a carga são as terças, se elas cobrem a água inteira; se não, as vigas dos pórticos. Nas
+    laterais, as longarinas, se houver; se não, os pilares. No oitão, os pilares dele; o triângulo de cima vai para o
+    topo deles.
+  - "Terças das bordas com a sucção de pico": perto dos oitões, dos beirais e da cumeeira a sucção é bem maior. A
+    terça leva essa carga, e o pórtico não.
+  - Pórtico plano: informe a faixa que descarrega nele e o comprimento do galpão, em "Largura total da fachada".
+  - Mudou a geometria: aplique de novo. "O que falta" avisa quando o vento ficou velho, e também quando um galpão de
+    aço está sem vento no telhado.
+  - Terça de aço: flecha até vão/180 (NBR 8800), se o limite do projeto for o de fábrica (vão/250). Digitou outro
+    limite, vale o seu.
+  Não entram: telhado de uma água, águas desiguais, arco e shed, galpões geminados, lanternim, platibanda, marquise,
+  vento por baixo do beiral, atrito do vento ao longo do galpão, vizinhança, telhas e parafusos delas.
 
 DIAFRAGMA RÍGIDO (Analisar > Lajes como diafragma rígido)
   Ligado, os nós de cada piso com lajes se movem juntos no plano horizontal, como

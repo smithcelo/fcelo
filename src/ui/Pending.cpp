@@ -1,4 +1,6 @@
 #include "ui/Pending.h"
+
+#include "core/actions/ShedWind.h"
 #include "ui/WrapRows.h"
 
 #include "core/concrete/Node.h"
@@ -167,6 +169,17 @@ std::vector<Pending> pendingItems(const Document& document) {
     if (const auto& c = document.analysisOptions().combinations; !steel.empty() && c.enabled && c.gammaQ < 1.5 - 1e-9)
         add(Level::Attention, "Barras de aço", QString("As combinações multiplicam as cargas acidentais por %1; para barras de aço, a NBR 8800 usa 1,5.").arg(number(c.gammaQ, 2)),
             "Mude o fator das acidentais em Combinações (F7).");
+    // Galpão: a sucção no telhado costuma mandar nas bases e nas terças.
+    if (!steel.empty()) {
+        const auto& m = document.model();
+        if (document.windSettings().shed.on) {
+            if (!actions::shedWindIsCurrent(m, document.windSettings()))
+                add(Level::Attention, "Vento no galpão", "A estrutura mudou depois que o vento foi aplicado: as cargas dele não são as da geometria atual.", "Abra Cargas > Vento e aplique de novo.");
+        } else if (actions::looksShed(m) && std::none_of(m.loads().begin(), m.loads().end(), [](const auto& item) {
+                       return model::isWind(item.second.action) && !item.second.node && item.second.direction != model::LoadDirection::X && item.second.direction != model::LoadDirection::Depth;
+                   }))
+            add(Level::Attention, "Vento no galpão", "Não há vento no telhado. A sucção pode levantar o galpão e inverter o esforço nas terças e nos chumbadores.", "Abra Cargas > Vento, no modo galpão.");
+    }
     for (const auto& d : steel) {
         const QSet<int> bars(d.elements.begin(), d.elements.end());
         if (!d.verified()) add(Level::Attention, barNames(bars), "Barra de aço sem verificação pela NBR 8800: " + text(d.skipped) + ".", "Escolha um perfil da lista de seções.", Target::Bars, bars);

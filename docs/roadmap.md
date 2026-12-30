@@ -70,7 +70,9 @@ e sugestão do perfil mais leve (0.49.0).
 Ligações metálicas pela NBR 8800:2024: viga pela alma, chapa de topo, base de pilar, emenda e gusset, com
 sugestão de medidas, desenho e quantitativo (0.50.0).
 
-Próxima etapa sugerida: vigas mistas de aço e concreto e vento na cobertura (0.51.0). Quando o usuário mandar:
+Vento em galpões pela NBR 6123: paredes, telhado de duas águas, pressão interna e picos nas terças (0.51.0).
+
+Próxima etapa sugerida: vigas mistas de aço e concreto (0.52.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
