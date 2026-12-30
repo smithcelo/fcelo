@@ -711,6 +711,14 @@ void slabSheets(const SheetData& data, Kind& kind) {
                 const std::string own = "L" + std::to_string(s->id) + " " + spaced(p);
                 if (p.placed) {
                     const bool below = p.use == BarUse::SlabBottomX || p.use == BarUse::SlabBottomY || p.use == BarUse::SlabOpening || p.use == BarUse::SlabBracing || p.use == BarUse::SlabIntegrity;
+                    if (p.use == BarUse::SlabTension) {
+                        // Cobre a laje inteira, nas duas faces: só o rótulo, no pé dela, nos dois desenhos.
+                        const std::string text = own + (p.alongX ? " X" : " Y") + (s->ribbed() ? " (corridas, na capa)" : p.layers == 2 ? " (corridas, metade em cada face)" : " (corridas)");
+                        upper = true;
+                        if (p.layers == 2) write(bottom, {cm(p.x0) + mm(4), cm(p.y0) + mm(p.alongX ? 13.5 : 10)}, text, kSmall);
+                        write(top, {cm(p.x0) + mm(4), cm(p.y0) + mm(p.alongX ? 13.5 : 10)}, text, kSmall);
+                        continue;
+                    }
                     if (p.use == BarUse::SlabIntegrity) continue;  // nos detalhes da punção, com o número
                     Drawing& d = below ? bottom : split && !p.alongX ? topY : top;
                     upper = upper || !below;

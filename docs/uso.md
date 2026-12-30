@@ -1,4 +1,4 @@
-SIGMA 0.47.0
+SIGMA 0.48.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -623,8 +623,11 @@ TEMPERATURA E RETRAÇÃO (Considerações do cálculo > Cargas)
   - Retração: 15 × 10⁻⁵, como uma queda de 15 °C, só nas peças de concreto e nas lajes.
   - Cada combinação última se repete duas vezes, sem mexer nas que já existiam: com o prédio encurtando
     (0,72 T− + 1,2 R) e alongando (0,72 T+). Entram também nas frequentes, para as fissuras, e nas raras.
-  - Com as lajes travando os pisos, elas é que ficam tracionadas. Os Resultados dizem a força e o aço
-    corrido que ela pede: SOME esse aço ao das lajes, o programa não soma sozinho.
+  - Com as lajes travando os pisos, elas é que ficam tracionadas. Onde a tração passa de 5% do que o
+    concreto da laje resiste, ela ganha barras corridas nessa direção, além das que já tem: em cima ou,
+    se for muita, metade em cada face, com traspasse sobre as vigas. Entram na lista de aço e nas
+    pranchas. Abaixo disso, só o aviso na laje. A fissura por essa tração não é verificada, e o
+    estudo de custo não conta esse aço.
   - Com a rigidez cheia do concreto, os momentos saem maiores do que na obra, onde ele fissura e se
     acomoda. "Concreto fissurado (rigidez reduzida)" aproxima isso.
   Não faz: diferença de temperatura entre as faces, incêndio, retração de uma laje nova contra a de
@@ -1025,10 +1028,15 @@ MUROS DE ARRIMO, RESERVATÓRIOS E CONSOLOS (Ctrl+U)
     30 cm do eixo das paredes). Sem pilar ali, o cálculo avisa e não segue. A água entra
     como carga acidental. Com duas células e pilares no meio, as paredes contínuas podem
     levar até 25% a mais para os do meio: o programa divide sem esse acréscimo.
+  - Vento no elevado: digite a pressão vezes o coeficiente. A força vai para os pilares nos quatro
+    sentidos, com o par que ela faz (um lado comprime, o outro alivia), e as combinações a somam com o
+    reservatório cheio e vazio. O vento do prédio (Analisar > Vento) não inclui o reservatório.
+  - Abertura de visita na tampa (60 cm de fábrica): as barras cortadas voltam em volta dela, mais uma
+    inclinada em cada canto. Ponha-a perto de um canto da célula. Projeto da 0.47 abre sem ela.
   - No solo: tensão, molas sob o fundo e flutuação do reservatório vazio (mínimo 1,2, só com
     o peso dele).
-  - Fora do cálculo: vento no reservatório vazio, retração presa, recalque desigual,
-    impermeabilização e a abertura de visita na tampa.
+  - Fora do cálculo: vento nas paredes (pequeno perto da água), retração presa, recalque desigual e
+    impermeabilização.
 
   CONSOLO (curto, numa face do pilar)
   - Força até meia altura útil da face do pilar: atrito-cisalhamento. Daí até uma vez a

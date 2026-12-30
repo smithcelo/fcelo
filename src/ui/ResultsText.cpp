@@ -487,6 +487,7 @@ QString slabSteelPlace(const slabs::SlabSteel& s) {
     if (s.face == slabs::SlabFace::Column) return QString(s.alongX ? "Em cima, sobre os pilares, direção x (x = " : "Em cima, sobre os pilares, direção y (y = ") + coordinate(s.at) + ")";
     if (s.face == slabs::SlabFace::Integrity) return s.alongX ? "Embaixo, através dos pilares, direção x" : "Embaixo, através dos pilares, direção y";
     if (s.face == slabs::SlabFace::Bracing) return "Nervuras de travamento";
+    if (s.face == slabs::SlabFace::Tension) return s.alongX ? "Corridas contra a retração, direção x" : "Corridas contra a retração, direção y";
     if (s.face == slabs::SlabFace::Opening) return s.alongX ? "Reforço da abertura, direção x" : "Reforço da abertura, direção y";
     switch (s.face) {
     case slabs::SlabFace::BottomX: return "Embaixo, direção x";

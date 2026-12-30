@@ -1086,7 +1086,9 @@ std::vector<FloorPull> pullsOf(const Mesh& mesh, const Tie& tie, const Eigen::Ve
                 low = std::min(low, p(1 - axis)), high = std::max(high, p(1 - axis));
             }
             std::sort(at.begin(), at.end());
-            FloorPull pull{mesh.points[static_cast<std::size_t>(floor.front())].z(), axis, 0, high - low};
+            FloorPull pull{mesh.points[static_cast<std::size_t>(floor.front())].z(), axis, 0, high - low, {}};
+            const auto along = static_cast<std::size_t>(2 * axis), across = 2 - along;
+            pull.box[along] = at.front().first, pull.box[along + 1] = at.back().first, pull.box[across] = low, pull.box[across + 1] = high;
             double left = 0;
             for (std::size_t i = 0; i + 1 < at.size(); ++i) {
                 left += at[i].second;

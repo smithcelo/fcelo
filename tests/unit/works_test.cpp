@@ -380,6 +380,37 @@ TEST(TankDesign, SteelCarriesMomentAndPull) {
     EXPECT_NEAR(serviceStress(h, d, 5e-4, 0, 100e3, 24e9), 100e3 / 2 / 5e-4, 1) << "tração pura: metade em cada face";
 }
 
+TEST(TankDesign, HatchIsFramedByTheSteelItCuts) {
+    Concrete c;
+    c.modulus = 24e9;
+    for (int cells : {1, 2}) {
+        Tank t;
+        t.cells = cells, t.lid = 0.12;
+        const auto framed = designTank(t, c);
+        auto closed = t;
+        closed.hatch = 0;
+        const auto plain = designTank(closed, c);
+        ASSERT_TRUE(framed.ok()) << all(framed);
+        EXPECT_GT(framed.steelMass, plain.steelMass);
+        EXPECT_EQ(framed.bars.size(), plain.bars.size() + 5) << "duas direções, duas faces e os cantos";
+        for (const char* way : {"em X", "em Y"})
+            for (const char* face : {", embaixo", ", em cima"}) {
+                const Bar *mesh = nullptr, *around = nullptr;
+                for (const auto& b : framed.bars) {
+                    if (b.label == std::string("Tampa, ") + way + face) mesh = &b;
+                    if (b.label == std::string("Tampa, reforço da abertura, ") + way + face) around = &b;
+                }
+                ASSERT_TRUE(mesh && around) << way << face;
+                // Tudo o que a abertura corta volta em volta dela, e ancorado além dela.
+                EXPECT_GE(around->count / cells * concrete::barArea(around->diameter), t.hatch * concrete::barArea(mesh->diameter) / mesh->spacing - 1e-12);
+                EXPECT_GE(around->length, t.hatch + 2 * concrete::anchorageLength(paramsOf(c, 0), around->diameter, true) - 1e-9);
+            }
+    }
+    Tank wide;
+    wide.lx = wide.ly = 1.5, wide.hatch = 0.8;
+    EXPECT_FALSE(designTank(wide, c).errors.empty()) << "abertura grande demais para a tampa";
+}
+
 // Medidas ao acaso: nada de número inválido, e toda barra do desenho fica dentro do concreto.
 TEST(WorksStress, RandomPiecesNeverBreakTheRules) {
     unsigned seed = 12345;

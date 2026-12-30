@@ -50,6 +50,8 @@ struct Tank {
     bool covered = true;
     bool lidJoined = false;            // tampa concretada junto, engastada nas paredes
     int place = 0;                     // 0 = elevado sobre pilares, 1 = apoiado no solo, 2 = enterrado
+    double hatch = 0.60;               // lado da abertura de visita na tampa, uma por célula; 0 = sem
+    double wind = 0;                   // N/m²: pressão do vento × coeficiente de arrasto; só no elevado
     double finishes = 1e3, live = 1e3; // na tampa e no fundo (revestimento); na tampa (sobrecarga)
     double soil = 18e3, friction = 30, surcharge = 5e3;  // terra em volta
     double buried = 0;                 // altura de terra, do fundo da laje de baixo

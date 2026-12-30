@@ -399,10 +399,32 @@ WorkDesign designTank(const Tank& t, const Concrete& c, const Factors& factors) 
         if (g.part == Part::Long && t.cells == 2 && t.middlePillars)
             add(groups.at(g.part).name + ", viga-parede, sobre os pilares do meio", {g.diameter, 0, 0}, copies * g.count, {{0, 0}, {std::ceil(r.a * 0.8 * 20) / 20, 0}}, -1, {});
     }
-    if (t.covered) out.notes.push_back("A tampa precisa de uma abertura de visita (60 × 60 cm) em cada célula, com barras de reforço em volta: não estão na lista.");
+    // Abertura de visita: de cada lado, metade do que ela corta, e uma barra inclinada por canto. Nas duas faces.
+    if (t.covered && t.hatch > 0) {
+        const Group& lid = groups.at(Part::Lid);
+        for (std::size_t way = 0; way < 2; ++way)
+            for (std::size_t side = 0; side < 2; ++side) {
+                const double cut = lid.faces[way][side].mesh.area * t.hatch;
+                Bar around;
+                around.diameter = std::max(0.008, lid.faces[way][side].mesh.diameter);
+                around.count = 2 * t.cells * std::max(2, static_cast<int>(std::ceil(cut / 2 / concrete::barArea(around.diameter) - 1e-9)));
+                around.length = std::ceil((t.hatch + 2 * std::max(concrete::anchorageLength(p, around.diameter, true), 0.30)) * 20 - 1e-9) / 20;
+                around.shape = {{0, 0}, {around.length, 0}};
+                around.label = std::string("Tampa, reforço da abertura, ") + (way ? "em Y" : "em X") + (side ? ", em cima" : ", embaixo");
+                out.bars.push_back(std::move(around));
+            }
+        Bar corner;
+        corner.diameter = 0.010, corner.count = 2 * 4 * t.cells;
+        corner.length = std::ceil(2 * std::max(concrete::anchorageLength(p, 0.010, true), 0.40) * 20 - 1e-9) / 20;
+        corner.shape = {{0, 0}, {corner.length, 0}}, corner.label = "Tampa, cantos da abertura, inclinadas a 45°, nas duas faces";
+        out.bars.push_back(std::move(corner));
+        out.notes.push_back("Abertura de visita de " + centimetres(t.hatch) + " cm: ponha-a perto de um canto da célula, a pelo menos " + centimetres(std::max(0.20, t.lid)) + " cm das paredes, com borda erguida de 10 cm contra a água da chuva.");
+    } else if (t.covered) {
+        out.notes.push_back("Tampa sem abertura de visita: preveja outro acesso para limpeza.");
+    }
     if (t.covered && !t.lidJoined) out.notes.push_back("A tampa segura o alto das paredes: mesmo sem engastar, ela tem de estar ligada a elas.");
     out.notes.push_back("Impermeabilização e juntas de concretagem com veda-junta são de projeto próprio. Peça concreto com relação água/cimento baixa.");
-    out.notes.push_back("Cada peça é armada pela pior de todos os carregamentos. Vento no reservatório vazio não está incluído.");
+    out.notes.push_back(std::string("Cada peça é armada pela pior de todos os carregamentos. ") + (t.place != 0 ? "" : t.wind > 0 ? "O vento de " + number(t.wind / 1e3, 2) + " kN/m² vai para os pilares, com o reservatório cheio e vazio; nas paredes ele é pequeno perto da água." : "Vento no reservatório: informe a pressão para que a força dele vá para os pilares."));
     if (t.place > 0) out.notes.push_back("Recalques desiguais do terreno e a retração presa pelo solo não estão no cálculo.");
     finish(out);
     return out;

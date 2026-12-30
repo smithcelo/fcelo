@@ -1,6 +1,9 @@
 // Temperatura e retração: deformação livre, esforços dos pilares e combinações.
 #include "core/building/Length.h"
 #include "core/combinations/Combinations.h"
+#include "core/concrete/Formulas.h"
+#include "core/concrete/Takeoff.h"
+#include "core/slabs/SlabDesign.h"
 #include "core/solver/Expanded.h"
 #include "core/solver/Solver.h"
 #include "helpers/Building.h"
@@ -184,7 +187,9 @@ TEST(Strain, LongBuildingsAreWarnedAndDesignedForIt) {
     ASSERT_TRUE(on.solved());
     EXPECT_FALSE(said(on, "sem junta"));
     EXPECT_TRUE(said(on, "cm² de aço corrido"));
-    ASSERT_EQ(on.characteristic.spatial->pulls.size(), 1u);
+    const auto& pulls = on.characteristic.spatial->pulls;
+    ASSERT_FALSE(pulls.empty());
+    EXPECT_TRUE(std::is_sorted(pulls.begin(), pulls.end(), [](const auto& a, const auto& b) { return a.force > b.force; }));
     // As combinações sem temperatura são as mesmas, e o pilar da ponta passa a levar mais momento.
     for (std::size_t i = 0; i < off.list.size(); ++i)
         for (std::size_t k = 0; k < off.analyses[i].spatial->members.size(); ++k)
@@ -228,4 +233,52 @@ TEST(Strain, TheThreeSwitchesAreSaved) {
     ASSERT_NE(at, std::string::npos);
     text.replace(at, 10, "\"rise\": 99");
     EXPECT_THROW(persistence::fromJson(text), std::runtime_error);
+}
+
+// O aço corrido do piso: resiste à força inteira, metade em cada face, e emenda na laje vizinha.
+TEST(Strain, SlabsCarryTheFloorTension) {
+    Building b;
+    b.x = {0, 5, 10}, b.y = {0, 4}, b.floors = 2;
+    b.build();
+    auto designs = slabs::designSlabs(b.m, true);
+    const auto before = designs;
+    slabs::addTension(b.m, designs, {{3, 0, 60e3}, {3, 1, 20e3}, {9, 0, 90e3}});
+    for (std::size_t i = 0; i < designs.size(); ++i) {
+        const auto& d = designs[i];
+        const std::size_t extra = d.steel.size() - before[i].steel.size();
+        if (std::abs(d.rect.z - 3) > 1e-6) {
+            EXPECT_EQ(extra, 0u) << "só no piso tracionado";
+            continue;
+        }
+        ASSERT_EQ(extra, 2u);
+        const auto& x = d.steel[d.steel.size() - 2];
+        EXPECT_EQ(x.face, slabs::SlabFace::Tension);
+        EXPECT_TRUE(x.alongX);
+        EXPECT_GE(x.provided * 500e6 / 1.15, 60e3);
+        EXPECT_EQ(x.bars % 2, 0);
+        EXPECT_EQ(x.layers, 2);
+        EXPECT_EQ(d.steel.back().layers, 1) << "a menor cabe numa camada só";
+        EXPECT_GE(d.steel.back().provided * 500e6 / 1.15, 20e3);
+        EXPECT_GE(x.bars * concrete::barArea(x.diameter), 60e3 * d.rect.ly() / (500e6 / 1.15)) << "na largura inteira";
+        EXPECT_GT(x.length, d.rect.lx() + 0.2 - 1e-9);
+        EXPECT_NEAR(d.steelMass - before[i].steelMass, x.mass + d.steel.back().mass, 1e-9);
+    }
+    const auto t = concrete::takeoff(b.m, {}, {}, designs), plain = concrete::takeoff(b.m, {}, {}, before);
+    double added = 0;
+    for (std::size_t i = 0; i < designs.size(); ++i) added += designs[i].steelMass - before[i].steelMass;
+    EXPECT_GT(added, 0);
+    EXPECT_NEAR(t.steelMass - plain.steelMass, added, 1e-6 * added) << "vai para a lista de aço";
+    // Tração desprezível: só o aviso.
+    auto slight = before;
+    slabs::addTension(b.m, slight, {{3, 0, 5e3}});
+    EXPECT_EQ(slight.front().steel.size(), before.front().steel.size());
+    EXPECT_NE(slight.front().notes.back().find("menos de 5%"), std::string::npos);
+    // E a de um piso ao lado, na mesma cota, não é desta laje.
+    auto beside = before;
+    slabs::addTension(b.m, beside, {{3, 0, 60e3, {20, 30, 0, 4}}});
+    EXPECT_EQ(beside.front().steel.size(), before.front().steel.size());
+    // Força que não cabe reprova a laje, com o conselho.
+    auto heavy = before;
+    slabs::addTension(b.m, heavy, {{3, 0, 3e6}});
+    EXPECT_FALSE(heavy.front().ok());
 }

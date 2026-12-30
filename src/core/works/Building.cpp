@@ -29,7 +29,9 @@ std::vector<Delivery> deliveries(const model::StructuralModel& m, const model::W
     const model::Point3 origin = m.workOrigin(w);
     if (const auto* c = std::get_if<model::Corbel>(&w.data)) {
         const double own = gamma * c->width * c->reach * (c->height + c->edge) / 2;
-        out.push_back({origin, c->dead + own, c->live, own, c->column / 2 + c->distance});
+        Delivery d;
+        d.at = origin, d.dead = c->dead + own, d.live = c->live, d.own = own, d.arm = c->column / 2 + c->distance;
+        out.push_back(d);
         return out;
     }
     const auto* t = std::get_if<model::Tank>(&w.data);
@@ -52,6 +54,18 @@ std::vector<Delivery> deliveries(const model::StructuralModel& m, const model::W
             Delivery d;
             d.at = {origin.x + kCos[w.direction] * x - kSin[w.direction] * y, origin.y + kSin[w.direction] * x + kCos[w.direction] * y, origin.z};
             d.own = area * (all - walls) + line * length, d.dead = d.own + area * finishes, d.live = area * live;
+            // Vento: a força inteira no meio da altura, dividida entre os pilares, e o par dela nas pontas.
+            const double tall = t->height + t->bottom + (t->covered ? t->lid : 0), pillars = middle ? 6 : 4;
+            for (std::size_t global = 0; global < 2; ++global) {
+                const bool lengthwise = (w.direction % 2 == 0) == (global == 0);  // o vento sopra ao longo de X do reservatório
+                const double force = t->wind * tall * (lengthwise ? deep : wide), span = lengthwise ? across : b;
+                d.push[global] = force / pillars;
+                // A distância, no sentido do vento, até o meio.
+                const double ahead = global == 0 ? d.at.x - origin.x : d.at.y - origin.y;
+                const double middleX = kCos[w.direction] * across / 2 - kSin[w.direction] * b / 2, middleY = kSin[w.direction] * across / 2 + kCos[w.direction] * b / 2;
+                const double offset = ahead - (global == 0 ? middleX : middleY);
+                if (std::abs(offset) > 1e-6) d.press[global] = force * tall / 2 / span / (lengthwise ? 2 : pillars / 2) * (offset > 0 ? 1 : -1);
+            }
             out.push_back(d);
         }
     return out;
@@ -123,6 +137,19 @@ Poured pour(model::StructuralModel& target, const model::StructuralModel& m, boo
                 turn.axis = w.direction % 2 ? model::MomentAxis::X : model::MomentAxis::Front;
                 turn.value = -value * d.arm * (w.direction < 2 ? 1 : -1);
                 place(turn);
+            }
+            for (std::size_t global = 0; global < (m.planar() ? 1u : 2u); ++global) {
+                if (!(d.push[global] > 0)) continue;
+                for (const int sign : {1, -1}) {
+                    model::Load push{0, model::LoadType::PointForce, sign * d.push[global]};
+                    push.direction = global ? model::LoadDirection::Depth : model::LoadDirection::X;
+                    push.action = global ? (sign > 0 ? model::Action::WindYPlus : model::Action::WindYMinus) : (sign > 0 ? model::Action::WindXPlus : model::Action::WindXMinus);
+                    place(push);
+                    if (d.press[global] == 0) continue;
+                    model::Load down = push;
+                    down.direction = model::LoadDirection::Y, down.value = -sign * d.press[global];
+                    place(down);
+                }
             }
             if (selfWeight) out.weight += d.own;
         }

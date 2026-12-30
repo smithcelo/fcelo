@@ -133,7 +133,7 @@ void Document::discardResults() {
     overload_.reset();
     designs_.clear();
     columns_.clear();
-    if (project_.analysis.slabFrames) floors_.reset();
+    if (project_.analysis.slabFrames || project_.analysis.strain.enabled) floors_.reset();
     emit resultsChanged();
 }
 
@@ -531,7 +531,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     designs_ = std::move(beams);
     columns_ = std::move(columns);
     if (!solved()) designs_.clear(), columns_.clear();
-    if (project_.analysis.slabFrames) floors_.reset();  // dependem dos deslocamentos
+    if (project_.analysis.slabFrames || project_.analysis.strain.enabled) floors_.reset();  // dependem dos deslocamentos
     if (solved()) {
         // Cada viga e cada pilar é independente: um núcleo para cada parte. Os lugares
         // são criados antes, e cada tarefa só escreve nos seus.
@@ -603,6 +603,13 @@ const std::vector<slabs::SlabDesign>& Document::slabDesigns() const {
         const auto& c = project_.analysis.combinations;
         const slabs::MeshOptions mesh{project_.analysis.slabMesh, project_.analysis.torsionStiffness, false, project_.analysis.slabEdgeSteel};
         floors_ = slabs::designSlabs(project_.model, project_.analysis.selfWeight, c.enabled ? c.gammaG : 1.4, c.enabled ? c.gammaQ : 1.4, mesh, slabSwings());
+        // O piso tracionado pela retração e pelo frio.
+        if (project_.analysis.strain.enabled && combined_ && spatial_) {
+            std::vector<slabs::FloorTension> tensions;
+            for (const auto& pull : spatial_->pulls)
+                if (pull.width > 0.5) tensions.push_back({pull.z, pull.axis, pull.force / pull.width, pull.box});
+            slabs::addTension(project_.model, *floors_, tensions);
+        }
         if (project_.analysis.slabFrames && !solved())
             for (auto& d : *floors_)
                 if (!d.columns.empty()) d.notes.push_back("Ainda sem os momentos do vento: eles entram depois de calcular.");

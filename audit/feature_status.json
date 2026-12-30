@@ -4345,6 +4345,55 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "PUB-001",
+      "name": "Conferência com exemplos publicados",
+      "description": "Vigas, pilares e lajes resolvidos em apostilas da UNESP, lado a lado com o programa; tabela em docs/conferencia.md.",
+      "category": "Validação",
+      "introducedIn": "0.48.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PUB-001-01",
+        "T-PUB-001-02",
+        "T-PUB-001-03",
+        "T-PUB-001-04",
+        "T-PUB-001-05",
+        "T-PUB-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "RES-002",
+      "name": "Reservatório: abertura da tampa e vento",
+      "description": "Reforço em volta da abertura de visita e força do vento levada aos pilares.",
+      "category": "Concreto armado",
+      "introducedIn": "0.48.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-RES-002-01",
+        "T-RES-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DEF-002",
+      "name": "Barras corridas no piso tracionado",
+      "description": "Armadura das lajes contra a tração da retração e da queda de temperatura.",
+      "category": "Lajes",
+      "introducedIn": "0.48.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DEF-002-01",
+        "T-DEF-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

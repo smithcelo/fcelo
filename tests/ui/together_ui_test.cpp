@@ -155,3 +155,39 @@ TEST(TogetherUi, TemperatureIsTurnedOnFromThePanel) {
     EXPECT_FALSE(box->isEnabled());
     EXPECT_TRUE(s.find<QLabel>("considerStrainHint")->text().contains("combinações"));
 }
+
+TEST(TogetherUi, TheHeldFloorGetsItsSteel) {
+    Window s;
+    tests::Building b;
+    b.x = {0, 6, 12, 18, 24, 30, 36}, b.columnB = 0.4, b.columnH = 0.6, b.floors = 2;
+    b.build();
+    s.doc().restore(b.m);
+    ASSERT_TRUE(s.doc().analyze());
+    const auto extra = [&] {
+        double out = 0;
+        for (const auto& d : s.doc().slabDesigns())
+            for (const auto& bar : d.steel)
+                if (bar.face == slabs::SlabFace::Tension) out += bar.mass;
+        return out;
+    };
+    EXPECT_EQ(extra(), 0) << "desligada, nada muda";
+    const double before = s.doc().takeoff().slabSteelMass;
+    s.find<QCheckBox>("considerStrain")->click();
+    ASSERT_TRUE(s.doc().solved());
+    ASSERT_GT(extra(), 0);
+    EXPECT_NEAR(s.doc().takeoff().slabSteelMass - before, extra(), 0.01 * extra());
+    // No primeiro piso, preso pelos pilares curtos, as barras resistem à tração inteira.
+    const auto& pull = s.doc().spatialResults()->pulls.front();
+    EXPECT_EQ(pull.axis, 0);
+    EXPECT_NEAR(pull.box[1] - pull.box[0], 36, 1e-6);
+    double carried = 0;
+    for (const auto& d : s.doc().slabDesigns())
+        for (const auto& bar : d.steel)
+            if (bar.face == slabs::SlabFace::Tension && bar.alongX && std::abs(d.rect.z - pull.z) < 1e-6 && d.rect.x0 < 1e-6)
+                carried += bar.provided * d.rect.ly() * 500e6 / 1.15;
+    EXPECT_GE(carried, pull.force * (1 - 1e-6));
+    EXPECT_TRUE(reportHtml(s.doc(), {}, 600).contains("Corridas contra a retração, direção x"));
+    s.find<QCheckBox>("considerStrain")->click();
+    EXPECT_EQ(extra(), 0);
+    EXPECT_NEAR(s.doc().takeoff().slabSteelMass, before, 1e-6);
+}

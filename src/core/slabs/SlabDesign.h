@@ -21,7 +21,8 @@ namespace viga::slabs {
 // tela da capa e as nervuras de travamento.
 // Column: em cima, sobre um pilar sem viga. Integrity: embaixo, de um lado a outro do pilar, contra o
 // colapso progressivo.
-enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening, Topping, Bracing, Column, Integrity };
+// Tension: corridas contra a tração da retração e do frio, em cima ou, se for muita, metade em cada face (layers).
+enum class SlabFace { BottomX, BottomY, Top, Corner, Distribution, Opening, Topping, Bracing, Column, Integrity, Tension };
 
 // Laje apoiada direto num pilar.
 struct SlabColumn {
@@ -46,6 +47,7 @@ struct SlabSteel {
     // Nas nervuras: perRib barras em cada uma, e spacing é a distância entre elas. Sem barras, bastam
     // os fios da treliça.
     bool ribs = false;
+    int layers = 1;           // Tension: 2 = metade em cima e metade embaixo; spacing é o de cada face
     int perRib = 0;
     double md = 0;            // momento de cálculo (N·m/m)
     double required = 0;      // m²/m, já com o mínimo
@@ -151,4 +153,16 @@ const std::vector<double>& slabDiameters();
 std::vector<SlabDesign> designSlabs(const model::StructuralModel& m, bool selfWeight, double gammaG = 1.4,
                                     double gammaQ = 1.4, const MeshOptions& mesh = {},
                                     const std::vector<Swing>& swings = {});
+// Piso tracionado porque os pilares não o deixam encurtar: força de cálculo por metro de largura (N/m)
+// na cota z, na direção axis (0 = X, 1 = Y).
+struct FloorTension {
+    double z = 0;
+    int axis = 0;
+    double force = 0;
+    std::array<double, 4> box{-1e30, 1e30, -1e30, 1e30};  // x0, x1, y0, y1 do piso
+};
+// Abaixo desta fração do que o concreto da laje resiste à tração (fctd · h), sem barras próprias.
+inline constexpr double kLeastTension = 0.05;
+// Acrescenta às lajes as barras corridas que resistem a ela, além das que já têm.
+void addTension(const model::StructuralModel& m, std::vector<SlabDesign>& all, const std::vector<FloorTension>& tensions);
 }

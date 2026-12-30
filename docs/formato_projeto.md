@@ -229,6 +229,6 @@ Só passa a 18.0 o projeto que tem alguma dessas peças: versões anteriores as 
   ou da origem), `direction` (0 = +X, 1 = +Y, 2 = −X, 3 = −Y), `material`, `cover` (m), `toBuilding` (a carga vai para o
   prédio) e `data`.
 - `data`: os campos de `RetainingWall`, `Tank` ou `Corbel` em `src/core/works/Work.h`, com o mesmo nome, em unidades SI e
-  ângulos em graus. Campo ausente = valor de fábrica.
+  ângulos em graus. Campo ausente = valor de fábrica, menos `hatch` (abertura da tampa, desde a 0.48.0): ausente = 0, sem abertura.
 - Origem: no muro, o fundo da base, na ponta, no começo dele; no reservatório, o canto do fundo, no eixo das paredes; no
   consolo, o centro do pilar, no topo do consolo.

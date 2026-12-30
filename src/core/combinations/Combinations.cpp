@@ -563,7 +563,7 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
     // O piso que quer encurtar e os pilares não deixam: a laje fica tracionada.
     if (auto& r = out.characteristic.spatial) {
         // Só o encurtamento, sem carga nenhuma: as outras forças no plano do piso não são dele.
-        FloorPull worst;
+        std::vector<FloorPull> all;  // do maior ao menor
         const auto shorter = std::find_if(out.list.begin(), out.list.end(), [](const Combination& c) { return c.state == LimitState::Ultimate && (c.shrinkage > 0 || c.temperature < 0); });
         if (shorter != out.list.end()) {
             Expanded bare = expanded;
@@ -575,16 +575,17 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
             scope.shared = shared, scope.strain = shorter->strain(options.strain);
             if (const auto only = solveExpanded(bare, o, scope).spatial)
                 for (const auto& pull : only->pulls)
-                    if (pull.force > worst.force) worst = pull;
+                    if (pull.force > 1e3) all.push_back(pull);
         }
-        r->pulls.clear();
-        if (worst.force > 1e3) {
-            r->pulls.push_back(worst);
+        std::stable_sort(all.begin(), all.end(), [](const FloorPull& a, const FloorPull& b) { return a.force > b.force; });
+        r->pulls = all;
+        if (!all.empty()) {
+            const FloorPull& worst = all.front();
             const double steel = worst.force / (500e6 / 1.15);
             r->notes.push_back("Retração e queda de temperatura: os pilares seguram o piso da cota " + units::formatDecimal(std::round(worst.z * 100) / 100) +
                                " m e o deixam tracionado em " + "XY"[worst.axis] + " com até " + units::formatDecimal(std::round(worst.force / 1e3)) +
-                               " kN de cálculo. O dimensionamento de lajes e vigas não inclui essa força: precisa de " +
-                               units::formatDecimal(std::round(steel * 1e5) / 10) + " cm² de aço corrido nessa direção, somados na largura do piso.");
+                               " kN de cálculo. São " +
+                               units::formatDecimal(std::round(steel * 1e5) / 10) + " cm² de aço corrido nessa direção, na largura do piso. As lajes trazem barras corridas para isso onde a tração passa de 5% do que o concreto delas resiste; as vigas não contam com ela.");
         }
     }
     if (!options.combinations.alternate)

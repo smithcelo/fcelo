@@ -2,6 +2,7 @@
 #include "core/model/StructuralModel.h"
 #include "core/works/Work.h"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@ struct Delivery {
     model::Point3 at;                // no modelo
     double dead = 0, live = 0;       // N, para baixo; dead inclui own
     double own = 0;                  // peso próprio
+    std::array<double, 2> push{}, press{};  // vento para +X e para +Y: horizontal e vertical (para baixo), N
     double arm = 0;                  // m, do ponto até a força, no sentido da peça (consolo)
 };
 // Vazio se a peça não descarrega no prédio.

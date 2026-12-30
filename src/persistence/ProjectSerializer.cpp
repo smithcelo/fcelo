@@ -375,6 +375,8 @@ Project fromJson(const std::string& text) {
             w.dx = s.value("dx", 0.0), w.dy = s.value("dy", 0.0), w.dz = s.value("dz", 0.0), w.direction = s.value("direction", 0);
             w.toBuilding = s.value("toBuilding", true);
             const Json& data = s.at("data");
+            // Da 0.47: a tampa não tinha o reforço da abertura, e o projeto continua como estava.
+            if (auto* tank = std::get_if<model::Tank>(&w.data); tank && !data.contains("hatch")) tank->hatch = 0;
             for (auto& field : works::fieldsOf(w)) std::visit([&](auto* at) { *at = data.value(field.key, *at); }, field.at);
             if (!p.model.insertWork(w)) throw std::runtime_error("Muro, reservatório ou consolo inválido ou repetido.");
         }

@@ -67,6 +67,8 @@ std::string check(const Tank& t, double cover) {
                         {t.wall, 0.12, 1, "As paredes devem ter de 12 cm a 1 m."},
                         {t.bottom, 0.12, 1.5, "O fundo deve ter de 12 cm a 1,5 m."},
                         {t.covered ? t.lid : 0.1, 0.07, 0.5, "A tampa deve ter de 7 a 50 cm."},
+                        {t.covered ? t.hatch : 0, 0, std::min(1.2, std::min(t.lx, t.ly) / 3), "A abertura da tampa deve ter até 1,20 m e um terço do menor lado."},
+                        {t.wind, 0, 1e4, "A pressão do vento deve ficar entre 0 e 10 kN/m²."},
                         {t.finishes, 0, 1e5, "As cargas não podem ser negativas."},
                         {t.live, 0, 1e5, "As cargas não podem ser negativas."},
                         {static_cast<double>(t.place), 0, 2, "Escolha onde fica o reservatório."},

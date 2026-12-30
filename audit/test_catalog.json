@@ -7960,6 +7960,106 @@
       "gtest": null,
       "criterion": "Criar, calcular e conferir a carga nos pilares",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.47.0)"
+    },
+    {
+      "id": "T-PUB-001-01",
+      "name": "Flexão, seção retangular",
+      "objective": "Flexão, seção retangular",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.RectangularBeams",
+      "criterion": "Dez exemplos: até 0,5% das contas por fórmula e 2,5% das contas por tabela",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-PUB-001-02",
+      "name": "Armadura dupla e seção T",
+      "objective": "Armadura dupla e seção T",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.DoubleSteelAndTeeBeams",
+      "criterion": "Nove valores: até 0,5% por fórmula; aço comprimido por tabela até 12%, com o motivo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-PUB-001-03",
+      "name": "Cortante, torção e ancoragem",
+      "objective": "Cortante, torção e ancoragem",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.ShearAndTorsion",
+      "criterion": "VRd2, Vc, estribos, Ae e TRd2 em até 1%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-PUB-001-04",
+      "name": "Pilares por ábaco",
+      "objective": "Pilares por ábaco",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.ColumnsAgreeWithTheAbacus",
+      "criterion": "Seis casos a até 0,03 em ω e um fechado à mão",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-PUB-001-05",
+      "name": "Lajes: momentos e flechas",
+      "objective": "Lajes: momentos e flechas",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.SlabMomentsAndDeflections",
+      "criterion": "Seis lajes a 2,5% de uma solução por diferenças finitas",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-PUB-001-06",
+      "name": "Lajes: armadura, cortante e flecha",
+      "objective": "Lajes: armadura, cortante e flecha",
+      "type": "validacao_estrutural",
+      "featureId": "PUB-001",
+      "gtest": "Published.SlabSteelShearAndCracking",
+      "criterion": "Áreas em até 3%; cortante, estádio II e Branson em 0,5%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-RES-002-01",
+      "name": "Abertura de visita",
+      "objective": "Abertura de visita",
+      "type": "unitario",
+      "featureId": "RES-002",
+      "gtest": "TankDesign.HatchIsFramedByTheSteelItCuts",
+      "criterion": "O aço cortado volta em volta, ancorado; abertura grande demais é recusada",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-RES-002-02",
+      "name": "Vento no reservatório elevado",
+      "objective": "Vento no reservatório elevado",
+      "type": "validacao_estrutural",
+      "featureId": "RES-002",
+      "gtest": "WorksInBuilding.WindOnTheTankPushesAndTiltsTheColumns",
+      "criterion": "Força e momento na base iguais à conta, nos quatro sentidos, girado e com duas células",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-DEF-002-01",
+      "name": "Armadura corrida",
+      "objective": "Armadura corrida",
+      "type": "validacao_estrutural",
+      "featureId": "DEF-002",
+      "gtest": "Strain.SlabsCarryTheFloorTension",
+      "criterion": "Resiste à força inteira, na lista de aço; tração desprezível só avisa; piso ao lado não recebe",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-DEF-002-02",
+      "name": "Pelo programa inteiro",
+      "objective": "Pelo programa inteiro",
+      "type": "interface",
+      "featureId": "DEF-002",
+      "gtest": "TogetherUi.TheHeldFloorGetsItsSteel",
+      "criterion": "Ligar a opção acrescenta o aço; desligar volta ao de antes",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
     }
   ]
 }

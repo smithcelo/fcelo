@@ -61,7 +61,11 @@ acima de 30 m, e laje lisa ajudando contra o vento, com a armadura e a punção 
 Muros de arrimo em balanço, reservatórios elevados, apoiados e enterrados, e consolos curtos, com as cargas
 no prédio, armação, pranchas e quantitativo (0.47.0).
 
-A combinar: comparação com exemplos do livro do usuário e, mais tarde, com o Robot.
+Conferência com exemplos publicados de vigas, pilares e lajes (docs/conferencia.md), abertura da tampa e vento
+nos reservatórios, e barras corridas no piso tracionado pela retração (0.48.0).
+
+Próximas etapas: barras de aço pela NBR 8800 (0.49.0) e ligações metálicas (0.50.0). Quando o usuário mandar:
+comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
 sismo, capitéis, estacas em si, pilar-parede composto e lajes com lados inclinados.

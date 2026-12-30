@@ -1,4 +1,5 @@
 // Muro, reservatório e consolo dentro do projeto: cargas no prédio, arquivo, lista de aço, materiais e pranchas.
+#include "core/combinations/Combinations.h"
 #include "core/concrete/Bill.h"
 #include "core/concrete/Takeoff.h"
 #include "core/drawing/Sheets.h"
@@ -120,6 +121,47 @@ TEST(WorksInBuilding, ElevatedTanksReachTheColumns) {
     }
 }
 
+TEST(WorksInBuilding, WindOnTheTankPushesAndTiltsTheColumns) {
+    for (int direction : {0, 1})
+        for (int cells : {1, 2}) {
+            // Girado 90°, o comprimento X do reservatório fica ao longo de Y do prédio.
+            Building b;
+            if (direction == 0) b.x = {0, 5, 10}, b.y = {0, 4};
+            else b.x = {0, 4}, b.y = {0, 5, 10};
+            b.floors = 1, b.slabs = false;
+            b.build();
+            auto w = tankOn(b, cells);
+            w.direction = direction;
+            if (direction == 1) w.node = b.node.at({1, 0, 1});
+            auto& t = std::get<model::Tank>(w.data);
+            t.wind = 1.2e3;
+            ASSERT_FALSE(b.m.putWork(w));
+            ASSERT_EQ(works::landingError(b.m, w), "");
+            auto o = plain();
+            o.combinations.enabled = true, o.combinations.alternate = false;
+            const auto all = solver::analyzeCombinations(b.m, o);
+            ASSERT_TRUE(all.solved()) << (all.failures.empty() ? "" : all.failures.front());
+            const double tall = t.height + t.bottom + t.lid, wide = cells * t.lx + (cells + 1) * t.wall, deep = t.ly + 2 * t.wall;
+            bool seenX = false, seenY = false;
+            for (std::size_t i = 0; i < all.list.size(); ++i) {
+                const auto& c = all.list[i];
+                const auto r = resultant(b.m, *all.analyses[i].spatial);
+                const double x = c.factors[2] - c.factors[3], y = c.factors[4] - c.factors[5];
+                const double areaX = tall * (direction == 0 ? deep : wide), areaY = tall * (direction == 0 ? wide : deep);
+                EXPECT_NEAR(r[0], -x * 1.2e3 * areaX, 2);
+                EXPECT_NEAR(r[1], -y * 1.2e3 * areaY, 2);
+                seenX = seenX || x != 0, seenY = seenY || y != 0;
+                // Momento na base: a força no meio da altura do reservatório, que começa a 3 m.
+                const double vertical = c.factors[0] * t.finishes * (cells * t.lx * t.ly + wide * deep) + c.factors[1] * (10e3 * t.water * cells * t.lx * t.ly + t.live * wide * deep);
+                const auto middle = [&](std::size_t axis) { return (axis == 0) == (direction == 0) ? cells * 2.5 : 2.0; };
+                EXPECT_NEAR(r[2], vertical, 5);
+                EXPECT_NEAR(r[4], -vertical * middle(0) - x * 1.2e3 * areaX * (3 + tall / 2), 1e-4 * vertical * 10) << c.name();
+                EXPECT_NEAR(r[3], vertical * middle(1) + y * 1.2e3 * areaY * (3 + tall / 2), 1e-4 * vertical * 10) << c.name();
+            }
+            EXPECT_TRUE(seenX && seenY) << "o vento entra nas combinações";
+        }
+}
+
 TEST(WorksInBuilding, OnlyWhatLoadsTheBuildingChangesItsAnalysis) {
     Building b;
     b.x = {0, 5}, b.y = {0, 4}, b.floors = 1;
@@ -166,8 +208,14 @@ TEST(WorksFile, EveryFieldSurvivesSavingAndOpening) {
     EXPECT_EQ(persistence::toJson(back), saved);
     // A lista de campos cobre a estrutura inteira: mudar tudo por ela não deixa nada igual ao padrão.
     EXPECT_EQ(works::fieldsOf(wall).size(), 35u);
-    EXPECT_EQ(works::fieldsOf(tank).size(), 23u);
+    EXPECT_EQ(works::fieldsOf(tank).size(), 25u);
     EXPECT_EQ(works::fieldsOf(corbel).size(), 16u);
+    // Projeto da 0.47: sem o campo da abertura, a tampa continua sem o reforço.
+    auto older = saved;
+    const auto at = older.find("\"hatch\"");
+    ASSERT_NE(at, std::string::npos);
+    older.erase(at, older.find('\n', at) + 1 - at);
+    EXPECT_EQ(std::get<model::Tank>(persistence::fromJson(older).model.works().at(2).data).hatch, 0);
     auto broken = saved;
     broken.replace(broken.find("\"corbel\""), 8, "\"tower\"");
     EXPECT_THROW(persistence::fromJson(broken), std::runtime_error);

@@ -17,7 +17,7 @@ namespace viga::concrete {
 
 enum class Owner { Beam, Column, Slab, Footing, Stair, Work };
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, Hairpin, Starter, SlabBottomX, SlabBottomY, SlabTop,
-                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, FootingX, FootingY, RaftBottom, RaftTop, RaftBottomExtra, RaftTopExtra, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
+                    SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, SlabTension, FootingX, FootingY, RaftBottom, RaftTop, RaftBottomExtra, RaftTopExtra, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
                     StairTop, StairDistribution, Work };
 
 struct Piece {
@@ -41,6 +41,7 @@ struct Piece {
     int other = 0;          // laje do outro lado, nas barras de cima sobre o apoio
     int edge = -1;          // lado da laje, nas barras de cima
     double spacing = 0;     // lajes e sapatas
+    int layers = 1;         // barras corridas contra a retração: 2 = metade em cada face
     int perRib = 0;         // lajes treliçadas e nervuradas: barras em cada nervura; spacing é entre elas
     // Lajes por malha e radiers: a faixa em planta que as barras ocupam (m, no radier a partir do nó) e a
     // direção delas.

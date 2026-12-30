@@ -75,6 +75,7 @@ struct FloorPull {
     double z = 0;
     int axis = 0;  // 0 = X, 1 = Y
     double force = 0, width = 0;  // width: do piso, na outra direção
+    std::array<double, 4> box{};  // x0, x1, y0, y1: há mais de um piso separado na mesma cota
 };
 
 // Movimento dos pilares que uma laje lisa segura, além do que as cargas verticais já dão: por pilar de

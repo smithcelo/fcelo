@@ -267,3 +267,9 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Consolo, NBR 9062 com a NBR 6118: exemplo publicado da UNESP (b = 19, h = 40, a = 13,5 cm, 107,78 kN, 22 kN, C25), tirante de 1,92 cm² nos
   dois. Fórmulas também em trabalhos da UFCG, da UTFPR e da UnB. γn = 1,1 de fábrica, citado de memória.
 - Falta de propósito: nenhuma dessas normas foi lida no original; as fórmulas vieram das fontes acima.
+
+## Conferência com exemplos publicados (0.48.0)
+
+- Tabela completa, com as fontes e o motivo de cada diferença: `conferencia.md`.
+- Lajes: solução por diferenças finitas (13 pontos, malhas de 24 e 48 com extrapolação), feita à parte só para tirar a dúvida entre o programa e as tabelas.
+- Descartado: um trabalho da UFCG sobre fissuras, com tensões no aço de 1.315 e 2.630 MPa.

@@ -612,4 +612,56 @@ std::vector<SlabDesign> designSlabs(const StructuralModel& m, bool selfWeight, d
     shareSupports(m, out);
     return out;
 }
+
+void addTension(const StructuralModel& m, std::vector<SlabDesign>& all, const std::vector<FloorTension>& tensions) {
+    for (auto& d : all) {
+        if (!d.ok()) continue;
+        const model::Slab& slab = m.slabs().at(d.id);
+        const double x = (d.rect.x0 + d.rect.x1) / 2, y = (d.rect.y0 + d.rect.y1) / 2;
+        for (int axis = 0; axis < 2; ++axis) {
+            FloorTension t{d.rect.z, axis, 0};
+            for (const auto& one : tensions)
+                if (one.axis == axis && std::abs(one.z - d.rect.z) < 1e-3 && x > one.box[0] && x < one.box[1] && y > one.box[2] && y < one.box[3]) t.force = std::max(t.force, one.force);
+            if (!(t.force > 0)) continue;
+            concrete::Params p;
+            p.fck = d.fck;
+            const bool alongX = t.axis == 0;
+            const std::string force = fixed(t.force / 1e3, 1) + " kN/m em " + (alongX ? "X" : "Y");
+            if (t.force < kLeastTension * concrete::fctd(p) * (d.ribbed() ? slab.ribs.topping : d.h)) {
+                if (t.force > 1e3) d.notes.push_back("Retração e queda de temperatura: tração de " + force + ", menos de 5% do que o concreto resiste. Sem barras próprias.");
+                continue;
+            }
+            const double room = d.ribbed() ? slab.ribs.topping : d.h;
+            SlabSteel s;
+            s.face = SlabFace::Tension, s.placed = true, s.alongX = alongX, s.band = d.rect;
+            s.required = t.force / concrete::fyd(p);
+            // Uma camada em cima, onde no vão não há barras; se φ5 c/33 não basta, metade em cada face.
+            const int layers = s.layers = d.ribbed() || s.required <= concrete::barArea(0.005) / 0.33 ? 1 : 2;
+            for (double phi : slabDiameters()) {
+                s.diameter = phi;
+                if (phi > room / 8 + 1e-9 && phi > 0.0051) break;
+                const double spacing = std::floor(std::min(0.33, layers * concrete::barArea(phi) / s.required) * 200 + 1e-6) / 200;
+                if (spacing < 0.10 - 1e-9) continue;
+                s.spacing = spacing;
+                break;
+            }
+            if (!s.enough()) {
+                d.failures.push_back("Tração de " + force + " por retração e temperatura: as barras corridas não cabem. Aumente a espessura ou preveja uma junta.");
+                d.steel.push_back(s);
+                continue;
+            }
+            s.provided = layers * concrete::barArea(s.diameter) / s.spacing;
+            // De viga a viga, com o traspasse que emenda na laje vizinha.
+            const double span = alongX ? d.rect.lx() : d.rect.ly(), lap = std::ceil(std::max(2 * concrete::anchorageLength(p, s.diameter, false), 0.20) * 20 - 1e-6) / 20;
+            const double width = d.region.area() / span;
+            s.length = span + lap;
+            s.bars = layers * (static_cast<int>(std::floor(width / s.spacing + 1e-6)) + 1);
+            s.mass = s.bars * s.length * concrete::barMass(s.diameter);
+            d.steelMass += s.mass;
+            d.notes.push_back("Retração e queda de temperatura: tração de " + force + ", com " + fixed(s.provided * 1e4, 2) + " cm²/m de barras corridas a mais, " +
+                              (layers == 2 ? "metade em cima e metade embaixo" : d.ribbed() ? "na capa" : "em cima") + ", emendadas por traspasse sobre as vigas. A abertura das fissuras por essa tração não é verificada.");
+            d.steel.push_back(s);
+        }
+    }
+}
 }
