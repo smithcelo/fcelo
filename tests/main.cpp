@@ -3,6 +3,8 @@
 
 #include <QApplication>
 #include <QSysInfo>
+#include <QTest>
+#include <QWidget>
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -52,6 +54,16 @@ private:
     bool uncatalogued_ = false;
 };
 
+// Shift ou Ctrl simulados por um teste não podem continuar apertados no seguinte.
+class KeysListener : public testing::EmptyTestEventListener {
+    void OnTestStart(const testing::TestInfo&) override {
+        if (QGuiApplication::keyboardModifiers() == Qt::NoModifier) return;
+        QWidget nowhere;
+        QTest::keyRelease(&nowhere, Qt::Key_Shift);
+        if (QGuiApplication::keyboardModifiers() != Qt::NoModifier) std::fprintf(stderr, "[teclado] continua apertado\n");
+    }
+};
+
 int main(int argc, char** argv) {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
@@ -62,6 +74,7 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--audit-dir") auditDir = argv[i + 1];
         if (std::string(argv[i]) == "--evidence") evidence = argv[i + 1];
     }
+    testing::UnitTest::GetInstance()->listeners().Append(new KeysListener);
     AuditListener* listener = nullptr;
     if (!auditDir.empty()) {
         listener = new AuditListener(auditDir, evidence);
