@@ -35,7 +35,7 @@ void Raster::polygon(const QPointF* points, std::size_t count, std::uint32_t col
 void Raster::line(QPointF a, QPointF b, double width, std::uint32_t colour, bool square) {
     const QPointF d = b - a;
     const double length = std::hypot(d.x(), d.y());
-    if (length < 1e-9) return;
+    if (!(length >= 1e-9) || !std::isfinite(length)) return;
     const QPointF u = d / length * (width / 2), side(-u.y(), u.x());
     if (square) a -= u, b += u;
     const QPointF corners[] = {a + side, b + side, b - side, a - side};
@@ -71,7 +71,7 @@ void Raster::polyline(const QPointF* points, std::size_t count, double width, st
     for (std::size_t i = 1; i < kept.size(); ++i) {
         const QPointF a = kept[i - 1], d = kept[i] - a;
         const double length = std::hypot(d.x(), d.y());
-        if (length < 1e-9) continue;
+        if (!(length >= 1e-9) || !std::isfinite(length)) continue;
         double at = 0;
         while (at < length) {
             const double end = std::min(length, at + (drawing ? on : off) - phase);
