@@ -237,4 +237,6 @@ TEST(SteelUi, ShippedExampleOpensAndIsVerified) {
     ASSERT_TRUE(w.document()->analyze());
     ASSERT_EQ(w.document()->steelDesigns().size(), 41u);
     for (const auto& d : w.document()->steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    ASSERT_EQ(w.document()->jointDesigns().size(), 70u);
+    for (const auto& d : w.document()->jointDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << d.place;
 }

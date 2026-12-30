@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos) e 13.0 (ligações)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço) e 20.0 (ligações metálicas)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -240,3 +240,11 @@ Só passa a 19.0 o projeto com perfil laminado (forma "w") ou com dados de verif
 - `sections[].shape` = "w": perfil W ou HP; `dimensions` = altura, largura da mesa, alma, mesa e raio (m).
 - `elements[].steel`: `lx`, `ly` (comprimentos de flambagem em m; 0 = automático), `lb` (travamento da mesa em m; 0 = automático, negativo = presa em toda a
   extensão), `net` (área líquida efetiva sobre a bruta), `centred` (cantoneira com a força no centro) e `tie` (contravento só à tração). Ausente = tudo automático.
+
+## Ligações metálicas (20.0)
+
+Só passa a 20.0 o projeto com ligações: versões anteriores não as conhecem.
+
+- `connections[]`: `id`, `kind` (`cleats` cantoneiras, `tab` chapa soldada, `endPlate`, `base`, `splice`, `gusset`), `node`, `bar` (a barra que chega; ausente
+  ou 0 no gusset) e `data`, com um campo por medida, em SI. `grade`, `size`, `steel`, `electrode`, `anchorSteel` e `anchorSize` são posições nas listas de
+  `src/core/joints/Parts.cpp`; `width`, `height`, `stiffener`, `doubler` e `lug` iguais a 0 querem dizer automático ou sem. Campo ausente vale o de fábrica.

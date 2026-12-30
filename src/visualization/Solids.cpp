@@ -359,6 +359,21 @@ Solid workSolid(const model::StructuralModel& m, const model::Work& w) {
     return out;
 }
 
+Solid jointSolid(const joints::JointDesign& d) {
+    Solid out;
+    out.item = {SolidKind::Joint, d.id};
+    for (const auto& block : d.blocks) {
+        SolidFace front{block.outline, false}, back;
+        for (const auto& p : block.outline) back.corners.push_back(p + block.depth);
+        for (std::size_t i = 0; i < block.outline.size(); ++i) {
+            const auto &a = block.outline[i], &b = block.outline[(i + 1) % block.outline.size()];
+            out.faces.push_back({{a, b, b + block.depth, a + block.depth}, false});
+        }
+        out.faces.push_back(std::move(front)), out.faces.push_back(std::move(back));
+    }
+    return out;
+}
+
 Solid stairSolid(int id, const stairs::Layout& layout, double thickness) {
     Solid out;
     out.item = {SolidKind::Stair, id};

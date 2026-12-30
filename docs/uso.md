@@ -1,4 +1,4 @@
-SIGMA 0.49.0
+SIGMA 0.50.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1007,15 +1007,49 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   CONTRAVENTO EM X: marque "só tração" nas duas diagonais. A força passa a ser o dobro da calculada, porque a
   diagonal comprimida não conta, e o limite de esbeltez é 300.
   CANTONEIRA comprimida: por padrão, presa por uma aba só, com o comprimento equivalente da norma.
-  TRAÇÃO: enquanto a ligação não está definida, 75% da seção conta como área líquida efetiva. Mude se souber.
+  TRAÇÃO: 75% da seção conta como área líquida efetiva. Mude se souber; na ligação com gusset, a janela das
+  ligações confere a seção com os furos de verdade.
   SUGERIR: o perfil mais leve do catálogo que atende, mantendo iguais as barras que hoje são iguais, um para
   cada barra ou um só para todas as marcadas. A estrutura é recalculada a cada volta, e nada muda até aplicar.
   U e tubo: escolhe entre os que já estão no projeto.
   FATORES: a NBR 8800 usa 1,5 nas cargas acidentais; as Combinações (F7) vêm com 1,4, do concreto. Se houver
   barra de aço, "O que falta" lembra. Sem combinações, todas as cargas são multiplicadas por 1,5.
   Na vista 3D, as barras de aço levam a cor do uso, como as de concreto detalhadas.
-  NÃO ENTRAM: ligações (parafusos, solda, chapas), vigas de alma esbelta, vigas mistas com a laje, empenamento na
+  NÃO ENTRAM: vigas de alma esbelta, vigas mistas com a laje, empenamento na
   torção de perfis abertos, chapa dobrada (NBR 14762), fogo e fadiga.
+
+LIGAÇÕES METÁLICAS (Ctrl+L)
+  Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de
+  todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 70 ligações dele.
+  - "Criar as que faltam" põe uma ligação em cada ponta de barra de aço que ainda não tem, escolhe o tipo pelo
+    modelo e procura as medidas mais leves que atendem. Pontas iguais recebem a mesma ligação. Ctrl+Z desfaz.
+  - Uma de cada vez: escolha o tipo, o nó e a barra, "Sugerir medidas" e "Criar nova". O que você digita aparece
+    na hora como prévia, com o desenho e o cálculo; só entra no projeto em "Criar nova" ou "Aplicar".
+  - "Aplicar" muda todas as marcadas na lista. As medidas valem para todas; o nó e a barra são os de cada uma.
+  - Se nenhuma medida usual atende, a prévia mostra a que chega mais perto e o cálculo diz qual peça não aguenta.
+    Mesa ou alma do pilar que falha costuma pedir pilar mais pesado, enrijecedor ou chapa de reforço.
+  OS TIPOS:
+  - Viga pela alma, com duas cantoneiras parafusadas ou com uma chapa soldada no apoio. É rótula: a ponta da barra
+    precisa estar com o momento liberado. Viga apoiada em viga recebe o recorte da mesa.
+  - Chapa de topo, com momento: a viga na mesa do pilar, ou as duas vigas na cumeeira. Confere a chapa e os
+    parafusos com o efeito de alavanca, as soldas, a mesa e a alma do pilar, com enrijecedor e reforço da alma.
+    Aceita viga inclinada até 30°.
+  - Base de pilar: placa, chumbadores, solda, pressão no concreto, arrancamento do cone e força horizontal (atrito,
+    barra de cisalhamento ou chumbadores). Rotulada, com os chumbadores entre as mesas, ou engastada, com eles fora.
+  - Emenda de viga com chapas nas mesas e na alma.
+  - Nó com chapa gusset: as diagonais em cantoneira ou U que chegam ao nó, num plano só.
+  PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
+  FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos. Nas terças
+  o programa já desmarca; nas outras, a caixa fica na janela.
+  Onde aparecem: vista 3D com a seção real (clique leva ao nó), pranchas em DXF e PDF, memorial, CSV,
+  Quantitativo (parafusos por unidade, chapas e solda em kg) e "O que falta".
+  - Não há preço de referência para parafuso, chapa e solda: digite os seus em Preços.
+  - Mudou a carga ou o perfil: calcule (F5), e as ligações são conferidas de novo com as mesmas medidas.
+  - O quantitativo conta as barras de nó a nó. Nas ligações em que o pilar precisa passar do nó, a janela diz quanto.
+  LIMITES. Ligação não muda os esforços: a chapa de topo conta como rígida e a ligação pela alma como rótula.
+  Não entram: parafuso em ligação por atrito, base com momento nos dois eixos, flexão da parede de tubo onde o gusset
+  é soldado, chapa de topo na alma do pilar, mísula, solda de campo, fadiga e o chumbador perto da borda do bloco para
+  a força horizontal. A sapata embaixo é conferida à parte, na janela das sapatas.
 
 MUROS DE ARRIMO, RESERVATÓRIOS E CONSOLOS (Ctrl+U)
   Uma janela com três abas. À esquerda os dados, à direita a lista das peças, o desenho
@@ -1428,7 +1462,7 @@ LIMITES DESTA VERSÃO
   reservatórios de seção retangular e consolos curtos. Não entram: deformação por cortante, rótulas plásticas,
   empenamento na torção e sismo. Molas
   são só de rotação, lineares.
-  Verificações normativas: detalhamento de vigas e pilares, cálculo das lajes e barras de aço (sem as ligações),
+  Verificações normativas: detalhamento de vigas e pilares, cálculo das lajes, barras de aço e ligações metálicas,
   com os limites descritos acima. Confira os resultados antes de usá-los em um
   projeto real.
 

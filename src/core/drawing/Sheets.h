@@ -1,6 +1,7 @@
 #pragma once
 #include "core/concrete/Schedule.h"
 #include "core/drawing/Drawing.h"
+#include "core/joints/JointDesign.h"
 
 #include <array>
 #include <map>
@@ -20,6 +21,7 @@ struct SheetData {
     const std::map<int, foundations::FootingDesign>* footings = nullptr;
     const std::vector<stairs::StairDesign>* stairs = nullptr;
     const std::vector<works::WorkDesign>* works = nullptr;  // muros, reservatórios e consolos
+    const std::vector<joints::JointDesign>* joints = nullptr;  // ligações metálicas
     const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
     // Força normal de serviço no pé de cada pilar, por nó: a maior e a menor (N), para a locação.
     const std::map<int, std::array<double, 2>>* feet = nullptr;

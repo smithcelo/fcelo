@@ -124,7 +124,7 @@ int Document::adoptSection(model::StructuralModel& m, int id) {
 }
 
 void Document::discardResults() {
-    footingDesigns_.reset(), steelDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
     if (!results_ && !overload_ && !spatial_ && !vibration_) return;
     shown_ = kCharacteristic;
     combined_.reset();
@@ -611,6 +611,99 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
     return out;
 }
 
+const joints::Ends& Document::jointEnds() const {
+    if (!jointEnds_) {
+        const auto& m = project_.model;
+        jointEnds_ = steelBlocked().empty() ? withSteelCases(results_, spatial_, combined_ ? &*combined_ : nullptr, false, [&](const auto& cases, const metal::Settings&) { return joints::Ends(m, cases); })
+                                            : joints::Ends(m, std::vector<concrete::LoadCase<solver::Results>>{});
+    }
+    return *jointEnds_;
+}
+
+const std::vector<joints::JointDesign>& Document::jointDesigns() const {
+    if (!jointDesigns_) {
+        jointDesigns_.emplace();
+        if (!project_.model.joints().empty() && steelBlocked().empty()) *jointDesigns_ = joints::designJoints(project_.model, jointEnds());
+    }
+    return *jointDesigns_;
+}
+
+joints::JointDesign Document::tryJoint(const model::Joint& joint) const { return joints::designJoint(project_.model, joint, jointEnds()); }
+bool Document::suggestJoint(model::Joint& joint, bool keepBolt) const { return joints::suggestJoint(project_.model, joint, jointEnds(), keepBolt); }
+
+bool Document::putJoint(const model::Joint& joint, int* created) {
+    auto next = project_.model;
+    if (const auto error = next.putJoint(joint, created)) return refuse(*error);
+    return commit(next, joint.id ? tr("Alterar ligação") : tr("Criar ligação"));
+}
+
+bool Document::putJoints(const model::StructuralModel& changed) {
+    auto next = project_.model;
+    for (const auto& [id, joint] : changed.joints())
+        if (const auto error = next.putJoint(joint)) return refuse(*error);
+    return commit(next, tr("Alterar ligações"));
+}
+
+bool Document::removeJoints(const QSet<int>& ids) {
+    auto next = project_.model;
+    for (int id : ids) next.removeJoint(id);
+    return commit(next, tr("Excluir ligação"));
+}
+
+int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, int)>& progress) {
+    if (!solved() && !analyze()) return 0;
+    if (const auto blocked = steelBlocked(); !blocked.empty()) return refuse(blocked), 0;
+    const auto& m = project_.model;
+    auto wanted = joints::proposeJoints(m);
+    if (!bars.isEmpty())
+        std::erase_if(wanted, [&](const model::Joint& j) {
+            if (j.bar) return !bars.contains(j.bar);
+            const auto here = m.elementsOf(j.node);
+            return std::none_of(here.begin(), here.end(), [&](int id) { return bars.contains(id); });
+        });
+    if (wanted.empty()) return refuse("Não há ponta de barra de aço sem ligação que o programa saiba ligar."), 0;
+    // Iguais: mesmo tipo, mesmo perfil e as mesmas peças em volta.
+    std::map<std::string, std::vector<std::size_t>> alike;
+    std::vector<double> cost(wanted.size());
+    std::vector<bool> found(wanted.size());
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+        if (progress && !progress(static_cast<int>(i), static_cast<int>(wanted.size()))) return 0;
+        auto& j = wanted[i];
+        // Sem perfil que atenda, entra assim mesmo, para aparecer como pendência.
+        found[i] = suggestJoint(j);
+        const auto d = tryJoint(j);
+        cost[i] = d.mass + d.bolts;
+        std::vector<int> around;
+        for (int id : m.elementsOf(j.node)) around.push_back(m.elements().at(id).section * 4 + (m.vertical(id) ? 1 : m.level(id) ? 2 : 3));
+        std::sort(around.begin(), around.end());
+        around.erase(std::unique(around.begin(), around.end()), around.end());
+        std::string key = std::to_string(static_cast<int>(j.kind)) + "/" + (j.bar ? std::to_string(m.elements().at(j.bar).section) : std::string("-"));
+        for (int id : around) key += "," + std::to_string(id);
+        alike[key].push_back(i);
+    }
+    for (auto& [key, group] : alike) {
+        std::stable_sort(group.begin(), group.end(), [&](std::size_t a, std::size_t b) { return cost[a] < cost[b]; });
+        // A mais leve que atende em todas do grupo.
+        for (std::size_t candidate : group) {
+            if (!found[candidate]) continue;
+            const auto with = [&](std::size_t i) {
+                auto j = wanted[candidate];
+                j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
+                return j;
+            };
+            if (!std::all_of(group.begin(), group.end(), [&](std::size_t i) { return !found[i] || joints::designJoint(m, with(i), jointEnds(), true).ok(); })) continue;
+            std::vector<model::Joint> same;
+            for (std::size_t i : group) same.push_back(found[i] ? with(i) : wanted[i]);
+            for (std::size_t k = 0; k < group.size(); ++k) wanted[group[k]] = same[k];
+            break;
+        }
+    }
+    auto next = m;
+    int made = 0;
+    for (const auto& j : wanted) made += !next.putJoint(j);
+    return commit(next, tr("Criar ligações")) ? made : 0;
+}
+
 bool Document::applySteel(const SteelSizing& sizing) {
     if (!(sizing.from == project_.model)) return refuse("O projeto mudou depois da sugestão: peça de novo.");
     return commit(sizing.to, tr("Aplicar perfis de aço"), true) && analyze();
@@ -706,7 +799,7 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
 
 bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
     solver::Analysis analysis;
-    footingDesigns_.reset(), steelDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
     shown_ = kCharacteristic;
     combined_.reset();
     if (project_.analysis.combinations.enabled) {
@@ -1607,7 +1700,7 @@ std::map<int, std::array<double, 2>> Document::columnFeet() const {
 
 concrete::Takeoff Document::takeoff() const {
     return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns(),
-                             project_.purchase.stock, workDesigns());
+                             project_.purchase.stock, workDesigns(), jointDesigns());
 }
 
 const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {
@@ -2008,13 +2101,14 @@ void Document::restore(const model::StructuralModel& m) {
     const bool sameAnalysis = sameBeds && project_.model.sameAnalysis(m);
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     const bool sameWorks = project_.model.works() == m.works();
+    const bool sameJoints = project_.model.joints() == m.joints();
     const bool sameSteel = project_.model.elements().size() == m.elements().size() &&
                            std::all_of(m.elements().begin(), m.elements().end(), [&](const auto& e) {
                                const auto old = project_.model.elements().find(e.first);
                                return old != project_.model.elements().end() && old->second.steel == e.second.steel;
                            });
     project_.model = m;
-    footingDesigns_.reset(), steelDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
     shownNodes_.reset(), hidden_.reset(), views_.reset(), lines_.reset(), positions_.reset();
     // Um conjunto que deixou de existir não pode continuar escondendo, nem deixar a tela vazia.
     if (hidingAny()) {
@@ -2038,7 +2132,7 @@ void Document::restore(const model::StructuralModel& m) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
         emit changed();
-        if ((!sameFootings || !sameWorks || !sameSteel) && solved()) emit resultsChanged();
+        if ((!sameFootings || !sameWorks || !sameSteel || !sameJoints) && solved()) emit resultsChanged();
         emit selectionChanged();
         return;
     }

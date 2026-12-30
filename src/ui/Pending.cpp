@@ -157,6 +157,12 @@ std::vector<Pending> pendingItems(const Document& document) {
         const auto material = m.materials().find(m.elements().at(element).material);
         return material != m.materials().end() && model::looksConcrete(material->second);
     };
+    for (const auto& d : document.jointDesigns())
+        for (const auto* list : {&d.errors, &d.failures})
+            for (const auto& f : *list) {
+                const auto [problem, advice] = splitAdvice(text(f));
+                add(Level::Fails, text(d.name) + (d.place.empty() ? QString() : " (" + text(d.place) + ")"), problem, advice.isEmpty() ? "Peça outra medida em Ligações > Sugerir medidas, ou troque o tipo." : advice, Target::Joints, {d.id});
+            }
     const auto& steel = document.steelDesigns();
     if (const auto& c = document.analysisOptions().combinations; !steel.empty() && c.enabled && c.gammaQ < 1.5 - 1e-9)
         add(Level::Attention, "Barras de aço", QString("As combinações multiplicam as cargas acidentais por %1; para barras de aço, a NBR 8800 usa 1,5.").arg(number(c.gammaQ, 2)),

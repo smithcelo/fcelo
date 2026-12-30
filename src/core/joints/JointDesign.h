@@ -1,0 +1,128 @@
+#pragma once
+#include "core/concrete/Params.h"
+#include "core/joints/Joint.h"
+#include "core/joints/Parts.h"
+#include "core/model/StructuralModel.h"
+#include "core/results/Results.h"
+#include "core/results/Results3d.h"
+#include "core/steel/Strength.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+// Cálculo das ligações com os esforços das combinações, vistas para o desenho e peças para o quantitativo e o 3D.
+namespace viga::joints {
+
+// Esforços na ponta da barra, no nó: n > 0 traciona; m > 0 traciona a face de baixo (a do lado −y local).
+struct End {
+    std::string name;  // combinação
+    double n = 0, vy = 0, vz = 0, t = 0, my = 0, mz = 0;
+};
+
+struct Check {
+    enum class Unit { Force, Moment, Length, Plain };
+    std::string name;
+    double demand = 0, capacity = 0;
+    Unit unit = Unit::Force;
+    double ratio = 0;
+    std::string where;      // combinação
+    bool ok() const { return ratio <= 1 + 1e-6; }
+};
+struct Fact {
+    std::string name, value;
+};
+
+// Vista para o desenho, em metros.
+struct View {
+    enum class Ink { Profile, Plate, Weld, Hidden, Axis };
+    struct Line {
+        Ink ink = Ink::Plate;
+        std::vector<Spot> points;
+        bool closed = true;
+    };
+    struct Dot {
+        Spot at;
+        double diameter = 0;
+        bool filled = false;
+    };
+    struct Size {
+        Spot a, b;
+        std::string text;
+        double side = 1;
+    };
+    struct Label {
+        Spot from, to;      // seta do texto (to) até a peça (from)
+        std::string text;
+    };
+    std::string title;
+    std::vector<Line> lines;
+    std::vector<Dot> dots;
+    std::vector<Size> sizes;
+    std::vector<Label> labels;
+};
+
+// Peça de comprar ou cortar.
+struct Part {
+    enum class Kind { Plate, Angle, Bolt, Anchor, Weld } kind = Kind::Plate;
+    std::string name, material;
+    double quantity = 0;    // un; m na solda
+    double mass = 0;        // kg, total
+    int position = 0;       // número no desenho
+};
+
+// Prisma no espaço, para o 3D: contorno convexo e o vetor da espessura.
+struct Block {
+    std::vector<model::Point3> outline;
+    model::Point3 depth;
+};
+
+struct JointDesign {
+    int id = 0;
+    model::JointKind kind = model::JointKind::Tab;
+    std::string name, place;  // "LG1", "V1 no pilar P1"
+    std::vector<int> bars;    // as que ela liga
+    std::vector<std::string> errors, failures, notes;
+    std::vector<Check> checks;  // da mais solicitada à menos
+    std::vector<Fact> facts;
+    std::vector<View> views;
+    std::vector<Part> parts;
+    std::vector<Block> blocks;
+    double ratio = 0, mass = 0;
+    int bolts = 0;
+    bool quick = false;       // só as contas, sem desenho nem 3D (nas tentativas da sugestão)
+    bool ok() const { return errors.empty() && failures.empty(); }
+};
+
+const char* kindName(model::JointKind kind);   // "Chapa de topo"
+
+// Esforços de todas as combinações, já lidos nas pontas das barras de aço. Guardados porque a sugestão os usa muitas vezes.
+class Ends {
+public:
+    template <class R>
+    Ends(const model::StructuralModel& m, const std::vector<concrete::LoadCase<R>>& cases);
+    // Uma por combinação, sempre na mesma ordem.
+    const std::vector<End>& at(int bar, int node) const;
+
+private:
+    std::map<std::pair<int, int>, std::vector<End>> ends_;
+};
+
+JointDesign designJoint(const model::StructuralModel& m, const model::Joint& joint, const Ends& ends, bool quick = false);
+std::vector<JointDesign> designJoints(const model::StructuralModel& m, const Ends& ends);
+
+// As medidas mais leves que atendem, mantendo o tipo, o aço e o parafuso (se keepBolt). Falso se nenhuma atende: fica a que chega mais perto.
+bool suggestJoint(const model::StructuralModel& m, model::Joint& joint, const Ends& ends, bool keepBolt = false);
+// Uma ligação para cada ponta de barra de aço ainda sem ligação, do tipo que combina com as rótulas e engastes do modelo.
+std::vector<model::Joint> proposeJoints(const model::StructuralModel& m);
+
+// Placa de base pelo diagrama retangular (Fisher e Kloiber), numa direção. n > 0 comprime.
+struct Bearing {
+    double excentricity = 0, critical = 0, length = 0;  // e, e crítica e comprimento comprimido
+    double tension = 0;     // nos chumbadores de um lado
+    double pressure = 0;    // no concreto
+    bool fits = true;       // falso: a placa é pequena para o concreto
+};
+Bearing bearingOf(double n, double m, double length, double width, double arm, double limit);
+double concreteLimit(double fck, double plate, double block);  // com a ajuda do confinamento
+}

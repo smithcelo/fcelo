@@ -1,4 +1,5 @@
 #pragma once
+#include "core/joints/JointDesign.h"
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/concrete/Schedule.h"
@@ -48,6 +49,8 @@ struct ProfileUse {
 
 struct Takeoff {
     std::vector<ProfileUse> profiles;    // da maior massa à menor
+    std::vector<Supply> connections;     // parafusos, chapas, chumbadores e solda das ligações
+    std::vector<std::string> jointsFailing;
     std::vector<MaterialVolume> materials;
     double volume = 0;
     std::vector<Piece> pieces;           // a relação de aço, peça por peça
@@ -77,5 +80,5 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
                 const std::vector<slabs::SlabDesign>& floors = {},
                 const std::map<int, foundations::FootingDesign>& footings = {},
                 const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength,
-                const std::vector<works::WorkDesign>& works = {});
+                const std::vector<works::WorkDesign>& works = {}, const std::vector<joints::JointDesign>& joints = {});
 }

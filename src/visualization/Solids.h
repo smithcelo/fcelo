@@ -1,4 +1,5 @@
 #pragma once
+#include "core/joints/JointDesign.h"
 #include "core/model/StructuralModel.h"
 #include "core/sections/Shapes.h"
 #include "core/stairs/Stairs.h"
@@ -13,7 +14,7 @@
 // (o que está na frente cobre o que está atrás, também onde as peças se atravessam).
 namespace viga::view {
 
-enum class SolidKind { Column, Beam, Slab, Footing, Stair, Work };
+enum class SolidKind { Column, Beam, Slab, Footing, Stair, Work, Joint };
 
 // Uma peça desenhada: o que o clique devolve.
 struct SolidItem {
@@ -67,6 +68,7 @@ std::vector<FootingPart> footingParts(const model::StructuralModel& m, const mod
 Solid footingSolid(const model::StructuralModel& m, int id);
 // Muro, reservatório ou consolo, na posição dele.
 Solid workSolid(const model::StructuralModel& m, const model::Work& work);
+Solid jointSolid(const joints::JointDesign& design);  // chapas e parafusos
 Solid stairSolid(int id, const stairs::Layout& layout, double thickness);
 
 // Imagem dos volumes, em pixels.

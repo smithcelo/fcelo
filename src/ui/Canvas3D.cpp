@@ -878,6 +878,7 @@ bool Canvas3D::pickPanel(QPointF screen, bool additive) {
         // A peça que aparece no ponto, e não a que está atrás dela.
         if (solid->kind == view::SolidKind::Footing) document_->selectFootings(toggled(document_->selectedFootings(), solid->id));
         else if (solid->kind == view::SolidKind::Work) document_->selectWorks(toggled(document_->selectedWorks(), solid->id));
+        else if (solid->kind == view::SolidKind::Joint) document_->select({document_->model().joints().at(solid->id).node}, {});
         else if (solid->kind == view::SolidKind::Stair) document_->selectStairs(toggled(document_->selectedStairs(), solid->id));
         else document_->selectSlabs(toggled(document_->selectedSlabs(), solid->id));
         return true;
@@ -1609,6 +1610,13 @@ void Canvas3D::drawSolids(QPainter& p) const {
                                            stair.thickness));
             all.back().colour = shade(document_->selectedStairs().contains(d.id) ? kSelected
                                       : showAlerts_ && !d.ok() ? QColor(222, 120, 108) : QColor(219, 200, 160));
+        }
+    if (solids_ & (SolidBeams | SolidColumns))
+        for (const auto& d : document_->jointDesigns()) {
+            const auto& joint = m.joints().at(d.id);
+            if (!inView(joint.node) || std::none_of(d.bars.begin(), d.bars.end(), [&](int id) { return visibleElement(id); })) continue;
+            all.push_back(view::jointSolid(d));
+            all.back().colour = shade(showAlerts_ && !d.ok() ? QColor(222, 120, 108) : QColor(226, 178, 92));
         }
     if ((solids_ & SolidWorks) && show_ == Show::All)
         for (const auto& d : document_->workDesigns()) {

@@ -61,6 +61,10 @@ QString workReportHtml(const works::WorkDesign& design);
 QStringList steelCells(const metal::MemberDesign& design);  // barra, perfil, comprimento, uso, o que manda, massa e situação
 QString steelHtml(const std::vector<metal::MemberDesign>& designs);
 QString steelReportHtml(const metal::MemberDesign& design);
+// Ligações metálicas.
+QStringList jointCells(const joints::JointDesign& design);  // nome, tipo, onde, uso, peças e situação
+QString jointsHtml(const std::vector<joints::JointDesign>& designs);
+QString jointReportHtml(const joints::JointDesign& design);
 QStringList workCells(const model::StructuralModel& model, const works::WorkDesign& design);
 QStringList stairCells(const model::StructuralModel& model, const stairs::StairDesign& design);
 // Aba de quantitativo: volume por material, aço por bitola, preços e custo. links: com os

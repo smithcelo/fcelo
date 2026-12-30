@@ -13,9 +13,9 @@
 // alvenaria das paredes lançadas pelo programa. Unidades SI; massa em kg.
 namespace viga::concrete {
 
-enum class BillPart { Slabs, Beams, Columns, Foundations, Stairs, Works, Walls };
+enum class BillPart { Slabs, Beams, Columns, Foundations, Stairs, Works, Walls, Joints };
 enum class BillKind { Concrete, Steel, Masonry, Form, Other };
-inline constexpr int kBillParts = 7, kBillKinds = 5;
+inline constexpr int kBillParts = 8, kBillKinds = 5;
 const char* billPartName(BillPart p);
 const char* billKindName(BillKind k);
 

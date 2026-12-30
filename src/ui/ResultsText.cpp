@@ -845,6 +845,60 @@ QString steelReportHtml(const metal::MemberDesign& d) {
     return out;
 }
 
+QStringList jointCells(const joints::JointDesign& d) {
+    const auto text = [](const std::string& s) { return QString::fromStdString(s); };
+    return {text(d.name), joints::kindName(d.kind), d.place.empty() ? QString("—") : text(d.place), !d.errors.empty() ? QString("—") : d.ratio > 100 ? QString("> 100 vezes") : places(d.ratio * 100, 0) + "%",
+            d.errors.empty() ? QString("%1 paraf., %2 kg").arg(d.bolts).arg(places(d.mass, 1)) : QString("—"),
+            d.ok() ? QString("atende") : "não atende: " + text(d.errors.empty() ? d.failures.front() : d.errors.front())};
+}
+
+QString jointsHtml(const std::vector<joints::JointDesign>& designs) {
+    if (designs.empty()) return {};
+    QString out = "<h3>Ligações metálicas</h3><table cellspacing='0'>" + row({"Ligação", "Tipo", "Onde", "Uso", "Peças", "Situação"}, "th");
+    for (const auto& d : designs) {
+        auto cells = jointCells(d);
+        cells.last() = d.ok() ? "<span style='color:#288c46'>atende</span>" : "<b style='color:#c81e1e'>" + cells.last().toHtmlEscaped() + "</b>";
+        out += row(cells);
+    }
+    return out + "</table>";
+}
+
+QString jointReportHtml(const joints::JointDesign& d) {
+    const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+    QString out = "<p><b>" + text(d.name) + "</b> — " + QString(joints::kindName(d.kind)).toLower() + (d.place.empty() ? QString() : ", " + text(d.place)) + ".</p>";
+    for (const auto* list : {&d.errors, &d.failures})
+        for (const auto& f : *list) out += "<p><b style='color:#c81e1e'>" + text(f) + "</b></p>";
+    if (!d.errors.empty()) return out;
+    if (!d.facts.empty()) {
+        QStringList facts;
+        for (const auto& f : d.facts) facts << text(f.name) + ": " + text(f.value);
+        out += "<p>" + facts.join("; ") + ".</p>";
+    }
+    const auto shown = [](const joints::Check& c, double v) {
+        switch (c.unit) {
+        case joints::Check::Unit::Force: return places(v / 1000, c.name.ends_with("(por mm)") ? 2 : 1) + " kN";
+        case joints::Check::Unit::Moment: return places(v / 1000, 1) + " kN·m";
+        case joints::Check::Unit::Length: return places(v * 1000, 1) + " mm";
+        case joints::Check::Unit::Plain: break;
+        }
+        return places(v, 2);
+    };
+    if (!d.checks.empty()) {
+        out += "<table cellspacing='0'>" + row({"Verificação", "Esforço de cálculo", "Resistência ou medida", "Uso", "Combinação"}, "th");
+        for (const auto& c : d.checks)
+            out += row({text(c.name), shown(c, c.demand), shown(c, c.capacity), (c.ok() ? "<span style='color:#288c46'>" : "<b style='color:#c81e1e'>") + (c.ratio > 100 ? QString("> 100 vezes") : places(c.ratio * 100, 0) + "%") + (c.ok() ? "</span>" : "</b>"), c.where.empty() ? QString("—") : text(c.where)});
+        out += "</table>";
+    }
+    if (!d.parts.empty()) {
+        out += "<table cellspacing='0'>" + row({"Nº", "Peça", "Material", "Quantidade", "Massa (kg)"}, "th");
+        for (const auto& p : d.parts)
+            out += row({QString::number(p.position), text(p.name), text(p.material), p.kind == joints::Part::Kind::Weld ? places(p.quantity, 2) + " m" : places(p.quantity, 0), places(p.mass, 1)});
+        out += "</table>";
+    }
+    for (const auto& n : d.notes) out += "<p><i>" + text(n) + "</i></p>";
+    return out;
+}
+
 QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs::StairDesign>& designs,
                    const std::vector<stairs::ElevatorCheck>& elevators) {
     QString out;
@@ -1417,7 +1471,18 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
         double mass = 0;
         for (const auto& p : t.profiles)
             mass += p.mass, out += row({QString::fromStdString(p.name).toHtmlEscaped(), QString::fromStdString(p.material).toHtmlEscaped(), QString::number(p.bars), fixed(p.length, 1), fixed(p.length > 0 ? p.mass / p.length : 0, 1), fixed(p.mass, 1)});
-        out += row({"<b>Total</b>", "", "", "", "", "<b>" + fixed(mass, 1) + "</b>"}) + "</table><p><i>Comprimento entre nós, sem chapas de ligação, parafusos nem perdas de corte. O preço é o do material, por quilo, e já está na primeira tabela.</i></p>";
+        out += row({"<b>Total</b>", "", "", "", "", "<b>" + fixed(mass, 1) + "</b>"}) + "</table><p><i>Comprimento entre nós, sem as ligações nem perdas de corte. O preço é o do material, por quilo, e já está na primeira tabela.</i></p>";
+    }
+    if (!t.connections.empty()) {
+        out += "<h3>Ligações metálicas</h3><table cellspacing='0'>" + row({"Item", "Quantidade", "Massa (kg)", "Preço (R$)", "Custo (R$)"}, "th");
+        for (const auto& item : t.connections)
+            out += row({QString::fromStdString(item.name).toHtmlEscaped(), fixed(item.quantity, item.unit == "un" ? 0 : 1) + " " + QString::fromStdString(item.unit), fixed(item.mass, 1), price(purchase.materials, item.name, item.unit == "un" ? " /un" : " /kg"), priced(concrete::supplyCost(item, purchase))});
+        out += "</table>";
+    }
+    if (!t.jointsFailing.empty()) {
+        QStringList list;
+        for (const auto& name : t.jointsFailing) list << QString::fromStdString(name);
+        out += "<p><b style='color:#c81e1e'>Ligações que não atendem, não somadas: " + list.join(", ") + ".</b></p>";
     }
     out += "<h3>Aço das armaduras, por bitola</h3>";
     if (t.steel.empty()) {

@@ -1,0 +1,1549 @@
+#include "core/joints/JointDesign.h"
+
+#include "core/materials/Material.h"
+#include "core/solver/Spatial.h"
+#include "core/steel/Member.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <numbers>
+#include <set>
+
+namespace viga::joints {
+namespace {
+using metal::Family;
+using metal::kGammaRupture;
+using metal::kGammaYield;
+using metal::kModulus;
+using metal::Profile;
+using model::Joint;
+using model::JointKind;
+using model::Point3;
+using model::StructuralModel;
+
+constexpr double kGap = 0.012;          // folga entre a ponta da viga e o apoio
+constexpr double kLeast = 45e3;         // força mínima de cálculo
+constexpr double kGrout = 0.025;        // argamassa sob a placa
+constexpr double kConcrete = 1.4 * 1.4; // γc γn do concreto sob a placa
+constexpr double kFriction = 0.7 * 0.55;
+
+Point3 minus(const Point3& a, const Point3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+double dot(const Point3& a, const Point3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Point3 cross(const Point3& a, const Point3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+Point3 times(const Point3& a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+Point3 plus(const Point3& a, const Point3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+
+std::string decimal(double v, int places) {
+    char text[64];
+    std::snprintf(text, sizeof text, "%.*f", places, v);
+    std::string out = text;
+    std::replace(out.begin(), out.end(), '.', ',');
+    return out;
+}
+std::string millimetres(double v) {
+    const auto text = decimal(v * 1000, 1);
+    return text.ends_with(",0") ? text.substr(0, text.size() - 2) : text;
+}
+std::string mm(double v) { return millimetres(v) + " mm"; }
+std::string kn(double v) { return decimal(v / 1000, 1) + " kN"; }
+
+// Barra que chega ao nó, com o que o cálculo precisa dela.
+struct Bar {
+    int id = 0;
+    Profile p;
+    double fy = 0, fu = 0, k = 0;   // k: da face da mesa ao fim do raio (ou da solda)
+    std::string name, section;
+    Point3 out;                      // do nó para dentro da barra
+    solver::LocalAxes axes;
+    bool ends = false;               // o eixo dela termina no nó
+    Web web() const { return {p.d, p.tw, p.tf, k, p.flat, fy}; }
+};
+
+bool barOf(const StructuralModel& m, int id, int node, Bar& out) {
+    if (!m.elements().count(id) || !metal::isSteel(m, id)) return false;
+    const auto& e = m.elements().at(id);
+    const auto& section = m.sections().at(e.section);
+    const auto p = metal::profileOf(section);
+    if (!p) return false;
+    const auto steel = metal::steelOf(m.materials().at(e.material).strengthTension);
+    out.id = id, out.p = *p, out.fy = steel.fy, out.fu = steel.fu;
+    out.k = section.shape == "w" ? p->tf + section.dimensions[4] : p->tf + (p->family == Family::I ? 0.006 : 0);
+    out.name = m.elementName(id), out.section = section.name;
+    out.axes = solver::localAxes(m, id);
+    out.out = e.start == node ? out.axes.x : times(out.axes.x, -1);
+    return true;
+}
+
+// O que se tira de cada combinação, sempre o pior.
+class Sheet {
+public:
+    explicit Sheet(JointDesign& to) : to_(to) {}
+    void check(const std::string& name, double demand, double capacity, const std::string& where = {}, Check::Unit unit = Check::Unit::Force) {
+        demand = std::abs(demand);
+        if (!(demand <= 1e12)) demand = 1e12;  // furos que comem a chapa toda: não há resistência
+        if (demand < 1e-9) return;
+        const double ratio = capacity > 0 ? demand / capacity : 1e9;
+        for (auto& c : to_.checks)
+            if (c.name == name) {
+                if (ratio > c.ratio) c = {name, demand, capacity, unit, ratio, where};
+                return;
+            }
+        to_.checks.push_back({name, demand, capacity, unit, ratio, where});
+    }
+    // Medida mínima ou máxima: entra só se não atender.
+    void size(const std::string& name, double value, double limit, bool atLeast) {
+        if (atLeast ? value >= limit - 1e-6 : value <= limit + 1e-6) return;
+        const std::string text = name + ": " + mm(value) + (atLeast ? ", e o mínimo é " : ", e o máximo é ") + mm(limit) + ".";
+        if (std::find(to_.failures.begin(), to_.failures.end(), text) == to_.failures.end()) to_.failures.push_back(text);
+    }
+    void fact(const std::string& name, const std::string& value) { to_.facts.push_back({name, value}); }
+    void close() {
+        std::stable_sort(to_.checks.begin(), to_.checks.end(), [](const Check& a, const Check& b) { return a.ratio > b.ratio; });
+        if (!to_.checks.empty()) to_.ratio = to_.checks.front().ratio;
+        for (const auto& c : to_.checks)
+            if (!c.ok()) to_.failures.push_back(c.name + ": " + (c.ratio > 100 ? "muito acima do limite" : "usa " + decimal(c.ratio * 100, 0) + "% do que resiste") + ".");
+        for (const auto& p : to_.parts) to_.mass += p.mass;
+    }
+
+private:
+    JointDesign& to_;
+};
+
+struct Fastener {
+    BoltGrade grade;
+    double d = 0, shear = 0, pull = 0;
+    std::string text;
+};
+Fastener fastenerOf(const Joint& j) {
+    const auto& g = boltGrades()[static_cast<std::size_t>(j.grade)];
+    const auto& s = boltSizes()[static_cast<std::size_t>(j.size)];
+    return {g, s.diameter, boltShear(g, s.diameter), boltTension(g, s.diameter), s.name + " " + g.name};
+}
+
+double plateMass(double a, double b, double t) { return 7850 * a * b * t; }
+std::string plateName(double a, double b, double t) { return "Chapa " + millimetres(t) + " × " + millimetres(std::round(a * 1000) / 1000) + " × " + millimetres(std::round(b * 1000) / 1000); }
+
+// Sistema no espaço de uma ligação de ponta de viga: x sai do apoio, y é a altura e z a largura dela.
+struct Frame {
+    Point3 at, x, y, z;
+    Point3 point(double a, double b, double c) const { return plus(at, plus(times(x, a), plus(times(y, b), times(z, c)))); }
+    void box(std::vector<Block>& to, double x0, double x1, double y0, double y1, double z0, double z1) const {
+        to.push_back({{point(x0, y0, z0), point(x1, y0, z0), point(x1, y1, z0), point(x0, y1, z0)}, times(z, z1 - z0)});
+    }
+    // Cabeça sextavada; axis: 0 = x, 1 = y, 2 = z.
+    void bolt(std::vector<Block>& to, double a, double b, double c, double d, int axis, double from, double until) const {
+        Block block;
+        const double r = 0.87 * d;
+        for (int i = 0; i < 6; ++i) {
+            const double u = r * std::cos(i * std::numbers::pi / 3), v = r * std::sin(i * std::numbers::pi / 3);
+            block.outline.push_back(axis == 0 ? point(from, b + u, c + v) : axis == 1 ? point(a + u, from, c + v) : point(a + u, b + v, from));
+        }
+        block.depth = times(axis == 0 ? x : axis == 1 ? y : z, until - from);
+        to.push_back(std::move(block));
+    }
+};
+
+View::Line rectangle(View::Ink ink, double x0, double x1, double y0, double y1) { return {ink, {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, true}; }
+View::Line stroke(View::Ink ink, Spot a, Spot b) { return {ink, {a, b}, false}; }
+
+// Texto da cota entre n parafusos: "2 × 75", ou só "75" quando há um espaço.
+std::string pitches(int n, double pitch) { return (n > 2 ? std::to_string(n - 1) + " × " : std::string()) + millimetres(pitch); }
+
+// Contorno de um I em corte, com o centro em (x, y): altura na vertical (ou deitado).
+void profileCut(View& v, const Profile& p, double x, double y, bool lying, View::Ink ink = View::Ink::Profile) {
+    std::vector<Spot> points;
+    const double h = p.d / 2, b = p.bf / 2, w = p.tw / 2, f = h - p.tf;
+    if (p.family == Family::I) points = {{-b, -h}, {b, -h}, {b, -f}, {w, -f}, {w, f}, {b, f}, {b, h}, {-b, h}, {-b, f}, {-w, f}, {-w, -f}, {-b, -f}};
+    else if (p.family == Family::Channel) points = {{-b, -h}, {b, -h}, {b, -f}, {-b + p.tw, -f}, {-b + p.tw, f}, {b, f}, {b, h}, {-b, h}};
+    else points = {{-b, -h}, {b, -h}, {b, h}, {-b, h}};
+    for (auto& q : points) q = lying ? Spot{x + q.y, y + q.x} : Spot{x + q.x, y + q.y};
+    v.lines.push_back({ink, points, true});
+    if (p.family == Family::Box || p.family == Family::Pipe) {
+        const double t = p.tw;
+        v.lines.push_back(lying ? rectangle(ink, x - h + t, x + h - t, y - b + t, y + b - t) : rectangle(ink, x - b + t, x + b - t, y - h + t, y + h - t));
+    }
+}
+
+// Onde a barra encosta.
+struct Support {
+    enum class Face { Flange, Web, None } face = Face::None;
+    Bar bar;
+    bool column = false;   // de pé; se não, viga
+    bool ends = false;     // o pilar acaba no nó
+    double thickness = 0;  // da parede em que a ligação se prende
+    double reach = 0;      // do nó até a face
+};
+
+std::vector<int> steelAt(const StructuralModel& m, int node) {
+    std::vector<int> out;
+    for (int id : m.elementsOf(node))
+        if (metal::isSteel(m, id)) out.push_back(id);
+    return out;
+}
+
+// Barra do outro lado do nó, na mesma linha.
+int oppositeOf(const StructuralModel& m, const Bar& bar, int node) {
+    for (int id : steelAt(m, node)) {
+        if (id == bar.id) continue;
+        Bar other;
+        if (barOf(m, id, node, other) && dot(other.out, bar.out) < -0.999) return id;
+    }
+    return 0;
+}
+
+Support supportOf(const StructuralModel& m, const Bar& bar, int node) {
+    Support best;
+    double most = -1;
+    std::map<int, int> passing;
+    for (int id : steelAt(m, node)) {
+        if (id == bar.id) continue;
+        Bar other;
+        if (!barOf(m, id, node, other) || std::abs(dot(other.out, bar.out)) > 0.95 || other.p.family == Family::Angle) continue;
+        const bool upright = std::abs(other.axes.x.z) > 0.7;
+        // A terça rotulada que chega ao nó, ou uma viga bem mais baixa, não é apoio.
+        const auto& e = m.elements().at(id);
+        if (!upright && (((e.start == node ? e.releaseStart : e.releaseEnd) & model::kReleaseMoment) || other.p.d < 0.6 * bar.p.d)) continue;
+        const double flange = std::abs(dot(bar.out, other.axes.y)), web = std::abs(dot(bar.out, other.axes.z));
+        // O pilar vem antes; entre vigas, a que passa pelo nó.
+        const double rank = (upright ? 100 : 0) + (oppositeOf(m, other, node) ? 10 : 0) + other.p.d;
+        if (rank <= most || std::max(flange, web) < 0.7) continue;
+        most = rank;
+        best.bar = other, best.column = upright, best.ends = !oppositeOf(m, other, node);
+        const bool closed = other.p.family == Family::Box || other.p.family == Family::Pipe;
+        best.face = flange >= web ? Support::Face::Flange : closed ? Support::Face::Flange : Support::Face::Web;
+        best.thickness = best.face == Support::Face::Flange ? other.p.tf : other.p.tw;
+        best.reach = best.face == Support::Face::Web ? other.p.tw / 2 : flange >= web ? other.p.d / 2 : other.p.bf / 2;
+    }
+    return best;
+}
+
+struct Shear {
+    double demand = 0;
+    std::string where;
+};
+
+// Recorte na ponta da viga que se apoia noutra, com as mesas de cima no mesmo nível.
+struct Cope {
+    double top = 0, bottom = 0, length = 0;
+    explicit operator bool() const { return top > 0 || bottom > 0; }
+};
+Cope copeOf(const Bar& beam, const Support& s) {
+    Cope out;
+    if (s.column || s.face != Support::Face::Web) return out;
+    out.length = std::ceil(((s.bar.p.bf - s.bar.p.tw) / 2 + 0.010 - kGap) * 200) / 200;
+    out.top = std::ceil((s.bar.k + 0.005) * 200) / 200;
+    // A mesa de baixo da que se apoia não pode bater na de baixo da que recebe.
+    const double below = beam.p.d - (s.bar.p.d - s.bar.k - 0.005);
+    if (below > 0) out.bottom = std::ceil(below * 200) / 200;
+    return out;
+}
+
+void outlineBeam(View& v, const Bar& beam, double from, double until, const Cope& cope) {
+    const double h = beam.p.d / 2, tf = beam.p.tf, c = cope ? cope.length : 0;
+    std::vector<Spot> points{{until, -h}, {from + (cope.bottom > 0 ? c : 0), -h}};
+    if (cope.bottom > 0) points.push_back({from + c, -h + cope.bottom}), points.push_back({from, -h + cope.bottom});
+    if (cope.top > 0) points.push_back({from, h - cope.top}), points.push_back({from + c, h - cope.top});
+    points.push_back({from + (cope.top > 0 ? c : 0), h}), points.push_back({until, h});
+    v.lines.push_back({View::Ink::Profile, points, false});
+    v.lines.push_back(stroke(View::Ink::Profile, {from + (cope.top > 0 ? c : 0), h - tf}, {until, h - tf}));
+    v.lines.push_back(stroke(View::Ink::Profile, {from + (cope.bottom > 0 ? c : 0), -h + tf}, {until, -h + tf}));
+}
+
+// Mesa ou alma do apoio, vista de lado, com a face em x = 0.
+void outlineSupport(View& v, const Support& s, double low, double high) {
+    const auto& p = s.bar.p;
+    using Ink = View::Ink;
+    if (!s.column && s.face == Support::Face::Web) {  // viga em corte, com o topo no nível da outra
+        profileCut(v, p, -p.tw / 2, high - p.d / 2, false);
+        return;
+    }
+    const double far = s.face == Support::Face::Web ? -(p.tw + 0.10) : -p.d;
+    v.lines.push_back(stroke(Ink::Profile, {0, low}, {0, high}));
+    v.lines.push_back(stroke(Ink::Profile, {-s.thickness, low}, {-s.thickness, high}));
+    if (s.face == Support::Face::Flange) v.lines.push_back(stroke(Ink::Profile, {far, low}, {far, high})), v.lines.push_back(stroke(Ink::Profile, {far + p.tf, low}, {far + p.tf, high}));
+}
+
+void welds(Sheet& sheet, const char* name, double leg, double thinnest, double edge) {
+    sheet.size(std::string("Solda ") + name + ", perna", leg, minimumLeg(thinnest), true);
+    sheet.size(std::string("Solda ") + name + ", perna", leg, maximumLeg(edge), false);
+}
+
+void spacing(Sheet& sheet, const Joint& j, const Fastener& f, double thinnest, bool several) {
+    if (several) {
+        sheet.size("Distância entre parafusos", j.pitch, minimumPitch(f.d), true);
+        sheet.size("Distância entre parafusos", j.pitch, std::min(24 * thinnest, 0.300), false);
+    }
+    sheet.size("Distância do parafuso à borda", j.edge, minimumEdge(f.d), true);
+    sheet.size("Distância do parafuso à borda", j.edge, std::min(12 * thinnest, 0.150), false);
+}
+
+std::string supportText(const Support& s) {
+    return s.bar.name + (s.column ? (s.face == Support::Face::Flange ? " (mesa do pilar)" : " (alma do pilar)") : s.face == Support::Face::Web ? " (alma da viga)" : " (mesa da viga)");
+}
+
+// ------------------------------------------------------------------ viga pela alma
+void designWeb(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    Bar beam;
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    const auto s = supportOf(m, beam, j.node);
+    if (s.face == Support::Face::None) return out.errors.push_back("Não há outra barra de aço neste nó em que esta se apoie."), void();
+    if (beam.p.family != Family::I && beam.p.family != Family::Channel) return out.errors.push_back("A ligação pela alma serve para perfis I, H, W e U."), void();
+    out.place = beam.name + " em " + supportText(s), out.bars = {beam.id, s.bar.id};
+    const bool cleats = j.kind == JointKind::Cleats;
+    const auto f = fastenerOf(j);
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const int n = j.rows, c = j.columns, sides = cleats ? 2 : 1;
+    const double h = 2 * j.edge + (n - 1) * j.pitch, dh = hole(f.d), dn = netHole(f.d);
+    const double first = cleats ? std::max(j.leg - j.edge - (c - 1) * j.pitch, kGap + minimumEdge(f.d)) : kGap + j.edge;  // da face do apoio à primeira coluna
+    const double wide = cleats ? j.leg : first + (c - 1) * j.pitch + j.edge;
+    const double arm = first + (c - 1) * j.pitch / 2, end = first - kGap;  // end: do furo à ponta da viga
+    const auto cope = copeOf(beam, s);
+    const double usable = cope ? beam.p.d - std::max(cope.top, beam.k) - std::max(cope.bottom, beam.k) : beam.p.d - 2 * beam.k;
+    const double tw = beam.p.tw, clear = std::min({j.pitch - dh, j.edge - dh / 2, end - dh / 2});
+
+    // Medidas.
+    spacing(sheet, j, f, std::min(j.plate, tw), n > 1 || c > 1);
+    sheet.size("Distância do parafuso à ponta da viga", end, minimumEdge(f.d), true);
+    sheet.size("Altura da chapa ou cantoneira", h, usable, false);
+    if (h < 0.5 * beam.p.flat - 1e-6) out.failures.push_back("A chapa ou cantoneira tem " + mm(h) + " de altura; use pelo menos metade da alma (" + mm(beam.p.flat / 2) + ") para a viga não girar em torno do eixo dela.");
+    if (n < 2) out.failures.push_back("Use pelo menos 2 fileiras de parafusos.");
+    if (cleats && c > 1 && j.leg - j.edge - j.pitch < kGap + minimumEdge(f.d)) out.failures.push_back("As duas colunas de parafusos não cabem na aba da cantoneira: use aba maior.");
+    if (cleats && s.face == Support::Face::Flange && s.column && 2 * j.leg + tw > s.bar.p.bf + 1e-6) out.failures.push_back("As cantoneiras (" + mm(2 * j.leg + tw) + ") são mais largas que a mesa do pilar (" + mm(s.bar.p.bf) + ").");
+    if (s.face == Support::Face::Web && s.column) {
+        if (cleats && 2 * j.leg + tw > s.bar.p.flat + 1e-6) out.failures.push_back("As cantoneiras não cabem entre as mesas do pilar.");
+        if (beam.p.bf > s.bar.p.flat) out.failures.push_back("A mesa da viga (" + mm(beam.p.bf) + ") não cabe entre as mesas do pilar (" + mm(s.bar.p.flat) + ").");
+    }
+    if (!cleats) {
+        sheet.size("Espessura da chapa, para a ligação poder girar", j.plate, f.d / 2 + 0.0016, false);
+        welds(sheet, "da chapa no apoio", j.weld, std::min(j.plate, s.thickness), 1);
+        sheet.size("Solda da chapa no apoio, perna", j.weld, 0.625 * j.plate, true);
+    }
+    if (cope.length > 2 * beam.p.d || std::max(cope.top, cope.bottom) > beam.p.d / 2) out.failures.push_back("O recorte na ponta da viga é grande demais para as expressões usadas: reforce a alma ou baixe a viga.");
+
+    std::vector<Spot> bolts;
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < c; ++k) bolts.push_back({k * j.pitch, i * j.pitch});
+    double sum = 0;  // Σy², para a tração nos parafusos do apoio
+    for (int i = 0; i < n; ++i) sum += std::pow((i - (n - 1) / 2.0) * j.pitch, 2);
+    // Do outro lado da mesma alma ou mesa fina pode haver outra viga.
+    const int other = s.face == Support::Face::Web ? oppositeOf(m, beam, j.node) : 0;
+    const auto& mine = ends.at(beam.id, j.node);
+    const auto& theirs = ends.at(other, j.node);
+    const double fw = electrode(j.electrode);
+    double moment = 0, weak = 0, most = 0;
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        const auto& e = mine[i];
+        const double v = std::max(std::abs(e.vy), j.minimum ? kLeast : 0), a = std::abs(e.n);
+        moment = std::max(moment, std::abs(e.mz)), weak = std::max(weak, std::abs(e.my)), most = std::max(most, v);
+        const auto& where = e.name;
+        const double worst = groupForce(bolts, a, v, v * arm);
+        sheet.check("Parafusos na alma da viga, corte", worst, (cleats ? 2 : 1) * f.shear, where);
+        sheet.check("Alma da viga, pressão dos parafusos", worst, bearing(tw, beam.fu, f.d, clear), where);
+        sheet.check(cleats ? "Cantoneiras, pressão dos parafusos" : "Chapa, pressão dos parafusos", worst, sides * bearing(j.plate, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
+        const double gross = h * j.plate * sides, net = (h - n * dn) * j.plate * sides;
+        const char* what = cleats ? "Cantoneiras" : "Chapa";
+        sheet.check(std::string(what) + ", escoamento por corte", v, shearYield(gross, plate.fy), where);
+        sheet.check(std::string(what) + ", ruptura por corte", v, shearRupture(net, plate.fu), where);
+        const double gv = (h - j.edge) * j.plate * sides, nv = gv - (n - 0.5) * dn * j.plate * sides, nt = (j.edge + (c - 1) * j.pitch - (c - 0.5) * dn) * j.plate * sides;
+        sheet.check(std::string(what) + ", rasgamento", v, blockShear(gv, nv, nt, c > 1 ? 0.5 : 1, plate.fy, plate.fu), where);
+        // Flexão até a coluna de parafusos, com o corte.
+        const double plastic = sides * j.plate * h * h / 4 * plate.fy / kGammaYield;
+        double holes = 0;
+        for (int r = 0; r < n; ++r) holes += dn * std::abs((r - (n - 1) / 2.0) * j.pitch);
+        if (n % 2) holes += dn * dn / 4;
+        const double ruptured = sides * j.plate * std::max(h * h / 4 - holes, 0.0) * plate.fu / kGammaRupture;
+        const double bent = v * arm / std::min(plastic, ruptured), cut = v / shearYield(gross, plate.fy), axial = a / tensionYield(gross, plate.fy);
+        sheet.check(std::string(what) + ", flexão com corte", std::hypot(bent + axial, cut), 1, where, Check::Unit::Plain);
+        if (a > 1) {
+            sheet.check("Alma da viga, arrancamento pela força normal", a, blockShear(2 * (end + (c - 1) * j.pitch) * tw, 2 * (end + (c - 1) * j.pitch - (c - 0.5) * dn) * tw, ((n - 1) * j.pitch - (n - 1) * dn) * tw, 1, beam.fy, beam.fu), where);
+            sheet.check(std::string(what) + ", arrancamento pela força normal", a, blockShear(2 * (j.edge + (c - 1) * j.pitch) * j.plate * sides, 2 * (j.edge + (c - 1) * j.pitch - (c - 0.5) * dn) * j.plate * sides, ((n - 1) * j.pitch - (n - 1) * dn) * j.plate * sides, 1, plate.fy, plate.fu), where);
+        }
+        if (cope) {
+            const double left = beam.p.d - cope.top - cope.bottom, reach = cope.length + kGap;
+            sheet.check("Viga recortada, escoamento por corte", v, shearYield(left * tw, beam.fy), where);
+            const double from = beam.p.d / 2 - cope.top - ((n - 1) * j.pitch / 2);  // do recorte ao primeiro furo
+            const double wgv = (from + (n - 1) * j.pitch) * tw;
+            if (cope.top > 0) sheet.check("Viga recortada, rasgamento da alma", v, blockShear(wgv, wgv - (n - 0.5) * dn * tw, (end + (c - 1) * j.pitch - (c - 0.5) * dn) * tw, c > 1 ? 0.5 : 1, beam.fy, beam.fu), where);
+            // Módulo do que sobra: um T (recorte só em cima) ou a alma sozinha.
+            double modulus = tw * left * left / 6, limit = beam.fy;
+            if (cope.bottom <= 0) {
+                const double flange = beam.p.bf * beam.p.tf, stem = (left - beam.p.tf) * tw, y = (flange * beam.p.tf / 2 + stem * (beam.p.tf + (left - beam.p.tf) / 2)) / (flange + stem);
+                const double inertia = beam.p.bf * std::pow(beam.p.tf, 3) / 12 + flange * std::pow(y - beam.p.tf / 2, 2) + tw * std::pow(left - beam.p.tf, 3) / 12 + stem * std::pow(beam.p.tf + (left - beam.p.tf) / 2 - y, 2);
+                modulus = inertia / (left - y);
+                const double ratio = cope.length / left, plateFactor = ratio <= 1 ? 2.2 * std::pow(1 / ratio, 1.65) : 2.2 / ratio, adjust = cope.length / beam.p.d <= 1 ? 2 * cope.length / beam.p.d : 1 + cope.length / beam.p.d;
+                limit = std::min(limit, 0.904 * kModulus * std::pow(tw / left, 2) * adjust * plateFactor);
+            }
+            sheet.check("Viga recortada, flexão", v * reach, modulus * limit / kGammaYield, where, Check::Unit::Moment);
+        }
+        // No apoio.
+        const double joined = v + (other && i < theirs.size() ? std::max(std::abs(theirs[i].vy), j.minimum ? kLeast : 0) : 0);
+        if (cleats) {
+            const double each = v / (2 * n), pull = (sum > 0 ? v * arm * (n - 1) / 2 * j.pitch / (2 * sum) : 1e30) + (e.n > 0 ? e.n / (2 * n) : 0);
+            sheet.check("Parafusos no apoio, corte", each, f.shear, where);
+            sheet.check("Parafusos no apoio, tração", pull, f.pull, where);
+            sheet.check("Parafusos no apoio, corte com tração", std::pow(each / f.shear, 2) + std::pow(pull / f.pull, 2), 1, where, Check::Unit::Plain);
+            const auto lever = prying(pull, f.pull, j.leg - j.edge - j.plate, j.edge, std::min(j.pitch, h / n), f.d, plate.fu);
+            sheet.check("Cantoneira no apoio, espessura com alavanca", lever.needed, j.plate, where, Check::Unit::Length);
+            sheet.check("Apoio, pressão dos parafusos", joined / (2 * n), bearing(s.thickness, s.bar.fu, f.d, j.pitch - dh), where);
+        } else {
+            // Duas linhas de solda na altura da chapa: corte, normal e o momento até o centro dos parafusos.
+            const double leg = j.weld, shear = v / (2 * h), across = 3 * v * arm / (h * h) + a / (2 * h), per = std::hypot(shear, across);
+            sheet.check("Solda da chapa no apoio (por mm)", per / 1000, fillet(leg, fw) / 1000, where);
+            const double around = 0.6 * s.bar.fu * s.thickness / kGammaRupture;
+            sheet.check("Parede do apoio junto à solda (por mm)", per * joined / v / 1000, around / 1000, where);
+        }
+    }
+    if (weak > 1e3) out.notes.push_back("Há momento de " + decimal(weak / 1e3, 1) + " kN·m no eixo fraco nesta ponta: a ligação pela alma não o leva. Libere o momento no modelo ou trave a viga de outro jeito.");
+    const auto& element = m.elements().at(beam.id);
+    const bool released = m.hinges().count(j.node) || ((element.start == j.node ? element.releaseStart : element.releaseEnd) & model::kReleaseMoment);
+    if (!released && moment > 1e3)
+        out.failures.push_back("No modelo esta ponta está engastada, com " + decimal(moment / 1e3, 1) + " kN·m, e a ligação pela alma é rotulada. Libere o momento na ponta da barra ou use chapa de topo.");
+    if (s.bar.p.family == Family::Box || s.bar.p.family == Family::Pipe) {
+        if (cleats) out.errors.push_back("Cantoneiras parafusadas em tubo não são verificadas: não há como apertar por dentro. Use chapa soldada.");
+        else out.notes.push_back("Apoio em tubo: a flexão da parede do tubo sob a chapa não é verificada.");
+    }
+
+    // Peças.
+    const int web = n * c, seat = cleats ? 2 * n : 0;
+    out.bolts = web + seat;
+    out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(web + seat), web * boltMass(f.d, tw + sides * j.plate) + seat * boltMass(f.d, s.thickness + j.plate), 1});
+    if (cleats) out.parts.push_back({Part::Kind::Angle, "Cantoneira L " + millimetres(j.leg) + " × " + millimetres(j.plate) + ", " + mm(h), plate.name, 2, 2 * 7850 * (2 * j.leg - j.plate) * j.plate * h, 2});
+    else {
+        out.parts.push_back({Part::Kind::Plate, plateName(wide, h, j.plate), plate.name, 1, plateMass(wide, h, j.plate), 2});
+        out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", 2 * h, 7850 * 2 * h * j.weld * j.weld / 2, 3});
+    }
+    sheet.fact("Cortante de cálculo", kn(most));
+    sheet.fact("Do apoio ao centro dos parafusos", mm(arm));
+    if (cope) sheet.fact("Recorte na ponta da viga", (cope.top > 0 ? "em cima " + mm(cope.top) : std::string()) + (cope.bottom > 0 ? (cope.top > 0 ? ", " : "") + std::string("embaixo ") + mm(cope.bottom) : std::string()) + ", comprimento " + mm(cope.length));
+
+    if (out.quick) return;
+
+    // Desenho: elevação e corte.
+    using Ink = View::Ink;
+    const double top = beam.p.d / 2, shift = cope ? (cope.bottom - cope.top) / 2 : 0;  // centro da chapa
+    View side{"ELEVAÇÃO", {}, {}, {}, {}};
+    const double low = -std::max(beam.p.d, h) / 2 - 0.08, high = !s.column && s.face == Support::Face::Web ? top : std::max(beam.p.d, h) / 2 + 0.08, far = std::max(wide, cope.length) + 0.18;
+    outlineSupport(side, s, low, high);
+    outlineBeam(side, beam, kGap, far, cope);
+    side.lines.push_back(rectangle(Ink::Plate, 0, wide, shift - h / 2, shift + h / 2));
+    if (cleats) side.lines.push_back(stroke(Ink::Plate, {j.plate, shift - h / 2}, {j.plate, shift + h / 2}));
+    else side.lines.push_back(stroke(Ink::Weld, {0.001, shift - h / 2}, {0.001, shift + h / 2}));
+    for (const auto& b : bolts) side.dots.push_back({{first + b.x, shift - (n - 1) * j.pitch / 2 + b.y}, f.d, false});
+    const double lx = wide + 0.03;
+    side.sizes.push_back({{lx, shift - h / 2}, {lx, shift - h / 2 + j.edge}, millimetres(j.edge), -1});
+    if (n > 1) side.sizes.push_back({{lx, shift - h / 2 + j.edge}, {lx, shift + h / 2 - j.edge}, pitches(n, j.pitch), -1});
+    side.sizes.push_back({{lx, shift + h / 2 - j.edge}, {lx, shift + h / 2}, millimetres(j.edge), -1});
+    side.sizes.push_back({{0, low - 0.015}, {first, low - 0.015}, millimetres(first), -1});
+    if (c > 1) side.sizes.push_back({{first, low - 0.015}, {first + j.pitch, low - 0.015}, millimetres(j.pitch), -1});
+    if (cope.top > 0) side.sizes.push_back({{kGap, top + 0.02}, {kGap + cope.length, top + 0.02}, millimetres(cope.length), 1}), side.sizes.push_back({{far - 0.02, top - cope.top}, {far - 0.02, top}, millimetres(cope.top), 1});
+    side.labels.push_back({{first, shift + (n - 1) * j.pitch / 2}, {far + 0.03, top + 0.03}, "1: " + std::to_string(web) + " paraf. " + f.text});
+    side.labels.push_back({{wide * 0.6, shift - h / 2 + 0.01}, {far + 0.03, low + 0.03}, cleats ? "2: 2 L " + millimetres(j.leg) + " × " + millimetres(j.plate) : "2: ch. " + millimetres(j.plate)});
+    if (!cleats) side.labels.push_back({{0.001, shift}, {far + 0.03, low}, "3: filete " + millimetres(j.weld) + ", 2 lados"});
+    out.views.push_back(side);
+    View front{"VISTA DE FRENTE (corte da viga)", {}, {}, {}, {}};
+    profileCut(front, beam.p, 0, 0, false);
+    if (cleats) {
+        for (double sign : {-1.0, 1.0}) {
+            const double x0 = sign * tw / 2, x1 = sign * (tw / 2 + j.leg);
+            front.lines.push_back(rectangle(Ink::Plate, std::min(x0, x1), std::max(x0, x1), shift - h / 2, shift + h / 2));
+            front.lines.push_back(stroke(Ink::Plate, {x0 + sign * j.plate, shift - h / 2}, {x0 + sign * j.plate, shift + h / 2}));
+            for (int i = 0; i < n; ++i) front.dots.push_back({{sign * (tw / 2 + j.leg - j.edge), shift - (n - 1) * j.pitch / 2 + i * j.pitch}, f.d, true});
+        }
+        const double g = tw + 2 * (j.leg - j.edge);
+        const double under = std::min(-beam.p.d / 2, shift - h / 2) - 0.03;
+        front.sizes.push_back({{-g / 2, under}, {g / 2, under}, millimetres(g), -1});
+        front.labels.push_back({{tw / 2 + j.leg - j.edge, shift + (n - 1) * j.pitch / 2}, {beam.p.bf / 2 + 0.07, top + 0.02}, "1: " + std::to_string(seat) + " paraf. no apoio"});
+    } else front.lines.push_back(rectangle(Ink::Plate, tw / 2, tw / 2 + j.plate, shift - h / 2, shift + h / 2));
+    out.views.push_back(front);
+
+    // No espaço.
+    const Frame at{m.point3d(j.node), beam.out, beam.axes.y, cross(beam.out, beam.axes.y)};
+    const double r = s.reach;
+    if (cleats)
+        for (double sign : {-1.0, 1.0}) {
+            const double z0 = sign * tw / 2, z1 = sign * (tw / 2 + j.plate), z2 = sign * (tw / 2 + j.leg);
+            at.box(out.blocks, r, r + j.leg, shift - h / 2, shift + h / 2, std::min(z0, z1), std::max(z0, z1));
+            at.box(out.blocks, r, r + j.plate, shift - h / 2, shift + h / 2, std::min(z0, z2), std::max(z0, z2));
+            for (int i = 0; i < n; ++i) at.bolt(out.blocks, 0, shift - (n - 1) * j.pitch / 2 + i * j.pitch, sign * (tw / 2 + j.leg - j.edge), f.d, 0, r + j.plate, r + j.plate + 0.6 * f.d);
+        }
+    else at.box(out.blocks, r, r + wide, shift - h / 2, shift + h / 2, tw / 2, tw / 2 + j.plate);
+    for (const auto& b : bolts) at.bolt(out.blocks, r + first + b.x, shift - (n - 1) * j.pitch / 2 + b.y, 0, f.d, 2, -tw / 2 - (cleats ? j.plate : 0) - 0.6 * f.d, tw / 2 + j.plate + 0.6 * f.d);
+}
+// ------------------------------------------------------------------ chapa de topo
+void designEndPlate(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    Bar beam;
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (beam.p.family != Family::I) return out.errors.push_back("A chapa de topo serve para vigas I, H e W."), void();
+    auto s = supportOf(m, beam, j.node);
+    // Cumeeira: duas vigas com as chapas uma contra a outra.
+    Bar facing;
+    bool ridge = false;
+    if (s.face == Support::Face::None)
+        for (int id : steelAt(m, j.node))
+            if (id != beam.id && barOf(m, id, j.node, facing) && facing.p.family == Family::I && dot(facing.out, beam.out) < -0.7) {
+                ridge = true;
+                break;
+            }
+    if (!ridge && s.face == Support::Face::None) return out.errors.push_back("Não há outra barra de aço neste nó em que esta se apoie."), void();
+    if (!ridge && (!s.column || s.face != Support::Face::Flange || s.bar.p.family != Family::I))
+        return out.errors.push_back("A chapa de topo com momento é verificada só na mesa de um pilar I, H ou W, ou entre duas vigas na cumeeira. Gire o pilar ou use ligação pela alma, com o momento liberado."), void();
+    out.place = beam.name + (ridge ? " com " + facing.name : " em " + supportText(s)), out.bars = {beam.id, ridge ? facing.id : s.bar.id};
+    const auto f = fastenerOf(j);
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const auto& p = beam.p;
+    // A chapa fica no plano da mesa do pilar ou, na cumeeira, no plano que divide o ângulo entre as duas vigas.
+    // A viga inclinada chega cortada: fica mais alta na chapa e troca parte do cortante por força normal.
+    Point3 across = ridge ? minus(beam.out, facing.out) : minus(beam.out, times(s.bar.axes.x, dot(beam.out, s.bar.axes.x)));
+    across = times(across, 1 / std::sqrt(dot(across, across)));
+    Point3 upward = minus(beam.axes.y, times(across, dot(beam.axes.y, across)));
+    upward = times(upward, 1 / std::sqrt(dot(upward, upward)));
+    const double cosine = dot(beam.out, across), slope = dot(beam.out, upward) / cosine, sine = std::abs(dot(beam.out, upward));
+    if (cosine < 0.86) return out.errors.push_back("A viga chega a mais de 30° do plano da chapa de topo, fora do que esta conta cobre."), void();
+    const double tf = p.tf / cosine;
+    const double half = p.d / cosine / 2, reach = j.offset + j.edge;
+    const double width = j.width > 0 ? j.width : std::ceil(std::max(p.bf, j.gauge + 2 * j.edge) * 200) / 200;
+    const double height = 2 * half + (j.extended ? 2 * reach : 0.020);
+    std::vector<double> rows;
+    if (j.extended) rows = {half + j.offset, -(half + j.offset)};
+    const double inner = half - tf - j.offset;
+    rows.push_back(inner), rows.push_back(-inner);
+    for (int i = 1; i <= j.middle; ++i) rows.push_back(-inner + 2 * inner * i / (j.middle + 1));
+    std::sort(rows.begin(), rows.end());
+    const int pulled = j.extended ? 4 : 2, all = 2 * static_cast<int>(rows.size());
+    const double z = j.extended ? p.d - p.tf : p.d - 1.5 * p.tf - j.offset, dh = hole(f.d), dn = netHole(f.d);
+
+    sheet.size("Distância entre as colunas de parafusos", j.gauge, std::max(p.tw + 2 * (f.d + 0.012), minimumPitch(f.d)), true);
+    sheet.size("Distância do parafuso à mesa da viga", j.offset, f.d + 0.012, true);
+    sheet.size("Distância do parafuso à borda", j.edge, minimumEdge(f.d), true);
+    sheet.size("Distância do parafuso à borda", (width - j.gauge) / 2, minimumEdge(f.d), true);
+    sheet.size("Largura da chapa de topo", width, p.bf, true);
+    for (std::size_t i = 1; i < rows.size(); ++i) sheet.size("Distância entre fileiras de parafusos", rows[i] - rows[i - 1], minimumPitch(f.d), true);
+    if (inner < 0) out.failures.push_back("A viga é baixa demais para esta distância do parafuso à mesa.");
+    if (!j.groove) welds(sheet, "das mesas", j.weld, std::min(p.tf, j.plate), 1);
+    welds(sheet, "da alma", j.webWeld, std::min(p.tw, j.plate), 1);
+
+    Profile c;
+    Bar column;
+    if (!ridge) {
+        column = s.bar, c = column.p;
+        sheet.size("Distância do parafuso à borda da mesa do pilar", (c.bf - j.gauge) / 2, minimumEdge(f.d), true);
+        sheet.size("Distância entre as colunas de parafusos, pela alma do pilar", j.gauge, c.tw + 2 * std::max(column.k - c.tf, 0.0) + 1.5 * f.d, true);
+        if (j.stiffener > 0) sheet.size("Espessura do enrijecedor do pilar", j.stiffener, p.tf / 2, true);
+    }
+    const auto& mine = ends.at(beam.id, j.node);
+    const auto& theirs = ends.at(ridge ? 0 : oppositeOf(m, beam, j.node), j.node);
+    const auto& along = ends.at(ridge ? 0 : column.id, j.node);
+    const double fw = electrode(j.electrode), strip = std::min(width / 2, j.gauge / 2 + 1.75 * j.offset);
+    double weak = 0, largest = 0, cut = 0, lever = 0;
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        const auto& e = mine[i];
+        const auto& where = e.name;
+        // Na viga inclinada, as duas parcelas entram sempre no sentido que piora.
+        const double v = std::max(std::abs(e.vy) * cosine + std::abs(e.n) * sine, j.minimum ? kLeast : 0), tilt = std::abs(e.vy) * sine;
+        const double pull = std::max(std::abs(e.mz) / z + (e.n * cosine + tilt) / 2, 0.0), push = std::max(std::abs(e.mz) / (p.d - p.tf) - (e.n * cosine - tilt) / 2, 0.0);
+        weak = std::max(weak, std::abs(e.my)), largest = std::max(largest, std::abs(e.mz)), cut = std::max(cut, v);
+        const double each = pull / pulled, side = v / all;
+        const auto pry = prying(each, f.pull, j.offset, j.edge, strip, f.d, plate.fu);
+        const double extra = pry.extra(each, j.plate);
+        lever = std::max(lever, extra);
+        sheet.check("Parafusos tracionados, sem alavanca", each, f.pull, where);
+        sheet.check("Chapa de topo, espessura com alavanca", pry.needed, j.plate, where, Check::Unit::Length);
+        sheet.check("Parafusos, corte", side, f.shear, where);
+        sheet.check("Parafusos, corte com tração e alavanca", std::pow((each + extra) / f.pull, 2) + std::pow(side / f.shear, 2), 1, where, Check::Unit::Plain);
+        const double clear = std::min(j.edge - dh / 2, 2 * j.offset + p.tf - dh);
+        sheet.check("Chapa de topo, pressão dos parafusos", side, bearing(j.plate, plate.fu, f.d, clear), where);
+        if (j.extended) {
+            sheet.check("Chapa de topo, escoamento por corte junto à mesa", pull / 2, shearYield(width * j.plate, plate.fy), where);
+            sheet.check("Chapa de topo, ruptura por corte junto à mesa", pull / 2, shearRupture((width - 2 * dn) * j.plate, plate.fu), where);
+        }
+        // As mesas levam a força até escoarem; o que passar vai pela alma, e a solda dela tem de acompanhar.
+        const double most = std::max(pull, push), flange = tensionYield(p.bf * p.tf, beam.fy), rest = std::max(most - flange, 0.0) * (p.d - p.tf), modulus = p.flat * p.flat / 4;
+        sheet.check("Viga junto à chapa, momento nas mesas e na alma", most * (p.d - p.tf), flange * (p.d - p.tf) + tensionYield(p.tw * modulus, beam.fy), where, Check::Unit::Moment);
+        if (!j.groove) sheet.check("Solda das mesas (por mm)", std::min(most, flange) / (2 * p.bf - p.tw) / 1000, fillet(j.weld, fw) / 1000, where);
+        sheet.check("Solda da alma (por mm)", std::hypot(v / (2 * p.flat), rest / (2 * modulus)) / 1000, fillet(j.webWeld, fw) / 1000, where);
+        sheet.check("Alma da viga, corte com a parcela do momento", std::hypot(v / shearYield(p.tw * p.flat, beam.fy), rest / tensionYield(p.tw * modulus, beam.fy)), 1, where, Check::Unit::Plain);
+        if (ridge) continue;
+        // Pilar.
+        sheet.check("Mesa do pilar, pressão dos parafusos", side, bearing(c.tf, column.fu, f.d, 2 * j.offset + p.tf - dh), where);
+        if (j.stiffener > 0) {
+            // Linhas de ruptura da mesa enrijecida, com os parafusos dos dois lados da mesa da viga (AISC 358).
+            if (j.extended) {
+                const double s0 = std::sqrt(c.bf * j.gauge) / 2, gap = std::min((2 * j.offset + p.tf - j.stiffener) / 2, s0), h0 = p.d - p.tf / 2 + j.offset, h1 = p.d - 1.5 * p.tf - j.offset;
+                const double yc = c.bf / 2 * (h0 + h1) * (1 / s0 + 1 / gap) + 2 / j.gauge * (h0 + h1) * (s0 + gap);
+                sheet.check("Mesa do pilar enrijecida, flexão", pull * (p.d - p.tf), column.fy * yc * c.tf * c.tf / kGammaYield, where, Check::Unit::Moment);
+            }
+        } else {
+            const double b = (j.gauge - c.tw) / 2, tributary = j.extended ? std::min(3.5 * b, 1.75 * b + (2 * j.offset + p.tf) / 2) : 3.5 * b;
+            sheet.check("Mesa do pilar, espessura com alavanca", prying(each, f.pull, b, (c.bf - j.gauge) / 2, tributary, f.d, column.fu).needed, c.tf, where, Check::Unit::Length);
+        }
+        auto web = column.web();
+        web.tw += j.doubler;
+        const double spread = p.tf + 2 * (j.groove ? 0.005 : j.weld) + 2 * j.plate;
+        const double help = j.stiffener > 0 ? 2 * ((c.bf - c.tw) / 2 - 0.020) * j.stiffener * plate.fy / kGammaYield : 0;
+        const double force = std::max(pull, push);
+        sheet.check("Alma do pilar, escoamento sob a mesa da viga", force, webYield(web, spread, s.ends) + help, where);
+        if (!(j.stiffener > 0)) {
+            sheet.check("Alma do pilar, enrugamento", push, webCrippling(web, spread, s.ends), where);
+            if (i < theirs.size() && std::abs(theirs[i].mz) > 1) sheet.check("Alma do pilar, flambagem entre as duas mesas comprimidas", push, webBuckling(web, s.ends), where);
+        } else sheet.check("Solda do enrijecedor do pilar (por mm)", std::max(force - webYield(web, spread, s.ends), 0.25 * force) / (4 * ((c.bf - c.tw) / 2 - 0.020)) / 1000, fillet(std::max(minimumLeg(std::min(j.stiffener, c.tw)), std::min(0.7 * j.stiffener, 0.008)), fw) / 1000, where);
+        const double net = std::abs(e.mz - (i < theirs.size() ? theirs[i].mz : 0)) / (p.d - p.tf);
+        const double axial = i < along.size() ? std::abs(along[i].n) / (c.area * column.fy) : 0;
+        sheet.check("Alma do pilar, corte entre as mesas da viga", net, shearYield(c.d * web.tw, column.fy) * (axial > 0.4 ? std::max(1.4 - axial, 0.1) : 1), where);
+    }
+    if (weak > 1e3) out.notes.push_back("Há momento de " + decimal(weak / 1e3, 1) + " kN·m no eixo fraco nesta ponta, que esta conta não inclui.");
+    if (std::abs(dot(beam.out, ridge ? facing.out : column.axes.x)) > (ridge ? -2 : 0.02) && !ridge) out.notes.push_back("A viga chega inclinada " + decimal(std::atan(std::abs(slope)) * 180 / std::numbers::pi, 1) + "° e é cortada nesse ângulo. A inclinação já está nas medidas da chapa e nas forças.");
+    if (ridge) out.notes.push_back("Cumeeira: uma chapa em cada viga, iguais, cortadas no ângulo do encontro.");
+    if (!ridge) out.notes.push_back("O esforço é o do eixo do pilar, e não o da face, a favor da segurança. O corte do pilar não foi descontado do painel da alma.");
+
+    // Peças.
+    out.bolts = all;
+    const double grip = j.plate + (ridge ? j.plate : c.tf);
+    out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(all), all * boltMass(f.d, grip), 1});
+    out.parts.push_back({Part::Kind::Plate, plateName(width, height, j.plate), plate.name, ridge ? 2.0 : 1.0, (ridge ? 2 : 1) * plateMass(width, height, j.plate), 2});
+    if (!j.groove) out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", (ridge ? 2 : 1) * 2 * (2 * p.bf - p.tw), (ridge ? 2 : 1) * 7850 * 2 * (2 * p.bf - p.tw) * j.weld * j.weld / 2, 3});
+    else out.parts.push_back({Part::Kind::Weld, "Solda de penetração total nas mesas", j.electrode ? "E70XX" : "E60XX", (ridge ? 2 : 1) * 2 * p.bf, (ridge ? 2 : 1) * 7850 * 2 * p.bf * p.tf * p.tf / 2, 3});
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.webWeld), j.electrode ? "E70XX" : "E60XX", (ridge ? 2 : 1) * 2 * p.flat, (ridge ? 2 : 1) * 7850 * 2 * p.flat * j.webWeld * j.webWeld / 2, 4});
+    if (!ridge && j.stiffener > 0) {
+        const double a = (c.bf - c.tw) / 2, h = c.d - 2 * c.tf;
+        out.parts.push_back({Part::Kind::Plate, plateName(a, h, j.stiffener), plate.name, 4, 4 * plateMass(a, h, j.stiffener), 5});
+    }
+    if (!ridge && j.doubler > 0) out.parts.push_back({Part::Kind::Plate, plateName(c.flat, p.d + 0.10, j.doubler), plate.name, 1, plateMass(c.flat, p.d + 0.10, j.doubler), 6});
+    sheet.fact("Momento e cortante de cálculo", decimal(largest / 1e3, 1) + " kN·m e " + kn(cut));
+    sheet.fact("Distância entre a tração e a compressão", mm(z));
+    sheet.fact("Força a mais no parafuso pela alavanca", kn(lever));
+    sheet.fact("Chapa de topo", mm(width) + " × " + mm(height));
+    if (out.quick) return;
+
+    using Ink = View::Ink;
+    View side{"ELEVAÇÃO", {}, {}, {}, {}};
+    const double far = 0.30, top = height / 2;
+    auto cutBeam = beam;  // como ela aparece na chapa
+    cutBeam.p.d = 2 * half, cutBeam.p.tf = tf;
+    if (ridge) {
+        side.lines.push_back(rectangle(Ink::Plate, -j.plate, 0, -top, top));
+        for (double y : {-half, -half + tf, half - tf, half}) side.lines.push_back(stroke(Ink::Profile, {-j.plate, y}, {-far, y + (far - j.plate) * slope}));
+    } else {
+        outlineSupport(side, s, -top - 0.10, top + 0.10);
+        if (j.stiffener > 0)
+            for (double y : {half - p.tf / 2, -half + p.tf / 2}) side.lines.push_back(rectangle(Ink::Plate, -c.d + c.tf, -c.tf, y - j.stiffener / 2, y + j.stiffener / 2));
+        if (j.doubler > 0) side.lines.push_back(rectangle(Ink::Hidden, -c.d / 2 - c.flat / 2, -c.d / 2 + c.flat / 2, -half - 0.05, half + 0.05));
+    }
+    side.lines.push_back(rectangle(Ink::Plate, 0, j.plate, -top, top));
+    const auto before = side.lines.size();
+    outlineBeam(side, cutBeam, j.plate, far, {});
+    for (std::size_t i = before; i < side.lines.size(); ++i)
+        for (auto& q : side.lines[i].points) q.y += (q.x - j.plate) * slope;
+    for (double y : rows) {
+        const double back = ridge ? -j.plate : -c.tf;
+        side.lines.push_back(stroke(Ink::Axis, {back - 0.035, y}, {j.plate + 0.035, y}));
+        side.lines.push_back(rectangle(Ink::Plate, j.plate, j.plate + 0.65 * f.d, y - 0.75 * f.d, y + 0.75 * f.d));
+        side.lines.push_back(rectangle(Ink::Plate, back - f.d, back, y - 0.75 * f.d, y + 0.75 * f.d));
+    }
+    side.sizes.push_back({{far + 0.03, -top}, {far + 0.03, top}, millimetres(height), -1});
+    side.labels.push_back({{j.plate / 2, top - 0.01}, {far * 0.45, top + 0.07}, "2: ch. topo " + millimetres(j.plate)});
+    side.labels.push_back({{j.plate, -half}, {far * 0.45, -top - 0.05}, j.groove ? "3: mesas, penetração total" : "3: mesas, filete " + millimetres(j.weld)});
+    side.labels.push_back({{j.plate, 0}, {far * 0.45, 0.02}, "4: alma, filete " + millimetres(j.webWeld)});
+    if (!ridge && j.stiffener > 0) side.labels.push_back({{-c.d / 2, half - p.tf / 2}, {-c.d - 0.16, top + 0.07}, "5: enrijecedor " + millimetres(j.stiffener)});
+    out.views.push_back(side);
+    View front{"CHAPA DE TOPO", {}, {}, {}, {}};
+    front.lines.push_back(rectangle(Ink::Plate, -width / 2, width / 2, -top, top));
+    profileCut(front, cutBeam.p, 0, 0, false, Ink::Hidden);
+    for (double y : rows)
+        for (double x : {-j.gauge / 2, j.gauge / 2}) front.dots.push_back({{x, y}, f.d, true});
+    front.sizes.push_back({{-width / 2, -top - 0.03}, {width / 2, -top - 0.03}, millimetres(width), -1});
+    front.sizes.push_back({{-j.gauge / 2, top + 0.02}, {j.gauge / 2, top + 0.02}, millimetres(j.gauge), 1});
+    std::vector<double> stops{-top};
+    stops.insert(stops.end(), rows.begin(), rows.end()), stops.push_back(top);
+    for (std::size_t i = 1; i < stops.size(); ++i) front.sizes.push_back({{-width / 2 - 0.03, stops[i - 1]}, {-width / 2 - 0.03, stops[i]}, millimetres(stops[i] - stops[i - 1]), 1});
+    front.labels.push_back({{j.gauge / 2, rows.back()}, {width / 2 + 0.03, top + 0.03}, "1: " + std::to_string(all) + " paraf. " + f.text});
+    out.views.push_back(front);
+
+    const double r = ridge ? 0 : s.reach;
+    const Frame at{plus(m.point3d(j.node), times(upward, r * slope)), across, upward, cross(across, upward)};
+    at.box(out.blocks, r, r + j.plate, -top, top, -width / 2, width / 2);
+    if (ridge) at.box(out.blocks, -j.plate, 0, -top, top, -width / 2, width / 2);
+    for (double y : rows)
+        for (double x : {-j.gauge / 2, j.gauge / 2}) {
+            at.bolt(out.blocks, 0, y, x, f.d, 0, r + j.plate, r + j.plate + 0.65 * f.d);
+            at.bolt(out.blocks, 0, y, x, f.d, 0, r - (ridge ? j.plate : c.tf) - f.d, r - (ridge ? j.plate : c.tf));
+        }
+    if (!ridge && j.stiffener > 0)
+        for (double y : {half - p.tf / 2, -half + p.tf / 2})
+            for (double sign : {-1.0, 1.0}) at.box(out.blocks, r - c.d + c.tf, r - c.tf, y - j.stiffener / 2, y + j.stiffener / 2, sign > 0 ? c.tw / 2 : -c.bf / 2, sign > 0 ? c.bf / 2 : -c.tw / 2);
+    // O pilar que acaba no nó tem de ir até a ponta da chapa.
+    if (!ridge && s.ends) {
+        const double sign = dot(s.bar.out, upward) < 0 ? 1 : -1, extra = sign * r * slope + top;
+        out.notes.push_back("O perfil do pilar passa " + mm(std::ceil(extra * 1000) / 1000) + " do nó, até a ponta da chapa. O quantitativo conta as barras de nó a nó.");
+        const double y0 = std::min(-r * slope, sign * top), y1 = std::max(-r * slope, sign * top);
+        at.box(out.blocks, r - c.tf, r, y0, y1, -c.bf / 2, c.bf / 2);
+        at.box(out.blocks, r - c.d, r - c.d + c.tf, y0, y1, -c.bf / 2, c.bf / 2);
+        at.box(out.blocks, r - c.d + c.tf, r - c.tf, y0, y1, -c.tw / 2, c.tw / 2);
+    }
+}
+
+// ------------------------------------------------------------------ base de pilar
+void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    Bar bar;
+    if (!barOf(m, j.bar, j.node, bar)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (bar.p.family == Family::Angle) return out.errors.push_back("Base de cantoneira não é verificada."), void();
+    if (!m.supports().count(j.node)) return out.errors.push_back("O nó não tem apoio: a base liga o pilar à fundação."), void();
+    out.place = "base de " + bar.name, out.bars = {bar.id};
+    const auto& p = bar.p;
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const auto steel = anchorSteels()[static_cast<std::size_t>(j.anchorSteel)];
+    const auto& size = anchorSizes()[static_cast<std::size_t>(j.anchorSize)];
+    const double d = size.diameter;
+    const int each = j.anchors / 2;              // de cada lado; com 2, um de cada lado da alma, no eixo
+    const bool two = j.anchors == 2 && !j.outside;
+    const double arm = two ? 0 : j.outside ? p.d / 2 + j.offset : std::max(p.d / 2 - p.tf - j.offset, 0.0);
+    const int across = two ? 2 : each;           // chumbadores numa fileira
+    const double spread = (across - 1) * j.gauge;
+    const double length = j.height > 0 ? j.height : std::ceil((j.outside ? p.d + 2 * (j.offset + j.edge) : p.d + 0.040) * 200) / 200;
+    const double width = j.width > 0 ? j.width : std::ceil(std::max(p.bf + 0.040, spread + 2 * j.edge) * 200) / 200;
+    const double limit = concreteLimit(j.fck, 1, std::min(j.blockX / width, j.blockY / length));
+    const double pull = std::min(tensionYield(area(d), steel.fy), 0.75 * area(d) * steel.fu / kGammaRupture), shear = 0.8 * 0.4 * area(d) * steel.fu / kGammaRupture;
+
+    if (j.blockX < width || j.blockY < length) out.failures.push_back("O bloco ou pedestal (" + mm(j.blockX) + " × " + mm(j.blockY) + ") é menor que a placa (" + mm(width) + " × " + mm(length) + ").");
+    sheet.size("Comprimento da placa de base", length, p.d, true), sheet.size("Largura da placa de base", width, p.bf, true);
+    if (across > 1) sheet.size("Distância entre chumbadores", j.gauge, 4 * d, true);
+    sheet.size("Distância do chumbador à borda da placa", std::min((width - spread) / 2, two ? 1.0 : length / 2 - arm), 1.25 * d, true);
+    if (j.outside) sheet.size("Distância do chumbador à mesa do pilar", j.offset, d + 0.015, true);
+    else sheet.size("Distância entre chumbadores, pela alma do pilar", j.gauge, p.tw + 2 * (d + 0.012), true);
+    sheet.size("Comprimento embutido do chumbador", j.embedment, (steel.fy < 300e6 ? 12 : 17) * d, true);
+    sheet.size("Do chumbador à borda do bloco", std::min(j.blockX / 2 - spread / 2, j.blockY / 2 - arm), std::max(5 * d, 0.100), true);
+    welds(sheet, "das mesas", j.weld, std::min(p.tf, j.plate), 1), welds(sheet, "da alma", j.webWeld, std::min(p.tw, j.plate), 1);
+
+    const double m1 = (length - 0.95 * p.d) / 2, n1 = (width - (p.family == Family::Box ? 0.95 : 0.80) * p.bf) / 2, inner = std::sqrt(p.d * p.bf) / 4;
+    const double fw = electrode(j.electrode);
+    // Cone de concreto de uma fileira tracionada (ACI 318), com as bordas do bloco.
+    const auto cone = [&](bool both) {
+        const double side = std::max(j.blockX / 2 - spread / 2, 0.0), front = std::max(j.blockY / 2 - arm, 0.0), back = both ? front : j.blockY / 2 + arm;
+        double h = j.embedment;
+        // Com três ou mais bordas perto, o cone não cresce mais com a profundidade: vale a que alcança a mais longe.
+        if (2 * (side < 1.5 * h) + (front < 1.5 * h) + (back < 1.5 * h) >= 3) h = std::min(h, std::max({side, front, back < 1.5 * h ? back : 0.0, spread / 2}) / 1.5);
+        const double r = 1.5 * h;
+        const double wide = 2 * std::min(r, side) + std::min(spread, (across - 1) * 2 * r);
+        const double deep = both ? 2 * std::min(r, front) + std::min(2 * arm, 2 * r) : std::min(r, front) + std::min(r, j.blockY / 2 + arm);
+        const double single = h * 1000 < 280 ? 10 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 1.5) : 3.9 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 5.0 / 3);
+        const double near = std::min({side, front, r});
+        return wide * deep / (9 * h * h) * (0.7 + 0.3 * near / r) * single / kConcrete;
+    };
+    double weak = 0, tensionMost = 0, slip = 0;
+    for (const auto& e : ends.at(bar.id, j.node)) {
+        const auto& where = e.name;
+        const double n = -e.n, v = std::hypot(e.vy, e.vz), moment = std::abs(e.mz);
+        weak = std::max(weak, std::abs(e.my));
+        const auto b = bearingOf(n, moment, length, width, arm, limit);
+        if (!b.fits) {
+            sheet.check("Placa de base, tamanho para a força e o momento", 2, 1, where, Check::Unit::Plain);
+            continue;
+        }
+        // Sem compressão no concreto, a força puxa todos.
+        const bool lifted = n < 0 && b.length <= 0;
+        const double group = lifted ? std::abs(n) / 2 + (arm > 0 ? moment / (2 * arm) : 0) : b.tension;
+        const double single = two ? (lifted ? std::abs(n) / 2 : 0) : group / each;
+        tensionMost = std::max(tensionMost, single);
+        if (b.pressure > 0) {
+            sheet.check("Concreto sob a placa", b.pressure * width * b.length, limit * width * b.length, where);
+            // Balanços da placa: além do perfil no comprimento e na largura, e a parte entre as mesas.
+            const double far = b.length < m1 ? b.pressure * b.length * (m1 - b.length / 2) : b.pressure * m1 * m1 / 2;
+            const double most = std::max({far, b.pressure * n1 * n1 / 2, b.tension > 0 ? 0 : b.pressure * inner * inner / 2});
+            sheet.check("Placa de base, espessura pela compressão", std::sqrt(4 * most * kGammaYield / plate.fy), j.plate, where, Check::Unit::Length);
+        }
+        if (single > 0) {
+            double needed;
+            if (j.outside && !two) {
+                const double x = j.offset + p.tf / 2, band = std::min(width, each * 2 * x);
+                needed = std::sqrt(4 * group * x * kGammaYield / (plate.fy * band));
+            } else needed = std::sqrt(2 * single * kGammaYield / plate.fy);
+            sheet.check("Placa de base, espessura pela tração dos chumbadores", needed, j.plate, where, Check::Unit::Length);
+            sheet.check("Chumbadores, tração", single, pull, where);
+            const double head = 8 * (9 * d * d - area(d)) * j.fck / kConcrete;
+            sheet.check("Chumbadores, placa da ponta no concreto", single, head, where);
+            const bool both = lifted && moment < std::abs(n) * std::max(arm, 1e-9);
+            if (!j.blockSteel) sheet.check("Concreto do bloco, arrancamento do cone", both || two ? std::abs(n) : group, cone(both || two), where);
+        }
+        // Força horizontal: atrito, barra de cisalhamento ou chumbadores.
+        const double friction = kFriction * std::max(n, 0.0);
+        slip = std::max(slip, v - friction);
+        if (j.lug > 0) {
+            const double deep = j.lug - kGrout, wide = std::min(p.bf, width - 0.02);
+            sheet.check("Barra de cisalhamento, pressão no concreto", v, deep > 0 ? j.fck / kConcrete * deep * wide : 0, where);
+            sheet.check("Barra de cisalhamento, flexão", v * (kGrout + std::max(deep, 0.0) / 2), wide * j.plate * j.plate / 4 * plate.fy / kGammaYield, where, Check::Unit::Moment);
+        } else if (j.anchorShear) {
+            const double one = v / j.anchors;
+            sheet.check("Chumbadores, corte", one, shear, where);
+            sheet.check("Chumbadores, corte com tração", std::pow(one / shear, 2) + std::pow(single / pull, 2), 1, where, Check::Unit::Plain);
+        } else sheet.check("Atrito sob a placa contra o deslizamento", v, friction, where);
+        const double flange = moment / (p.d - p.tf) - n / 2;
+        if (flange > 0) sheet.check("Solda das mesas (por mm)", flange / (2 * p.bf - p.tw) / 1000, fillet(j.weld, fw) / 1000, where);
+        sheet.check("Solda da alma (por mm)", v / (2 * p.flat) / 1000, fillet(j.webWeld, fw) / 1000, where);
+    }
+    if (weak > 1e3 && weak > 0.02 * p.wy * bar.fy) out.failures.push_back("Há momento de " + decimal(weak / 1e3, 1) + " kN·m no eixo fraco, e a base é calculada só no eixo forte. Libere o giro nessa direção no apoio, ou gire o pilar.");
+    if (slip > 1 && !(j.lug > 0) && !j.anchorShear) out.notes.push_back("O atrito não segura a força horizontal: use barra de cisalhamento ou deixe os chumbadores levarem o corte.");
+    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na placa, com furo justo, e a armadura do bloco junto à borda. A ruptura da borda do concreto não é verificada.");
+    if (j.blockSteel && tensionMost > 0) out.notes.push_back("A armadura do bloco leva o arrancamento: pelo menos " + decimal(tensionMost * (two ? 2 : each) / (500e6 / 1.15) * 1e4, 2) + " cm² de CA-50 vertical junto a cada fileira de chumbadores, ancorada além do cone.");
+    out.notes.push_back("Base calculada com " + mm(kGrout) + " de argamassa sob a placa e fck de " + decimal(j.fck / 1e6, 0) + " MPa no bloco. O bloco ou a sapata é verificado à parte.");
+
+    const double rod = std::ceil((j.embedment + kGrout + j.plate + 2.5 * d) * 200 - 1e-6) / 200;
+    out.bolts = j.anchors;
+    if (j.anchors < 4) out.notes.push_back("Com dois chumbadores, o pilar precisa de escora ou estai até as vigas estarem montadas.");
+    out.parts.push_back({Part::Kind::Anchor, "Chumbador " + size.name + " × " + mm(rod), steel.name, double(j.anchors), j.anchors * (7850 * area(d) * rod + 7850 * (3 * d * 3 * d * 0.0125 + 3 * 1.2 * area(d) * d)), 1});
+    out.parts.push_back({Part::Kind::Plate, plateName(width, length, j.plate), plate.name, 1, plateMass(width, length, j.plate), 2});
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", 2 * (2 * p.bf - p.tw), 7850 * 2 * (2 * p.bf - p.tw) * j.weld * j.weld / 2, 3});
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.webWeld), j.electrode ? "E70XX" : "E60XX", 2 * p.flat, 7850 * 2 * p.flat * j.webWeld * j.webWeld / 2, 4});
+    const double lugWide = std::min(p.bf, width - 0.02);
+    if (j.lug > 0) out.parts.push_back({Part::Kind::Plate, plateName(j.lug, lugWide, j.plate), plate.name, 1, plateMass(j.lug, lugWide, j.plate), 5});
+    sheet.fact("Pressão que o concreto aguenta", decimal(limit / 1e6, 1) + " MPa");
+    sheet.fact("Placa de base", mm(width) + " × " + mm(length) + " × " + mm(j.plate));
+    sheet.fact("Maior tração num chumbador", kn(tensionMost));
+    if (out.quick) return;
+
+    using Ink = View::Ink;
+    std::vector<Spot> spots;  // x na largura, y na altura do perfil
+    if (two) spots = {{-j.gauge / 2, 0}, {j.gauge / 2, 0}};
+    else
+        for (double y : {-arm, arm})
+            for (int i = 0; i < each; ++i) spots.push_back({-spread / 2 + i * j.gauge, y});
+    View top{"PLACA DE BASE", {}, {}, {}, {}};
+    top.lines.push_back(rectangle(Ink::Hidden, -j.blockX / 2, j.blockX / 2, -j.blockY / 2, j.blockY / 2));
+    top.lines.push_back(rectangle(Ink::Plate, -width / 2, width / 2, -length / 2, length / 2));
+    profileCut(top, p, 0, 0, false);
+    for (const auto& q : spots) top.dots.push_back({q, d, true});
+    top.sizes.push_back({{-width / 2, -j.blockY / 2 - 0.03}, {width / 2, -j.blockY / 2 - 0.03}, millimetres(width), -1});
+    top.sizes.push_back({{-j.blockX / 2 - 0.03, -length / 2}, {-j.blockX / 2 - 0.03, length / 2}, millimetres(length), 1});
+    if (across > 1) top.sizes.push_back({{-spread / 2, j.blockY / 2 + 0.02}, {spread / 2, j.blockY / 2 + 0.02}, pitches(across, j.gauge), 1});
+    if (arm > 0) top.sizes.push_back({{j.blockX / 2 + 0.03, -arm}, {j.blockX / 2 + 0.03, arm}, millimetres(2 * arm), -1});
+    top.labels.push_back({spots.back(), {j.blockX / 2 + 0.05, j.blockY / 2 + 0.05}, "1: " + std::to_string(j.anchors) + " chumb. " + size.name});
+    top.labels.push_back({{width / 2 - 0.01, -length / 2 + 0.01}, {j.blockX / 2 + 0.05, -j.blockY / 2 - 0.02}, "2: placa " + millimetres(j.plate)});
+    View side{"ELEVAÇÃO", {}, {}, {}, {}};
+    const double low = -kGrout, half = p.d / 2, deep = low - j.embedment;
+    side.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, 0, j.plate));
+    side.lines.push_back(stroke(Ink::Hidden, {-length / 2, low}, {length / 2, low}));
+    side.lines.push_back({Ink::Hidden, {{-j.blockY / 2, deep - 0.08}, {-j.blockY / 2, low}, {j.blockY / 2, low}, {j.blockY / 2, deep - 0.08}}, false});
+    for (double x : {-half, -half + p.tf, half - p.tf, half}) side.lines.push_back(stroke(Ink::Profile, {x, j.plate}, {x, j.plate + 0.25}));
+    for (double x : two ? std::vector<double>{0} : std::vector<double>{-arm, arm}) {
+        side.lines.push_back(rectangle(Ink::Plate, x - d / 2, x + d / 2, deep, j.plate + 2.5 * d));
+        side.lines.push_back(rectangle(Ink::Plate, x - 1.5 * d, x + 1.5 * d, deep, deep + 0.0125));
+        side.lines.push_back(rectangle(Ink::Plate, x - 0.9 * d, x + 0.9 * d, j.plate, j.plate + d));
+    }
+    if (j.lug > 0) side.lines.push_back(rectangle(Ink::Plate, -j.plate / 2, j.plate / 2, -j.lug, 0)), side.labels.push_back({{0, -j.lug}, {j.blockY / 2 + 0.05, -j.lug}, "5: barra de cisalh. " + millimetres(j.lug)});
+    side.sizes.push_back({{-j.blockY / 2 - 0.03, deep}, {-j.blockY / 2 - 0.03, low}, millimetres(j.embedment), 1});
+    side.labels.push_back({{half, j.plate}, {j.blockY / 2 + 0.05, j.plate + 0.12}, "3: mesas, filete " + millimetres(j.weld)});
+    side.labels.push_back({{0, j.plate + 0.01}, {j.blockY / 2 + 0.05, j.plate + 0.05}, "4: alma, filete " + millimetres(j.webWeld)});
+    out.views.push_back(top), out.views.push_back(side);
+
+    const Frame at{m.point3d(j.node), bar.out, bar.axes.y, cross(bar.out, bar.axes.y)};
+    at.box(out.blocks, -j.plate, 0, -length / 2, length / 2, -width / 2, width / 2);
+    for (const auto& q : spots) at.bolt(out.blocks, 0, q.y, q.x, 0.6 * d, 0, -j.plate - kGrout - j.embedment, 2.5 * d), at.bolt(out.blocks, 0, q.y, q.x, d, 0, 0, d);
+    if (j.lug > 0) at.box(out.blocks, -j.plate - j.lug, -j.plate, -j.plate / 2, j.plate / 2, -lugWide / 2, lugWide / 2);
+}
+
+// ------------------------------------------------------------------ emenda
+void designSplice(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    Bar beam, other;
+    if (!barOf(m, j.bar, j.node, beam)) return out.errors.push_back("A barra não é de aço ou não tem um perfil que o programa verifica."), void();
+    if (beam.p.family != Family::I) return out.errors.push_back("A emenda com chapas serve para perfis I, H e W."), void();
+    const int opposite = oppositeOf(m, beam, j.node);
+    if (!opposite || !barOf(m, opposite, j.node, other)) return out.errors.push_back("A emenda precisa de duas barras em linha neste nó."), void();
+    const auto& p = beam.p;
+    if (other.p.family != Family::I || std::abs(other.p.bf - p.bf) > 0.012 || std::abs(other.p.d - p.d) > 0.012) return out.errors.push_back("As duas barras precisam ter perfis da mesma altura e largura, com até 12 mm de diferença."), void();
+    out.place = beam.name + " com " + other.name, out.bars = {beam.id, other.id};
+    const auto f = fastenerOf(j);
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const double width = j.width > 0 ? j.width : p.bf, dh = hole(f.d), dn = netHole(f.d), gap = 0.010, tf = std::min(p.tf, other.p.tf), tw = std::min(p.tw, other.p.tw);
+    const double fy = std::min(beam.fy, other.fy), fu = std::min(beam.fu, other.fu);
+    const int n = j.rows;
+    const double half = (n - 1) * j.pitch + 2 * j.edge, length = 2 * half + gap, tall = (j.webRows - 1) * j.pitch + 2 * j.edge, clear = std::min(j.pitch - dh, j.edge - dh / 2);
+    spacing(sheet, j, f, std::min({j.plate, j.webPlate, tf, tw}), true);
+    sheet.size("Distância do parafuso à borda da mesa", (std::min(width, p.bf) - j.gauge) / 2, minimumEdge(f.d), true);
+    sheet.size("Distância entre as colunas de parafusos na mesa", j.gauge, p.tw + 2 * std::max(beam.k - p.tf, 0.0) + 1.6 * f.d, true);
+    sheet.size("Altura da chapa da alma", tall, p.d - 2 * beam.k, false);
+    std::vector<Spot> web;
+    for (int i = 0; i < j.webRows; ++i) web.push_back({0, i * j.pitch});
+    const double arm = gap / 2 + j.edge;
+    double largest = 0, cut = 0;
+    const auto& mine = ends.at(beam.id, j.node);
+    const auto& theirs = ends.at(other.id, j.node);
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        const auto& e = mine[i];
+        const auto& where = e.name;
+        const double moment = std::max(std::abs(e.mz), i < theirs.size() ? std::abs(theirs[i].mz) : 0), v = std::max(std::abs(e.vy), j.minimum ? kLeast : 0);
+        const double force = moment / (p.d - tf) + std::abs(e.n) / 2;  // as mesas levam o momento e a normal
+        largest = std::max(largest, moment), cut = std::max(cut, v);
+        sheet.check("Parafusos das mesas, corte", force / (2 * n), f.shear, where);
+        sheet.check("Mesa da viga, pressão dos parafusos", force / (2 * n), bearing(tf, fu, f.d, clear), where);
+        sheet.check("Chapa da mesa, pressão dos parafusos", force / (2 * n), bearing(j.plate, plate.fu, f.d, clear), where);
+        sheet.check("Chapa da mesa, escoamento", force, tensionYield(width * j.plate, plate.fy), where);
+        sheet.check("Chapa da mesa, ruptura nos furos", force, tensionRupture((width - 2 * dn) * j.plate, plate.fu), where);
+        const auto block = [&](double wide, double t, double y, double u) {
+            const double gross = 2 * ((n - 1) * j.pitch + j.edge) * t;
+            return blockShear(gross, gross - 2 * (n - 0.5) * dn * t, std::min(wide - j.gauge, j.gauge) * t - dn * t, 1, y, u);
+        };
+        sheet.check("Chapa da mesa, rasgamento", force, block(width, j.plate, plate.fy, plate.fu), where);
+        sheet.check("Mesa da viga, rasgamento", force, block(p.bf, tf, fy, fu), where);
+        const double slender = 0.65 * std::max(j.pitch, gap + 2 * j.edge) / (j.plate / std::sqrt(12.0)), reduced = slender / std::numbers::pi * std::sqrt(plate.fy / kModulus);
+        sheet.check("Chapa da mesa, compressão", force, (slender <= 25 ? 1 : std::pow(0.658, reduced * reduced)) * tensionYield(width * j.plate, plate.fy), where);
+        // Os furos na mesa tracionada diminuem o momento da viga.
+        const double gross = p.bf * p.tf, net = (p.bf - 2 * dn) * p.tf, yt = beam.fy / beam.fu <= 0.8 ? 1 : 1.1;
+        if (beam.fu * net < yt * beam.fy * gross) sheet.check("Viga com os furos da mesa, momento", moment, beam.fu * net / gross * p.wx / kGammaYield, where, Check::Unit::Moment);
+        sheet.check("Parafusos da alma, corte", groupForce(web, 0, v, v * arm), 2 * f.shear, where);
+        sheet.check("Alma da viga, pressão dos parafusos", groupForce(web, 0, v, v * arm), bearing(tw, fu, f.d, clear), where);
+        sheet.check("Chapas da alma, pressão dos parafusos", groupForce(web, 0, v, v * arm), 2 * bearing(j.webPlate, plate.fu, f.d, clear), where);
+        sheet.check("Chapas da alma, escoamento por corte", v, shearYield(2 * tall * j.webPlate, plate.fy), where);
+        sheet.check("Chapas da alma, ruptura por corte", v, shearRupture(2 * (tall - j.webRows * dn) * j.webPlate, plate.fu), where);
+    }
+    out.notes.push_back("As chapas das mesas levam o momento e a força normal; as da alma, o cortante, com a excentricidade até os parafusos.");
+    if (std::abs(other.p.d - p.d) > 0.002) out.notes.push_back("Os perfis têm alturas diferentes: use calço na mesa mais baixa.");
+    const int flangeBolts = 8 * n, webBolts = 2 * j.webRows;
+    out.bolts = flangeBolts + webBolts;
+    out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(out.bolts), flangeBolts * boltMass(f.d, tf + j.plate) + webBolts * boltMass(f.d, tw + 2 * j.webPlate), 1});
+    out.parts.push_back({Part::Kind::Plate, plateName(width, length, j.plate), plate.name, 2, 2 * plateMass(width, length, j.plate), 2});
+    const double webLong = 4 * j.edge + gap;
+    out.parts.push_back({Part::Kind::Plate, plateName(webLong, tall, j.webPlate), plate.name, 2, 2 * plateMass(webLong, tall, j.webPlate), 3});
+    sheet.fact("Momento e cortante de cálculo", decimal(largest / 1e3, 1) + " kN·m e " + kn(cut));
+    sheet.fact("Força nas chapas das mesas", kn(largest / (p.d - tf)));
+    if (out.quick) return;
+
+    using Ink = View::Ink;
+    View side{"ELEVAÇÃO", {}, {}, {}, {}}, top{"MESA, VISTA DE CIMA", {}, {}, {}, {}};
+    const double far = length / 2 + 0.12, h = p.d / 2;
+    for (double sign : {-1.0, 1.0}) {
+        for (double y : {-h, -h + p.tf, h - p.tf, h}) side.lines.push_back(stroke(Ink::Profile, {sign * gap / 2, y}, {sign * far, y}));
+        side.lines.push_back(stroke(Ink::Profile, {sign * gap / 2, -h}, {sign * gap / 2, h}));
+        side.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, sign > 0 ? h : -h - j.plate, sign > 0 ? h + j.plate : -h));
+        for (int i = 0; i < j.webRows; ++i) side.dots.push_back({{sign * arm, (i - (j.webRows - 1) / 2.0) * j.pitch}, f.d, false});
+        top.lines.push_back({Ink::Profile, {{sign * far, -p.bf / 2}, {sign * gap / 2, -p.bf / 2}, {sign * gap / 2, p.bf / 2}, {sign * far, p.bf / 2}}, false});
+        for (int i = 0; i < n; ++i)
+            for (double y : {-j.gauge / 2, j.gauge / 2}) top.dots.push_back({{sign * (gap / 2 + j.edge + i * j.pitch), y}, f.d, false});
+        for (int i = 0; i < n; ++i)
+            for (double y : {-1.0, 1.0}) side.lines.push_back(stroke(Ink::Axis, {sign * (gap / 2 + j.edge + i * j.pitch), y * (h - p.tf - 0.02)}, {sign * (gap / 2 + j.edge + i * j.pitch), y * (h + j.plate + 0.02)}));
+    }
+    side.lines.push_back(rectangle(Ink::Plate, -webLong / 2, webLong / 2, -tall / 2, tall / 2));
+    side.sizes.push_back({{webLong / 2 + 0.03, -tall / 2}, {webLong / 2 + 0.03, tall / 2}, millimetres(tall), -1});
+    side.labels.push_back({{length / 2 - 0.01, h + j.plate / 2}, {far + 0.03, h + 0.06}, "2: ch. mesa " + millimetres(j.plate)});
+    side.labels.push_back({{webLong / 2, 0}, {far + 0.03, 0.0}, "3: 2 ch. alma " + millimetres(j.webPlate)});
+    side.labels.push_back({{arm, -(j.webRows - 1) / 2.0 * j.pitch}, {far + 0.03, -h * 0.5}, "1: " + std::to_string(webBolts) + " paraf. na alma"});
+    top.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, -width / 2, width / 2));
+    top.sizes.push_back({{-length / 2, -p.bf / 2 - 0.03}, {length / 2, -p.bf / 2 - 0.03}, millimetres(length), -1});
+    top.sizes.push_back({{length / 2 + 0.03, -j.gauge / 2}, {length / 2 + 0.03, j.gauge / 2}, millimetres(j.gauge), -1});
+    if (n > 1) top.sizes.push_back({{gap / 2 + j.edge, p.bf / 2 + 0.02}, {gap / 2 + j.edge + (n - 1) * j.pitch, p.bf / 2 + 0.02}, pitches(n, j.pitch), 1});
+    top.labels.push_back({{-gap / 2 - j.edge, j.gauge / 2}, {far + 0.03, p.bf / 2 + 0.05}, "1: " + std::to_string(4 * n) + " paraf. " + f.text + " por mesa"});
+    out.views.push_back(side), out.views.push_back(top);
+
+    const Frame at{m.point3d(j.node), beam.out, beam.axes.y, cross(beam.out, beam.axes.y)};
+    for (double sign : {-1.0, 1.0}) {
+        at.box(out.blocks, -length / 2, length / 2, sign > 0 ? h : -h - j.plate, sign > 0 ? h + j.plate : -h, -width / 2, width / 2);
+        at.box(out.blocks, -webLong / 2, webLong / 2, -tall / 2, tall / 2, sign > 0 ? p.tw / 2 : -p.tw / 2 - j.webPlate, sign > 0 ? p.tw / 2 + j.webPlate : -p.tw / 2);
+        for (double end : {-1.0, 1.0}) {
+            for (int i = 0; i < n; ++i)
+                for (double z : {-j.gauge / 2, j.gauge / 2}) at.bolt(out.blocks, end * (gap / 2 + j.edge + i * j.pitch), 0, z, f.d, 1, sign > 0 ? h + j.plate : -h - j.plate, sign > 0 ? h + j.plate + 0.65 * f.d : -h - j.plate - 0.65 * f.d);
+            for (int i = 0; i < j.webRows; ++i) at.bolt(out.blocks, end * arm, (i - (j.webRows - 1) / 2.0) * j.pitch, 0, f.d, 2, sign * (p.tw / 2 + j.webPlate), sign * (p.tw / 2 + j.webPlate + 0.65 * f.d));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ nó com chapa gusset
+double turn(const Spot& o, const Spot& a, const Spot& b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+std::vector<Spot> hull(std::vector<Spot> points) {
+    std::sort(points.begin(), points.end(), [](const Spot& a, const Spot& b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
+    std::vector<Spot> out(2 * points.size());
+    std::size_t k = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        while (k >= 2 && turn(out[k - 2], out[k - 1], points[i]) <= 0) --k;
+        out[k++] = points[i];
+    }
+    for (std::size_t i = points.size() - 1, low = k + 1; i-- > 0;) {
+        while (k >= low && turn(out[k - 2], out[k - 1], points[i]) <= 0) --k;
+        out[k++] = points[i];
+    }
+    out.resize(k > 1 ? k - 1 : k);
+    return out;
+}
+
+void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    std::vector<Bar> all, braces;
+    for (int id : steelAt(m, j.node))
+        if (Bar b; barOf(m, id, j.node, b)) all.push_back(b);
+    // Banzo: a maior peça que não é cantoneira nem U; numa treliça só de cantoneiras, as duas em linha.
+    int chord = -1;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].p.family != Family::Angle && all[i].p.family != Family::Channel && (chord < 0 || all[i].p.d > all[static_cast<std::size_t>(chord)].p.d)) chord = static_cast<int>(i);
+    for (std::size_t i = 0; chord < 0 && i < all.size(); ++i)
+        if (oppositeOf(m, all[i], j.node)) chord = static_cast<int>(i);
+    if (chord < 0) return out.errors.push_back("A chapa gusset precisa de uma peça contínua neste nó (banzo, viga ou pilar) em que ser soldada."), void();
+    const Bar main = all[static_cast<std::size_t>(chord)];
+    const int beyond = oppositeOf(m, main, j.node);
+    for (const auto& b : all)
+        if (b.id != main.id && b.id != beyond && (b.p.family == Family::Angle || b.p.family == Family::Channel)) braces.push_back(b);
+    if (braces.empty()) return out.errors.push_back("Não há cantoneira nem U chegando a este nó para parafusar no gusset."), void();
+    // O plano: a linha do banzo e a primeira diagonal.
+    const Point3 along = main.axes.x;
+    Point3 up = plus(braces[0].out, times(along, -dot(braces[0].out, along)));
+    const double size = std::sqrt(dot(up, up));
+    if (size < 0.05) return out.errors.push_back("A diagonal é paralela à peça em que a chapa seria soldada."), void();
+    up = times(up, 1 / size);
+    const Point3 normal = cross(along, up);
+    std::string names;
+    for (const auto& b : braces) {
+        if (std::abs(dot(b.out, normal)) > 0.02) return out.errors.push_back("As barras deste nó não estão num plano só: faça uma ligação em cada plano."), void();
+        names += (names.empty() ? "" : ", ") + b.name, out.bars.push_back(b.id);
+    }
+    out.place = names + " em " + main.name, out.bars.push_back(main.id);
+    const auto f = fastenerOf(j);
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const double t = j.plate, dh = hole(f.d), dn = netHole(f.d), fw = electrode(j.electrode);
+    const double face = std::abs(dot(up, main.axes.y)) > 0.7 ? main.p.d / 2 : main.p.family == Family::Box ? main.p.bf / 2 : main.p.tw / 2;
+    const double wall = std::abs(dot(up, main.axes.y)) > 0.7 || main.p.family == Family::Box ? main.p.tf : main.p.tw;
+    spacing(sheet, j, f, t, true);
+    welds(sheet, "do gusset", j.weld, std::min(t, wall), 1);
+    out.views.push_back({"NÓ", {}, {}, {}, {}});
+    auto& view = out.views.front();
+    using Ink = View::Ink;
+    const Frame at{m.point3d(j.node), along, up, normal};
+    int total = 0;
+    double boltMassSum = 0, weldLength = 0;
+    double left = 1e30, right = -1e30, high = 0, low = 0;
+    Spot centre;  // de uma das chapas, para a chamada
+    for (double sign : {1.0, -1.0}) {
+        struct Placed {
+            const Bar* bar;
+            Spot u;          // direção no plano
+            int bolts = 2;
+            double half = 0, start = 0, end = 0;
+        };
+        std::vector<Placed> side;
+        for (const auto& b : braces) {
+            const Spot u{dot(b.out, along), dot(b.out, up)};
+            if (u.y * sign > 0.05) side.push_back({&b, u, 2, b.p.d / 2, 0, 0});
+        }
+        if (side.empty()) continue;
+        for (auto& q : side) {
+            const auto& p = q.bar->p;
+            // Afastamento do nó para não bater nas outras barras.
+            for (const auto& o : all) {
+                if (o.id == q.bar->id || std::abs(dot(o.out, normal)) > 0.3) continue;  // fora do plano da chapa
+                for (double way : {1.0, -1.0}) {
+                    if (way < 0 && o.id != main.id) continue;
+                    const Spot w{way * dot(o.out, along), way * dot(o.out, up)};
+                    const double cosine = q.u.x * w.x + q.u.y * w.y, sine = std::abs(q.u.x * w.y - q.u.y * w.x);
+                    if (sine < 0.05 || cosine < -0.3) continue;
+                    const double other = o.id == main.id ? face : o.p.family == Family::Angle || o.p.family == Family::Channel ? o.p.d / 2 : (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
+                    q.start = std::max(q.start, (q.half * cosine + other + 0.012) / sine);
+                }
+            }
+            q.start = std::ceil(std::max(q.start, 0.0) * 200) / 200;
+            // Parafusos: os que o maior esforço pede, dos dois lados da chapa e da barra.
+            const bool tie = m.elements().at(q.bar->id).steel.tie;
+            const double thick = p.family == Family::Channel ? p.tw : p.tf;
+            double most = 0;
+            for (const auto& e : ends.at(q.bar->id, j.node)) most = std::max(most, std::abs(e.n) * (tie ? 2 : 1));
+            const double one = std::min({f.shear, bearing(thick, q.bar->fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2))});
+            q.bolts = std::clamp(static_cast<int>(std::ceil(most / one - 1e-6)), std::max(j.rows, 2), 14);
+            const double span = (q.bolts - 1) * j.pitch;
+            q.end = q.start + span + 2 * j.edge;
+            const double centre = p.family == Family::Angle ? (p.d * p.d + p.d * p.tw - p.tw * p.tw) / (2 * (2 * p.d - p.tw)) : p.wy > 0 ? p.bf - p.iy / p.wy : 0;
+            const double ct = std::clamp(1 - centre / span, 0.3, 0.9), net = (p.area - dn * thick) * ct;
+            const double whitmore = 2 * span * std::tan(std::numbers::pi / 6);
+            const double free = std::max(q.start + j.edge - face / std::max(std::abs(q.u.y), 0.2), 0.02);  // do banzo ao primeiro parafuso
+            const std::string who = q.bar->name;
+            sheet.size(who + ", distância do parafuso à borda da aba", p.d / 2, minimumEdge(f.d), true);
+            for (const auto& e : ends.at(q.bar->id, j.node)) {
+                const double n = tie ? 2 * std::abs(e.n) : std::abs(e.n);
+                const bool pulls = tie || e.n > 0;
+                const auto& where = e.name;
+                sheet.check(who + ", parafusos, corte", n / q.bolts, f.shear, where);
+                sheet.check(who + ", pressão dos parafusos na barra", n / q.bolts, bearing(thick, q.bar->fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
+                sheet.check(who + ", pressão dos parafusos no gusset", n / q.bolts, bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
+                sheet.check(who + ", gusset na largura de Whitmore, escoamento", n, tensionYield(std::max(whitmore, 2 * minimumEdge(f.d)) * t, plate.fy), where);
+                if (pulls) {
+                    sheet.check(who + ", ruptura na seção dos furos (Ct " + decimal(ct, 2) + ")", n, tensionRupture(net, q.bar->fu), where);
+                    const double gross = (span + j.edge) * thick;
+                    sheet.check(who + ", rasgamento da barra", n, blockShear(gross, gross - (q.bolts - 0.5) * dn * thick, (p.d / 2 - 0.5 * dn) * thick, 1, q.bar->fy, q.bar->fu), where);
+                    sheet.check(who + ", gusset na largura de Whitmore, ruptura", n, tensionRupture((std::max(whitmore, 2 * minimumEdge(f.d)) - dn) * t, plate.fu), where);
+                } else {
+                    const double slender = 0.65 * free / (t / std::sqrt(12.0)), reduced = slender / std::numbers::pi * std::sqrt(plate.fy / kModulus);
+                    const double chi = reduced <= 1.5 ? std::pow(0.658, reduced * reduced) : 0.877 / (reduced * reduced);
+                    sheet.check(who + ", gusset, flambagem", n, chi * tensionYield(std::max(whitmore, 2 * minimumEdge(f.d)) * t, plate.fy), where);
+                }
+            }
+            total += q.bolts, boltMassSum += q.bolts * boltMass(f.d, thick + t);
+        }
+        // Contorno: as pontas das barras e o pé na face do banzo.
+        std::vector<Spot> points;
+        double x0 = 1e30, x1 = -1e30;
+        for (const auto& q : side) {
+            const Spot n{-q.u.y, q.u.x};
+            for (double s : {-1.0, 1.0}) points.push_back({q.u.x * q.end + s * n.x * (q.half + 0.005), q.u.y * q.end + s * n.y * (q.half + 0.005)});
+            const double foot = q.u.x * face / std::abs(q.u.y), reach = (q.half + 0.02) / std::abs(q.u.y);
+            x0 = std::min(x0, foot - reach), x1 = std::max(x1, foot + reach);
+        }
+        // Outra peça grande no nó (o pilar junto à viga): a chapa começa na face dela.
+        // Nesse caso ela só cresce para o outro lado, até onde a barra acaba.
+        const double away = side.front().u.x > 0 ? 1 : -1;
+        bool blocked = false;
+        for (const auto& o : all) {
+            if (o.id == main.id || o.id == beyond || o.p.family == Family::Angle || o.p.family == Family::Channel || dot(o.out, up) * sign < 0.7) continue;
+            const double block = (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
+            (away > 0 ? x0 : x1) = away > 0 ? std::max(x0, block) : std::min(x1, -block), blocked = true;
+        }
+        const double least = std::max(j.width, 0.05);
+        if (blocked) {
+            const double end = j.width > 0 ? 0 : std::abs(side.front().u.x) * side.front().end;
+            if (away > 0) x1 = std::max({x1, x0 + least, end});
+            else x0 = std::min({x0, x1 - least, -end});
+        } else if (x1 - x0 < least) {
+            const double grow = (least - (x1 - x0)) / 2;
+            x0 -= grow, x1 += grow;
+        }
+        points.push_back({x0, sign * face}), points.push_back({x1, sign * face});
+        for (auto& q : points) q.y = sign > 0 ? std::max(q.y, face) : std::min(q.y, -face);
+        const auto shape = hull(points);
+        const double weld = x1 - x0, middle = (x0 + x1) / 2;
+        const std::size_t cases = ends.at(side.front().bar->id, j.node).size();
+        for (std::size_t i = 0; i < cases; ++i) {
+            double fx = 0, fy = 0;
+            for (const auto& q : side) {
+                const auto& own = ends.at(q.bar->id, j.node);
+                if (i < own.size()) {
+                    const bool tie = m.elements().at(q.bar->id).steel.tie;
+                    const double n = tie ? 2 * std::abs(own[i].n) : own[i].n;
+                    fx += n * q.u.x, fy += n * q.u.y;
+                }
+            }
+            const auto& where = ends.at(side.front().bar->id, j.node)[i].name;
+            const double moment = std::abs(fx) * face + std::abs(fy * middle);
+            const double per = std::hypot(fx / (2 * weld), std::abs(fy) / (2 * weld) + 3 * moment / (weld * weld));
+            sheet.check("Solda do gusset (por mm)", per / 1000, fillet(j.weld, fw) / 1000, where);
+            const double cut = fx / shearYield(weld * t, plate.fy), axial = fy / tensionYield(weld * t, plate.fy), bent = moment / (t * weld * weld / 4 * plate.fy / kGammaYield);
+            sheet.check("Gusset junto à solda", std::hypot(std::abs(axial) + bent, cut), 1, where, Check::Unit::Plain);
+            sheet.check("Parede da peça soldada (por mm)", per / 1000, 0.6 * main.fu * wall / kGammaRupture / 1000, where);
+        }
+        weldLength += 2 * weld;
+        double x = 0;
+        for (std::size_t i = 0; i < shape.size(); ++i) x += (shape[i].x * shape[(i + 1) % shape.size()].y - shape[(i + 1) % shape.size()].x * shape[i].y) / 2;
+        double a0 = 1e30, a1 = -1e30, b0 = 1e30, b1 = -1e30;
+        for (const auto& q : shape) a0 = std::min(a0, q.x), a1 = std::max(a1, q.x), b0 = std::min(b0, q.y), b1 = std::max(b1, q.y);
+        out.parts.push_back({Part::Kind::Plate, plateName(a1 - a0, b1 - b0, t) + " (gusset, recortar)", plate.name, 1, 7850 * std::abs(x) * t, 2});
+        centre = {};
+        for (const auto& q : shape) centre.x += q.x / static_cast<double>(shape.size()), centre.y += q.y / static_cast<double>(shape.size());
+        left = std::min(left, a0), right = std::max(right, a1), high = std::max(high, b1), low = std::min(low, b0);
+
+        view.lines.push_back({Ink::Plate, shape, true});
+        view.lines.push_back(stroke(Ink::Weld, {x0, sign * (face + 0.001)}, {x1, sign * (face + 0.001)}));
+        view.sizes.push_back({{x0, sign > 0 ? -face - 0.03 : face + 0.02}, {x1, sign > 0 ? -face - 0.03 : face + 0.02}, millimetres(weld), sign > 0 ? -1.0 : 1.0});
+        Block body{{}, times(normal, t)};
+        for (const auto& q : shape) body.outline.push_back(at.point(q.x, q.y, -t / 2));
+        out.blocks.push_back(std::move(body));
+        for (const auto& q : side) {
+            const Spot n{-q.u.y, q.u.x};
+            const auto along2 = [&](double s, double w) { return Spot{q.u.x * s + n.x * w, q.u.y * s + n.y * w}; };
+            const double far = q.end + 0.15;
+            view.lines.push_back({Ink::Profile, {along2(far, -q.half), along2(q.start, -q.half), along2(q.start, q.half), along2(far, q.half)}, false});
+            view.lines.push_back(stroke(Ink::Axis, along2(0, 0), along2(far + 0.04, 0)));
+            for (int i = 0; i < q.bolts; ++i) {
+                const Spot c = along2(q.start + j.edge + i * j.pitch, 0);
+                view.dots.push_back({c, f.d, false});
+                at.bolt(out.blocks, c.x, c.y, 0, f.d, 2, -t / 2 - 0.65 * f.d, t / 2 + (q.bar->p.family == Family::Channel ? q.bar->p.tw : q.bar->p.tf) + 0.65 * f.d);
+            }
+            left = std::min(left, along2(far, 0).x), right = std::max(right, along2(far, 0).x);
+            const Spot tip = along2(far + 0.05, 0);
+            view.labels.push_back({along2(q.start + j.edge, 0), {tip.x, tip.y + sign * 0.03}, q.bar->name + ": " + std::to_string(q.bolts) + " paraf. c/ " + millimetres(j.pitch) + ", bordas " + millimetres(j.edge)});
+        }
+    }
+    if (total == 0) return out.errors.push_back("As diagonais são quase paralelas à peça em que a chapa seria soldada."), void();
+    for (double y : {-face, face}) view.lines.push_back(stroke(Ink::Profile, {left - 0.05, y}, {right + 0.05, y}));
+    view.labels.push_back({centre, {left - 0.10, high > 0 ? high + 0.06 : low - 0.06}, "2: gusset " + millimetres(t)});
+    view.labels.push_back({{(left + right) / 2, face}, {right + 0.08, -face - 0.08}, "3: filete " + millimetres(j.weld) + ", 2 lados; 1: " + f.text});
+    out.bolts = total;
+    out.parts.insert(out.parts.begin(), {Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(total), boltMassSum, 1});
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", weldLength, 7850 * weldLength * j.weld * j.weld / 2, 3});
+    out.notes.push_back("Os parafusos ficam no eixo da aba. A flexão da alma ou da mesa da peça em que o gusset é soldado não é verificada.");
+    if (!beyond && all.size() > braces.size() + 1) out.notes.push_back("A chapa foi calculada como soldada só em " + main.name + ", a favor da segurança.");
+}
+}
+
+const char* kindName(JointKind kind) {
+    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset"};
+    return names[static_cast<int>(kind)];
+}
+
+namespace {
+End endOf(const solver::Piece& p, double s, double k, const std::string& name) { return {name, k * p.axial(s), k * p.shear(s), 0, 0, 0, k * p.moment(s)}; }
+End endOf(const solver::Piece3d& p, double s, double k, const std::string& name) {
+    using solver::Effort;
+    return {name, k * p.at(Effort::Axial, s), k * p.at(Effort::ShearY, s), k * p.at(Effort::ShearZ, s), k * p.at(Effort::Torsion, s), k * p.at(Effort::MomentY, s), k * p.at(Effort::MomentZ, s)};
+}
+}
+
+template <class R>
+Ends::Ends(const StructuralModel& m, const std::vector<concrete::LoadCase<R>>& cases) {
+    for (const auto& c : cases) {
+        struct Tips {
+            const typename decltype(R::pieces)::value_type *first = nullptr, *last = nullptr;
+        };
+        std::map<int, Tips> tips;
+        for (const auto& p : c.results->pieces) {
+            auto& t = tips[p.element];
+            if (!t.first || p.s0 < t.first->s0) t.first = &p;
+            if (!t.last || p.s1 > t.last->s1) t.last = &p;
+        }
+        for (const auto& [id, t] : tips) {
+            if (!m.elements().count(id) || !metal::isSteel(m, id)) continue;
+            const auto& e = m.elements().at(id);
+            ends_[{id, e.start}].push_back(endOf(*t.first, t.first->s0, c.factor, c.name));
+            ends_[{id, e.end}].push_back(endOf(*t.last, t.last->s1, c.factor, c.name));
+        }
+    }
+}
+template Ends::Ends(const StructuralModel&, const std::vector<concrete::LoadCase<solver::Results>>&);
+template Ends::Ends(const StructuralModel&, const std::vector<concrete::LoadCase<solver::Results3d>>&);
+
+const std::vector<End>& Ends::at(int bar, int node) const {
+    static const std::vector<End> none;
+    const auto found = ends_.find({bar, node});
+    return found == ends_.end() ? none : found->second;
+}
+
+double concreteLimit(double fck, double plate, double block) { return fck / kConcrete * std::clamp(block / plate, 1.0, 2.0); }
+
+Bearing bearingOf(double n, double m, double length, double width, double arm, double limit) {
+    Bearing out;
+    const double q = limit * width;
+    out.excentricity = n > 0 ? m / n : 1e9;
+    out.critical = n > 0 ? length / 2 - n / (2 * q) : 0;
+    if (n > 0 && out.excentricity <= out.critical + 1e-9) {
+        out.length = length - 2 * out.excentricity, out.pressure = n / (width * out.length);
+        out.fits = out.pressure <= limit * (1 + 1e-9);
+        if (!out.fits) out.pressure = n / (width * out.length);
+        return out;
+    }
+    if (n > 0 && n > q * length) return out.fits = false, out;
+    // Tração que passa dos chumbadores para dentro: não há compressão no concreto.
+    if (n <= 0 && m <= -n * arm + 1e-9) return out;
+    const double reach = arm + length / 2, inside = reach * reach - 2 * (m + n * arm) / q;
+    if (arm <= 0 || inside < 0) return out.fits = false, out;
+    out.length = reach - std::sqrt(inside), out.pressure = limit;
+    out.tension = std::max(q * out.length - n, 0.0);
+    return out;
+}
+
+JointDesign designJoint(const StructuralModel& m, const Joint& j, const Ends& ends, bool quick) {
+    JointDesign out;
+    out.quick = quick;
+    out.id = j.id, out.kind = j.kind, out.name = model::jointName(j);
+    if (auto error = model::jointError(j); !error.empty()) return out.errors.push_back(std::move(error)), out;
+    if (!m.nodes().count(j.node)) return out.errors.push_back("O nó da ligação não existe mais."), out;
+    Sheet sheet(out);
+    switch (j.kind) {
+    case JointKind::Cleats:
+    case JointKind::Tab: designWeb(m, j, ends, out, sheet); break;
+    case JointKind::EndPlate: designEndPlate(m, j, ends, out, sheet); break;
+    case JointKind::Base: designBase(m, j, ends, out, sheet); break;
+    case JointKind::Splice: designSplice(m, j, ends, out, sheet); break;
+    case JointKind::Gusset: designGusset(m, j, ends, out, sheet); break;
+    }
+    if (out.errors.empty() && out.checks.empty()) out.notes.push_back("Sem esforços nesta ligação.");
+    sheet.close();
+    return out;
+}
+
+std::vector<JointDesign> designJoints(const StructuralModel& m, const Ends& ends) {
+    std::vector<JointDesign> out;
+    for (const auto& [id, joint] : m.joints()) out.push_back(designJoint(m, joint, ends));
+    return out;
+}
+
+// ------------------------------------------------------------------ sugestão
+namespace {
+double costOf(const JointDesign& d) { return d.mass + 1.2 * d.bolts; }  // parafuso e furo pesam como 1,2 kg de chapa
+double nextLeg(double least) {
+    for (double leg : {0.003, 0.004, 0.005, 0.006, 0.008, 0.010, 0.0125, 0.016})
+        if (leg >= least - 1e-9) return leg;
+    return 0.020;
+}
+double upTo(double v, double step) { return std::ceil(v / step - 1e-6) * step; }
+const std::array<double, 8> kLegs{0.003, 0.004, 0.005, 0.006, 0.008, 0.010, 0.0125, 0.016};
+
+struct Best {
+    std::optional<Joint> joint, near;  // near: a que chega mais perto, se nenhuma atender
+    double cost = 1e30, worst = 1e30;
+    bool take(const Joint& j, const JointDesign& d) {
+        if (!d.ok()) {
+            const auto over = std::count_if(d.checks.begin(), d.checks.end(), [](const Check& c) { return !c.ok(); });
+            // Só entre as que cabem: sem medida fora do mínimo ou do máximo.
+            if (!joint && d.errors.empty() && d.failures.size() == static_cast<std::size_t>(over) && d.ratio < worst * 0.995) worst = d.ratio, near = j;
+            return false;
+        }
+        if (const double c = costOf(d); c < cost - 1e-9) cost = c, joint = j;
+        return true;
+    }
+};
+// Chapas a partir da menor até a que atende.
+template <class Apply, class Try>
+bool firstPlate(double least, double most, Apply apply, Try attempt) {
+    for (double t : plateSizes()) {
+        if (t < least - 1e-9 || t > most + 1e-9) continue;
+        apply(t);
+        if (attempt()) return true;
+    }
+    return false;
+}
+std::vector<int> sizesFor(const Joint& j, bool keep, std::vector<int> usual) { return keep ? std::vector<int>{j.size} : usual; }
+}
+
+namespace {
+// Só o que chega ao nó: a sugestão pergunta milhares de vezes quem está nele.
+StructuralModel around(const StructuralModel& m, int node) {
+    StructuralModel out;
+    for (const auto& [id, item] : m.materials()) out.insertMaterial(item);
+    for (const auto& [id, item] : m.sections()) out.insertSection(item);
+    if (m.nodes().count(node)) out.insertNode(m.nodes().at(node));
+    for (int id : m.elementsOf(node)) {
+        auto e = m.elements().at(id);
+        out.insertNode(m.nodes().at(e.start == node ? e.end : e.start));
+        e.group = 0, e.moreGroups.clear();
+        out.insertElement(e);
+    }
+    if (m.supports().count(node)) out.insertSupport(node, m.supports().at(node));
+    if (m.hinges().count(node)) out.insertHinge(node);
+    return out;
+}
+}
+
+bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, bool keepBolt) {
+    const auto m = around(whole, joint.node);
+    Bar bar;
+    if (joint.kind != JointKind::Gusset && !barOf(m, joint.bar, joint.node, bar)) return false;
+    Best best;
+    const auto fit = [&](Joint& j, double d) { j.pitch = upTo(3 * d, 0.005), j.edge = upTo(std::max(minimumEdge(d), 1.5 * d), 0.005); };
+    if (joint.kind == JointKind::Cleats || joint.kind == JointKind::Tab) {
+        const bool cleats = joint.kind == JointKind::Cleats;
+        const auto support = supportOf(m, bar, joint.node);
+        for (int size : sizesFor(joint, keepBolt, bar.p.d < 0.2 ? std::vector<int>{0, 1, 2} : std::vector<int>{1, 2, 3}))
+            for (int columns : {1, 2})
+                for (int rows = 2; rows <= 12; ++rows) {
+                    Joint j = joint;
+                    j.size = size, j.columns = columns, j.rows = rows;
+                    const double d = boltSizes()[static_cast<std::size_t>(size)].diameter;
+                    fit(j, d);
+                    if ((rows - 1) * j.pitch + 2 * j.edge > bar.p.d) break;
+                    const auto attempt = [&] {
+                        if (!cleats) j.weld = nextLeg(std::max(minimumLeg(std::min(j.plate, support.thickness)), 0.625 * j.plate));
+                        return best.take(j, designJoint(m, j, ends, true));
+                    };
+                    bool found = false;
+                    if (cleats) {
+                        for (double leg : {0.0635, 0.0762, 0.0889, 0.1016, 0.127, 0.1524})
+                            if (!found) j.leg = leg, found = firstPlate(0.0048, 0.016, [&](double t) { j.plate = t; }, attempt);
+                    } else found = firstPlate(0.0063, d / 2 + 0.0016, [&](double t) { j.plate = t; }, attempt);
+                    if (found) break;  // mais fileiras só pesam mais
+                }
+    } else if (joint.kind == JointKind::EndPlate) {
+        const auto support = supportOf(m, bar, joint.node);
+        const double wall = support.bar.p.tw;
+        for (int size : sizesFor(joint, keepBolt, {1, 2, 3, 4, 5, 6})) {
+            Joint j = joint;
+            j.size = size;
+            const double d = boltSizes()[static_cast<std::size_t>(size)].diameter;
+            fit(j, d);
+            j.offset = upTo(d + 0.012, 0.005);
+            const double needed = std::max({bar.p.tw + 2 * (d + 0.012), 2.7 * d, wall + 2 * std::max(support.bar.k - support.bar.p.tf, 0.0) + 1.5 * d});
+            const double usual = upTo(std::max(needed, std::min(bar.p.bf * 0.6, 0.14)), 0.005), tight = upTo(needed, 0.005);
+            j.width = 0, j.webWeld = nextLeg(0.003);
+            // Do mais simples ao mais reforçado.
+            struct Extra {
+                double stiffener, doubler;
+            };
+            std::vector<Extra> extras{{0, 0}};
+            const double plateOf = *std::find_if(plateSizes().begin(), plateSizes().end(), [&](double t) { return t >= std::max(bar.p.tf / 2, 0.0063) - 1e-9; });
+            if (support.face != Support::Face::None) {
+                extras.push_back({plateOf, 0});
+                for (double t : plateSizes())
+                    if (t > plateOf && t <= 0.025) extras.push_back({t, 0});
+                for (double t : {0.0063, 0.008, 0.0095, 0.0125, 0.016}) extras.push_back({plateOf, t}), extras.push_back({std::max(plateOf, 0.0125), t});
+            }
+            const auto attempt = [&] {
+                // As pernas saem do esforço; as mesas grossas demais para filete vão com penetração total.
+                j.groove = false;
+                const double thin = std::min(bar.p.tf, j.plate);
+                auto d1 = designJoint(m, j, ends, true);
+                for (double leg : kLegs) {
+                    if (leg < minimumLeg(thin) - 1e-9) continue;
+                    j.weld = leg, d1 = designJoint(m, j, ends, true);
+                    if (std::none_of(d1.checks.begin(), d1.checks.end(), [](const Check& c) { return c.name.starts_with("Solda das mesas") && !c.ok(); })) break;
+                }
+                if (j.weld > 0.0125 + 1e-9 || std::any_of(d1.checks.begin(), d1.checks.end(), [](const Check& c) { return c.name.starts_with("Solda das mesas") && !c.ok(); })) j.groove = true, j.weld = 0.008;
+                for (double leg : kLegs) {
+                    if (leg < minimumLeg(std::min(bar.p.tw, j.plate)) - 1e-9) continue;
+                    j.webWeld = leg, d1 = designJoint(m, j, ends, true);
+                    if (std::none_of(d1.checks.begin(), d1.checks.end(), [](const Check& c) { return c.name.starts_with("Solda da alma") && !c.ok(); })) break;
+                }
+                for (const auto& extra : extras) {
+                    j.stiffener = extra.stiffener, j.doubler = extra.doubler;
+                    const auto done = designJoint(m, j, ends, true);
+                    if (best.take(j, done)) return true;
+                    // Se quem falha é a chapa ou o parafuso, reforçar o pilar não adianta.
+                    if (std::any_of(done.checks.begin(), done.checks.end(), [](const Check& c) { return !c.ok() && (c.name.starts_with("Chapa de topo") || c.name.starts_with("Parafusos")); })) return false;
+                }
+                return false;
+            };
+            // Mais perto da alma, as chapas aguentam mais: só se a distância usual não der.
+            for (double gauge : {usual, tight}) {
+                j.gauge = gauge;
+                if (firstPlate(0.0095, 0.050, [&](double t) { j.plate = t; }, attempt) || tight > usual - 1e-6) break;
+            }
+        }
+    } else if (joint.kind == JointKind::Base) {
+        // Placa grossa demais pede chumbadores ou placa maiores: tenta as combinações, da menor à maior.
+        for (int anchors : {2, 4, 6, 8}) {
+            if (joint.outside && anchors == 2) continue;
+            for (int size : {2, 3, 4, 5, 6, 7, 8, 9}) {
+                Joint j = joint;
+                j.anchors = anchors, j.anchorSize = size;
+                const double d = anchorSizes()[static_cast<std::size_t>(size)].diameter;
+                j.edge = upTo(std::max(1.75 * d, 0.035), 0.005), j.offset = upTo(std::max(d + 0.015, 1.75 * d), 0.005);
+                const int each = anchors == 2 ? 2 : anchors / 2;
+                j.gauge = upTo(std::max({4 * d, bar.p.tw + 2 * (d + 0.012), each == 2 ? bar.p.bf * 0.6 : 0.0}), 0.005);
+                j.width = 0, j.height = 0;
+                bool found = false;
+                for (double extra : {0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.60}) {
+                    if (found) break;
+                    const double length = (j.outside ? bar.p.d + 2 * (j.offset + j.edge) : bar.p.d + 0.040) + extra, width = std::max(bar.p.bf + 0.040, (each - 1) * j.gauge + 2 * j.edge) + extra;
+                    j.height = upTo(length, 0.01), j.width = upTo(width, 0.01);
+                    const double arm = anchors == 2 && !j.outside ? 0 : j.outside ? bar.p.d / 2 + j.offset : bar.p.d / 2 - bar.p.tf - j.offset;
+                    for (double depth : {0.30, 0.40, 0.50, 0.60, 0.80, 1.00}) {
+                        if (found) break;
+                        j.embedment = std::max(depth, upTo((j.anchorSteel ? 17 : 12) * d, 0.05));
+                        for (double leg : kLegs) {
+                            if (leg < minimumLeg(std::min(bar.p.tf, 0.019)) - 1e-9) continue;
+                            j.weld = leg, j.webWeld = nextLeg(minimumLeg(std::min(bar.p.tw, 0.019)));
+                            const auto d1 = designJoint(m, j, ends, true);
+                            if (std::none_of(d1.checks.begin(), d1.checks.end(), [](const Check& c) { return c.name.starts_with("Solda") && !c.ok(); })) break;
+                        }
+                        (void)arm;
+                        found = firstPlate(0.0125, 0.075, [&](double t) { j.plate = t; }, [&] {
+                            const auto d1 = designJoint(m, j, ends, true);
+                            if (best.take(j, d1)) return true;
+                            // O atrito não basta: barra de cisalhamento.
+                            if (!(joint.lug > 0) && !joint.anchorShear)
+                                for (double lug : {0.05, 0.075, 0.10, 0.15, 0.20}) {
+                                    Joint k = j;
+                                    k.lug = lug;
+                                    if (best.take(k, designJoint(m, k, ends, true))) return true;
+                                }
+                            return false;
+                        });
+                    }
+                }
+                if (found) break;  // chumbador maior só pesa mais
+            }
+        }
+    } else if (joint.kind == JointKind::Splice) {
+        for (int size : sizesFor(joint, keepBolt, {1, 2, 3, 4})) {
+            const double d = boltSizes()[static_cast<std::size_t>(size)].diameter;
+            bool found = false;
+            for (int rows = 1; rows <= 12 && !found; ++rows)
+                for (int web = 2; web <= 12 && !found; ++web) {
+                    Joint j = joint;
+                    j.size = size, j.rows = rows, j.webRows = web;
+                    fit(j, d);
+                    if ((web - 1) * j.pitch + 2 * j.edge > bar.p.d - 2 * bar.k) break;
+                    j.gauge = upTo(std::max(bar.p.tw + 2 * std::max(bar.k - bar.p.tf, 0.0) + 1.6 * d, std::min(0.55 * bar.p.bf, 0.14)), 0.005), j.width = 0;
+                    for (double thin : {0.0048, 0.0063, 0.008, 0.0095, 0.0125}) {
+                        if (found) break;
+                        j.webPlate = thin;
+                        found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, designJoint(m, j, ends, true)); });
+                    }
+                }
+        }
+    } else {
+        for (int size : sizesFor(joint, keepBolt, {0, 1, 2, 3})) {
+            Joint j = joint;
+            j.size = size, j.rows = 2;
+            fit(j, boltSizes()[static_cast<std::size_t>(size)].diameter);
+            for (double length : {0.0, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50}) j.width = length, firstPlate(0.0063, 0.025, [&](double t) { j.plate = t; }, [&] {
+                for (double leg : kLegs) {
+                    if (leg < minimumLeg(j.plate) - 1e-9) continue;
+                    j.weld = leg;
+                    if (best.take(j, designJoint(m, j, ends, true))) return true;
+                }
+                return false;
+            });
+        }
+    }
+    if (!best.joint && joint.kind == JointKind::Base && !joint.blockSteel) {
+        // Só o concreto não segura o arrancamento: com a armadura do bloco.
+        Joint tied = joint;
+        tied.blockSteel = true;
+        if (suggestJoint(whole, tied, ends, keepBolt)) return joint = tied, true;
+        if (!best.near) best.near = tied;
+    }
+    const int id = joint.id;
+    if (best.joint || best.near) joint = best.joint ? *best.joint : *best.near, joint.id = id;
+    return best.joint.has_value();
+}
+
+std::vector<Joint> proposeJoints(const StructuralModel& m) {
+    std::vector<Joint> out;
+    std::set<std::pair<int, int>> taken;  // (nó, barra)
+    std::set<int> gussets, pairs;
+    for (const auto& [id, j] : m.joints()) {
+        taken.insert({j.node, j.bar});
+        if (j.kind == JointKind::Gusset) gussets.insert(j.node);
+        if (j.kind == JointKind::EndPlate || j.kind == JointKind::Splice) pairs.insert(j.node);
+    }
+    std::set<std::pair<int, int>> inside;  // nós no meio de uma barra contínua
+    for (const auto& member : metal::steelMembers(m))
+        for (std::size_t i = 0; i + 1 < member.size(); ++i) {
+            const auto &a = m.elements().at(member[i]), &b = m.elements().at(member[i + 1]);
+            const int node = a.start == b.start || a.start == b.end ? a.start : a.end;
+            inside.insert({node, member[i]}), inside.insert({node, member[i + 1]});
+        }
+    for (const auto& [id, e] : m.elements()) {
+        if (!metal::isSteel(m, id)) continue;
+        for (int node : {e.start, e.end}) {
+            Bar bar;
+            if (taken.count({node, id}) || !barOf(m, id, node, bar)) continue;
+            Joint j;
+            j.node = node, j.bar = id;
+            if (bar.p.family == Family::Angle) {
+                if (gussets.count(node) || inside.count({node, id})) continue;
+                j.kind = JointKind::Gusset, j.bar = 0, j.plate = 0.0063;
+                if (designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).errors.empty()) gussets.insert(node), out.push_back(j);
+                continue;
+            }
+            const auto support = m.supports().find(node);
+            const bool released = m.hinges().count(node) || ((e.start == node ? e.releaseStart : e.releaseEnd) & model::kReleaseMoment);
+            if (support != m.supports().end() && std::abs(bar.axes.x.z) > 0.7) {
+                j.kind = JointKind::Base, j.outside = (support->second.rz || support->second.rx) && !released, j.anchors = 4;
+                out.push_back(j);
+                continue;
+            }
+            const auto s = supportOf(m, bar, node);
+            if (s.face == Support::Face::None) {
+                // Cumeeira.
+                if (released || pairs.count(node) || inside.count({node, id}) || bar.p.family != Family::I) continue;
+                for (int other : steelAt(m, node))
+                    if (Bar b; other != id && barOf(m, other, node, b) && b.p.family == Family::I && dot(b.out, bar.out) < -0.7 && dot(b.out, bar.out) > -0.9999) {
+                        j.kind = JointKind::EndPlate, pairs.insert(node), out.push_back(j);
+                        break;
+                    }
+                continue;
+            }
+            if (std::abs(bar.axes.x.z) > 0.7) continue;  // o pilar que chega na viga
+            if (bar.p.family != Family::I && bar.p.family != Family::Channel) continue;
+            j.minimum = bar.p.d > 0.16 && std::abs(s.bar.axes.x.z) < 1e-3 + (s.column ? 2 : 0);  // terças ficam fora do mínimo da norma
+            if (released) j.kind = JointKind::Tab;
+            else if (s.column && s.face == Support::Face::Flange && s.bar.p.family == Family::I && bar.p.family == Family::I) j.kind = JointKind::EndPlate;
+            else if (inside.count({node, id})) continue;  // passa por cima ou por dentro
+            else j.kind = JointKind::Tab;
+            out.push_back(j);
+        }
+    }
+    return out;
+}
+}

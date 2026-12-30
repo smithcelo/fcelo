@@ -13,8 +13,23 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
                 const std::map<int, foundations::FootingDesign>& footings, const std::vector<stairs::StairDesign>& stairs,
-                double stock, const std::vector<works::WorkDesign>& works) {
+                double stock, const std::vector<works::WorkDesign>& works, const std::vector<joints::JointDesign>& connected) {
     Takeoff out;
+    for (const auto& d : connected) {
+        if (!d.ok()) {
+            out.jointsFailing.push_back(d.name);
+            continue;
+        }
+        for (const auto& p : d.parts) {
+            using Kind = joints::Part::Kind;
+            const bool bolt = p.kind == Kind::Bolt;
+            const std::string name = bolt ? p.name : (p.kind == Kind::Anchor ? "Chumbadores, " : p.kind == Kind::Weld ? "Solda, " : "Chapas e cantoneiras de ligação, ") + p.material;
+            auto at = std::find_if(out.connections.begin(), out.connections.end(), [&](const Supply& s) { return s.name == name; });
+            if (at == out.connections.end()) at = out.connections.insert(out.connections.end(), {name, bolt ? "un" : "kg", 0, 0});
+            at->quantity += bolt ? p.quantity : p.mass, at->mass += p.mass;
+        }
+    }
+    std::stable_sort(out.connections.begin(), out.connections.end(), [](const Supply& a, const Supply& b) { return a.name < b.name; });
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
         const bool metallic = m.materials().count(e.material) && model::looksSteel(m.materials().at(e.material));

@@ -46,6 +46,8 @@ inline constexpr int kFormatMajorTogether = 17;
 inline constexpr int kFormatMajorWorks = 18;
 // Perfis laminados com raio e dados da verificação de barras de aço: versões anteriores não conhecem a seção.
 inline constexpr int kFormatMajorSteel = 19;
+// Ligações: versões anteriores as perderiam.
+inline constexpr int kFormatMajorJointsOfSteel = 20;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 40;
 

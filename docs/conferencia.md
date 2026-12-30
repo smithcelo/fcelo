@@ -131,6 +131,38 @@ valor publicado corresponderia a um λr perto de 18,8, que nenhuma expressão co
 Uma série publicada com o CS 300 e mesas de várias espessuras foi refeita só em parte: com 12,5 e 8 mm os números são iguais; com 9,5 e 6,3 mm o SIGMA dá
 4,1% a mais e 4,8% a menos. A fonte não informa todas as medidas usadas; a causa não foi confirmada.
 
+## Ligações metálicas, NBR 8800 (0.50.0)
+
+Testes `JointParts.*` (`tests/unit/joint_test.cpp`). Fontes: [L1] UTFPR, planilha para ligações parafusadas,
+https://riut.utfpr.edu.br/jspui/bitstream/1/6239/1/automatizacaocalculoligacoesparafusadas.pdf; [L2] UFMG, trabalho de estruturas metálicas,
+https://repositorio.ufmg.br/handle/1843/52976; [L3] UFMG, efeito de alavanca pelo texto da revisão de 2024, https://repositorio.ufmg.br/handle/1843/82007;
+[L4] UFMG, bases de pilares, https://repositorio.ufmg.br/handle/1843/RAOA-BDALHM; [L5] UFMG, bases de pilares, https://repositorio.ufmg.br/handle/1843/30728.
+
+| Exemplo | Fonte | Publicado | SIGMA | Diferença |
+|---|---|---|---|---|
+| A325 de 16 mm, dois planos de corte (kN) | L1 | 98,30 | 98,30 | 0% |
+| A325 de 22 mm, dois planos de corte (kN) | L2 | 185,78 | 185,84 | 0% |
+| A325 de 16 mm, tração com o desconto de 33% de 2008 (kN) | L1 | 61,74 | 61,74 | 0% |
+| A325 de 22 mm, tração com o desconto de 33% de 2008 (kN) | L2 | 116,69 | 116,73 | 0% |
+| Pressão do parafuso, alma de 6,1 mm (kN) | L1 | 46,08 | 46,09 | 0% |
+| Pressão do parafuso, cantoneira de 6,35 mm (kN) | L2 | 59,3 | 59,27 | −0,1% |
+| Pressão do parafuso, chapa de 11 mm (kN) | L2 | 98,92 | 98,76 | −0,2% |
+| Parafuso mais carregado de um grupo excêntrico (kN) | L1 | 44,82 | 44,82 | 0% |
+| Rasgamento de cantoneira (kN) | L2 | 109,19 | 109,19 | 0% |
+| Tensão no metal da solda E70 (MPa) | L2 | 215,5 | 215,6 | 0% |
+| Alavanca: β | L3 | 1,41 | 1,41 | 0% |
+| Alavanca: chapa que a dispensa (mm) | L3 | 12,4 | 12,45 | +0,4% |
+| Alavanca: espessura mínima (mm) | L3 | 9,54 | 9,46 | −0,8% (7) |
+| Base com momento: excentricidade crítica (cm) | L4 | 19,84 | 19,84 | 0% |
+| Base com momento: comprimento comprimido (cm) | L4 | 18,07 | 18,07 | 0% |
+| Base com momento: tração nos chumbadores (kN) | L4 | 258,96 | 259,07 | 0% |
+| Placa de 120 cm: excentricidade crítica (cm) | L5 | 58,73 | 58,77 | +0,1% |
+| Placa de 120 cm: comprimento comprimido (cm) | L5 | 2,483 | 2,482 | 0% |
+
+(7) Diferença do diâmetro do furo adotado.
+
+Conferidos só por contas à mão ou por equilíbrio, sem exemplo publicado completo: ligação pela alma, chapa de topo no pilar, emenda e gusset (`JointDesign.*`).
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

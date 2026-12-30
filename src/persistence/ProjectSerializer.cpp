@@ -1,5 +1,6 @@
 #include "persistence/ProjectSerializer.h"
 
+#include "core/joints/Fields.h"
 #include "core/works/Fields.h"
 
 #include <algorithm>
@@ -80,7 +81,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSteel)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorJointsOfSteel)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -371,6 +372,15 @@ Project fromJson(const std::string& text) {
             readGroups(e, s, p.model);
             if (!p.model.insertElevator(e)) throw std::runtime_error("Elevador inválido ou repetido.");
         }
+        for (const auto& s : j.value("connections", Json::array())) {
+            static const std::map<std::string, model::JointKind> kinds{{"cleats", model::JointKind::Cleats}, {"tab", model::JointKind::Tab}, {"endPlate", model::JointKind::EndPlate},
+                                                                       {"base", model::JointKind::Base}, {"splice", model::JointKind::Splice}, {"gusset", model::JointKind::Gusset}};
+            model::Joint joint;
+            joint.id = s.at("id"), joint.kind = kinds.at(s.at("kind").get<std::string>()), joint.node = s.at("node"), joint.bar = s.value("bar", 0);
+            const Json data = s.value("data", Json::object());
+            for (auto& field : joints::everyField(joint)) std::visit([&](auto* at) { *at = data.value(field.key, *at); }, field.at);
+            if (!p.model.insertJoint(joint)) throw std::runtime_error("Ligação inválida ou repetida.");
+        }
         for (const auto& s : j.value("works", Json::array())) {
             model::Work w;
             const std::string kind = s.at("kind");
@@ -470,7 +480,9 @@ std::string toJson(const Project& p) {
     const bool works = !p.model.works().empty();
     const bool steel = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "w"; }) ||
                        std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& e) { return !(e.second.steel == metal::Rules{}); });
-    const int major = steel        ? kFormatMajorSteel
+    const bool connected = !p.model.joints().empty();
+    const int major = connected    ? kFormatMajorJointsOfSteel
+                      : steel      ? kFormatMajorSteel
                       : works      ? kFormatMajorWorks
                       : together   ? kFormatMajorTogether
                       : ignored    ? kFormatMajorSoil
@@ -487,7 +499,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = steel || works || together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = connected || steel || works || together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -727,6 +739,14 @@ std::string toJson(const Project& p) {
                                   {"suspended", e.suspended}, {"capacity", e.capacity}, {"impact", e.impact},
                                   {"bearing", e.bearing}, {"group", e.group}});
         writeMore(j["elevators"].back(), e.moreGroups);
+    }
+    j.erase("connections");
+    for (const auto& [id, original] : p.model.joints()) {
+        static constexpr const char* kinds[] = {"cleats", "tab", "endPlate", "base", "splice", "gusset"};
+        auto joint = original;
+        Json data = Json::object();
+        for (const auto& field : joints::everyField(joint)) std::visit([&](const auto* at) { data[field.key] = *at; }, field.at);
+        j["connections"].push_back({{"id", id}, {"kind", kinds[static_cast<int>(joint.kind)]}, {"node", joint.node}, {"bar", joint.bar}, {"data", data}});
     }
     j.erase("works");
     for (const auto& [id, original] : p.model.works()) {

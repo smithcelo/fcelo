@@ -577,9 +577,15 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
     if (!doc.steelDesigns().empty()) {
         out += QString("<h2 style='page-break-before:always'>%1. Barras de aço</h2>").arg(chapter++);
         out += "<p>Resistências pela NBR 8800:2024: tração, compressão com flambagem global e local, flexão com tombamento lateral e flambagem da mesa e da alma, cortante e esforços combinados. "
-               "As ligações não estão verificadas aqui.</p>";
+               "As ligações estão no capítulo delas, se houver.</p>";
         out += steelHtml(doc.steelDesigns());
         for (const auto& d : doc.steelDesigns()) out += steelReportHtml(d);
+    }
+    if (!doc.jointDesigns().empty()) {
+        out += QString("<h2 style='page-break-before:always'>%1. Ligações metálicas</h2>").arg(chapter++);
+        out += "<p>Parafusos, soldas e chapas pela NBR 8800:2024, com os esforços de todas as combinações na ponta de cada barra. Os desenhos estão nas pranchas.</p>";
+        out += jointsHtml(doc.jointDesigns());
+        for (const auto& d : doc.jointDesigns()) out += jointReportHtml(d);
     }
 
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
@@ -831,6 +837,24 @@ QString resultsCsv(const Document& doc) {
             }
     }
 
+    if (!doc.jointDesigns().empty()) {
+        title("LIGAÇÕES METÁLICAS");
+        line({"Ligação", "Tipo", "Onde", "Verificação", "Esforço", "Resistência", "Unidade", "Uso (%)", "Combinação", "Situação"});
+        for (const auto& d : doc.jointDesigns()) {
+            const QStringList start{QString::fromStdString(d.name), joints::kindName(d.kind), QString::fromStdString(d.place)};
+            for (const auto* list : {&d.errors, &d.failures})
+                for (const auto& e : *list) line(start + QStringList{QString::fromStdString(e), "", "", "", "", "", "não atende"});
+            for (const auto& c : d.checks) {
+                const bool force = c.unit == joints::Check::Unit::Force, moment = c.unit == joints::Check::Unit::Moment, length = c.unit == joints::Check::Unit::Length;
+                const double scale = force || moment ? 1e-3 : length ? 1e3 : 1;
+                line(start + QStringList{QString::fromStdString(c.name), num(c.demand * scale, 3), num(c.capacity * scale, 3), force ? "kN" : moment ? "kN.m" : length ? "mm" : "", num(c.ratio * 100, 1), QString::fromStdString(c.where), c.ok() ? "atende" : "não atende"});
+            }
+        }
+        line({"Ligação", "Peça", "Material", "Quantidade", "Massa (kg)"});
+        for (const auto& d : doc.jointDesigns())
+            for (const auto& p : d.parts) line({QString::fromStdString(d.name), QString::fromStdString(p.name), QString::fromStdString(p.material), num(p.quantity, p.kind == joints::Part::Kind::Weld ? 2 : 0), num(p.mass, 2)});
+    }
+
     if (!doc.steelDesigns().empty()) {
         title("BARRAS DE AÇO");
         line({"Barra", "Perfil", "Comprimento (m)", "Lx (m)", "Ly (m)", "Lb (m)", "Verificação", "Esforço", "Resistência", "Unidade", "Uso (%)", "Onde", "Estado-limite", "Situação"});
@@ -956,6 +980,12 @@ QString resultsCsv(const Document& doc) {
         const auto cost = concrete::supplyCost(item, purchase);
         line({QString::fromStdString(item.name), num(item.quantity, 2) + (item.unit == "m" ? " m" : " m3"), num(item.mass / 1000, 3),
               price == purchase.materials.end() ? QString() : num(price->second, 2), item.unit == "m" ? "m" : "m3", cost ? num(*cost, 2) : QString()});
+    }
+    for (const auto& item : t.connections) {
+        const auto price = purchase.materials.find(item.name);
+        const auto cost = concrete::supplyCost(item, purchase);
+        line({QString::fromStdString(item.name), num(item.quantity, item.unit == "un" ? 0 : 1) + " " + QString::fromStdString(item.unit), num(item.mass / 1000, 3),
+              price == purchase.materials.end() ? QString() : num(price->second, 2), QString::fromStdString(item.unit), cost ? num(*cost, 2) : QString()});
     }
     title("AÇO POR BITOLA");
     const auto& cuts = doc.cutting(t);

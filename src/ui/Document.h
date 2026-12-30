@@ -14,6 +14,7 @@
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
+#include "core/joints/JointDesign.h"
 #include "core/steel/Member.h"
 #include "core/works/WorkDesign.h"
 #include "core/solver/Solver.h"
@@ -234,6 +235,17 @@ public:
     bool applySteel(const SteelSizing& sizing);
     // Troca o perfil (id negativo: do catálogo, como nas listas) e recalcula.
     bool setSteelSection(const QSet<int>& bars, int section);
+    // Ligações das barras de aço, com os esforços do último cálculo. Vazio sem resultados.
+    const std::vector<joints::JointDesign>& jointDesigns() const;
+    bool putJoint(const model::Joint& joint, int* created = nullptr);
+    bool putJoints(const model::StructuralModel& changed);  // várias num passo só; só as ligações mudam
+    bool removeJoints(const QSet<int>& ids);
+    // Como ficaria a ligação, sem gravar nada.
+    joints::JointDesign tryJoint(const model::Joint& joint) const;
+    bool suggestJoint(model::Joint& joint, bool keepBolt = false) const;
+    // Cria as que faltam nas pontas das barras de aço (das escolhidas; vazio = todas), já com medidas que atendem, num
+    // passo só de desfazer. As de mesmo tipo, perfil e apoio saem iguais. Devolve quantas criou.
+    int createJoints(const QSet<int>& bars, const std::function<bool(int done, int total)>& progress = {});
     // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), sem alterar o projeto.
     std::map<int, model::Footing> standardFootings(const QSet<int>& ids, int types);
     bool putFootings(const std::map<int, model::Footing>& footings);
@@ -498,6 +510,9 @@ private:
     mutable std::optional<KeptWorks> workDesigns_;
     mutable std::optional<std::vector<metal::MemberDesign>> steelDesigns_;
     mutable std::map<int, std::size_t> steelIndex_;
+    mutable std::optional<joints::Ends> jointEnds_;
+    mutable std::optional<std::vector<joints::JointDesign>> jointDesigns_;
+    const joints::Ends& jointEnds() const;
     works::Factors workFactors() const;
     void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;

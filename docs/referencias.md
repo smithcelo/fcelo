@@ -286,3 +286,18 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - fu pelo fy: A36 400 MPa, grau 50 450 MPa; nos outros, 1,18·fy.
 - Tração de contravento em X: força dobrada, porque o cálculo divide o esforço entre as duas diagonais. É critério do programa.
 - Massa do aço no quantitativo: 7.850 kg/m³, a das tabelas. O peso próprio no cálculo continua o do material (78,5 kN/m³).
+
+## Ligações metálicas (0.50.0)
+
+- Edição em vigor: ABNT NBR 8800:2024. O texto não foi consultado: as expressões vieram dos trabalhos listados em `conferencia.md` (fontes L1 a L5) e, onde não
+  havia fonte da edição nova, da de 2008, igual ao AISC 360 nesses pontos.
+- Corte do parafuso com a rosca no plano: 0,4·Ab·fub/1,35. Uma ferramenta de 2024 (UFJF, https://repositorio.ufjf.br/jspui/handle/ufjf/19029) usa 0,45 num
+  ponto e 0,40 em outro; ficou o menor.
+- Efeito de alavanca: do texto da revisão de 2024, com o fu da chapa. O desconto fixo de 33% na tração do parafuso, de 2008, não é usado.
+- Base: placa como no guia 1 do AISC, com a pressão retangular no concreto, citada em L4, L5 e num trabalho da UFMS (https://repositorio.ufms.br, 2499).
+  Pressão limite fck/(γc·γn) vezes a raiz da relação de áreas, até 2, com γc = γn = 1,4. Atrito 0,55 com 0,7 da compressão.
+- Citados de memória, sem fonte consultada: mesa do pilar enrijecida por linhas de ruptura (AISC 358), flambagem da alma recortada (manual do AISC), cone de
+  arrancamento do chumbador (ACI 318), largura de Whitmore a 30° e linha de Thornton no gusset.
+- Momento na chapa de topo: as mesas levam a força até escoarem e a alma leva o resto. O esforço é o do eixo do pilar, a favor da segurança.
+- Força mínima de 45 kN, dispensada em terças, longarinas e travejamentos: NBR 8800, citada nos trabalhos acima.
+- Medidas mínimas entre furos e às bordas, pernas de solda e folga dos furos: tabelas da NBR 8800, das mesmas fontes.

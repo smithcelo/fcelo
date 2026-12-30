@@ -8290,6 +8290,226 @@
       "gtest": "LibraryUi.RolledProfileHasFiveDimensions",
       "criterion": "Toda forma cabe na janela; o W digitado dá a área da tabela",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-LGM-001-01",
+      "name": "Parafusos com exemplos publicados",
+      "objective": "Parafusos com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-001",
+      "gtest": "JointParts.BoltsMatchPublishedExamples",
+      "criterion": "Oito valores em até 0,3%",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-001-02",
+      "name": "Rasgamento, solda e alavanca com exemplos publicados",
+      "objective": "Rasgamento, solda e alavanca com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-001",
+      "gtest": "JointParts.PlatesWeldsAndPryingMatchPublishedExamples",
+      "criterion": "Em até 1%; a força no parafuso nunca passa da capacidade",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-001-03",
+      "name": "Placa de base com momento",
+      "objective": "Placa de base com momento",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-001",
+      "gtest": "JointParts.BasePlatesMatchPublishedExamples",
+      "criterion": "Seis valores publicados em até 1,5%, e equilíbrio de forças e momentos",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-01",
+      "name": "Viga pela alma à mão",
+      "objective": "Viga pela alma à mão",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.TabByHand",
+      "criterion": "Parafuso com excentricidade, chapa e solda iguais à conta",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-02",
+      "name": "Ponta engastada com ligação rotulada",
+      "objective": "Ponta engastada com ligação rotulada",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.RigidEndRefusesAPinnedConnection",
+      "criterion": "Recusa e explica",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-03",
+      "name": "Chapa de topo",
+      "objective": "Chapa de topo",
+      "type": "validacao_estrutural",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.EndPlateBalancesTheMoment",
+      "criterion": "A tração nos parafusos equilibra o momento e a normal; chapa um tamanho mais fina reprova",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-04",
+      "name": "Momento acima do que as mesas levam",
+      "objective": "Momento acima do que as mesas levam",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.WebTakesWhatTheFlangesCannot",
+      "criterion": "A alma e a solda dela levam a diferença, sem passar do momento plástico",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-05",
+      "name": "Viga inclinada",
+      "objective": "Viga inclinada",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.SlopedBeamIsCutToThePlaneOfThePlate",
+      "criterion": "Forças decompostas, chapa de pé na mesa do pilar; acima de 30° recusa",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-06",
+      "name": "Pilar de mesa e alma finas",
+      "objective": "Pilar de mesa e alma finas",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.WebOfTheColumnIsReinforcedWhenItIsThin",
+      "criterion": "Pede enrijecedor ou reforço, e sem eles reprova",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-07",
+      "name": "Nenhuma medida atende",
+      "objective": "Nenhuma medida atende",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.NearestIsShownWhenNothingFits",
+      "criterion": "Fica a que chega mais perto, reprovada",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-08",
+      "name": "Bases engastada e rotulada",
+      "objective": "Bases engastada e rotulada",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.BasesFixedAndPinned",
+      "criterion": "Atendem; bloco pequeno e nó sem apoio são recusados",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-09",
+      "name": "Emenda",
+      "objective": "Emenda",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.SpliceCarriesMomentInTheFlanges",
+      "criterion": "Momento nas mesas e cortante na alma",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-10",
+      "name": "Viga apoiada em viga",
+      "objective": "Viga apoiada em viga",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.BeamOnBeamIsCoped",
+      "criterion": "Recorte da mesa e verificação da parte recortada",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-11",
+      "name": "Galpão inteiro",
+      "objective": "Galpão inteiro",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.ShedGetsEveryConnectionAndTheyHold",
+      "criterion": "70 ligações propostas, todas atendem, chapas a menos de 80 cm do nó",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-12",
+      "name": "Campos de cada tipo",
+      "objective": "Campos de cada tipo",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointDesign.FieldsCoverEveryKind",
+      "criterion": "Todo dado digitado tem lugar na janela e no arquivo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-002-13",
+      "name": "6.000 ligações com medidas sorteadas",
+      "objective": "6.000 ligações com medidas sorteadas",
+      "type": "unitario",
+      "featureId": "LGM-002",
+      "gtest": "JointStress.RandomMeasuresNeverBreakTheRules",
+      "criterion": "Nenhum número inválido; a que atende tem os parafusos dentro da chapa e não melhora com o dobro da carga",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-003-01",
+      "name": "Criar as que faltam",
+      "objective": "Criar as que faltam",
+      "type": "interface",
+      "featureId": "LGM-003",
+      "gtest": "JointUi.EveryMissingConnectionIsCreatedInOneStep",
+      "criterion": "70 ligações num passo só, iguais nas pontas iguais, sem mudar os esforços",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-003-02",
+      "name": "Digitar, sugerir e aplicar",
+      "objective": "Digitar, sugerir e aplicar",
+      "type": "interface",
+      "featureId": "LGM-003",
+      "gtest": "JointUi.TypedSuggestedStoredAndApplied",
+      "criterion": "Prévia não grava; medida ruim vira pendência; duas na mesma ponta são recusadas",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-003-03",
+      "name": "Memorial, prancha, quantitativo e 3D",
+      "objective": "Memorial, prancha, quantitativo e 3D",
+      "type": "interface",
+      "featureId": "LGM-003",
+      "gtest": "JointUi.ReportSheetsTakeoffAndDrawing",
+      "criterion": "Parafusos do quantitativo iguais aos das ligações",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-003-04",
+      "name": "Cantoneiras e emenda pela janela",
+      "objective": "Cantoneiras e emenda pela janela",
+      "type": "interface",
+      "featureId": "LGM-003",
+      "gtest": "JointUi.CleatsAndSpliceFromTheWindow",
+      "criterion": "A força mínima de 45 kN é explicada quando é ela que impede",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-LGM-003-05",
+      "name": "Sem cálculo ou sem aço",
+      "objective": "Sem cálculo ou sem aço",
+      "type": "interface",
+      "featureId": "LGM-003",
+      "gtest": "JointUi.NothingWithoutResultsOrSteel",
+      "criterion": "Nada aparece, e a janela oferece calcular",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
+    },
+    {
+      "id": "T-VAL-039-01",
+      "name": "Abrir o galpão de exemplo, ver as ligações (Ctrl+L), mudar uma medida e gerar a prancha",
+      "objective": "Abrir o galpão de exemplo, ver as ligações (Ctrl+L), mudar uma medida e gerar a prancha",
+      "type": "manual",
+      "featureId": "VAL-039",
+      "gtest": null,
+      "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.50.0)"
     }
   ]
 }

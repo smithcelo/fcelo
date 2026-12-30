@@ -55,7 +55,7 @@ double formOf(const stairs::StairDesign& d) {
 }
 
 const char* billPartName(BillPart p) {
-    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Muros, reservatórios e consolos", "Alvenaria"};
+    static constexpr const char* names[] = {"Lajes", "Vigas", "Pilares", "Fundações", "Escadas", "Muros, reservatórios e consolos", "Alvenaria", "Ligações metálicas"};
     return names[static_cast<int>(p)];
 }
 const char* billKindName(BillKind k) {
@@ -135,6 +135,10 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         if (found == m.stairs().end() || !(d.volume > 0)) continue;
         solid(BillPart::Stairs, found->second.material, d.volume);
         form(BillPart::Stairs, formOf(d));
+    }
+    for (const auto& s : t.connections) {
+        auto& at = item(BillPart::Joints, BillKind::Other, s.name, s.name, s.unit == "un" ? "un" : "kg");
+        at.quantity += s.quantity, at.net += s.mass, at.mass += s.mass;
     }
     for (const auto& d : works) {
         const auto found = m.works().find(d.id);

@@ -4430,6 +4430,80 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LGM-001",
+      "name": "Resistência de parafusos, soldas, chapas e bases (NBR 8800:2024)",
+      "description": "Corte, tração, pressão de contato, rasgamento, efeito de alavanca, grupo excêntrico, solda de filete e placa de base com momento.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.50.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LGM-001-01",
+        "T-LGM-001-02",
+        "T-LGM-001-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LGM-002",
+      "name": "Ligações do projeto",
+      "description": "Viga pela alma, chapa de topo com momento, base de pilar, emenda e nó com gusset, com os esforços das combinações e a sugestão das medidas mais leves.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.50.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LGM-002-01",
+        "T-LGM-002-02",
+        "T-LGM-002-03",
+        "T-LGM-002-04",
+        "T-LGM-002-05",
+        "T-LGM-002-06",
+        "T-LGM-002-07",
+        "T-LGM-002-08",
+        "T-LGM-002-09",
+        "T-LGM-002-10",
+        "T-LGM-002-11",
+        "T-LGM-002-12",
+        "T-LGM-002-13"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LGM-003",
+      "name": "Janela, desenho, 3D, quantitativo e pendências das ligações",
+      "description": "Ctrl+L: criar as que faltam, sugerir, alterar, desenho, prancha, vista 3D, memorial, CSV, materiais e pendências.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.50.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LGM-003-01",
+        "T-LGM-003-02",
+        "T-LGM-003-03",
+        "T-LGM-003-04",
+        "T-LGM-003-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-039",
+      "name": "Ligações metálicas conferidas pelo usuário",
+      "description": "Uso da janela Ligações metálicas num projeto do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.50.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-039-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

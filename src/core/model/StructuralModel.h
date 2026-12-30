@@ -1,6 +1,7 @@
 #pragma once
 #include "core/slabs/Slab.h"
 #include "core/stairs/Stair.h"
+#include "core/joints/Joint.h"
 #include "core/steel/Rules.h"
 #include "core/works/Work.h"
 #include "core/foundations/Footing.h"
@@ -174,6 +175,11 @@ public:
     void removeWork(int id) { works_.erase(id); }
     bool insertWork(const Work& work);  // ao abrir arquivos
     Point3 workOrigin(const Work& work) const;  // o nó de referência e o afastamento
+    // Ligações das barras de aço. Saem junto com o nó ou a barra.
+    const std::map<int, Joint>& joints() const { return joints_; }
+    std::optional<std::string> putJoint(Joint joint, int* created = nullptr);
+    void removeJoint(int id) { joints_.erase(id); }
+    bool insertJoint(const Joint& joint);  // ao abrir arquivos
     // Sapatas (S1, S2...), uma por nó de apoio. id 0 cria (ou substitui a do nó); outro
     // id altera. Sai junto com o apoio.
     const std::map<int, Footing>& footings() const { return footings_; }
@@ -283,6 +289,7 @@ private:
     std::map<int, Stair> stairs_;
     std::map<int, Elevator> elevators_;
     std::map<int, Work> works_;
+    std::map<int, Joint> joints_;
     std::map<int, std::string> groups_;
     std::map<int, FloorType> floorTypes_;
 };

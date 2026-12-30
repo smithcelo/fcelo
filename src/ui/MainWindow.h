@@ -105,6 +105,7 @@ private:
     void openStairs();
     void openWorks();
     void openSteel();
+    void openSteelJoints(int id = 0);
     void openSizing();
     void openWalls();
     void updateShown();  // lista do que mostrar: característico, envoltória, combinações

@@ -117,7 +117,7 @@ std::vector<std::string> gradesOf(const Bill& bill, BillKind kind) {
     return out;
 }
 constexpr BillKind kKinds[] = {BillKind::Concrete, BillKind::Steel, BillKind::Masonry, BillKind::Form, BillKind::Other};
-constexpr BillPart kParts[] = {BillPart::Slabs, BillPart::Beams, BillPart::Columns, BillPart::Foundations, BillPart::Stairs, BillPart::Works, BillPart::Walls};
+constexpr BillPart kParts[] = {BillPart::Slabs, BillPart::Beams, BillPart::Columns, BillPart::Foundations, BillPart::Stairs, BillPart::Works, BillPart::Joints, BillPart::Walls};
 
 // O que a lista não cobre, para ninguém confundir o total com o da obra inteira.
 QStringList warnings(const Document& doc, const Bill& bill) {

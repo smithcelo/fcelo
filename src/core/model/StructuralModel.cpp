@@ -69,6 +69,8 @@ std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElemen
         piece.springStart = 0;
         elements_[right] = piece;
         splitLoads(*host, right, id, at);
+        for (auto& [jointId, joint] : joints_)
+            if (joint.bar == *host && joint.node == piece.end) joint.bar = right;
         // A barra nova continua fazendo parte da viga detalhada.
         for (auto& [detailId, detail] : details_)
             if (std::count(detail.elements.begin(), detail.elements.end(), *host)) detail.elements.push_back(right);
@@ -132,6 +134,7 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
     const auto plain = [](StructuralModel m) {
         m.groups_.clear();
         m.footings_.clear();
+        m.joints_.clear();
         for (auto& [id, e] : m.elements_) clearGroups(e), e.follow = false, e.steel = {};
         for (auto& [id, type] : m.floorTypes_) type.name.clear();
         for (auto& [id, slab] : m.slabs_) clearGroups(slab);
@@ -585,6 +588,26 @@ bool StructuralModel::insertElevator(const Elevator& e) {
     elevators_[e.id] = e;
     if (!putElevator(e)) return true;
     elevators_.erase(e.id);
+    return false;
+}
+
+std::optional<std::string> StructuralModel::putJoint(Joint j, int* created) {
+    if (!nodes_.count(j.node)) return "O nó da ligação não existe.";
+    if (j.kind == JointKind::Gusset) j.bar = 0;
+    else if (const auto e = elements_.find(j.bar); e == elements_.end() || (e->second.start != j.node && e->second.end != j.node)) return "A barra da ligação não chega a este nó.";
+    if (auto error = jointError(j); !error.empty()) return error;
+    if (j.id && !joints_.count(j.id)) return "Ligação inexistente.";
+    for (const auto& [id, other] : joints_)
+        if (id != j.id && other.node == j.node && other.bar == j.bar) return "Esta ponta já tem a ligação " + jointName(other) + ".";
+    store(joints_, j, created);
+    return std::nullopt;
+}
+
+bool StructuralModel::insertJoint(const Joint& j) {
+    if (j.id <= 0 || joints_.count(j.id)) return false;
+    joints_[j.id] = j;
+    if (!putJoint(j)) return true;
+    joints_.erase(j.id);
     return false;
 }
 

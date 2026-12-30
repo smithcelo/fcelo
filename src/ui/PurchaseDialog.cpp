@@ -98,8 +98,9 @@ PurchaseDialog::PurchaseDialog(Document* document, QWidget* parent) : QDialog(pa
         if (model::looksConcrete(material) && !ids.count(material.name)) spare.push_back(material.name), ready.insert(material.name);
     // Treliças e enchimento das lajes, com a unidade em que se compram.
     std::map<std::string, std::string> supplies;
-    for (const auto& item : takeoff.supplies)
-        if (!used.count(item.name)) used.insert(item.name), materials_.push_back(item.name), supplies[item.name] = item.unit;
+    for (const auto* list : {&takeoff.supplies, &takeoff.connections})
+        for (const auto& item : *list)
+            if (!used.count(item.name)) used.insert(item.name), materials_.push_back(item.name), supplies[item.name] = item.unit;
     // Fôrmas e alvenaria, por m²: entram na lista de materiais e custos. As alvenarias usadas primeiro.
     std::vector<std::string> areas(std::begin(concrete::kFormNames), std::end(concrete::kFormNames));
     for (const auto& [id, load] : m.loads())

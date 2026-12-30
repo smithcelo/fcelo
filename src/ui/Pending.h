@@ -15,7 +15,7 @@ namespace viga::ui {
 // que ainda não foi feito, com o que fazer em cada caso.
 struct Pending {
     enum class Level { Fails, Todo, Attention };
-    enum class Target { None, Bars, Nodes, Slabs, Footings, Stairs, Works };
+    enum class Target { None, Bars, Nodes, Slabs, Footings, Stairs, Works, Joints };
     Level level = Level::Fails;
     QString piece, problem, advice;
     Target target = Target::None;

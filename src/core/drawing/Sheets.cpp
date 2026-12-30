@@ -1,5 +1,7 @@
 #include "core/drawing/Sheets.h"
 
+#include "core/drawing/JointSheet.h"
+
 #include "core/works/Fields.h"
 
 #include "core/drawing/Location.h"
@@ -1927,6 +1929,43 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
             for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {left, y}, lines[i], kTitle);
             kind.block(block);
             kind.list(group);
+        }
+        kind.compose(out);
+    }
+    if (data.joints && !data.joints->empty()) {
+        Kind kind(data, "LIGAÇÕES METÁLICAS");
+        kind.scale("Escalas indicadas em cada vista. Medidas em mm.", "Desenho ampliado: use as cotas escritas.");
+        // Uma vez só as de peças e medidas iguais.
+        std::vector<std::pair<std::string, std::vector<const joints::JointDesign*>>> groups;
+        for (const auto& d : *data.joints) {
+            if (!d.ok()) continue;
+            std::ostringstream key;
+            key << static_cast<int>(d.kind);
+            for (const auto& p : d.parts) key << '|' << p.name << ' ' << p.quantity;
+            for (const auto& v : d.views)
+                for (const auto& s : v.sizes) key << '/' << s.text;
+            const auto at = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return g.first == key.str(); });
+            if (at == groups.end()) groups.push_back({key.str(), {&d}});
+            else at->second.push_back(&d);
+        }
+        for (const auto& [key, group] : groups) {
+            const auto& d = *group.front();
+            Drawing block = jointDrawing(d);
+            const Box box = block.bounds();
+            double low = box.y0 - mm(6);
+            for (const auto& p : d.parts) {
+                const std::string amount = p.kind == joints::Part::Kind::Weld ? decimal(p.quantity, 2) + " m" : std::to_string(static_cast<int>(std::lround(p.quantity))) + " ×";
+                write(block, {box.x0, low}, std::to_string(p.position) + ": " + amount + " " + p.name + (p.kind == joints::Part::Kind::Bolt ? std::string() : ", " + p.material) + ", " + decimal(p.mass, 1) + " kg", kSmall);
+                low -= mm(3.6);
+            }
+            double y = box.y1 + mm(5);
+            std::vector<std::string> names;
+            for (const auto* other : group) names.push_back(other->name);
+            write(block, {box.x0, y}, std::string(joints::kindName(d.kind)) + ": " + d.place + (group.size() > 1 ? " e iguais" : ""), kNormal);
+            y += mm(5);
+            const auto lines = wrap(names, 60);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {box.x0, y}, lines[i], kTitle);
+            kind.block(block);
         }
         kind.compose(out);
     }

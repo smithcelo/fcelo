@@ -155,6 +155,7 @@ Purchase completed(const Purchase& p, const Takeoff& t, const model::StructuralM
     };
     for (const auto& item : t.materials) add(item.name);
     for (const auto& item : t.supplies) add(item.name);
+    for (const auto& item : t.connections) add(item.name);
     for (const auto& item : t.steel)
         if (const auto key = steelKey(item.diameter, item.grade); const auto q = quoteSteel(p, key).price) out.steel[key] = *q;
     return out;
