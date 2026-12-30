@@ -177,6 +177,8 @@ TEST(SlabPanelUi, ClickSelectsTheSlabAndTheLoadIsEditedInThePanel) {
         return 0;
     }();
     s.click(s.slabCentre(other) + QPointF(14, 14), Qt::ShiftModifier);
+    // Solta o Shift: senão o Qt o considera apertado nos testes seguintes.
+    QTest::keyRelease(&s.w, Qt::Key_Shift);
     ASSERT_EQ(s.doc().selectedSlabs(), (QSet<int>{top, other}));
     live = s.find<QLineEdit>("slabPanelLive");
     EXPECT_TRUE(live->text().isEmpty());

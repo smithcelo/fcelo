@@ -548,15 +548,20 @@ TEST(SteelMember, CrossBracingCountsOnlyInTension) {
     auto m = blank(shaped("l", {76.2, 76.2, 6.4}));
     ASSERT_FALSE(m.putSection(byName("W 200 x 35,9")));
     for (const auto& p : std::vector<model::Point>{{0, 0}, {4, 0}, {0, 3}, {4, 3}}) ASSERT_FALSE(m.addNodeAt(p.x, p.y, false));
-    const auto bar = [&](int a, int b, int section) {
+    for (const auto& [a, b, section] : std::vector<std::array<int, 3>>{{1, 3, 2}, {2, 4, 2}, {3, 4, 2}, {1, 4, 1}, {2, 3, 1}}) {
         int id = 0;
-        EXPECT_FALSE(m.addElement(a, b, &id));
-        EXPECT_FALSE(m.assign({id}, 1, section));
-        EXPECT_FALSE(m.setReleases(id, model::kReleaseMoment, model::kReleaseMoment));
-        return id;
+        ASSERT_FALSE(m.addElement(a, b, &id));
+        ASSERT_FALSE(m.assign({id}, 1, section));
+        ASSERT_FALSE(m.setReleases(id, model::kReleaseMoment, model::kReleaseMoment));
+    }
+    // Pelas pontas, e não pela ordem de criação.
+    const auto between = [&m](int a, int b) {
+        for (const auto& [id, e] : m.elements())
+            if ((e.start == a && e.end == b) || (e.start == b && e.end == a)) return id;
+        return 0;
     };
-    bar(1, 3, 2), bar(2, 4, 2), bar(3, 4, 2);
-    const int up = bar(1, 4, 1), down = bar(2, 3, 1);
+    const int up = between(1, 4), down = between(2, 3);
+    ASSERT_TRUE(up > 0 && down > 0 && up != down);
     ASSERT_FALSE(m.setSupport(1, model::kPinned));
     ASSERT_FALSE(m.setSupport(2, model::kPinned));
     auto push = load(model::LoadType::PointForce, 80e3);
@@ -564,7 +569,7 @@ TEST(SteelMember, CrossBracingCountsOnlyInTension) {
     ASSERT_FALSE(m.addLoad(push, {0, 3}, {0, 3}));
     const auto r = solver::analyze(m, {});
     ASSERT_TRUE(r.results) << (r.errors.empty() ? "" : r.errors.front());
-    std::string numbers;  // para a mensagem, se algo não bater
+    std::string numbers = "diagonais " + std::to_string(up) + " e " + std::to_string(down) + "; ";  // para a mensagem, se algo não bater
     for (const auto& p : r.results->pieces) numbers += "N" + std::to_string(p.element) + " = " + std::to_string(p.axial((p.s0 + p.s1) / 2)) + "; ";
     const auto free = verify(m, *r.results);
     ASSERT_EQ(free.size(), 5u) << numbers;
