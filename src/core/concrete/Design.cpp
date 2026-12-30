@@ -7,6 +7,7 @@
 #include "core/materials/Presets.h"
 #include "core/results/Checks.h"
 #include "core/sections/Shapes.h"
+#include "core/slabs/Slabs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,7 @@ struct Twist {
     double td = 0;
     double leg = 0;   // A90/s por ramo externo (m²/m)
     double asl = 0;   // armadura longitudinal total (m²)
+    double hung = 0;  // laje pendurada em viga invertida: m²/m, em todos os ramos
 };
 
 // Flexão composta: confere cada estação com as barras ali ancoradas. Calcula a
@@ -101,7 +103,7 @@ double checkCombined(const Params& p, const Geometry& g, const std::vector<Sampl
                 area *= std::max(0.0, st.steelBottom - st.torsionBottom) / st.steelBottom;
             if (bar->face == Face::Top && st.steelTop > 0)
                 area *= std::max(0.0, st.steelTop - st.torsionTop) / st.steelTop;
-            section.bars.push_back({bar->across - g.box() / 2, bar->height - yc - (bar->face == Face::Top ? out.sinkAt(st.x) : 0), area});
+            section.bars.push_back({bar->across - g.box() / 2, bar->height - yc - (bar->face == Face::Top ? out.sinkAt(st.x) : bar->face == Face::Bottom ? -out.sinkAt(st.x, Face::Bottom) : 0), area});
         }
         // Momentos resistentes mostrados: os menores entre a maior tração e a maior
         // compressão do ponto.
@@ -210,7 +212,7 @@ Stirrups stirrups(const Params& p, const std::vector<Sample>& samples, const Geo
         if (!most.empty()) limit = std::min(limit, most[i]);
         // Aço por ramo: cortante dividido entre os ramos, mais a torção no ramo externo.
         const double shear = std::max(vd - shearConcrete(p, g.bw, d), 0.0) / (0.9 * d * fywd(p)) / out.legs;
-        const double perLeg = std::max(shear + twist[i].leg, minimumStirrups(p, g.bw) / out.legs);
+        const double perLeg = std::max(shear + twist[i].leg + twist[i].hung / out.legs, minimumStirrups(p, g.bw) / out.legs);
         const double wanted = std::min(limit, barArea(phi) / perLeg);
         double chosen = 0;
         for (double option : kSpacings)
@@ -309,16 +311,27 @@ double Station::momentRatio() const {
     return std::max(mrdPositive > 0 ? up / mrdPositive : 0, mrdNegative > 0 ? down / mrdNegative : 0);
 }
 
-double Design::sinkAt(double x) const {
+double Design::sinkAt(double x, Face face) const {
+    if (face != Face::Top && face != Face::Bottom) return 0;
+    const bool bottom = face == Face::Bottom;
+    if (bottom) {
+        // Inteira até 50 cm do nó, e daí volta ao cobrimento em mais 50 cm.
+        double most = 0;
+        for (const auto& c : crossings)
+            if (c.bottom) most = std::max(most, c.loss * std::clamp((1.0 - std::abs(c.x - x)) / 0.5, 0.0, 1.0));
+        return most;
+    }
     const Crossing* nearest = nullptr;
     double least = 0;
-    for (const auto& c : crossings)
+    for (const auto& c : crossings) {
+        if (c.bottom) continue;
         if (const double away = std::abs(c.x - x); !nearest || away < least) nearest = &c, least = away;
-    if (!nearest) return 0;
+    }
+    if (!nearest) return slabSink;
     // Um apoio sem cruzamento mais perto manda no trecho dele.
     for (double s : supports)
-        if (std::abs(s - x) < least - 1e-9) return 0;
-    return nearest->loss;
+        if (std::abs(s - x) < least - 1e-9) return slabSink;
+    return nearest->loss + slabSink;
 }
 
 const Station& Design::at(double x) const {
@@ -399,6 +412,7 @@ struct BeamInput {
     std::vector<ServiceSpan> spans;
     bool service = false;
     std::vector<Hanging> hangings;  // só o cruzamento e a força
+    slabs::Beside slab;
 };
 
 // Largura colaborante (NBR 6118, 14.6.2.2): 10% da distância entre pontos de
@@ -433,7 +447,7 @@ FaceSteel steelAt(const Design& design, Face face, double h, double x) {
     FaceSteel out;
     for (const auto& bar : design.bars) {
         if (bar.face != face || x < bar.effective0 - 1e-9 || x > bar.effective1 + 1e-9) continue;
-        const double a = barArea(bar.diameter), at = face == Face::Bottom ? bar.height : h - bar.height + design.sinkAt(x);
+        const double a = barArea(bar.diameter), at = (face == Face::Bottom ? bar.height : h - bar.height) + design.sinkAt(x, face);
         out.area += a, out.cover += a * at;
         out.diameter = std::max(out.diameter, bar.diameter);
         out.farthest = std::max(out.farthest, at);
@@ -512,7 +526,7 @@ void checkService(const Params& p, const Geometry& g, const std::vector<Sample>&
             inertia = (begin * a1 + middle * (length - a1 - a2) + end * a2) / length;
         }
         span.cracking = cracking(positive, fctm(p.fck));
-        span.inertiaRatio = g.inertia / inertia;
+        span.inertiaRatio = (g.model > 0 ? g.model : g.inertia) / inertia;
         const FaceSteel pressed = steelAt(out, positive ? Face::Top : Face::Bottom, g.h, critical);
         const FaceSteel pulled = steelAt(out, positive ? Face::Bottom : Face::Top, g.h, critical);
         span.creep = kCreepGrowth / (1 + 50 * pressed.area / (g.bw * (g.h - pulled.cover)));
@@ -638,13 +652,28 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         if ((first || last) && s.largest() <= 0.02 * largestMoment) endShear = std::max(endShear, std::abs(s.v));
     }
 
+    // A laje do piso como mesa: vale com o topo da viga no piso. A inércia do cálculo continua a da alma.
+    if (p.slabFlange && !tee && in.slab.some && std::abs(p.drop) < 0.01) {
+        const double most = effectiveWidth({g.length, g.bw, g.h, 1e6}, in, largestMoment), side = (most - g.bw) / 2;
+        const double left = std::min(side, in.slab.free[0]), right = std::min(side, in.slab.free[1]);
+        const double flange = std::min(in.slab.flange, g.h - 0.05);
+        if (left + right > 0.05 && flange >= 0.04 - 1e-9)
+            if (const auto whole = sections::compute("t", {g.h, g.bw + left + right, g.bw, flange})) {
+                g.slab = true, g.model = g.inertia;
+                g.bf = g.beff = g.bw + left + right, g.hf = flange;
+                g.inertia = whole->inertia, g.yBottom = whole->bottom, g.yTop = whole->top;
+                g.minimum = whole->area;
+                out.slabFlange = g.beff, out.slabFlangeThickness = flange;
+            }
+    }
     const double guess = g.h - p.cover - 0.0063 - 0.008;
     if (guess <= 0.05) {
         out.errors.push_back("A seção é baixa demais para o cobrimento escolhido (b = " + fixed(g.bw * 100, 1) +
                              " cm, h = " + fixed(g.h * 100, 1) + " cm: confira as medidas e a unidade).");
         return out;
     }
-    if (g.flanged()) {
+    if (g.slab) {
+    } else if (g.flanged()) {
         if (g.hf < 2 * p.cover + 0.02 - 1e-9) {
             out.errors.push_back("A mesa (hf = " + fixed(g.hf * 100, 1) +
                                  " cm) é fina demais para o cobrimento escolhido: não cabem as barras.");
@@ -695,6 +724,20 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         }
     }
 
+    // Viga invertida: a laje chega embaixo e precisa ser pendurada no topo (NBR 6118, 18.3.6), a mais que
+    // o cortante. A carga é a queda do cortante entre estações, com o peso da viga junto, a favor da segurança.
+    if (p.drop < -0.02 && in.slab.some) {
+        const double share = std::min(1.0, (in.slab.thickness - p.drop) / g.h);
+        for (std::size_t i = 0; i + 1 < samples.size(); ++i) {
+            const double dx = samples[i + 1].x - samples[i].x;
+            if (dx < 1e-4 || samples[i].cases.size() != samples[i + 1].cases.size()) continue;
+            double load = 0;
+            for (std::size_t c = 0; c < samples[i].cases.size(); ++c) load = std::max(load, (samples[i].cases[c].v - samples[i + 1].cases[c].v) / dx);
+            for (std::size_t k : {i, i + 1}) twist[k].hung = std::max(twist[k].hung, load * share / fywd(p));
+            out.slabHung = std::max(out.slabHung, load);
+        }
+    }
+
     // Estribos: primeiro a bitola, porque ela muda a largura útil.
     for (double phi : stirrupDiameters())
         out.stirrupOptions.push_back(stirrups(p, samples, g, twist, guess, phi).option);
@@ -732,8 +775,16 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             if (side == 1 && x < g.length - 1e-6) end.from = std::max(end.from, x);
         }
     }
-    if (!out.crossings.empty())
-        for (const auto& s : samples) context.sink.push_back(out.sinkAt(s.x));
+    // As barras de cima da laje cruzam a viga na altura do estribo dela; o que passar disso empurra as da viga.
+    if (in.slab.some && p.drop > -0.01) {
+        out.slabSink = std::max(0.0, in.slab.bars - std::max(p.drop, 0.0) - p.cover - out.phiStirrup);
+        if (out.slabSink < 0.0005) out.slabSink = 0;
+    }
+    for (const bool top : {false, true}) {
+        const bool any = (top && out.slabSink > 0) || std::any_of(out.crossings.begin(), out.crossings.end(), [top](const Crossing& c) { return c.bottom != top; });
+        if (any)
+            for (const auto& s : samples) context.sink[top ? 1 : 0].push_back(out.sinkAt(s.x, top ? Face::Top : Face::Bottom));
+    }
     context.most = out.most = in.most;
     Layout faces[2];
     std::vector<std::string> refused;
@@ -950,7 +1001,9 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
         const double strut = 0.5 * 0.6 * (1 - p.fck / 1e6 / 250) * fcd(p) * g.hf;
         if (flow > strut)
             out.failures.push_back("Ligação mesa-alma: a biela da mesa não resiste; aumente hf ou o fck.");
-        for (double phi : {0.0063, 0.008, 0.010, 0.0125}) {
+        // Na laje do piso, quem costura é a armadura da própria laje.
+        if (g.slab) out.slabSewing = required;
+        for (double phi : g.slab ? std::vector<double>{} : std::vector<double>{0.0063, 0.008, 0.010, 0.0125}) {
             double spacing = 0;
             for (double option : kSpacings)
                 if (option <= 0.20 + 1e-9 && barArea(phi) / option >= required - 1e-12) {
@@ -965,9 +1018,10 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             f.mass = f.count * f.length * barMass(phi);
             break;
         }
-        if (!out.flange.count) out.failures.push_back("Ligação mesa-alma: a armadura transversal não cabe na mesa.");
+        if (!g.slab && !out.flange.count) out.failures.push_back("Ligação mesa-alma: a armadura transversal não cabe na mesa.");
         // Barras construtivas nas pontas da mesa, para amarrar as transversais.
         for (const bool right : {false, true}) {
+            if (g.slab) break;
             Bar bar;
             bar.face = Face::Flange;
             bar.diameter = 0.008;
@@ -1032,10 +1086,10 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             const double a = barArea(bar.diameter);
             if (bar.face == Face::Bottom) {
                 st.steelBottom += a;
-                firstBottom += a * bar.height;
+                firstBottom += a * (bar.height + (context.sink[0].empty() ? 0 : context.sink[0][i]));
             } else {
                 st.steelTop += a;
-                firstTop += a * (g.h - bar.height + (context.sink.empty() ? 0 : context.sink[i]));
+                firstTop += a * (g.h - bar.height + (context.sink[1].empty() ? 0 : context.sink[1][i]));
             }
         }
         // Só o que sobra da torção resiste à flexão.
@@ -1067,7 +1121,7 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
             st.spacing = out.zones[zone].spacing;
             const double leg = barArea(out.phiStirrup) / st.spacing;  // m²/m por ramo
             const double twisting = twist[i].asl > 0 ? twist[i].td / (2 * tube.area * fywd(p)) : 0;
-            const double free = std::max(0.0, out.legs * leg - 2 * twisting);
+            const double free = std::max(0.0, out.legs * leg - 2 * twisting - twist[i].hung);
             const double crushing = shearCrushing(p, g.bw, d);
             const double share = trd2 > 0 ? std::max(0.0, 1 - twist[i].td / trd2) : 1;
             st.vrd = std::min(crushing * share, shearConcrete(p, g.bw, d) + free * 0.9 * d * fywd(p));
@@ -1116,8 +1170,20 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
                             "mais barata.");
     }
     for (const auto& c : out.crossings)
-        out.notes.push_back("Em x = " + fixed(c.x, 2) + " m as barras de cima passam por baixo das da " + m.elementNames({c.over}) +
+        if (!c.bottom) out.notes.push_back("Em x = " + fixed(c.x, 2) + " m as barras de cima passam por baixo das da " + m.elementNames({c.over}) +
                             ", mais solicitada ali: a altura útil perde " + fixed(c.loss * 100, 1) + " cm.");
+    std::string rising;
+    for (const auto& c : out.crossings)
+        if (c.bottom) rising += (rising.empty() ? "" : "; ") + fixed(c.x, 2) + " m, " + fixed(c.loss * 1000, 0) + " mm sobre as da " + m.elementNames({c.over});
+    if (!rising.empty())
+        out.notes.push_back("As barras de baixo passam por cima das da outra viga em x = " + rising + ". A altura útil já desconta isso junto do nó.");
+    if (out.slabSink > 0)
+        out.notes.push_back("As barras de cima da laje cruzam a viga e descem as dela " + fixed(out.slabSink * 1000, 0) + " mm, já descontados. Com cobrimento da viga maior que o da laje isso não acontece.");
+    if (out.slabHung > 0)
+        out.notes.push_back("Viga invertida: os estribos também penduram a laje (até " + fixed(out.slabHung / 1000, 1) + " kN/m), além do cortante (NBR 6118, 18.3.6). As barras de baixo da laje passam por cima das de baixo da viga.");
+    if (g.slab)
+        out.notes.push_back("Laje como mesa: " + fixed(g.beff * 100, 0) + " cm de largura e " + fixed(g.hf * 100, 0) + " cm de espessura (NBR 6118, 14.6.2.2). A armadura da laje que cruza a viga precisa ter pelo menos " +
+                            fixed(out.slabSewing * 1e4, 2) + " cm²/m (18.3.7). Os esforços continuam os da seção retangular.");
     if (!out.hangings.empty())
         out.notes.push_back("Armadura de suspensão (NBR 6118, 18.3.6) somada aos estribos onde outra viga se apoia "
                             "nesta, com os topos nos níveis informados no detalhamento de cada uma.");
@@ -1152,12 +1218,12 @@ Design designBeam(const StructuralModel& m, const BeamDetail& detail, Design out
     if (twisted && trd2 > 0) {
         out.notes.push_back("Torção dimensionada pela NBR 6118 (17.5), bielas a 45°: estribos fechados, barras nos "
                             "cantos e nas faces. A ancoragem delas nos apoios não está desenhada.");
-        if (g.flanged())
+        if (g.flanged() && !g.slab)
             out.notes.push_back("Em seção T a torção foi toda atribuída ao retângulo da alma (a favor da segurança).");
         out.notes.push_back("Se a torção for só de compatibilidade, a norma permite reduzir a rigidez à torção no "
                             "cálculo (menu Analisar). Confira o item na norma antes de usar.");
     }
-    if (g.flanged()) {
+    if (g.flanged() && !g.slab) {
         if (g.beff < g.bf - 1e-9)
             out.notes.push_back("Largura colaborante da mesa: " + fixed(g.beff * 100, 0) + " cm de " +
                                 fixed(g.bf * 100, 0) + " cm (NBR 6118, 14.6.2.2).");
@@ -1234,9 +1300,12 @@ void faceMoments(BeamInput& in) {
 // das da outra. Passa por baixo a de menor momento negativo no nó; empatadas, a de número maior. As
 // duas vigas fazem a mesma conta, cada uma no seu detalhamento, e chegam à mesma resposta.
 // hogging(barra, no começo): o maior momento negativo de cálculo naquela ponta, em módulo.
-template <class Hogging>
+// Embaixo é o contrário: quem se apoia na outra viga, ou tem o menor momento positivo no pilar, passa por
+// cima. sagging: o mesmo para o positivo; spanning(barra): o maior positivo ao longo dela.
+template <class Hogging, class Sagging, class Spanning>
 std::vector<Crossing> crossingsOf(const StructuralModel& m, const std::vector<ElementId>& elements,
-                                  const std::vector<double>& starts, double length, const Params& p, Hogging hogging) {
+                                  const std::vector<double>& starts, double length, const Params& p, const std::vector<BeamSupport>& holders,
+                                  Hogging hogging, Sagging sagging, Spanning spanning) {
     constexpr double kSameLevel = 0.03;  // topos mais afastados que isto não se encontram (m)
     std::vector<Crossing> out;
     const auto wayOf = [&](ElementId id) {
@@ -1249,6 +1318,46 @@ std::vector<Crossing> crossingsOf(const StructuralModel& m, const std::vector<El
     for (std::size_t k = 0; k <= elements.size(); ++k) {
         const auto& e = m.elements().at(elements[std::min(k, elements.size() - 1)]);
         const auto node = k < elements.size() ? e.start : e.end;
+        const double here = k < elements.size() ? starts[k] : length;
+        if (const auto low = [&]() -> std::optional<Crossing> {
+                const double own = p.drop + beamDepth(m, elements.front()) - p.cover;  // fundo das barras, do piso para baixo
+                double mine = 0, other = 0, deepest = -1e9;
+                ElementId least = 0, theirs = 0, main = 0;
+                for (ElementId id : m.elementsOf(node)) {
+                    if (!m.level(id)) continue;
+                    const auto section = m.sections().find(m.elements().at(id).section);
+                    if (section == m.sections().end() || section->second.dimensions.empty()) continue;
+                    const auto way_ = wayOf(id);
+                    const double moment = sagging(id, m.elements().at(id).start == node);
+                    if (std::abs(way[0] * way_[0] + way[1] * way_[1]) > 0.985) {
+                        mine = std::max(mine, moment), least = least ? std::min(least, id) : id;
+                        continue;
+                    }
+                    const int detail = m.detailOf(id);
+                    const double level = beamDrop(m, id) + beamDepth(m, id) - (detail ? m.details().at(detail).params.cover : p.cover);
+                    other = std::max(other, moment), theirs = theirs ? std::min(theirs, id) : id;
+                    if (level > deepest) deepest = level, main = id;
+                }
+                if (!main) return {};
+                const double gap = deepest - own;  // positivo: as desta já ficam mais altas
+                if (std::abs(gap) >= 0.02) return {};
+                const auto holder = std::find_if(holders.begin(), holders.end(), [here](const BeamSupport& s) { return std::abs(s.x - here) < 1e-6; });
+                const bool carried = holder != holders.end() && holder->kind == SupportKind::Beam;
+                if (holder == holders.end()) return {};  // é esta que segura: as dela ficam embaixo
+                const double tie = std::max(1e-4 * std::max(mine, other), 500.0);
+                if (!carried && (mine > other + tie || (std::abs(mine - other) <= tie && least < theirs))) return {};
+                double bar = 0;
+                if (const int id = m.detailOf(main)) bar = std::max(m.details().at(id).params.phiBottom, m.details().at(id).params.phiBottom2);
+                if (!(bar > 0)) {
+                    const double steel = requiredSteel(p, webOf(m, main), 0.9 * beamDepth(m, main), spanning(main));
+                    bar = 0.0125;
+                    for (double phi : barDiameters())
+                        if (phi >= 0.0125 && phi <= 0.025 && (steel < 0 || 3 * barArea(bar) < steel)) bar = phi;
+                }
+                if (bar - gap < 0.001) return {};
+                return Crossing{here, main, bar - gap, true};
+            }())
+            out.push_back(*low);
         // De cada lado: o momento, a menor barra e a que tem o maior momento.
         struct Side { double moment = -1; ElementId least = 0, main = 0; };
         std::array<Side, 2> sides;
@@ -1269,7 +1378,7 @@ std::vector<Crossing> crossingsOf(const StructuralModel& m, const std::vector<El
         const double gap = sides[1].moment - sides[0].moment, tie = 1e-4 * std::max(sides[0].moment, sides[1].moment);
         if (gap < -tie || (std::abs(gap) <= tie && sides[0].least < sides[1].least)) continue;
         Crossing c;
-        c.x = k < elements.size() ? starts[k] : length;
+        c.x = here;
         c.over = sides[1].main;
         // A bitola da outra: a escolhida à mão ou a que atende com três barras.
         if (const int id = m.detailOf(c.over)) {
@@ -1326,7 +1435,7 @@ std::vector<Hanging> hangingsOf(const StructuralModel& m, const Design& beam, co
 // Junta esforços e apoios ao longo da viga. holds diz se o nó é um apoio.
 template <class R, class Sampler, class Holds>
 Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& cases, const BeamDetail& detail,
-                  const ServiceLoads<R>& service, Sampler sample, Holds holds, std::array<int, 2> most) {
+                  const ServiceLoads<R>& service, Sampler sample, Holds holds, std::array<int, 2> most, const std::vector<Crossing>& pushed) {
     Design out;
     out.elements.assign(detail.elements.begin(), detail.elements.end());
     if (auto error = checkBeam(m, out.elements); !error.empty()) {
@@ -1415,16 +1524,53 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
     }
     if (std::any_of(cases.begin(), cases.end(), [](const auto& c) { return c.results->rigidJoints; })) faceMoments(in);
     in.hangings = hangingsOf(m, out, in, firsts, detail.params.drop);
-    in.crossings = crossingsOf(m, out.elements, in.starts, in.length, detail.params, [&](ElementId id, bool atStart) {
+    // Os trechos das barras que chegam aos nós desta viga, separados numa passada só por combinação.
+    using Part = typename decltype(R::pieces)::value_type;
+    std::map<ElementId, std::vector<std::vector<const Part*>>> around;
+    for (ElementId id : out.elements)
+        for (const auto node : {m.elements().at(id).start, m.elements().at(id).end})
+            for (ElementId other : m.elementsOf(node))
+                if (m.level(other)) around[other].resize(cases.size());
+    for (std::size_t c = 0; c < cases.size(); ++c) {
+        ElementId current = 0;
+        std::vector<const Part*>* list = nullptr;
+        for (const auto& piece : cases[c].results->pieces) {
+            if (piece.element != current) {
+                const auto found = around.find(current = piece.element);
+                list = found == around.end() ? nullptr : &found->second[c];
+            }
+            if (list) list->push_back(&piece);
+        }
+    }
+    // O maior momento de cálculo na ponta de uma barra, com o sinal pedido.
+    const auto atEnd = [&](ElementId id, bool atStart, double sign) {
         double most = 0;
-        for (const auto& c : cases) {
-            const typename decltype(R::pieces)::value_type* last = nullptr;
-            for (const auto& piece : c.results->pieces)
-                if (piece.element == id && (!last || (atStart ? piece.s0 < last->s0 : piece.s1 > last->s1))) last = &piece;
-            if (last) most = std::max(most, -c.factor * sample(*last, atStart ? last->s0 : last->s1).m);
+        const auto& parts = around.at(id);
+        for (std::size_t c = 0; c < cases.size(); ++c) {
+            const Part* last = nullptr;
+            for (const Part* piece : parts[c])
+                if (!last || (atStart ? piece->s0 < last->s0 : piece->s1 > last->s1)) last = piece;
+            if (last) most = std::max(most, sign * cases[c].factor * sample(*last, atStart ? last->s0 : last->s1).m);
         }
         return most;
-    });
+    };
+    in.crossings = crossingsOf(
+        m, out.elements, in.starts, in.length, detail.params, in.at, [&](ElementId id, bool atStart) { return atEnd(id, atStart, -1); },
+        [&](ElementId id, bool atStart) { return atEnd(id, atStart, 1); },
+        [&](ElementId id) {
+            double most = 0;
+            const auto& parts = around.at(id);
+            for (std::size_t c = 0; c < cases.size(); ++c)
+                for (const Part* piece : parts[c])
+                    for (double share : {0.0, 0.25, 0.5, 0.75, 1.0}) most = std::max(most, cases[c].factor * sample(*piece, piece->s0 + (piece->s1 - piece->s0) * share).m);
+            return most;
+        });
+    for (const auto& c : pushed) {
+        const auto same = std::find_if(in.crossings.begin(), in.crossings.end(), [&](const Crossing& o) { return o.bottom == c.bottom && std::abs(o.x - c.x) < 1e-6; });
+        if (same == in.crossings.end()) in.crossings.push_back(c);
+        else if (c.loss > same->loss) *same = c;
+    }
+    in.slab = slabs::beside(m, out.elements, webOf(m, out.elements.front()), detail.params.slabFlange);
     in.service = service.quasi != nullptr;
     if (service.quasi)
         for (const auto& w : service.quasi->spans) {
@@ -1444,7 +1590,19 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
             }
             if (inside) in.spans.push_back(std::move(span));
         }
-    const Design plain = designBeam(m, detail, out, in);
+    // Com a laje como mesa, a armadura mínima também é a da seção T, e numa viga pouco carregada isso custa mais
+    // do que a mesa poupa. Fica o que atende e, entre os dois, o mais leve.
+    BeamDetail used = detail;
+    Design plain = designBeam(m, used, out, in);
+    if (plain.slabFlange > 0) {
+        used.params.slabFlange = false;
+        Design web = designBeam(m, used, out, in);
+        if (plain.ok() && (!web.ok() || plain.steelMass + plain.stirrupMass < web.steelMass + web.stirrupMass)) used.params.slabFlange = true;
+        else {
+            if (web.ok() || !plain.ok()) web.notes.push_back("Laje como mesa: nesta viga não compensa (a armadura mínima da seção T é maior); ficou a seção retangular.");
+            plain = std::move(web);
+        }
+    }
     // Fissura acima do limite: mais barras, em passos, enquanto isso resolver.
     const auto beyond = [&](const Design& d, int face) {
         return d.crackLimit > 0 ? d.cracks[static_cast<std::size_t>(face)].width / d.crackLimit : 0.0;
@@ -1456,7 +1614,7 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
             if (const double ratio = beyond(tried, face); ratio > 1 + 1e-6)
                 in.extra[static_cast<std::size_t>(face)] *= std::clamp(std::pow(ratio, 0.7), 1.08, 1.5);
         if (in.extra[0] > 2.5 || in.extra[1] > 2.5) break;
-        tried = designBeam(m, detail, out, in);
+        tried = designBeam(m, used, out, in);
         if (tried.phiBottom <= 0 || tried.phiTop <= 0) break;
         if (std::max(beyond(tried, 0), beyond(tried, 1)) > 1 + 1e-6) continue;
         // Mais aço não pode ter criado outro problema.
@@ -1470,17 +1628,19 @@ Design designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>& case
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results>& service, std::array<int, 2> most) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results>& service, std::array<int, 2> most,
+              const std::vector<Crossing>& pushed) {
     return designFrom(
         m, cases, detail, service,
         [](const solver::Piece& piece, double s) {
             return Acting{piece.moment(s), piece.shear(s), piece.axial(s)};
         },
-        solver::holds, most);
+        solver::holds, most, pushed);
 }
 
 Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
-              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service, std::array<int, 2> most) {
+              const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service, std::array<int, 2> most,
+              const std::vector<Crossing>& pushed) {
     using solver::Effort;
     return designFrom(
         m, cases, detail, service,
@@ -1488,7 +1648,7 @@ Design design(const StructuralModel& m, const std::vector<LoadCase<solver::Resul
             return Acting{piece.at(Effort::MomentZ, s), piece.at(Effort::ShearY, s), piece.at(Effort::Axial, s),
                           piece.at(Effort::Torsion, s), piece.at(Effort::MomentY, s)};
         },
-        solver::holdsInSpace, most);
+        solver::holdsInSpace, most, pushed);
 }
 
 Design design(const StructuralModel& m, const solver::Results& results, const BeamDetail& detail) {

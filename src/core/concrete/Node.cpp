@@ -130,6 +130,260 @@ std::vector<NodeCheck> checkNodes(const model::StructuralModel& m, const std::ma
     return out;
 }
 
+namespace {
+// Uma viga detalhada que passa pelo nó ou termina nele.
+struct Through {
+    int id = 0;
+    const Design* design = nullptr;
+    const Params* params = nullptr;
+    double x = 0;                   // o nó, ao longo da viga
+    std::array<double, 2> way{};    // sentido da viga
+};
+std::vector<Through> beamsAt(const model::StructuralModel& m, model::NodeId node, const std::map<int, Design>& beams,
+                             const BeamDetail* draft = nullptr, const Design* own = nullptr) {
+    std::vector<Through> out;
+    for (model::ElementId bar : m.elementsOf(node)) {
+        if (!m.level(bar)) continue;
+        const bool mine = own && std::find(own->elements.begin(), own->elements.end(), bar) != own->elements.end();
+        const int id = mine ? draft->id : m.detailOf(bar);
+        const auto found = mine ? beams.end() : beams.find(id);
+        const Design* const d = mine ? own : id && found != beams.end() ? &found->second : nullptr;
+        if (!d || !d->errors.empty() || d->bars.empty()) continue;
+        if (std::any_of(out.begin(), out.end(), [id](const Through& t) { return t.id == id; })) continue;
+        Through t;
+        t.id = id, t.design = d, t.params = mine ? &draft->params : &m.details().at(id).params;
+        for (model::ElementId e : d->elements) {
+            if (m.elements().at(e).start == node) break;
+            t.x += m.length(e);
+            if (m.elements().at(e).end == node) break;
+        }
+        const auto& first = m.elements().at(d->elements.front());
+        const auto a = m.point3d(first.start), b = m.point3d(first.end);
+        const double run = std::hypot(b.x - a.x, b.y - a.y);
+        t.way = {(b.x - a.x) / run, (b.y - a.y) / run};
+        out.push_back(t);
+    }
+    return out;
+}
+bool parallel(const Through& a, const Through& b) { return std::abs(a.way[0] * b.way[0] + a.way[1] * b.way[1]) > 0.985; }
+}
+
+NodeStack nodeStack(const model::StructuralModel& m, model::NodeId node, const std::map<int, Design>& beams,
+                    const BeamDetail* draft, const Design* own) {
+    NodeStack out;
+    out.node = node;
+    const auto through = beamsAt(m, node, beams, draft, own);
+    if (std::all_of(through.begin(), through.end(), [&](const Through& t) { return parallel(t, through.front()); })) return out;
+    const auto beamOf = [&](int id) -> const Through& { return *std::find_if(through.begin(), through.end(), [id](const Through& t) { return t.id == id; }); };
+    for (const auto& t : through) {
+        const Design& d = *t.design;
+        std::map<std::pair<Face, int>, StackLayer> rows;
+        for (const double x : {t.x - 1e-3, t.x + 1e-3}) {
+            if (x < 0 || x > d.length) continue;
+            std::map<std::pair<Face, int>, StackLayer> here;
+            for (const auto* bar : d.barsAt(x)) {
+                if (bar->face != Face::Top && bar->face != Face::Bottom) continue;
+                if (std::abs(bar->across - d.boxWidth() / 2) > d.width / 2) continue;  // na mesa
+                StackLayer& row = here[{bar->face, bar->layer}];
+                const double sink = d.sinkAt(t.x, bar->face), z = -t.params->drop - d.height + bar->height + (bar->face == Face::Top ? -sink : sink);
+                // Centro da camada: a de fora encosta no estribo, com a bitola maior.
+                if (bar->diameter > row.diameter) row.assumed = z;
+                row.beam = t.id, row.face = bar->face, row.layer = bar->layer, ++row.count, row.diameter = std::max(row.diameter, bar->diameter);
+            }
+            for (const auto& [key, row] : here)
+                if (row.count > rows[key].count) rows[key] = row;
+        }
+        for (auto& [key, row] : rows) row.placed = row.assumed, out.layers.push_back(row);
+    }
+    // De cada face para dentro, na ordem em que o cálculo as pôs.
+    for (const Face face : {Face::Top, Face::Bottom}) {
+        const double in = face == Face::Top ? -1 : 1;
+        std::vector<StackLayer*> order;
+        for (auto& l : out.layers)
+            if (l.face == face) order.push_back(&l);
+        std::stable_sort(order.begin(), order.end(), [in](const StackLayer* a, const StackLayer* b) { return in * a->assumed < in * b->assumed - 1e-9; });
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            StackLayer& l = *order[i];
+            const Through& own = beamOf(l.beam);
+            for (bool moved = true; moved;) {
+                moved = false;
+                for (std::size_t k = 0; k < i; ++k) {
+                    const StackLayer& other = *order[k];
+                    const bool same = other.beam == l.beam;
+                    if (!same && parallel(own, beamOf(other.beam))) continue;
+                    const double apart = (l.diameter + other.diameter) / 2 + (same ? std::max(0.02, l.diameter) : 0);
+                    // Até 2 mm se resolvem com a folga da armação.
+                    if (in * (l.placed - other.placed) >= apart - 0.002 || (!same && in * (other.placed - l.placed) >= apart - 0.002)) continue;
+                    l.placed = other.placed + in * apart, moved = true;
+                }
+            }
+        }
+        for (const auto& t : through) {
+            double area = 0, sum = 0;
+            for (const auto* l : order)
+                if (l->beam == t.id) {
+                    const double a = l->count * l->diameter * l->diameter;
+                    area += a, sum += a * in * (l->placed - l->assumed);
+                }
+            if (!(area > 0) || sum / area < 0.002) continue;
+            Settle s;
+            s.beam = t.id, s.face = face, s.extra = sum / area, s.x = t.x;
+            for (model::ElementId bar : m.elementsOf(node))
+                if (m.level(bar))
+                    for (const auto& o : through)
+                        if (!parallel(o, t) && std::find(o.design->elements.begin(), o.design->elements.end(), bar) != o.design->elements.end()) s.against = bar;
+            const Design& d = *t.design;
+            for (const auto& st : d.stations) {
+                if (std::abs(st.x - t.x) > 0.05) continue;
+                const double acting = face == Face::Top ? -st.mdMin : st.mdMax, resisting = face == Face::Top ? st.mrdNegative : st.mrdPositive;
+                if (acting > 500 && resisting > 0) s.before = std::max(s.before, acting / resisting);
+            }
+            const double depth = face == Face::Top ? d.dTop - d.sinkAt(t.x) : d.d - d.sinkAt(t.x, Face::Bottom);
+            s.after = s.before * depth / std::max(0.01, depth - s.extra);
+            out.settles.push_back(s);
+        }
+    }
+    return out;
+}
+
+std::vector<NodeStack> nodeStacks(const model::StructuralModel& m, const std::map<int, Design>& beams) {
+    std::map<model::NodeId, bool> nodes;
+    for (const auto& [id, d] : beams)
+        for (model::ElementId e : d.elements)
+            if (m.elements().count(e)) nodes[m.elements().at(e).start], nodes[m.elements().at(e).end];
+    std::vector<NodeStack> out;
+    for (const auto& [node, _] : nodes)
+        if (auto stack = nodeStack(m, node, beams); !stack.layers.empty()) out.push_back(std::move(stack));
+    return out;
+}
+
+NodeCage nodeCage(const model::StructuralModel& m, model::NodeId node, const std::map<int, Design>& beams,
+                  const std::map<int, ColumnDesign>& columns) {
+    NodeCage out;
+    using Point = std::array<double, 3>;
+    constexpr double kSeen = 0.55;  // quanto se vê de cada peça além do nó (m)
+    const auto through = beamsAt(m, node, beams);
+    const auto stack = nodeStack(m, node, beams);
+    double deepest = 0.4, reach = 0.15;
+    for (const auto& t : through) deepest = std::max(deepest, t.design->height + t.params->drop);
+    // O pilar que passa pelo nó, ou que termina nele.
+    model::ElementId below = 0, above = 0;
+    for (model::ElementId id : m.elementsOf(node)) {
+        if (!m.vertical(id)) continue;
+        const auto& e = m.elements().at(id);
+        (m.point3d(e.start == node ? e.end : e.start).z < m.point3d(node).z ? below : above) = id;
+    }
+    const auto prism = [&](const std::vector<std::array<double, 2>>& plan, double z0, double z1) {
+        for (double z : {z0, z1}) {
+            std::vector<Point> ring;
+            for (const auto& q : plan) ring.push_back({q[0], q[1], z});
+            if (!ring.empty()) ring.push_back(ring.front()), out.concrete.push_back(std::move(ring));
+        }
+        if (plan.size() <= 8)
+            for (const auto& q : plan) out.concrete.push_back({{q[0], q[1], z0}, {q[0], q[1], z1}});
+    };
+    for (model::ElementId id : {below, above}) {
+        if (!id) continue;
+        const auto plan = columnPlan(m, id);
+        for (const auto& q : plan) reach = std::max(reach, std::hypot(q[0], q[1]));
+        const double from = id == below ? -deepest - kSeen : 0, to = id == below ? 0 : kSeen;
+        prism(plan, from, to);
+        const auto found = columns.find(m.detailOf(id));
+        if (found == columns.end() || !found->second.errors.empty()) continue;
+        const ColumnDesign& c = found->second;
+        const Lance* lance = c.lanceOf(id);
+        if (!lance || !lance->bars() || (id == above && below && c.lanceOf(below) == lance)) continue;
+        const bool ends = id == below && !above;
+        for (const auto& bar : columnBarsAt(m, c, id)) {
+            if (id == above && bar.starter) continue;
+            CageBar one;
+            one.kind = bar.starter ? CageBar::Kind::Starter : CageBar::Kind::Column, one.diameter = bar.diameter;
+            const bool stops = bar.fate == BarFate::Stop || (ends && bar.fate == BarFate::End);
+            const double top = stops ? -c.cover - bar.diameter / 2 : id == below && above ? kSeen : to;
+            one.points = {{bar.x, bar.y, from}, {bar.x, bar.y, top}};
+            if (stops) {
+                double hook = 12 * bar.diameter;
+                for (const auto& g : lance->groups)
+                    if (g.fate == bar.fate && g.hook > 0) hook = g.hook;
+                const double away = std::max(1e-6, std::hypot(bar.x, bar.y));
+                one.points.push_back({bar.x - bar.x / away * hook, bar.y - bar.y / away * hook, top});
+            }
+            out.bars.push_back(std::move(one));
+        }
+        // Estribos do pilar, também dentro do nó: o contorno por dentro do cobrimento.
+        double cx = 0, cy = 0;
+        for (const auto& q : plan) cx += q[0] / static_cast<double>(plan.size()), cy += q[1] / static_cast<double>(plan.size());
+        const double step = std::max(0.05, lance->spacing);
+        for (double z = from + step / 2; z < to - 0.03; z += step) {
+            CageBar tie;
+            tie.kind = CageBar::Kind::Tie, tie.diameter = lance->phiStirrup, tie.closed = true;
+            for (const auto& q : plan) {
+                const double sx = q[0] > cx ? -1 : 1, sy = q[1] > cy ? -1 : 1;
+                const double r = std::max(1e-6, std::hypot(q[0] - cx, q[1] - cy));
+                if (lance->shape == ColumnShape::Circle) tie.points.push_back({cx + (q[0] - cx) * (1 - c.cover / r), cy + (q[1] - cy) * (1 - c.cover / r), z});
+                else tie.points.push_back({q[0] + sx * c.cover, q[1] + sy * c.cover, z});
+            }
+            if (lance->shape != ColumnShape::Angle) out.bars.push_back(std::move(tie));
+        }
+    }
+    for (const auto& t : through) {
+        const Design& d = *t.design;
+        const double seen = reach + kSeen, ux = t.way[0], uy = t.way[1], floor = -t.params->drop;
+        const double lo = std::max(-seen, -t.x), hi = std::min(seen, d.length - t.x);
+        const auto at = [&](double along, double across, double z) { return Point{ux * along - uy * across, uy * along + ux * across, z}; };
+        // Arestas da viga.
+        for (double z : {floor, floor - d.height})
+            for (double side : {-d.width / 2, d.width / 2}) out.concrete.push_back({at(lo, side, z), at(hi, side, z)});
+        for (const auto* bar : [&] {
+                 std::vector<const Bar*> list;
+                 for (const auto& b : d.bars)
+                     if (b.x1 - t.x > lo + 0.02 && b.x0 - t.x < hi - 0.02) list.push_back(&b);
+                 return list;
+             }()) {
+            if (bar->face == Face::Flange) continue;
+            double z = floor - d.height + bar->height;
+            if (bar->face == Face::Top) z -= d.sinkAt(t.x);
+            if (bar->face == Face::Bottom) z += d.sinkAt(t.x, Face::Bottom);
+            for (const auto& l : stack.layers)
+                if (l.beam == t.id && l.face == bar->face && l.layer == bar->layer) z += l.placed - l.assumed;
+            const double across = bar->across - d.boxWidth() / 2, from = std::max(bar->x0 - t.x, -seen), to = std::min(bar->x1 - t.x, seen);
+            const double way = bar->face == Face::Top ? -1 : 1, room = d.height - 2 * t.params->cover;
+            const bool free = below != 0;  // a dobra comprida desce pelo pilar
+            CageBar one;
+            one.kind = bar->face == Face::Top ? CageBar::Kind::Top : CageBar::Kind::Bottom, one.beam = t.id, one.diameter = bar->diameter;
+            if (bar->hook0 && bar->x0 - t.x > -seen) one.points.push_back(at(from, across, z + way * std::min(bar->leg0, free ? 1.0 : room)));
+            one.points.push_back(at(from, across, z)), one.points.push_back(at(to, across, z));
+            if (bar->hook1 && bar->x1 - t.x < seen) one.points.push_back(at(to, across, z + way * std::min(bar->leg1, free ? 1.0 : room)));
+            out.bars.push_back(std::move(one));
+        }
+        for (const auto& a : d.anchors) {
+            if (std::abs(a.x - t.x) > 1e-6 || !a.hairpins) continue;
+            const double in = t.x < 1e-6 ? 1 : -1, half = d.width / 2 - t.params->cover - d.phiStirrup;
+            double face = reach;
+            for (const auto& h : d.holders)
+                if (std::abs(h.x - t.x) < 1e-6) face = t.x < 1e-6 ? h.after : h.before;
+            for (int k = 0; k < a.hairpins; ++k) {
+                const double z = floor - d.height + t.params->cover + 0.05 + 0.03 * k, tip = in * (face - a.available), end = std::clamp(tip + in * a.hairpinLeg, -seen, seen);
+                out.bars.push_back({CageBar::Kind::Hairpin, t.id, a.hairpinDiameter, {at(end, -half, z), at(tip, -half, z), at(tip, half, z), at(end, half, z)}, false});
+            }
+        }
+        // Estribos da viga, a partir da face do apoio.
+        double before = 0, after = 0;
+        for (const auto& h : d.holders)
+            if (std::abs(h.x - t.x) < 1e-6) before = h.before, after = h.after;
+        const double b = d.width / 2 - t.params->cover, z0 = floor - d.height + t.params->cover, z1 = floor - t.params->cover;
+        for (const bool right : {false, true}) {
+            const double step = std::max(0.05, d.at(std::clamp(t.x + (right ? 0.3 : -0.3), 0.0, d.length)).spacing);
+            for (double s = 0.05; s < 2; s += step) {
+                const double along = right ? after + s : -before - s;
+                if (along < lo + 0.01 || along > hi - 0.01) break;
+                out.bars.push_back({CageBar::Kind::Stirrup, t.id, d.phiStirrup, {at(along, -b, z0), at(along, b, z0), at(along, b, z1), at(along, -b, z1)}, true});
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<JointShear> jointShears(const model::StructuralModel& m, const BeamDetail& detail, const Design& d) {
     std::vector<JointShear> out;
     if (!d.errors.empty() || d.elements.empty()) return out;

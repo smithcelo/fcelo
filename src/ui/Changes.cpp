@@ -33,12 +33,37 @@ std::vector<Change> changesOf(const Document& document, int rules) {
         if (!d.crossings.empty()) {
             QStringList where;
             for (const auto& c : d.crossings)
-                where << QObject::tr("%1 mm em x = %2 m, sob a %3").arg(number(c.loss * 1000, 1), number(c.x, 2), QString::fromStdString(m.elementNames({c.over})));
-            add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Barras de cima mais baixas no apoio: %1.").arg(where.join("; ")),
+                if (!c.bottom) where << QObject::tr("%1 mm em x = %2 m, sob a %3").arg(number(c.loss * 1000, 1), number(c.x, 2), QString::fromStdString(m.elementNames({c.over})));
+            if (!where.isEmpty()) add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Barras de cima mais baixas no apoio: %1.").arg(where.join("; ")),
                 QObject::tr("Onde duas vigas se cruzam, as barras de cima de uma passam por baixo das da outra. Antes a altura útil era a inteira nas duas."));
         }
         if (d.most[0] || d.most[1])
             add(Level::Steel, id, QObject::tr("Menos barras por camada."), QObject::tr("O arranjo anterior não passava entre as barras do pilar."));
+    }
+    if (rules < 53) {
+        for (const auto& [id, d] : document.designs()) {
+            if (!m.details().count(id) || !d.errors.empty()) continue;
+            QStringList where;
+            for (const auto& c : d.crossings)
+                if (c.bottom) where << QObject::tr("%1 mm em x = %2 m, sobre a %3").arg(number(c.loss * 1000, 0), number(c.x, 2), QString::fromStdString(m.elementNames({c.over})));
+            if (!where.isEmpty())
+                add(d.ok() ? Level::Steel : Level::Fails, id, QObject::tr("Barras de baixo mais altas no nó: %1.").arg(where.join("; ")),
+                    QObject::tr("Em vigas de mesma altura, as barras de baixo de uma passam por cima das da outra. Antes as duas ficavam no mesmo lugar."));
+            if (d.slabSink > 0)
+                add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Barras de cima %1 mm mais baixas em toda a viga.").arg(number(d.slabSink * 1000, 0)),
+                    QObject::tr("As barras de cima da laje passam sobre as da viga. Antes não eram consideradas."));
+            if (d.slabHung > 0)
+                add(d.ok() ? Level::Safety : Level::Fails, id, QObject::tr("Estribos também penduram a laje (viga invertida)."),
+                    QObject::tr("A laje chega embaixo da viga, e a carga dela precisa subir até o topo. Antes os estribos eram só para o cortante."));
+        }
+        for (const auto& [id, d] : document.columnDesigns()) {
+            if (!m.details().count(id) || !d.errors.empty() || !d.top.checked) continue;
+            if (!d.top.ok)
+                add(Level::Fails, id, QObject::tr("As barras não ancoram no topo do pilar: pedem %1 cm e há %2 cm.").arg(number(std::ceil(d.top.needed * 100 - 1e-6), 0), number(d.top.available * 100, 0)),
+                    QObject::tr("A ancoragem no último lance agora é conferida com a altura da viga ou da laje."));
+            else if (d.top.longBend)
+                add(Level::Steel, id, QObject::tr("Dobra comprida (35φ) no topo do pilar."), QObject::tr("A altura da viga ou da laje de cima não ancora as barras com o gancho comum."));
+        }
     }
     for (const auto& [id, d] : document.columnDesigns()) {
         if (rules >= 38) break;

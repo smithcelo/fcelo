@@ -4621,6 +4621,78 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "ENC-001",
+      "name": "Encontros do concreto armado",
+      "description": "Barras de baixo que se cruzam, barras da laje sobre a viga, laje como mesa, laje pendurada em viga invertida, nó com todas as barras e topo do pilar.",
+      "category": "Concreto armado",
+      "introducedIn": "0.53.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ENC-001-01",
+        "T-ENC-001-02",
+        "T-ENC-001-03",
+        "T-ENC-001-04",
+        "T-ENC-001-05",
+        "T-ENC-001-06",
+        "T-ENC-001-07",
+        "T-ENC-001-08",
+        "T-ENC-001-09",
+        "T-ENC-001-10",
+        "T-ENC-001-11"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ENC-002",
+      "name": "Janelas dos encontros",
+      "description": "Opção da mesa T na viga e no painel, nó em 3D e lista do que mudou.",
+      "category": "Concreto armado",
+      "introducedIn": "0.53.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ENC-002-01",
+        "T-ENC-002-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VEL-001",
+      "name": "Vista 3D rápida",
+      "description": "Girar só projeta o que já está pronto; pintor próprio em todos os núcleos.",
+      "category": "Desempenho",
+      "introducedIn": "0.53.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VEL-001-01",
+        "T-VEL-001-02",
+        "T-VEL-001-03",
+        "T-VEL-001-04",
+        "T-VEL-001-05",
+        "T-VEL-001-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-042",
+      "name": "Encontros e giro conferidos pelo usuário",
+      "description": "Uso num projeto do usuário com três pavimentos ou mais.",
+      "category": "Validação",
+      "introducedIn": "0.53.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-042-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

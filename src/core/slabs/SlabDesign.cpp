@@ -664,4 +664,23 @@ void addTension(const StructuralModel& m, std::vector<SlabDesign>& all, const st
         }
     }
 }
+
+double steelAcross(const SlabDesign& d, bool beamAlongX, double beamAt) {
+    double bottom = 0, top = 0;
+    for (const auto& s : d.steel) {
+        if (s.face == (beamAlongX ? SlabFace::BottomY : SlabFace::BottomX)) bottom = std::max(bottom, s.provided);
+        if (s.face != SlabFace::Top) continue;
+        // O lado da laje que encosta na viga, ou, na malha, o apoio que a barra cruza.
+        bool here = false;
+        if (s.edge >= 0) {
+            const bool along = s.edge == 0 || s.edge == 2;
+            const double at = s.edge == 0 ? d.rect.y0 : s.edge == 1 ? d.rect.x1 : s.edge == 2 ? d.rect.y1 : d.rect.x0;
+            here = along == beamAlongX && std::abs(at - beamAt) < 0.05;
+        } else if (s.support >= 0) {
+            here = s.alongX != beamAlongX && std::abs(s.at - beamAt) < 0.05;
+        }
+        if (here) top = std::max(top, s.provided);
+    }
+    return bottom + top;
+}
 }

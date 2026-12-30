@@ -7,8 +7,10 @@
 #include "ui/Canvas3DDraw.h"
 #include "ui/DetailViews.h"
 
+#include <QPaintEngine>
 #include <cmath>
 #include <map>
+#include <unordered_map>
 #include <vector>
 
 namespace viga::ui {
@@ -159,8 +161,31 @@ void Canvas3D::setDiagramScale(double factor) {
     redraw();
 }
 
+bool Canvas3D::vacant(const QRectF& box) const {
+    // Os textos já escritos, por quadrados da tela: com centenas deles, comparar com todos era o mais caro.
+    constexpr double kCell = 80;
+    const auto cells = [](const QRectF& r, const auto& use) {
+        for (int y = static_cast<int>(std::floor(r.top() / kCell)); y <= static_cast<int>(std::floor(r.bottom() / kCell)); ++y)
+            for (int x = static_cast<int>(std::floor(r.left() / kCell)); x <= static_cast<int>(std::floor(r.right() / kCell)); ++x)
+                if (x >= -1 && y >= -1 && x < 512 && y < 512)
+                    if (use((y + 1) * 1024 + x + 1)) return true;
+        return false;
+    };
+    if (placed_ > written_.size()) placed_ = 0;
+    if (placed_ == 0) near_.clear();
+    for (; placed_ < written_.size(); ++placed_) cells(written_[placed_], [&](int key) { return near_[key].push_back(static_cast<int>(placed_)), false; });
+    return !cells(box, [&](int key) {
+        const auto found = near_.find(key);
+        return found != near_.end() && std::any_of(found->second.begin(), found->second.end(), [&](int i) { return written_[i].intersects(box); });
+    });
+}
+
 bool Canvas3D::label(QPainter& p, QPointF anchor, const QString& text, bool always, QRectF* used) const {
-    const QRectF size = p.fontMetrics().boundingRect(QRect(0, 0, 600, 200), Qt::AlignLeft, text);
+    // Medir texto é caro, e os mesmos valores voltam a cada desenho.
+    if (textFont_ != p.font() || textSizes_.size() > 20000) textFont_ = p.font(), textSizes_.clear();
+    auto known = textSizes_.constFind(text);
+    if (known == textSizes_.constEnd()) known = textSizes_.insert(text, QRectF(p.fontMetrics().boundingRect(QRect(0, 0, 600, 200), Qt::AlignLeft, text)));
+    const QRectF size = *known;
     const double w = size.width(), h = p.fontMetrics().height(), tall = size.height();
     // Do mais perto ao mais longe do ponto.
     const QPointF places[] = {{5, -tall - 1},        {5, 3},
@@ -176,8 +201,7 @@ bool Canvas3D::label(QPainter& p, QPointF anchor, const QString& text, bool alwa
     for (const QPointF& place : places) {
         box = QRectF(anchor + place, size.size());
         if (!screen.contains(box)) continue;
-        found = std::none_of(written_.begin(), written_.end(),
-                             [&](const QRectF& other) { return other.intersects(box); });
+        found = vacant(box);
         if (found) break;
     }
     if (!found) box = QRectF(anchor + places[0], size.size());
@@ -210,32 +234,51 @@ void Canvas3D::drawLabels(QPainter& p) const {
     }
 }
 
-void Canvas3D::drawResults(QPainter& p) const {
+void Canvas3D::bakeDeformed() {
     const auto& r = document_->spatialResults();
-    if (!r) return;
+    bake_.deformed = deformedScale();
+    if (!r || !showDeformed_ || !(bake_.deformed > 0) || document_->shownEnvelope()) return;
     const auto& m = document_->model();
-    const double scale = deformedScale();
-    if (!showDeformed_ || !(scale > 0) || document_->shownEnvelope()) return;
-    p.setPen(QPen(QColor(130, 60, 170), 2, Qt::DashLine));
-    p.setBrush(Qt::NoBrush);
-    std::map<int, solver::LocalAxes> axes;
+    std::unordered_map<int, solver::LocalAxes> axes;
     for (const auto& piece : r->pieces) {
         if (!visibleElement(piece.element)) continue;
         auto found = axes.find(piece.element);
         if (found == axes.end()) found = axes.emplace(piece.element, solver::localAxes(m, piece.element)).first;
         const auto& frame = found->second;
-        QPolygonF line;
+        auto& line = bake_.moved.emplace_back();
         for (int i = 0; i <= 16; ++i) {
             const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
             const auto u = piece.moved(s);
-            const Point3 moved = frame.x * u[0] + frame.y * u[1] + frame.z * u[2];
-            line << camera_.toScreen(m.pointOn3d(piece.element, s) + moved * scale);
+            line[static_cast<std::size_t>(i)] = m.pointOn3d(piece.element, s) + (frame.x * u[0] + frame.y * u[1] + frame.z * u[2]) * bake_.deformed;
         }
-        p.drawPolyline(line);
     }
 }
 
-void Canvas3D::drawReactions(QPainter& p) const {
+void Canvas3D::drawResults(QPainter& p, view::Raster* quick) const {
+    if (bake_.moved.empty()) return;
+    const QColor ink(130, 60, 170);
+    const bool image = quick || fast(p);
+    view::Raster& raster = quick ? *quick : raster_;
+    if (!quick && image) raster.begin(width(), height(), p.device()->devicePixelRatioF());
+    p.setPen(QPen(ink, 2, Qt::DashLine));
+    p.setBrush(Qt::NoBrush);
+    QPointF line[17];
+    for (const auto& points : bake_.moved) {
+        for (std::size_t i = 0; i < 17; ++i) line[i] = camera_.toScreen(points[i]);
+        if (image) raster.polyline(line, 17, 2, ink.rgba(), true);
+        else p.drawPolyline(line, 17);
+    }
+    if (!quick && image) stamp(p, raster);
+}
+
+// A imagem pronta serve se o desenho vai para a tela, sem ampliar. Numa folha vetorial ou ampliada, as formas
+// saem como traços, na resolução dela.
+bool Canvas3D::fast(const QPainter& p) const {
+    const auto* engine = p.paintEngine();
+    return engine && engine->type() == QPaintEngine::Raster && std::abs(p.worldTransform().m11() - 1) < 1e-6 && !p.viewTransformEnabled();
+}
+
+void Canvas3D::drawReactions(QPainter& p, view::Raster* quick) const {
     const auto& r = document_->spatialResults();
     if (!r || !showReactions_ || document_->shownEnvelope()) return;
     const auto& m = document_->model();
@@ -255,13 +298,19 @@ void Canvas3D::drawReactions(QPainter& p) const {
         for (int i = 0; i < 6; ++i) {
             const double value = units::toKilo(reaction.value[i]);
             if (std::abs(value) < 0.005) continue;
-            text << QString("%1 %2").arg(solver::kForceNames[i], decimal(value));
+            if (!quick) text << QString("%1 %2").arg(solver::kForceNames[i], decimal(value));
             if (i >= 3) continue;
-            QPointF d = camera_.toScreen(at + axis[i] * (value < 0 ? -1.0 : 1.0)) - tip;
+            const QPointF d = camera_.toScreenWay(axis[i] * (value < 0 ? -1.0 : 1.0));
             const double n = std::hypot(d.x(), d.y());
             if (n < 0.2 * camera_.scale()) continue;
+            const QPointF tail = tip - d / n * 40, head = tip - d / n * 6;
+            if (quick) {
+                const QPointF u = d / n, side(-u.y(), u.x());
+                for (const QPointF& end : {tail, head - u * 7 + side * 3.5, head - u * 7 - side * 3.5}) quick->line(head, end, 2, green.rgba());
+                continue;
+            }
             p.setPen(QPen(green, 2));
-            draw::arrow(p, tip - d / n * 40, tip - d / n * 6);
+            draw::arrow(p, tail, head);
         }
         if (text.isEmpty()) continue;
         // Em uma ou duas linhas.
@@ -302,7 +351,7 @@ double Canvas3D::diagramLength(int effort) const {
     constexpr unsigned moments = TorsionMoment | BendingMoment;
     if ((group & moments) && (diagrams_ & moments) == moments) group = moments;
     double largest = 0;
-    for (const auto& member : shownMembers())
+    for (const auto& member : bake_.members)
         for (const auto& look : kLooks) {
             if (!(look.group & group)) continue;
             const auto& span = member.effort[index(look.effort)];
@@ -348,12 +397,27 @@ QPointF Canvas3D::diagramOffset(int element, int effort, double value) const {
     return way * (look->sense * value * lengths_[effort]);
 }
 
-void Canvas3D::drawDiagrams(QPainter& p) const {
+void Canvas3D::Curve::place(const view::Camera3D& camera, QPointF (&base)[17], QPointF (&tip)[17]) const {
+    QPointF side = camera.toScreenWay(way);
+    // Plano do diagrama quase de frente para o observador: rebate na tela.
+    if (std::hypot(side.x(), side.y()) < 0.25 * camera.scale()) {
+        const QPointF along = camera.toScreenWay(bar);
+        const double length = std::hypot(along.x(), along.y());
+        side = length < 1 ? QPointF() : QPointF(along.y(), -along.x()) / length * camera.scale();
+    }
+    const QPointF from = camera.toScreen(start), each = camera.toScreenWay(step);
+    for (int i = 0; i < 17; ++i) base[i] = from + each * i, tip[i] = base[i] + side * reach[static_cast<std::size_t>(i)];
+}
+
+void Canvas3D::bakeCurves() {
     const auto& r = document_->spatialResults();
     if (!r || !diagrams_) return;
     const auto& m = document_->model();
+    const auto* envelope = document_->shownEnvelope();
+    std::unordered_map<int, solver::LocalAxes> axes;
     for (const auto& look : kLooks) {
-        if (!(diagrams_ & look.group) || !(lengths_[index(look.effort)] > 0)) continue;
+        const double scale = lengths_[static_cast<std::size_t>(index(look.effort))];
+        if (!(diagrams_ & look.group) || !(scale > 0)) continue;
         QColor fill = look.color;
         fill.setAlpha(look.line == Qt::SolidLine ? 45 : 28);
         const solver::Stressor what = look.effort == Effort::Axial    ? solver::Stressor::Axial
@@ -362,79 +426,110 @@ void Canvas3D::drawDiagrams(QPainter& p) const {
                                           ? solver::Stressor::Shear
                                           : solver::Stressor::Moment;
         // Na envoltória, duas curvas por barra: a dos máximos e a dos mínimos.
-        const auto* envelope = document_->shownEnvelope();
         for (int pass = 0; pass < (envelope ? 2 : 1); ++pass)
-        for (std::size_t index_ = 0; index_ < r->pieces.size(); ++index_) {
-            const auto& piece = r->pieces[index_];
-            if (!visibleElement(piece.element)) continue;
-            QPolygonF shape;
-            bool any = false;
-            shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s0));
-            for (int i = 0; i <= 16; ++i) {
-                const double s = piece.s0 + (piece.s1 - piece.s0) * i / 16;
+            for (std::size_t index_ = 0; index_ < r->pieces.size(); ++index_) {
+                const auto& piece = r->pieces[index_];
+                if (!visibleElement(piece.element)) continue;
+                Curve curve;
+                bool any = false;
                 static_assert(solver::kEnvelopeSamples == 17);
-                const double value =
-                    envelope ? (pass ? envelope->low : envelope->high)[index_][static_cast<std::size_t>(look.effort)]
-                                                                               [static_cast<std::size_t>(i)]
-                             : piece.at(look.effort, s);
-                any = any || std::abs(value) >= kNothing;
-                shape << camera_.toScreen(m.pointOn3d(piece.element, s)) +
-                             diagramOffset(piece.element, index(look.effort), value);
-            }
-            shape << camera_.toScreen(m.pointOn3d(piece.element, piece.s1));
-            if (!any) continue;
-            p.setPen(Qt::NoPen);
-            if (colors_.empty()) {
-                p.setBrush(fill);
-                p.drawPolygon(shape);
-            } else {
-                // O preenchimento mostra a solicitação; o contorno, o esforço.
-                // Trechos vizinhos de mesma cor viram um polígono só.
-                const auto along = [&](int i) {
-                    return camera_.toScreen(m.pointOn3d(piece.element, piece.s0 + (piece.s1 - piece.s0) * i / 16));
-                };
-                QColor running;
-                int from = 0;
-                const auto flush = [&](int to) {
-                    if (to <= from) return;
-                    QPolygonF strip;
-                    strip << along(from);
-                    for (int i = from; i <= to; ++i) strip << shape[i + 1];
-                    strip << along(to);
-                    p.setBrush(running);
-                    p.drawPolygon(strip);
-                };
-                for (int i = 0; i < 16; ++i) {
-                    const double a = piece.s0 + (piece.s1 - piece.s0) * i / 16;
-                    const double b = piece.s0 + (piece.s1 - piece.s0) * (i + 1) / 16;
-                    QColor colour = Canvas::stressColor(shareAt(what, piece, (a + b) / 2));
-                    colour.setAlpha(look.line == Qt::SolidLine ? 95 : 60);
-                    double offset = 0;
-                    if (const double use = columnUse(piece.element);
-                        use >= 0 && (what == solver::Stressor::Moment || what == solver::Stressor::Axial)) {
-                        colour = utilizationColor(use);
-                        colour.setAlpha(150);
-                    } else if (const auto* design = designOf(piece.element, &offset)) {
-                        const auto& st = design->at(offset + (a + b) / 2);
-                        double ratio = -1;
-                        if (look.effort == Effort::MomentZ) ratio = st.momentUnresisted() ? 2 : st.momentRatio();
-                        if (look.effort == Effort::ShearY) ratio = st.shearUnresisted() ? 2 : st.shearRatio();
-                        if (look.effort == Effort::Torsion && design->torsionRatio > 0)
-                            ratio = st.torsionUnresisted() ? 2 : st.torsionRatio();
-                        if (ratio >= 0) {
-                            colour = utilizationColor(ratio);
-                            colour.setAlpha(175);
-                        }
-                    }
-                    if (i == 0) running = colour;
-                    else if (colour != running) flush(i), running = colour, from = i;
+                for (int i = 0; i <= 16; ++i) {
+                    const double value = envelope ? (pass ? envelope->low : envelope->high)[index_][static_cast<std::size_t>(look.effort)][static_cast<std::size_t>(i)]
+                                                  : piece.at(look.effort, piece.s0 + (piece.s1 - piece.s0) * i / 16);
+                    any = any || std::abs(value) >= kNothing;
+                    curve.reach[static_cast<std::size_t>(i)] = look.sense * value * scale;
                 }
-                flush(16);
+                if (!any) continue;
+                auto frame = axes.find(piece.element);
+                if (frame == axes.end()) frame = axes.emplace(piece.element, solver::localAxes(m, piece.element)).first;
+                const auto& e = m.elements().at(piece.element);
+                curve.start = m.pointOn3d(piece.element, piece.s0), curve.step = (m.pointOn3d(piece.element, piece.s1) - curve.start) * (1.0 / 16);
+                curve.way = look.alongZ ? frame->second.z : frame->second.y, curve.bar = m.point3d(e.end) - m.point3d(e.start);
+                curve.ink = look.color.rgba(), curve.dash = look.line != Qt::SolidLine;
+                if (colors_.empty()) {
+                    curve.runs.push_back({0, 16, fill.rgba()});
+                } else {
+                    // O preenchimento mostra a solicitação; o contorno, o esforço.
+                    // Trechos vizinhos de mesma cor viram um polígono só.
+                    const double use = columnUse(piece.element);
+                    double offset = 0;
+                    const auto* design = designOf(piece.element, &offset);
+                    for (int i = 0; i < 16; ++i) {
+                        const double middle = piece.s0 + (piece.s1 - piece.s0) * (i + 0.5) / 16;
+                        QColor colour = Canvas::stressColor(shareAt(what, piece, middle));
+                        colour.setAlpha(look.line == Qt::SolidLine ? 95 : 60);
+                        if (use >= 0 && (what == solver::Stressor::Moment || what == solver::Stressor::Axial)) {
+                            colour = utilizationColor(use);
+                            colour.setAlpha(150);
+                        } else if (design) {
+                            const auto& st = design->at(offset + middle);
+                            double ratio = -1;
+                            if (look.effort == Effort::MomentZ) ratio = st.momentUnresisted() ? 2 : st.momentRatio();
+                            if (look.effort == Effort::ShearY) ratio = st.shearUnresisted() ? 2 : st.shearRatio();
+                            if (look.effort == Effort::Torsion && design->torsionRatio > 0)
+                                ratio = st.torsionUnresisted() ? 2 : st.torsionRatio();
+                            if (ratio >= 0) {
+                                colour = utilizationColor(ratio);
+                                colour.setAlpha(175);
+                            }
+                        }
+                        const std::uint32_t shade = colour.rgba();
+                        if (!curve.runs.empty() && curve.runs.back().colour == shade) curve.runs.back().to = i + 1;
+                        else curve.runs.push_back({i, i + 1, shade});
+                    }
+                }
+                bake_.curves.push_back(std::move(curve));
             }
-            p.setPen(QPen(look.color, 1.4, look.line));
-            p.setBrush(Qt::NoBrush);
-            p.drawPolyline(shape);
+    }
+}
+
+void Canvas3D::drawCurves(view::Raster& raster) const {
+    QPointF base[17], tip[17], shape[19];
+    for (const auto& curve : bake_.curves) {
+        curve.place(camera_, base, tip);
+        // Menos de meio ponto de altura some debaixo da própria barra.
+        double most = 0;
+        for (int i = 0; i < 17; ++i) most = std::max({most, std::abs(tip[i].x() - base[i].x()), std::abs(tip[i].y() - base[i].y())});
+        if (most < 0.5) continue;
+        for (const auto& run : curve.runs) {
+            std::size_t n = 0;
+            shape[n++] = base[run.from];
+            for (int i = run.from; i <= run.to; ++i) shape[n++] = tip[i];
+            shape[n++] = base[run.to];
+            raster.polygon(shape, n, run.colour);
         }
+        shape[0] = base[0], shape[18] = base[16];
+        std::copy(std::begin(tip), std::end(tip), shape + 1);
+        raster.polyline(shape, 19, 1.4, curve.ink, curve.dash);
+    }
+}
+
+void Canvas3D::drawDiagrams(QPainter& p) const {
+    if (bake_.curves.empty()) return;
+    if (fast(p)) {
+        raster_.begin(width(), height(), p.device()->devicePixelRatioF());
+        drawCurves(raster_);
+        return stamp(p, raster_);
+    }
+    QPointF base[17], tip[17];
+    for (const auto& curve : bake_.curves) {
+        curve.place(camera_, base, tip);
+        p.setPen(Qt::NoPen);
+        for (const auto& run : curve.runs) {
+            QPolygonF strip;
+            strip << base[run.from];
+            for (int i = run.from; i <= run.to; ++i) strip << tip[i];
+            strip << base[run.to];
+            p.setBrush(QColor::fromRgba(run.colour));
+            p.drawPolygon(strip);
+        }
+        QPolygonF outline;
+        outline << base[0];
+        for (const QPointF& q : tip) outline << q;
+        outline << base[16];
+        p.setPen(QPen(QColor::fromRgba(curve.ink), 1.4, curve.dash ? Qt::DashLine : Qt::SolidLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawPolyline(outline);
     }
 }
 
@@ -449,7 +544,7 @@ void Canvas3D::drawDiagramValues(QPainter& p) const {
         if (!added) found->second.second = &piece;
     }
     // As barras selecionadas escolhem lugar primeiro e aparecem de qualquer jeito.
-    auto members = shownMembers();
+    auto members = bake_.members;
     const bool envelope = document_->shownEnvelope();
     std::stable_partition(members.begin(), members.end(), [this](const solver::Member3d& member) {
         return document_->selectedElements().contains(member.element);

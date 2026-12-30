@@ -52,8 +52,11 @@ struct Geometry {
     bool flangeTop = true;
     double beff = 0;         // largura colaborante
     double area = 0, inertia = 0, yBottom = 0, yTop = 0;
+    bool slab = false;       // a mesa é a laje do piso: as barras continuam medidas pela alma
+    double minimum = 0;      // área para a armadura mínima, se for outra que não area
+    double model = 0;        // inércia da seção usada no cálculo dos esforços, se for outra
     bool flanged() const { return bf > bw * (1 + 1e-9); }
-    double box() const { return std::max(bf, bw); }
+    double box() const { return slab ? bw : std::max(bf, bw); }
 };
 
 // Uma ponta da viga. known: apoiada em peça de largura conhecida, até onde as barras vão.
@@ -87,8 +90,8 @@ struct Context {
     std::array<End, 2> ends;
     // Diagramas de momento já deslocados, embaixo e em cima: iguais para todas as bitolas.
     std::array<std::vector<double>, 2> moments;
-    // Altura útil perdida pelas barras de cima em cada estação; vazio se não há cruzamento.
-    std::vector<double> sink;
+    // Altura útil perdida pelas barras de baixo e de cima em cada estação; vazio se não há cruzamento.
+    std::array<std::vector<double>, 2> sink;
     std::array<int, 2> most{};  // barras por camada, no máximo, embaixo e em cima; 0 = livre
 };
 

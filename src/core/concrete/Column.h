@@ -143,6 +143,17 @@ struct ColumnOption {
     std::string reason;
 };
 
+// As barras do último lance dentro da viga ou da laje de cima.
+struct TopAnchor {
+    bool checked = false;     // falso: topo solto
+    double depth = 0;         // altura da peça que recebe
+    double available = 0;     // do fundo dela até a dobra
+    double needed = 0;        // com a dobra de 12φ
+    double share = 0;         // aço que o topo pede sobre o que chega
+    bool longBend = false;    // não cabe: dobra de 35φ, deitada na peça de cima
+    bool ok = true;
+};
+
 struct ColumnDesign {
     std::vector<std::string> combinations;  // um nome vazio sem elas
     std::vector<std::string> errors;    // impedem o detalhamento
@@ -153,6 +164,7 @@ struct ColumnDesign {
     std::vector<model::ElementId> elements;
     std::vector<Lance> lances;          // de baixo para cima
     std::vector<Transition> transitions;
+    TopAnchor top;
     int alignB = 0, alignH = 0;
     std::vector<ColumnOption> options;
     double steelMass = 0, stirrupMass = 0;

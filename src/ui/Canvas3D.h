@@ -1,9 +1,13 @@
 #pragma once
 #include "core/results/Intensity.h"
+#include "core/slabs/Slabs.h"
 #include "ui/Canvas.h"
 #include "visualization/Coordinates.h"
+#include "visualization/Raster.h"
 #include "visualization/Solids.h"
 
+#include <QFont>
+#include <QHash>
 #include <QPixmap>
 #include <QPainterPath>
 #include <QWidget>
@@ -11,6 +15,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 
 class QTimer;
@@ -95,6 +100,8 @@ public:
     // Desenha a cena em outro lugar, na resolução dele (figuras do memorial).
     void paintScene(QPainter& p);
     int sceneRenders() const { return renders_; }  // quantas vezes a imagem guardada foi refeita
+    double motionDetail() const { return motion_; }
+    int sceneBakes() const { return bakes_; }      // quantas vezes o que não depende da câmera foi refeito
     // Forma de um modo (flambagem ou vibração) no lugar dos resultados; vazia:
     // volta ao normal. Com animação, a forma vai e volta.
     void setShape(std::vector<solver::Piece3d> shape, const QString& title = {});
@@ -185,7 +192,19 @@ private:
     // A estrutura e os resultados ficam guardados numa imagem: mover o mouse só
     // redesenha o que o acompanha. redraw() descarta a imagem.
     void redraw();
+    void moved();     // só a câmera mudou: o que foi preparado continua valendo
+    void relooked();  // só a seleção mudou
     void drawScene(QPainter& p);
+    // Prepara, uma vez, tudo o que não depende de onde se olha: cores, diagramas e volumes, no espaço. Girar só
+    // projeta e pinta.
+    void bake();
+    void bakeCurves();
+    void bakeDeformed();
+    bool fast(const QPainter& p) const;
+    void bakeSolids();
+    std::uint32_t solidColour(const view::SolidItem& item) const;
+    void stamp(QPainter& p, view::Raster& raster) const;  // passa a imagem pronta para o desenho
+    void drawScenery(view::Raster& raster) const;         // quadro em movimento: lajes e barras
     void prepareDiagrams() const;  // escalas e eixos usados por todos os diagramas
     void releaseTyped();
     void follow(model::Point3 at);
@@ -210,7 +229,8 @@ private:
         double width = 3;
         bool plain = true;  // sem cor de resultado, aviso ou seleção
     };
-    BarLook lookOf(int element) const;
+    const BarLook& lookOf(int element) const;
+    BarLook computeLook(int element) const;
     std::optional<QColor> warningColour(int element) const;
     void drawWorks(QPainter& p) const;   // muros, reservatórios e consolos
     void drawStairs(QPainter& p) const;  // escadas e poços de elevador
@@ -224,14 +244,16 @@ private:
     };
     mutable std::vector<Panel> slabAreas_, footingAreas_, stairAreas_, workAreas_;
     void drawStructure(QPainter& p) const;
-    void drawLoads(QPainter& p) const;
+    // quick: em movimento, só as setas, sem textos.
+    void drawLoads(QPainter& p, view::Raster* quick = nullptr) const;
     void drawAxes(QPainter& p) const;
     void drawCursor(QPainter& p) const;
     void drawSupports(QPainter& p) const;
-    void drawResults(QPainter& p) const;    // deformada
+    void drawResults(QPainter& p, view::Raster* quick = nullptr) const;  // deformada
     void drawShape(QPainter& p) const;      // modo de flambagem ou de vibração
-    void drawReactions(QPainter& p) const;
+    void drawReactions(QPainter& p, view::Raster* quick = nullptr) const;
     void drawDiagrams(QPainter& p) const;      // as formas, atrás da estrutura
+    void drawCurves(view::Raster& raster) const;
     void drawDiagramValues(QPainter& p) const;
     void drawLabels(QPainter& p) const;
     void drawLegend(QPainter& p) const;
@@ -295,6 +317,11 @@ private:
         QColor color;
     };
     mutable std::vector<Label> queued_;
+    bool vacant(const QRectF& box) const;
+    mutable std::unordered_map<int, std::vector<int>> near_;  // posições em written_, por quadrado da tela
+    mutable qsizetype placed_ = 0;
+    mutable QHash<QString, QRectF> textSizes_;
+    mutable QFont textFont_;
     mutable QStringList labels_, readout_;
     mutable int hidden_ = 0;
     unsigned diagrams_ = 0;
@@ -313,6 +340,45 @@ private:
     int renders_ = 0;
     mutable std::array<double, 6> lengths_{};  // metros por unidade de cada esforço
     mutable std::map<int, std::array<model::Point3, 2>> axes_;  // eixos y e z de cada barra
+    // O que bake() deixa pronto.
+    struct Curve {
+        model::Point3 start, step;  // eixo da barra: começo do trecho e 1/16 dele
+        model::Point3 way, bar;     // eixo em que o valor aparece; a barra inteira, para o rebatimento
+        std::array<double, 17> reach{};  // metros no espaço, com sinal
+        struct Run {
+            int from = 0, to = 16;
+            std::uint32_t colour = 0;
+        };
+        std::vector<Run> runs;
+        std::uint32_t ink = 0;
+        bool dash = false;
+        void place(const view::Camera3D& camera, QPointF (&base)[17], QPointF (&tip)[17]) const;
+    };
+    struct SlabInk {
+        int id = 0;
+        std::vector<std::vector<model::Point3>> loops;  // o contorno e as aberturas
+        model::Point3 middle;
+        slabs::Rect widest;
+        std::array<bool, 4> sides{};
+        double z = 0;
+        bool bad = false;
+    };
+    struct Bake {
+        std::vector<Curve> curves;
+        std::vector<SlabInk> slabs;
+        std::vector<view::Solid> solids;
+        std::vector<int> nodes;  // com a bolinha desenhada
+        std::vector<solver::Member3d> members;
+        std::unordered_map<int, QColor> warnings;
+        std::unordered_map<int, BarLook> looks;
+        double deformed = 0;
+        std::vector<std::array<model::Point3, 17>> moved;  // a deformada, já ampliada
+    };
+    Bake bake_;
+    bool dataStale_ = true, looksStale_ = true;
+    int bakes_ = 0;
+    double motion_ = 1;  // resolução dos quadros em movimento: cai se o computador não acompanha
+    mutable view::Raster raster_;
     std::vector<ColorScale> colors_;
     std::map<int, double> barShares_;
 };

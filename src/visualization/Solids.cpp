@@ -6,6 +6,7 @@
 #include "core/concrete/Supports.h"
 #include "core/solver/Joints.h"
 #include "core/solver/Spatial.h"
+#include "visualization/Parallel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -407,111 +408,137 @@ Solid stairSolid(int id, const stairs::Layout& layout, double thickness) {
     return out;
 }
 
-void SolidImage::begin(int width, int height, double detail) {
-    width_ = std::max(width, 0), height_ = std::max(height, 0), detail_ = detail;
-    const auto count = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
-    colour_.assign(count, 0);
-    depth_.assign(count, std::numeric_limits<float>::max());
-    plane_.assign(count, 0);
-    item_.assign(count, 0);
-    items_.clear();
-}
-
-void SolidImage::draw(const Solid& solid, const Camera3D& camera) {
-    if (solid.faces.empty() || !width_ || !height_) return;
-    items_.push_back(solid.item);
-    const auto item = static_cast<std::int32_t>(items_.size());
-    // Faces no mesmo plano (topo da viga e da laje): vale sempre a mesma ordem.
-    const double bias = 0.001 * (solid.item.kind == SolidKind::Slab ? 4 : solid.item.kind == SolidKind::Stair ? 3
-                                 : solid.item.kind == SolidKind::Beam ? 2 : solid.item.kind == SolidKind::Footing ? 1 : 0);
-    const Point3 look = camera.forward();
-    constexpr Point3 kLight{-0.35, -0.50, 0.79};
+struct SolidImage::Face {
     struct Corner {
         double x, y, z;
     };
-    std::vector<Corner> c;
-    for (const auto& face : solid.faces) {
-        if (face.corners.size() < 3) continue;
-        // Normal pela soma dos produtos: serve mesmo se dois cantos coincidirem.
-        Point3 n{};
-        for (std::size_t i = 1; i + 1 < face.corners.size(); ++i)
-            n = n + cross(face.corners[i] - face.corners[0], face.corners[i + 1] - face.corners[0]);
-        const double size = norm(n);
-        if (size < 1e-14) continue;
-        n = n * (1 / size);
-        if (dot(n, look) > 0) n = n * -1;
-        if (std::abs(dot(n, look)) < 1e-9) continue;  // vista de perfil
-        const double light = std::clamp(0.70 + 0.34 * dot(n, kLight), 0.45, 1.0);
-        const auto tone = [&](int shift) {
-            return static_cast<std::uint32_t>(std::lround(((solid.colour >> shift) & 0xff) * light)) << shift;
-        };
-        const std::uint32_t colour = 0xff000000u | tone(16) | tone(8) | tone(0);
-        // Mesma face plana, mesmo número: barras em sequência não ganham linha entre elas.
-        std::uint32_t plane = 2166136261u;
-        const auto mix = [&plane](long long v) { plane = (plane ^ static_cast<std::uint32_t>(v)) * 16777619u; plane ^= plane >> 13; };
-        mix(static_cast<int>(solid.item.kind) + 1);
-        if (face.smooth) mix(solid.item.id), mix(-7);
-        else mix(std::llround(n.x * 500)), mix(std::llround(n.y * 500)), mix(std::llround(n.z * 500)),
-             mix(std::llround(dot(n, face.corners[0]) * 200));
+    std::size_t first = 0, count = 0;  // cantos em "all"
+    const std::vector<Corner>* all = nullptr;
+    double gx = 0, gy = 0;             // profundidade linear na tela: z = z0 + gx·(x − x0) + gy·(y − y0)
+    int top = 0, bottom = 0;           // linhas da imagem
+    std::uint32_t colour = 0, plane = 0;
+    std::int32_t item = 0;
+};
 
-        c.clear();
-        double top = 1e30, bottom = -1e30;
-        for (const Point3& p : face.corners) {
-            const QPointF s = camera.toScreen(p);
-            c.push_back({s.x() * detail_, s.y() * detail_, camera.depth(p) + bias});
-            top = std::min(top, c.back().y), bottom = std::max(bottom, c.back().y);
+void SolidImage::begin(int width, int height, double detail) {
+    width_ = std::max(width, 0), height_ = std::max(height, 0), detail_ = detail;
+    const auto count = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
+    // Só o tamanho: cada faixa limpa a sua parte em draw().
+    colour_.resize(count), depth_.resize(count), plane_.resize(count), item_.resize(count);
+    items_.clear();
+}
+
+void SolidImage::fill(const Face& face, int from, int to) {
+    const Face::Corner* c = face.all->data() + face.first;
+    for (int row = std::max(from, face.top); row < std::min(to, face.bottom); ++row) {
+        const double y = row + 0.5;
+        double left = 1e30, right = -1e30;
+        for (std::size_t i = 0; i < face.count; ++i) {
+            const Face::Corner &p = c[i], &q = c[i + 1 == face.count ? 0 : i + 1];
+            if ((p.y <= y) == (q.y <= y)) continue;
+            const double x = p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y);
+            left = std::min(left, x), right = std::max(right, x);
         }
-        // Profundidade linear na tela: z = z0 + gx·(x − x0) + gy·(y − y0).
-        double best = 0, gx = 0, gy = 0;
-        for (std::size_t i = 1; i + 1 < c.size(); ++i) {
-            const double ax = c[i].x - c[0].x, ay = c[i].y - c[0].y, bx = c[i + 1].x - c[0].x, by = c[i + 1].y - c[0].y;
-            const double det = ax * by - bx * ay;
-            if (std::abs(det) <= std::abs(best)) continue;
-            best = det;
-            const double az = c[i].z - c[0].z, bz = c[i + 1].z - c[0].z;
-            gx = (az * by - bz * ay) / det, gy = (ax * bz - bx * az) / det;
-        }
-        if (std::abs(best) < 1e-9) continue;
-        const int first = static_cast<int>(std::clamp(std::ceil(top - 0.5), 0.0, static_cast<double>(height_)));
-        const int last = static_cast<int>(std::clamp(std::ceil(bottom - 0.5), 0.0, static_cast<double>(height_)));
-        for (int row = first; row < last; ++row) {
-            const double y = row + 0.5;
-            double left = 1e30, right = -1e30;
-            for (std::size_t i = 0; i < c.size(); ++i) {
-                const Corner &p = c[i], &q = c[(i + 1) % c.size()];
-                if ((p.y <= y) == (q.y <= y)) continue;
-                const double x = p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y);
-                left = std::min(left, x), right = std::max(right, x);
-            }
-            const int from = static_cast<int>(std::clamp(std::ceil(left - 0.5), 0.0, static_cast<double>(width_)));
-            const int to = static_cast<int>(std::clamp(std::ceil(right - 0.5), 0.0, static_cast<double>(width_)));
-            const auto line = static_cast<std::size_t>(row) * static_cast<std::size_t>(width_);
-            for (int x = from; x < to; ++x) {
-                const auto z = static_cast<float>(c[0].z + gx * (x + 0.5 - c[0].x) + gy * (y - c[0].y));
-                const std::size_t k = line + static_cast<std::size_t>(x);
-                if (z >= depth_[k] - 1e-4f) continue;
-                depth_[k] = z, colour_[k] = colour, plane_[k] = plane, item_[k] = item;
-            }
+        const int start = static_cast<int>(std::clamp(std::ceil(left - 0.5), 0.0, static_cast<double>(width_)));
+        const int end = static_cast<int>(std::clamp(std::ceil(right - 0.5), 0.0, static_cast<double>(width_)));
+        const auto line = static_cast<std::size_t>(row) * static_cast<std::size_t>(width_);
+        for (int x = start; x < end; ++x) {
+            const auto z = static_cast<float>(c[0].z + face.gx * (x + 0.5 - c[0].x) + face.gy * (y - c[0].y));
+            const std::size_t k = line + static_cast<std::size_t>(x);
+            if (z >= depth_[k] - 1e-4f) continue;
+            depth_[k] = z, colour_[k] = face.colour, plane_[k] = face.plane, item_[k] = face.item;
         }
     }
 }
 
-void SolidImage::outline() {
+void SolidImage::draw(const std::vector<Solid>& solids, const Camera3D& camera) {
+    if (!width_ || !height_) return;
+    const Point3 look = camera.forward();
+    constexpr Point3 kLight{-0.35, -0.50, 0.79};
+    std::vector<Face::Corner> corners;
+    std::vector<Face> faces;
+    for (const auto& solid : solids) {
+        if (solid.faces.empty()) continue;
+        items_.push_back(solid.item);
+        const auto item = static_cast<std::int32_t>(items_.size());
+        // Faces no mesmo plano (topo da viga e da laje): vale sempre a mesma ordem.
+        const double bias = 0.001 * (solid.item.kind == SolidKind::Slab ? 4 : solid.item.kind == SolidKind::Stair ? 3
+                                     : solid.item.kind == SolidKind::Beam ? 2 : solid.item.kind == SolidKind::Footing ? 1 : 0);
+        for (const auto& face : solid.faces) {
+            if (face.corners.size() < 3) continue;
+            // Normal pela soma dos produtos: serve mesmo se dois cantos coincidirem.
+            Point3 n{};
+            for (std::size_t i = 1; i + 1 < face.corners.size(); ++i)
+                n = n + cross(face.corners[i] - face.corners[0], face.corners[i + 1] - face.corners[0]);
+            const double size = norm(n);
+            if (size < 1e-14) continue;
+            n = n * (1 / size);
+            if (dot(n, look) > 0) n = n * -1;
+            if (std::abs(dot(n, look)) < 1e-9) continue;  // vista de perfil
+            const double light = std::clamp(0.70 + 0.34 * dot(n, kLight), 0.45, 1.0);
+            const auto tone = [&](int shift) {
+                return static_cast<std::uint32_t>(std::lround(((solid.colour >> shift) & 0xff) * light)) << shift;
+            };
+            Face out;
+            out.item = item, out.colour = 0xff000000u | tone(16) | tone(8) | tone(0);
+            // Mesma face plana, mesmo número: barras em sequência não ganham linha entre elas.
+            std::uint32_t plane = 2166136261u;
+            const auto mix = [&plane](long long v) { plane = (plane ^ static_cast<std::uint32_t>(v)) * 16777619u; plane ^= plane >> 13; };
+            mix(static_cast<int>(solid.item.kind) + 1);
+            if (face.smooth) mix(solid.item.id), mix(-7);
+            else mix(std::llround(n.x * 500)), mix(std::llround(n.y * 500)), mix(std::llround(n.z * 500)),
+                 mix(std::llround(dot(n, face.corners[0]) * 200));
+            out.plane = plane;
+            out.first = corners.size(), out.count = face.corners.size();
+            double top = 1e30, bottom = -1e30;
+            for (const Point3& p : face.corners) {
+                const QPointF s = camera.toScreen(p);
+                corners.push_back({s.x() * detail_, s.y() * detail_, camera.depth(p) + bias});
+                top = std::min(top, corners.back().y), bottom = std::max(bottom, corners.back().y);
+            }
+            const Face::Corner* c = corners.data() + out.first;
+            double best = 0;
+            for (std::size_t i = 1; i + 1 < out.count; ++i) {
+                const double ax = c[i].x - c[0].x, ay = c[i].y - c[0].y, bx = c[i + 1].x - c[0].x, by = c[i + 1].y - c[0].y;
+                const double det = ax * by - bx * ay;
+                if (std::abs(det) <= std::abs(best)) continue;
+                best = det;
+                const double az = c[i].z - c[0].z, bz = c[i + 1].z - c[0].z;
+                out.gx = (az * by - bz * ay) / det, out.gy = (ax * bz - bx * az) / det;
+            }
+            out.top = static_cast<int>(std::clamp(std::ceil(top - 0.5), 0.0, static_cast<double>(height_)));
+            out.bottom = static_cast<int>(std::clamp(std::ceil(bottom - 0.5), 0.0, static_cast<double>(height_)));
+            if (std::abs(best) < 1e-9 || out.top >= out.bottom) {
+                corners.resize(out.first);
+                continue;
+            }
+            faces.push_back(out);
+        }
+    }
+    for (auto& face : faces) face.all = &corners;
+    const auto w = static_cast<std::size_t>(width_);
+    inBands(height_, [&](int from, int to) {
+        const auto first = static_cast<std::ptrdiff_t>(static_cast<std::size_t>(from) * w), last = static_cast<std::ptrdiff_t>(static_cast<std::size_t>(to) * w);
+        std::fill(colour_.begin() + first, colour_.begin() + last, 0u), std::fill(plane_.begin() + first, plane_.begin() + last, 0u);
+        std::fill(depth_.begin() + first, depth_.begin() + last, std::numeric_limits<float>::max()), std::fill(item_.begin() + first, item_.begin() + last, 0);
+        for (const auto& face : faces) fill(face, from, to);
+    });
+    // Linhas: onde a face muda, do lado da peça da frente. Cada pixel só olha os vizinhos.
     const auto dark = [](std::uint32_t c) {
         const auto part = [c](int shift) { return static_cast<std::uint32_t>(((c >> shift) & 0xff) * 0.38) << shift; };
         return 0xff000000u | part(16) | part(8) | part(0);
     };
-    const auto w = static_cast<std::size_t>(width_);
-    std::vector<bool> edge(colour_.size(), false);
-    for (std::size_t y = 0; y < static_cast<std::size_t>(height_); ++y)
-        for (std::size_t x = 0; x < w; ++x) {
-            const std::size_t k = y * w + x;
-            // A linha fica do lado da peça da frente.
-            if (x + 1 < w && plane_[k] != plane_[k + 1]) edge[depth_[k] <= depth_[k + 1] ? k : k + 1] = true;
-            if (y + 1 < static_cast<std::size_t>(height_) && plane_[k] != plane_[k + w]) edge[depth_[k] <= depth_[k + w] ? k : k + w] = true;
-        }
-    for (std::size_t k = 0; k < edge.size(); ++k)
-        if (edge[k]) colour_[k] = dark(colour_[k]);
+    inBands(height_, [&](int from, int to) {
+        for (int row = from; row < to; ++row)
+            for (std::size_t x = 0; x < w; ++x) {
+                const std::size_t k = static_cast<std::size_t>(row) * w + x;
+                const std::uint32_t plane = plane_[k];
+                const float depth = depth_[k];
+                const bool edge = (x + 1 < w && plane != plane_[k + 1] && depth <= depth_[k + 1]) || (x > 0 && plane != plane_[k - 1] && depth < depth_[k - 1]) ||
+                                  (row + 1 < height_ && plane != plane_[k + w] && depth <= depth_[k + w]) || (row > 0 && plane != plane_[k - w] && depth < depth_[k - w]);
+                if (edge) colour_[k] = dark(colour_[k]);
+            }
+    });
 }
 
 bool SolidImage::covers(Point3 p, const Camera3D& camera, double slack) const {

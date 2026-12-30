@@ -8770,6 +8770,206 @@
       "gtest": null,
       "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-ENC-001-01",
+      "name": "Viga apoiada em viga",
+      "objective": "Viga apoiada em viga",
+      "type": "validacao_estrutural",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.CarriedBeamRestsOnTheBottomBarsOfTheOther",
+      "criterion": "A apoiada passa por cima; resistência igual à conta à mão com a altura menor",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-02",
+      "name": "Cruzamento num pilar",
+      "objective": "Cruzamento num pilar",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.OnAColumnOnlyOneOfTheTwoBeamsRises",
+      "criterion": "Só uma das duas sobe; nenhuma barra ocupa o lugar da outra",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-03",
+      "name": "Camadas que se atravessam",
+      "objective": "Camadas que se atravessam",
+      "type": "validacao_estrutural",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.StackPushesTheSecondLayerAndMeasuresTheLoss",
+      "criterion": "Descida e momento iguais à conta à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-04",
+      "name": "Barras da laje sobre a viga",
+      "objective": "Barras da laje sobre a viga",
+      "type": "validacao_estrutural",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.SlabBarsPushTheTopBarsOnlyWithoutCover",
+      "criterion": "Só descontam o que não cabe no plano do estribo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-05",
+      "name": "Laje como mesa",
+      "objective": "Laje como mesa",
+      "type": "validacao_estrutural",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.SlabAsFlangeSavesSteelAndDeflectionByTheHandNumbers",
+      "criterion": "Largura e momento à mão; fica a seção mais leve que atende",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-06",
+      "name": "Laje de cada lado da viga",
+      "objective": "Laje de cada lado da viga",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.BesideFindsWidthAndNeighbours",
+      "criterion": "Larguras medidas à mão, com vizinha e com borda",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-07",
+      "name": "Laje pendurada em viga invertida",
+      "objective": "Laje pendurada em viga invertida",
+      "type": "validacao_estrutural",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.InvertedBeamHangsTheSlabOnTheStirrups",
+      "criterion": "Estribos para o cortante mais a carga da laje",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-08",
+      "name": "Topo do pilar",
+      "objective": "Topo do pilar",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.ColumnTopIsAnchoredInTheBeam",
+      "criterion": "Gancho, dobra comprida e pilar solto",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-09",
+      "name": "Nó no espaço",
+      "objective": "Nó no espaço",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.CageHasEveryBarOfTheNode",
+      "criterion": "Todas as barras do pilar e das vigas, sem ponto inválido",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-10",
+      "name": "Arquivo 23.0",
+      "objective": "Arquivo 23.0",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.SlabFlangeIsSavedAndOldFilesStay",
+      "criterion": "Volta igual; sem a opção, a versão não muda",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-001-11",
+      "name": "Armadura da laje que cruza a viga",
+      "objective": "Armadura da laje que cruza a viga",
+      "type": "unitario",
+      "featureId": "ENC-001",
+      "gtest": "Encounter.SlabSteelAcrossTheBeam",
+      "criterion": "Soma da de baixo com a de cima do lado certo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-002-01",
+      "name": "Laje como mesa, uma viga e todas",
+      "objective": "Laje como mesa, uma viga e todas",
+      "type": "interface",
+      "featureId": "ENC-002",
+      "gtest": "EncounterUi.SlabFlangeInOneBeamAndInAll",
+      "criterion": "O aço nunca sobe; desfazer volta igual",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-ENC-002-02",
+      "name": "Nó em 3D",
+      "objective": "Nó em 3D",
+      "type": "interface",
+      "featureId": "ENC-002",
+      "gtest": "EncounterUi.NodeWithEveryBarInThreeDimensions",
+      "criterion": "Abre, gira e esconde estribos; a lista do que mudou cita as barras que sobem",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-01",
+      "name": "Área pintada",
+      "objective": "Área pintada",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastRaster.CoverageIsTheAreaOfTheShape",
+      "criterion": "200 triângulos aleatórios com a área exata",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-02",
+      "name": "Diagrama que troca de sinal",
+      "objective": "Diagrama que troca de sinal",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastRaster.BothLobesOfACrossedShapeAreFilled",
+      "criterion": "Os dois lados cheios",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-03",
+      "name": "Mistura das cores",
+      "objective": "Mistura das cores",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastRaster.ColoursBlendInOrder",
+      "criterion": "Na ordem do desenho",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-04",
+      "name": "Linhas, tracejado e bordas",
+      "objective": "Linhas, tracejado e bordas",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastRaster.LinesDashesAndWhatLeavesTheScreen",
+      "criterion": "Nada quebra fora da tela ou com número inválido",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-05",
+      "name": "Giro sem refazer nada",
+      "objective": "Giro sem refazer nada",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastView.TurningOnlyProjectsWhatIsReady",
+      "criterion": "204 barras: nenhum recálculo ao girar, e a imagem parada é igual à refeita",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VEL-001-06",
+      "name": "Mesmo desenho nos dois pintores",
+      "objective": "Mesmo desenho nos dois pintores",
+      "type": "unitario",
+      "featureId": "VEL-001",
+      "gtest": "FastView.DiagramsLookTheSameInBothPainters",
+      "criterion": "Momento e cortante coincidem com os traços do Qt",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
+    },
+    {
+      "id": "T-VAL-042-01",
+      "name": "Girar com diagramas, cargas, reações e seções reais ligados, e abrir os nós em 3D",
+      "objective": "Girar com diagramas, cargas, reações e seções reais ligados, e abrir os nós em 3D",
+      "type": "manual",
+      "featureId": "VAL-042",
+      "gtest": null,
+      "criterion": "O giro fica fluido, e as barras do nó fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.53.0)"
     }
   ]
 }

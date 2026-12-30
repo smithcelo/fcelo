@@ -193,6 +193,9 @@ public:
     std::vector<int> torsionFailures() const;
     // Grava o detalhamento e, se havia resultados, recalcula.
     bool setDetail(const concrete::BeamDetail& detail);
+    // Detalhamentos de vigas retangulares com laje no topo, e a laje delas como mesa (viga T), em todas.
+    std::vector<int> beamsUnderSlabs() const;
+    bool setSlabFlanges(bool on);
     // Detalha com os resultados atuais (2D ou 3D); sem resultados, só o erro.
     concrete::Design designFor(const concrete::BeamDetail& detail) const;
     // O mesmo para pilares (detail.column).
@@ -475,8 +478,12 @@ private:
     template <class R> concrete::ServiceLoads<R> serviceLoads() const;
     // Se as barras não passam entre as do pilar, procura outro arranjo que passe.
     concrete::Design fitted(const concrete::BeamDetail& detail) const;
+    // Com as outras vigas já prontas: refaz a viga onde as barras delas a empurram para fora do lugar.
+    concrete::Design settled(const concrete::BeamDetail& detail, concrete::Design design) const;
+    void settleBeams();
     concrete::Design designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail,
-                                double stretch = 1, std::array<int, 2> most = {}) const;
+                                double stretch = 1, std::array<int, 2> most = {},
+                                const std::vector<concrete::Crossing>& pushed = {}) const;
     concrete::ColumnDesign columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const;
     void mergeBeamDeflections();  // a flecha das vigas detalhadas passa a ser a do detalhamento
     // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não

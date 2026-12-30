@@ -148,7 +148,7 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
         recompute();
     });
     const auto& shape = model.sections().at(model.elements().at(elements.front()).section).shape;
-    if (shape == "t" || shape == "t_inverted") {
+    {
         const auto check = [&](const char* name, const QString& label, bool concrete::Params::* target,
                                const QString& tip) {
             auto* box = new QCheckBox(label);
@@ -161,11 +161,18 @@ DetailDialog::DetailDialog(Document* document, std::vector<int> elements, QWidge
                 recompute();
             });
         };
+        if (shape != "t" && shape != "t_inverted") {
+            const auto& dims = model.sections().at(model.elements().at(elements.front()).section).dimensions;
+            if (!dims.empty() && slabs::beside(model, draft_.elements, dims.front(), false).some)
+                check("detailSlabFlange", tr("Laje trabalha como mesa (viga T)"), &concrete::Params::slabFlange,
+                      tr("A laje de cima ajuda na compressão e na flecha, na largura da NBR 6118, 14.6.2.2. A armadura dela que cruza a viga é conferida em \"O que falta\"."));
+        } else {
         check("detailEffectiveFlange", tr("Largura colaborante (NBR 6118)"), &concrete::Params::effectiveFlange,
               tr("Limita a largura da mesa que ajuda na compressão a 10% da distância entre momentos nulos "
                  "para cada lado da alma."));
         check("detailFlangeBars", tr("Barras tracionadas também na mesa"), &concrete::Params::flangeBars,
               tr("Quando a mesa está tracionada, espalha parte das barras fora da alma: menos camadas."));
+        }
     }
 
     auto* tabs = new QTabWidget;
@@ -349,6 +356,17 @@ void DetailDialog::showNodes() {
     auto* dialog = new NodeDialog(tr("Nós da viga"), names, [model, beams, data, which, id](int index) {
         return drawing::nodeDrawing(data, id, which.at(static_cast<std::size_t>(index)));
     }, this);
+    dialog->setCages([model, beams, data, which, id](int index) {
+        const auto& design = beams->at(id);
+        const double x = design.holders.at(which.at(static_cast<std::size_t>(index))).x;
+        double at = 0;
+        int node = model->elements().at(design.elements.front()).start;
+        for (int bar : design.elements) {
+            if (x < at + 1e-6) break;
+            at += model->length(bar), node = model->elements().at(bar).end;
+        }
+        return concrete::nodeCage(*model, node, *beams, *data.columns);
+    });
     dialog->open();
 }
 

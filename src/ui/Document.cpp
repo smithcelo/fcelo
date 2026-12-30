@@ -291,7 +291,7 @@ void Document::evenTwins() {
 }
 
 concrete::Design Document::designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch,
-                                      std::array<int, 2> most) const {
+                                      std::array<int, 2> most, const std::vector<concrete::Crossing>& pushed) const {
     concrete::Design none;
     if (const auto blocked = designBlocked(); !blocked.empty()) {
         none.errors.push_back(blocked);
@@ -305,7 +305,7 @@ concrete::Design Document::designWith(const model::StructuralModel& m, const con
     const auto run = [&]<class R>(const R& single) {
         const auto cases = combined_ ? designCases<R>() : std::vector<concrete::LoadCase<R>>{{&single, detail.params.gammaF, {}}};
         const auto all = borrow<R>(m, detail, cases, service(serviceLoads<R>()));
-        return concrete::design(m, all.cases, detail, all.service, most);
+        return concrete::design(m, all.cases, detail, all.service, most, pushed);
     };
     if (results_) return run(*results_);
     if (spatial_) return run(*spatial_);
@@ -318,7 +318,52 @@ concrete::ColumnDesign Document::columnFor(const concrete::BeamDetail& detail) c
 }
 
 concrete::Design Document::designFor(const concrete::BeamDetail& detail) const {
-    return fitted(detail);
+    return settled(detail, fitted(detail));
+}
+
+concrete::Design Document::settled(const concrete::BeamDetail& detail, concrete::Design design) const {
+    const auto& m = project_.model;
+    std::vector<concrete::Crossing> pushed;
+    for (int pass = 0; pass < 3 && design.ok(); ++pass) {
+        bool failing = false;
+        std::set<int> nodes;
+        for (int bar : design.elements) nodes.insert(m.elements().at(bar).start), nodes.insert(m.elements().at(bar).end);
+        for (int node : nodes)
+            for (const auto& s : concrete::nodeStack(m, node, designs_, &detail, &design).settles) {
+                if (s.beam != detail.id || s.ok()) continue;
+                failing = true;
+                const double held = design.sinkAt(s.x, s.face) - (s.face == concrete::Face::Top ? design.slabSink : 0);
+                pushed.push_back({s.x, s.against, held + s.extra, s.face == concrete::Face::Bottom});
+            }
+        if (!failing) break;
+        auto next = designWith(m, detail, 1, design.most, pushed);
+        if (!next.ok()) break;  // fica como estava, e a lista de pendências diz onde não cabe
+        design = std::move(next);
+    }
+    return design;
+}
+
+void Document::settleBeams() {
+    // Uma viga refeita muda o nó das vizinhas: duas voltas costumam bastar.
+    for (int round = 0; round < 3; ++round) {
+        std::set<int> failing;
+        for (const auto& stack : concrete::nodeStacks(project_.model, designs_))
+            for (const auto& s : stack.settles)
+                if (!s.ok() && designs_.at(s.beam).ok()) failing.insert(s.beam);
+        if (failing.empty()) return;
+        // Todas olham para as mesmas vizinhas: o resultado não depende da ordem nem dos núcleos.
+        std::vector<std::pair<int, concrete::Design>> redone;
+        for (int id : failing) redone.push_back({id, {}});
+        std::atomic<std::size_t> next{0};
+        std::vector<std::future<void>> running;
+        for (std::size_t w = 0; w < std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), redone.size()); ++w)
+            running.push_back(std::async(std::launch::async, [&] {
+                for (std::size_t i = next++; i < redone.size(); i = next++)
+                    redone[i].second = settled(project_.model.details().at(redone[i].first), designs_.at(redone[i].first));
+            }));
+        for (auto& r : running) r.get();
+        for (auto& [id, d] : redone) designs_.at(id) = std::move(d);
+    }
 }
 
 concrete::Design Document::fitted(const concrete::BeamDetail& detail) const {
@@ -802,6 +847,19 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
                     return std::find(bars.begin(), bars.end(), s.element) != bars.end();
                 });
             });
+    // As que se cruzam com uma viga alterada foram arrumadas no nó com as barras antigas dela.
+    std::set<int> touched;
+    for (const auto& [id, detail] : now)
+        if (!detail.column && changed(id))
+            for (int bar : detail.elements)
+                for (int node : {project_.model.elements().at(bar).start, project_.model.elements().at(bar).end}) touched.insert(node);
+    if (!touched.empty())
+        std::erase_if(beams, [&](const auto& item) {
+            return std::any_of(item.second.elements.begin(), item.second.elements.end(), [&](int bar) {
+                const auto found = project_.model.elements().find(bar);
+                return found == project_.model.elements().end() || touched.count(found->second.start) || touched.count(found->second.end);
+            });
+        });
     for (const auto& [id, detail] : now)
         if (detail.column && changed(id))
             std::erase_if(beams, [&, &bars = detail.elements](const auto& item) {
@@ -843,7 +901,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
                 const auto* what = &detail;
                 if (detail.column != column || designs_.count(id) || columns_.count(id)) continue;
                 if (column) jobs.emplace_back([this, what, place = &columns_[id]] { *place = columnFor(*what); });
-                else jobs.emplace_back([this, what, place = &designs_[id]] { *place = designFor(*what); });
+                else jobs.emplace_back([this, what, place = &designs_[id]] { *place = fitted(*what); });
             }
             const std::size_t workers =
                 std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size());
@@ -856,6 +914,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
             for (auto& r : running) r.get();
         }
         evenTwins();
+        settleBeams();
         mergeBeamDeflections();
     }
     emit resultsChanged();
@@ -2568,6 +2627,40 @@ bool Document::setDetail(const concrete::BeamDetail& detail) {
     auto columns = columns_;
     if (!commit(next, tr("Detalhamento"))) return false;
     if (had && !solved()) analyzeAgain(before, std::move(beams), std::move(columns));
+    return true;
+}
+
+std::vector<int> Document::beamsUnderSlabs() const {
+    const auto& m = project_.model;
+    std::vector<int> out;
+    if (m.slabs().empty()) return out;
+    for (const auto& [id, detail] : m.details()) {
+        if (detail.column || std::abs(detail.params.drop) >= 0.01) continue;
+        const auto section = m.sections().find(m.elements().at(detail.elements.front()).section);
+        if (section == m.sections().end() || section->second.dimensions.empty() || (section->second.shape != "rectangle" && section->second.shape != "square")) continue;
+        if (slabs::beside(m, detail.elements, section->second.dimensions.front(), false).some) out.push_back(id);
+    }
+    return out;
+}
+
+bool Document::setSlabFlanges(bool on) {
+    auto next = project_.model;
+    int count = 0;
+    for (int id : beamsUnderSlabs()) {
+        auto detail = next.details().at(id);
+        if (detail.params.slabFlange == on) continue;
+        detail.params.slabFlange = on;
+        if (const auto error = next.setDetail(detail)) return refuse(*error);
+        ++count;
+    }
+    if (!count) return refuse(on ? "Nenhuma viga retangular detalhada tem laje em cima. Detalhe as vigas antes (Detalhar tudo)." : "Nenhuma viga usa a laje como mesa.");
+    const bool had = solved();
+    const auto before = project_.model;
+    auto beams = designs_;
+    auto columns = columns_;
+    if (!commit(next, on ? tr("Laje como mesa das vigas") : tr("Vigas só com a alma"))) return false;
+    if (had && !solved()) analyzeAgain(before, std::move(beams), std::move(columns));
+    emit message(tr("%1 viga(s) %2.").arg(count).arg(on ? tr("passaram a contar com a laje como mesa") : tr("voltaram à seção retangular")));
     return true;
 }
 

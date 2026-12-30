@@ -28,6 +28,7 @@ enum class Preset { Isometric, Top, Front, Side };
 // Projeção paralela (sem perspectiva) com giro em torno do eixo vertical Z.
 class Camera3D {
 public:
+    Camera3D() { aim(); }
     static constexpr double kMinScale = 1e-4, kMaxScale = 1e5;  // pixels por metro
     static constexpr double kPi = 3.14159265358979323846;
 
@@ -37,22 +38,19 @@ public:
     model::Point3 target() const { return target_; }
     void setViewport(QSizeF size) { viewport_ = size; }
 
-    model::Point3 forward() const {
-        return {std::cos(elevation_) * std::sin(azimuth_), std::cos(elevation_) * std::cos(azimuth_),
-                -std::sin(elevation_)};
-    }
-    model::Point3 right() const { return {std::cos(azimuth_), -std::sin(azimuth_), 0}; }
-    model::Point3 up() const {
-        return {std::sin(elevation_) * std::sin(azimuth_), std::sin(elevation_) * std::cos(azimuth_),
-                std::cos(elevation_)};
-    }
+    model::Point3 forward() const { return forward_; }
+    model::Point3 right() const { return right_; }
+    model::Point3 up() const { return up_; }
 
     QPointF toScreen(model::Point3 p) const {
         const model::Point3 d = p - target_;
-        return {viewport_.width() / 2 + dot(d, right()) * scale_, viewport_.height() / 2 - dot(d, up()) * scale_};
+        return {viewport_.width() / 2 + dot(d, right_) * scale_, viewport_.height() / 2 - dot(d, up_) * scale_};
+    }
+    // Um deslocamento, sem a posição.
+    QPointF toScreenWay(model::Point3 d) const { return {dot(d, right_) * scale_, -dot(d, up_) * scale_};
     }
     // Quanto maior, mais longe do observador.
-    double depth(model::Point3 p) const { return dot(p - target_, forward()); }
+    double depth(model::Point3 p) const { return dot(p - target_, forward_); }
     Ray ray(QPointF screen) const {
         const double x = (screen.x() - viewport_.width() / 2) / scale_;
         const double y = (viewport_.height() / 2 - screen.y()) / scale_;
@@ -65,11 +63,13 @@ public:
         elevation_ = preset == Preset::Isometric ? std::atan(1 / std::sqrt(2.0))
                      : preset == Preset::Top     ? kPi / 2
                                                  : 0;
+        aim();
     }
     // Arraste com o mouse, em pixels: o desenho acompanha a mão.
     void orbit(QPointF pixels) {
         azimuth_ = std::remainder(azimuth_ + pixels.x() * 0.008, 2 * kPi);
         elevation_ = std::clamp(elevation_ + pixels.y() * 0.008, -kPi / 2, kPi / 2);
+        aim();
     }
     void pan(QPointF pixels) { target_ = target_ - right() * (pixels.x() / scale_) + up() * (pixels.y() / scale_); }
     // Mantém fixo o ponto sob o cursor.
@@ -106,6 +106,12 @@ public:
     }
 
 private:
+    // Os eixos da tela só mudam ao girar: guardados, porque cada ponto do desenho passa por eles.
+    void aim() {
+        const double ca = std::cos(azimuth_), sa = std::sin(azimuth_), ce = std::cos(elevation_), se = std::sin(elevation_);
+        forward_ = {ce * sa, ce * ca, -se}, right_ = {ca, -sa, 0}, up_ = {se * sa, se * ca, ce};
+    }
+    model::Point3 forward_{}, right_{}, up_{};
     QSizeF viewport_{800, 600};
     model::Point3 target_{};
     double scale_ = 60;

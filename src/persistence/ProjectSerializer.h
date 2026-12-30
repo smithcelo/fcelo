@@ -52,8 +52,10 @@ inline constexpr int kFormatMajorJointsOfSteel = 20;
 inline constexpr int kFormatMajorShedWind = 21;
 // Vigas mistas de aço e concreto.
 inline constexpr int kFormatMajorComposite = 22;
+// Laje como mesa das vigas.
+inline constexpr int kFormatMajorSlabFlange = 23;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
-inline constexpr int kDetailingRules = 40;
+inline constexpr int kDetailingRules = 53;
 
 struct Project {
     model::StructuralModel model;

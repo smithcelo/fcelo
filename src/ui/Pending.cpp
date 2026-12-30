@@ -146,6 +146,36 @@ std::vector<Pending> pendingItems(const Document& document) {
             const auto [problem, advice] = splitAdvice(text(node.problem));
             add(Level::Attention, barNames(barsOf(node.beam)), problem, advice, Target::Bars, barsOf(node.beam));
         }
+    // Laje como mesa: a armadura dela precisa costurar a ligação com a alma.
+    for (const auto& [id, d] : document.designs()) {
+        if (!(d.slabSewing > 0) || !m.details().count(id)) continue;
+        const auto a = m.point3d(m.elements().at(d.elements.front()).start), b = m.point3d(m.elements().at(d.elements.front()).end);
+        const bool alongX = std::abs(b.y - a.y) < 1e-6, alongY = std::abs(b.x - a.x) < 1e-6;
+        if (!alongX && !alongY) continue;
+        double least = 1e9;
+        for (const auto& slab : document.slabDesigns()) {
+            const auto& box = slab.meshed ? slab.region.box() : slab.rect;
+            if (!slab.errors.empty() || std::abs(box.z - a.z) > 1e-3) continue;
+            const double at = alongX ? a.y : a.x, from = std::min(alongX ? a.x : a.y, alongX ? b.x : b.y), to = std::max(alongX ? a.x : a.y, alongX ? b.x : b.y);
+            const double low = alongX ? box.y0 : box.x0, high = alongX ? box.y1 : box.x1, start = alongX ? box.x0 : box.y0, end = alongX ? box.x1 : box.y1;
+            if (at < low - 0.05 || at > high + 0.05 || std::min(to, end) - std::max(from, start) < 0.1) continue;
+            least = std::min(least, slabs::steelAcross(slab, alongX, at));
+        }
+        if (least < 1e8 && least < d.slabSewing * (1 - 1e-6))
+            add(Level::Fails, barNames(barsOf(id)),
+                QString("A laje trabalha como mesa desta viga, mas só tem %1 cm²/m de armadura cruzando a viga; a ligação pede %2 cm²/m (NBR 6118, 18.3.7).")
+                    .arg(number(least * 1e4, 2), number(d.slabSewing * 1e4, 2)),
+                "Aumente a armadura da laje, ligue a armadura nas bordas das lajes ou desligue a mesa nesta viga.", Target::Bars, barsOf(id));
+    }
+    for (const auto& stack : concrete::nodeStacks(m, document.designs()))
+        for (const auto& s : stack.settles) {
+            if (s.ok()) continue;
+            const bool top = s.face == concrete::Face::Top;
+            add(Level::Fails, barNames(barsOf(s.beam)),
+                QString("No cruzamento com a %1, as barras %2 não cabem na altura do cálculo: afastam-se mais %3 mm da face, e o momento vai a %4% do resistente.")
+                    .arg(text(m.elementNames({s.against})), top ? "de cima" : "de baixo", number(s.extra * 1000, 0), number(s.after * 100, 0)),
+                "Use menos camadas nessa viga ou na outra (bitola maior), ou aumente a altura.", Target::Bars, barsOf(s.beam));
+        }
     for (const auto& [id, d] : document.designs()) {
         if (!m.details().count(id)) continue;
         for (const auto& j : concrete::jointShears(m, m.details().at(id), d))

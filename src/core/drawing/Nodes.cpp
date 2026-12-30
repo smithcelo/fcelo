@@ -165,6 +165,35 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
     }
     std::vector<Label> labels;
     std::set<std::string> seen;
+    // Onde cada camada fica de verdade, com as barras da outra viga no caminho.
+    const auto crossing = [&] {
+        double along = 0;
+        model::NodeId at = first.start;
+        for (model::ElementId id : d.elements) {
+            if (s.x < along + 1e-6) break;
+            along += m.length(id), at = m.elements().at(id).end;
+        }
+        return at;
+    }();
+    const auto stack = concrete::nodeStack(m, crossing, *data.beams);
+    const auto settled = [&](int id, Face face, int layer) {
+        for (const auto& l : stack.layers)
+            if (l.beam == id && l.face == face && l.layer == layer) return l.placed - l.assumed;
+        return 0.0;
+    };
+    // As barras das vigas que chegam de lado, em corte.
+    if (s.kind == SupportKind::Column)
+        for (const auto& bar : concrete::nodeCage(m, crossing, *data.beams, *data.columns).bars) {
+            if (bar.beam == 0 || bar.beam == beam || (bar.kind != concrete::CageBar::Kind::Top && bar.kind != concrete::CageBar::Kind::Bottom)) continue;
+            // O trecho horizontal: os dois pontos de mesma altura.
+            for (std::size_t i = 1; i < bar.points.size(); ++i) {
+                const auto &q0 = bar.points[i - 1], &q1 = bar.points[i];
+                if (std::abs(q0[2] - q1[2]) > 1e-6) continue;
+                const double dx = q1[0] - q0[0], dy = q1[1] - q0[1], length = std::hypot(dx, dy);
+                if (length < 1e-6 || std::abs(dx * ux + dy * uy) / length > 0.3) continue;
+                out.circles.push_back({bar.kind == concrete::CageBar::Kind::Top ? Layer::Steel : Layer::Axis, {z((q0[0] + q1[0]) / 2 * ux + (q0[1] + q1[1]) / 2 * uy), z(q0[2])}, std::max(z(bar.diameter) / 2, mm(0.4)), true});
+            }
+        }
     for (const auto& position : d.positions) {
         if (position.face == Face::Flange) continue;
         const double from = std::max(position.x0 - s.x, -behind), to = std::min(position.x1 - s.x, ahead);
@@ -173,7 +202,7 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         for (const auto& candidate : d.bars)
             if (candidate.position == position.number && (!bar || candidate.layer < bar->layer)) bar = &candidate;
         if (!bar) continue;
-        const double y = bottom + bar->height, way = position.face == Face::Top ? -1 : 1;
+        const double y = bottom + bar->height + (position.face == Face::Top ? -d.sinkAt(s.x) : d.sinkAt(s.x, position.face)) + settled(beam, position.face, bar->layer), way = position.face == Face::Top ? -1 : 1;
         const double room = d.height - 2 * params.cover;
         Path line{Layer::Steel, {}, false, position.hanger};
         const bool end0 = position.x0 - s.x > -behind + 1e-6, end1 = position.x1 - s.x < ahead - 1e-6;
@@ -297,7 +326,14 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         // Quem passa por cima, como o cálculo considerou.
         bool under = false;
         for (const auto& c : d.crossings)
-            if (std::abs(c.x - s.x) < 1e-6) {
+            if (c.bottom && std::abs(c.x - s.x) < 1e-6)
+                text.push_back("As barras de baixo passam por cima das da " + m.elementNames({c.over}) + ": sobem " + plain(std::round(c.loss * 1e4) / 10) + " mm, já descontados no cálculo.");
+        for (const auto& settle : stack.settles)
+            if (settle.beam == beam)
+                text.push_back(std::string("As barras de ") + (settle.face == Face::Top ? "cima" : "baixo") + " ficam mais " + plain(std::round(settle.extra * 1e4) / 10) + " mm para dentro por causa das camadas da outra viga: " +
+                               (settle.after > 0 ? "momento em " + plain(std::round(settle.after * 100)) + "% do resistente" + (settle.ok() ? ", atende." : ": NÃO ATENDE.") : std::string("sem momento desse lado, atende.")));
+        for (const auto& c : d.crossings)
+            if (!c.bottom && std::abs(c.x - s.x) < 1e-6) {
                 under = true;
                 text.push_back("As barras de cima passam por baixo das da " + m.elementNames({c.over}) + ": descem " + plain(c.loss * 1000) +
                                " mm, já descontados no cálculo.");
@@ -305,7 +341,7 @@ Drawing nodeDrawing(const NodeData& data, int beam, std::size_t support) {
         for (const auto& [id, other] : *data.beams) {
             if (under || id == beam) continue;
             for (const auto& c : other.crossings)
-                if (std::find(d.elements.begin(), d.elements.end(), c.over) != d.elements.end() &&
+                if (!c.bottom && std::find(d.elements.begin(), d.elements.end(), c.over) != d.elements.end() &&
                     (m.elements().at(c.over).start == node || m.elements().at(c.over).end == node) &&
                     std::any_of(other.elements.begin(), other.elements.end(), [&](int e) { return m.elements().at(e).start == node || m.elements().at(e).end == node; })) {
                     text.push_back("As barras de cima passam por cima das da " + m.elementNames(other.elements) + ".");

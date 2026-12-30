@@ -134,12 +134,13 @@ struct EndAnchor {
     double hairpinDiameter = 0, hairpinLeg = 0, hairpinLength = 0;
 };
 
-// Cruzamento com outra viga no mesmo nível: as barras de cima desta passam por baixo das da outra e
-// perdem altura útil.
+// Cruzamento com outra viga no mesmo nível: as barras de cima desta passam por baixo das da outra, ou
+// as de baixo passam por cima das de baixo da outra, e perdem altura útil.
 struct Crossing {
     double x = 0;
-    model::ElementId over = 0;  // a barra da viga que passa por cima
-    double loss = 0;            // a bitola considerada para ela (m)
+    model::ElementId over = 0;  // a barra da outra viga, a que fica na posição dela
+    double loss = 0;            // quanto as desta se afastam da face (m)
+    bool bottom = false;        // falso: as de cima
 };
 
 struct Design {
@@ -166,8 +167,14 @@ struct Design {
     std::vector<BeamSupport> holders;   // o que segura a viga em cada um deles
     std::vector<EndAnchor> anchors;
     std::vector<Crossing> crossings;
-    // Altura útil perdida em x pelas barras de cima: vale do cruzamento até o meio de cada vão.
-    double sinkAt(double x) const;
+    double slabSink = 0;  // altura útil que as barras de cima perdem para as da laje, na viga toda (m)
+    // Altura útil perdida em x. Em cima vale do cruzamento até o meio de cada vão; embaixo, só junto dele:
+    // no vão as barras voltam ao cobrimento.
+    double sinkAt(double x, Face face = Face::Top) const;
+    // Laje trabalhando como mesa da viga retangular: larguras e espessura; 0 = não.
+    double slabFlange = 0, slabFlangeThickness = 0;
+    double slabSewing = 0;   // m²/m de armadura da laje que precisa atravessar a ligação com a alma, de cada lado
+    double slabHung = 0;     // viga invertida: N/m de cálculo da laje pendurada nos estribos
     std::array<int, 2> most{};          // limite de barras por camada usado; 0 = livre
     double hairpinMass = 0;             // kg, já em steelMass
     // Onde a armadura começa e termina: passa do eixo do apoio extremo de largura conhecida.
@@ -210,13 +217,14 @@ std::string checkBeam(const model::StructuralModel& m, std::vector<model::Elemen
 
 // Com várias combinações, cada ponto é dimensionado para a pior delas.
 // Sem service, a flecha e as fissuras não são verificadas. most: barras por camada, no máximo,
-// embaixo e em cima (0 = quantas couberem), para passarem entre as do pilar.
+// embaixo e em cima (0 = quantas couberem), para passarem entre as do pilar. pushed: cruzamentos já
+// conhecidos, com as barras escolhidas de verdade na outra viga; valem se afastam mais que a estimativa.
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
               const BeamDetail& detail, const ServiceLoads<solver::Results>& service = {},
-              std::array<int, 2> most = {});
+              std::array<int, 2> most = {}, const std::vector<Crossing>& pushed = {});
 Design design(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,
               const BeamDetail& detail, const ServiceLoads<solver::Results3d>& service = {},
-              std::array<int, 2> most = {});
+              std::array<int, 2> most = {}, const std::vector<Crossing>& pushed = {});
 // Um só conjunto de esforços característicos, multiplicado pelo γf do detalhamento.
 Design design(const model::StructuralModel& m, const solver::Results& results, const BeamDetail& detail);
 Design design(const model::StructuralModel& m, const solver::Results3d& results, const BeamDetail& detail);

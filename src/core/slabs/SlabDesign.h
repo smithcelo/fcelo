@@ -163,6 +163,9 @@ struct FloorTension {
 };
 // Abaixo desta fração do que o concreto da laje resiste à tração (fctd · h), sem barras próprias.
 inline constexpr double kLeastTension = 0.05;
+// Armadura da laje que atravessa uma viga que corre em X (ou em Y): a de cima sobre ela e a de baixo, em
+// m²/m. As duas contam na ligação da mesa com a alma (NBR 6118, 18.3.7).
+double steelAcross(const SlabDesign& design, bool beamAlongX, double beamAt);
 // Acrescenta às lajes as barras corridas que resistem a ela, além das que já têm.
 void addTension(const model::StructuralModel& m, std::vector<SlabDesign>& all, const std::vector<FloorTension>& tensions);
 }

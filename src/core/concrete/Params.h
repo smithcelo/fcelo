@@ -52,6 +52,7 @@ struct Params {
     double crackLimit = 0.0003;
     // Armadura dupla onde o momento passa do limite x/d = 0,45; falso: aumente a seção.
     bool doubleSteel = true;
+    bool slabFlange = false;  // seção retangular: a laje de cima trabalha como mesa (viga T)
     double camber = 0;  // contraflecha (m), até vão/350 em cada vão que precisar
     bool operator==(const Params&) const = default;
 };

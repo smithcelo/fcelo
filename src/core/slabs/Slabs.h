@@ -101,6 +101,20 @@ std::array<bool, 4> supportSides(const model::StructuralModel& m, const model::S
 // Há outra laje encostada em mais da metade deste lado?
 bool neighbour(const model::StructuralModel& m, const model::Slab& slab, int edge);
 
+// As lajes encostadas numa viga reta, com o topo na cota dos nós dela.
+struct Beside {
+    std::array<bool, 2> any{};     // à esquerda e à direita de quem vai do começo ao fim, em toda a viga
+    bool some = false;             // há laje em algum trecho
+    std::array<double, 2> free{};  // laje que é desta viga em cada lado, da face dela até o meio do vão ou à borda livre (m)
+    double thickness = 0;          // a menor
+    double flange = 0;             // concreto cheio em cima: a espessura ou a capa (a menor)
+    double bars = 0;               // do topo da laje ao fundo das barras de cima dela (o maior)
+};
+// width: largura da viga. reach: calcula também free.
+Beside beside(const model::StructuralModel& m, const std::vector<model::ElementId>& beam, double width, bool reach);
+// Bitola das barras de cima da laje: a escolhida ou a mais comum.
+double topBar(const model::Slab& slab);
+
 // O nó encosta numa laje (dentro dela ou na borda)?
 bool touchesSlab(const model::StructuralModel& m, model::NodeId node);
 

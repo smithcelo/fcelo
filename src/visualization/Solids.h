@@ -76,8 +76,8 @@ class SolidImage {
 public:
     // detail: pixels da imagem por ponto da tela da câmera.
     void begin(int width, int height, double detail);
-    void draw(const Solid& solid, const Camera3D& camera);
-    void outline();  // linhas nas arestas; chame depois de desenhar tudo
+    // Desenha tudo e as linhas nas arestas, em todos os núcleos.
+    void draw(const std::vector<Solid>& solids, const Camera3D& camera);
     int width() const { return width_; }
     int height() const { return height_; }
     // 0xAARRGGBB, linha por linha; transparente onde não há nada.
@@ -87,9 +87,11 @@ public:
     // Há uma peça na frente deste ponto, mais perto que a folga (m)?
     bool covers(model::Point3 p, const Camera3D& camera, double slack = 0.6) const;
     bool empty() const { return items_.empty(); }
-    void clear() { *this = {}; }
+    void clear() { width_ = height_ = 0, items_.clear(); }  // guarda a memória para o próximo quadro
 
 private:
+    struct Face;
+    void fill(const Face& face, int from, int to);
     int width_ = 0, height_ = 0;
     double detail_ = 1;
     std::vector<std::uint32_t> colour_;

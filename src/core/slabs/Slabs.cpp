@@ -11,6 +11,8 @@ namespace {
 using model::ElementId;
 using model::NodeId;
 using model::StructuralModel;
+using model::PlanPoint;
+using model::Slab;
 
 constexpr double kTol = 1e-6;
 
@@ -300,6 +302,78 @@ double tributary(const Rect& r, const std::array<bool, 4>& continuous, int edge,
     const double cap = across * weight(continuous, opposite) / (own + weight(continuous, opposite));
     return std::max(0.0, std::min({weight(continuous, first) * t / own,
                                    weight(continuous, last) * (length - t) / own, cap}));
+}
+
+double topBar(const Slab& slab) { return slab.phi > 0 ? slab.phi : 0.008; }
+
+Beside beside(const StructuralModel& m, const std::vector<ElementId>& beam, double width, bool reach) {
+    Beside out;
+    if (m.slabs().empty() || beam.empty()) return out;
+    const double z = m.point3d(m.elements().at(beam.front()).start).z;
+    struct Floor {
+        Region region;
+        const Slab* slab;
+    };
+    std::vector<Floor> floor;
+    for (const auto& [id, slab] : m.slabs()) {
+        if (!m.nodes().count(slab.corners[0]) || !same(m.point3d(slab.corners[0]).z, z)) continue;
+        if (auto r = region(m, slab)) floor.push_back({std::move(*r), &slab});
+    }
+    if (floor.empty()) return out;
+    const auto at = [&](double x, double y) -> const Floor* {
+        for (const auto& f : floor)
+            if (f.region.contains(x, y)) return &f;
+        return nullptr;
+    };
+    // Da viga até a laje acabar, na direção (nx, ny).
+    const auto run = [](const Region& r, double x, double y, double nx, double ny) {
+        double nearest = 1e9;
+        const auto cross = [&](const std::vector<PlanPoint>& loop) {
+            for (std::size_t i = 0; i < loop.size(); ++i) {
+                const auto &a = loop[i], &b = loop[(i + 1) % loop.size()];
+                const double ex = b[0] - a[0], ey = b[1] - a[1], det = ex * ny - ey * nx;
+                if (std::abs(det) < 1e-12) continue;
+                const double t = (ex * (a[1] - y) - ey * (a[0] - x)) / det, u = (nx * (a[1] - y) - ny * (a[0] - x)) / det;
+                if (t > 1e-9 && u > -1e-9 && u < 1 + 1e-9) nearest = std::min(nearest, t);
+            }
+        };
+        cross(r.outline);
+        for (const auto& hole : r.holes) cross(hole);
+        return nearest;
+    };
+    out.any = {true, true}, out.free = {1e9, 1e9}, out.thickness = out.flange = 1e9;
+    for (ElementId id : beam) {
+        const auto& e = m.elements().at(id);
+        const auto a = m.point3d(e.start), b = m.point3d(e.end);
+        const double length = m.length(id), ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+        for (double share : {0.1, 0.5, 0.9})
+            for (std::size_t side = 0; side < 2; ++side) {
+                const double sign = side ? -1 : 1, nx = -uy * sign, ny = ux * sign, off = width / 2 + 0.02;
+                const double px = a.x + (b.x - a.x) * share + nx * off, py = a.y + (b.y - a.y) * share + ny * off;
+                const Floor* f = at(px, py);
+                if (!f) {
+                    out.any[side] = false, out.free[side] = 0;
+                    continue;
+                }
+                const Slab& slab = *f->slab;
+                out.some = true;
+                out.thickness = std::min(out.thickness, slab.thickness);
+                out.flange = std::min(out.flange, slab.ribbed() ? slab.ribs.topping : slab.thickness);
+                out.bars = std::max(out.bars, slab.cover + topBar(slab));
+                if (!reach) continue;
+                const double gap = run(f->region, px, py, nx, ny) + off, ex = px + nx * (gap - off), ey = py + ny * (gap - off);  // do eixo da viga
+                bool shared = at(ex + nx * 0.06, ey + ny * 0.06) != nullptr;
+                for (const auto& line : linesAt(m, z)) {
+                    if (shared) break;
+                    shared = std::abs((line.alongX ? ey : ex) - line.at) < 0.05 && (line.alongX ? ex : ey) > line.from - 0.05 && (line.alongX ? ex : ey) < line.to + 0.05;
+                }
+                out.free[side] = std::min(out.free[side], shared ? std::max(0.0, (gap - width) / 2) : std::max(0.0, gap - width / 2));
+            }
+    }
+    if (!out.some) return {};
+    for (std::size_t side = 0; side < 2; ++side)
+        if (!out.any[side] || out.free[side] > 1e8) out.free[side] = 0;
+    return out;
 }
 
 bool touchesSlab(const StructuralModel& m, NodeId node) {

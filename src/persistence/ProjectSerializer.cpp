@@ -83,7 +83,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorComposite)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSlabFlange)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -431,6 +431,7 @@ Project fromJson(const std::string& text) {
             params.crackLimit = d.value("crackLimit", params.crackLimit);
             params.camber = d.value("camber", 0.0);
             params.doubleSteel = d.value("doubleSteel", true);
+            params.slabFlange = d.value("slabFlange", false);
             params.mixed = d.value("mixed", true);
             params.phiBottom2 = d.value("phiBottom2", 0.0), params.phiTop2 = d.value("phiTop2", 0.0);
             params.vibrator = d.value("vibrator", params.vibrator), params.drop = d.value("drop", 0.0);
@@ -499,7 +500,9 @@ std::string toJson(const Project& p) {
     const bool shed = p.wind.shed != actions::ShedSettings{} ||
                       std::any_of(p.model.loads().begin(), p.model.loads().end(), [](const auto& item) { return model::secondWind(item.second.action); });
     const bool composite = std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& item) { return item.second.steel.composite != metal::Composite{}; });
-    const int major = composite    ? kFormatMajorComposite
+    const bool tee = std::any_of(p.model.details().begin(), p.model.details().end(), [](const auto& item) { return item.second.params.slabFlange; });
+    const int major = tee          ? kFormatMajorSlabFlange
+                      : composite  ? kFormatMajorComposite
                       : shed       ? kFormatMajorShedWind
                       : connected  ? kFormatMajorJointsOfSteel
                       : steel      ? kFormatMajorSteel
@@ -709,6 +712,7 @@ std::string toJson(const Project& p) {
         // Só o que saiu do padrão: assim uma versão anterior continua abrindo o arquivo.
         const concrete::Params usual;
         if (d.params.mixed != usual.mixed) item["mixed"] = d.params.mixed;
+        if (d.params.slabFlange) item["slabFlange"] = true;
         if (d.params.phiBottom2 > 0) item["phiBottom2"] = d.params.phiBottom2;
         if (d.params.phiTop2 > 0) item["phiTop2"] = d.params.phiTop2;
         if (d.params.vibrator != usual.vibrator) item["vibrator"] = d.params.vibrator;

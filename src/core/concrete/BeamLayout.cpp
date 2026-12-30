@@ -30,7 +30,7 @@ public:
             const double w0 = g.inertia / (bottom_ ? g.yBottom : g.yTop);
             const double steel = requiredSteel(c.p, g.bw, g.h - c.p.cover - c.phiStirrup - phi / 2,
                                                0.8 * w0 * 1.3 * fctm(c.p.fck), compressed_);
-            minimum_ = std::max(steel, 0.0015 * g.area);
+            minimum_ = std::max(steel, 0.0015 * (g.minimum > 0 ? g.minimum : g.area));
         }
         const auto& m = moments();
         peak_ = static_cast<std::size_t>(std::max_element(m.begin(), m.end()) - m.begin());
@@ -48,7 +48,7 @@ public:
     // Negativo se a seção não aguenta.
     double at(std::size_t i, double d, double* squeezed = nullptr) const {
         const Params& p = c_.p;
-        if (!bottom_ && !c_.sink.empty()) d -= c_.sink[i];
+        if (!c_.sink[own_].empty()) d -= c_.sink[own_][i];
         double moment = moments()[i], tension = 0, lateral = 0, out = 0;
         bool bothFaces = false;  // tração com pequena excentricidade
         if (c_.combined) {
@@ -132,7 +132,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
     const double h = g.h, length = g.length;
     const bool bottom = face == Face::Bottom;
     // Quando a mesa está do lado armado, as barras podem se espalhar por ela.
-    const bool spread = p.flangeBars && g.flanged() && bottom != g.flangeTop;
+    const bool spread = p.flangeBars && g.flanged() && !g.slab && bottom != g.flangeTop;
     const BarSpace space{g.bw, p.cover, c.phiStirrup, p.aggregate, bottom ? 0 : p.vibrator,
                          spread ? (g.beff - g.bw) / 2 : 0, c.most[bottom ? 0 : 1]};
     if (barsInRow(space, phi) < 2) {
@@ -435,7 +435,7 @@ Layout layout(const Context& c, Face face, double phi, double thin) {
             if (!end.known || end.through || -end.low <= c.noise) continue;
             EndAnchor a;
             a.x = side ? length : 0, a.top = true, a.support = end.kind, a.element = end.element;
-            const double sink = c.sink.empty() ? 0 : side ? c.sink.back() : c.sink.front();
+            const double sink = c.sink[1].empty() ? 0 : side ? c.sink[1].back() : c.sink[1].front();
             a.steel = std::max(0.0, demand.steel(-end.low, out.d - sink));
             a.available = end.inner + end.outer - p.cover;
             for (const auto& bar : out.bars)

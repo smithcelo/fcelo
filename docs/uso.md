@@ -1,4 +1,4 @@
-SIGMA 0.52.0
+SIGMA 0.53.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -408,8 +408,9 @@ VER COM A SEÇÃO REAL (3D)
   - Vigas e lajes têm o topo na cota dos nós, como o piso. É só o desenho: o cálculo usa
     os eixos. Barra sem medidas (seção personalizada ou por definir) fica só com o eixo.
   - O memorial em PDF ganhou uma figura assim.
-  - Em estruturas grandes, cargas, nomes e valores somem enquanto a vista gira, anda ou
-    aproxima, e voltam ao parar. Assim o movimento não trava.
+  - Em estruturas grandes, só os textos somem enquanto a vista gira, anda ou aproxima, e voltam ao
+    parar. Diagramas, cargas, reações, deformada e seções continuam à vista. Se o computador não
+    acompanhar, os quadros em movimento saem um pouco menos nítidos; o parado, não.
 
 O QUE FALTA PARA APROVAR (F8, ou a aba "O que falta")
   Uma lista só, da estrutura toda, com três situações:
@@ -769,10 +770,23 @@ DETALHAMENTO DE VIGAS DE CONCRETO (tecla D)
   - se nada resolve, a viga reprova e diz quanto falta.
   Em apoio sem peça (o símbolo do 2D, por exemplo) a largura não é conhecida: fica o aviso.
   Botão "Nós...": o desenho de cada apoio, em corte e em planta, com as barras da viga, os
-  ganchos e as barras do pilar. A roda do mouse amplia. As barras da viga que não passam entre
-  as do pilar aparecem na aba "O que falta", como atenção.
+  ganchos, as barras do pilar e as das vigas que chegam de lado. Na aba "Todas as barras em 3D", o
+  nó inteiro: arraste para girar. As barras da viga que não passam entre as do pilar aparecem na aba
+  "O que falta", como atenção.
+  Barras de vigas que se cruzam: em cima, as da menos carregada passam por baixo. Embaixo, em vigas de
+  mesma altura, a viga que se apoia na outra passa por cima dela; num pilar, passa por cima a de menor
+  momento positivo. O cálculo usa a altura menor. Se a 2ª camada de uma não couber entre as camadas da
+  outra, o programa refaz a viga; se não resolver, "O que falta" diz onde e quanto.
+  Barras da laje: as de cima cruzam a viga na altura do estribo dela. Se a laje tem cobrimento maior ou
+  barra grossa, as da viga descem o que faltar, na viga toda.
+  "Laje trabalha como mesa (viga T)": em viga retangular com laje em cima. A laje ajuda na compressão e na
+  flecha, na largura da NBR 6118, 14.6.2.2. Vem desligada. Ligada, o programa compara com a seção retangular
+  e fica com a mais leve que atende, porque a armadura mínima da seção T é maior. Para todas as vigas de uma
+  vez: Considerações do cálculo > "Laje como mesa das vigas (T)". Os esforços do prédio não mudam. A
+  armadura da laje que cruza a viga é conferida em "O que falta".
   "Topo abaixo do piso": viga rebaixada (ou invertida, com número negativo). Entra na armadura
-  de suspensão e nos desenhos; o cálculo dos esforços não muda.
+  de suspensão e nos desenhos; o cálculo dos esforços não muda. Na invertida, a laje chega embaixo, e os
+  estribos também a penduram no topo, além do cortante.
   Largura dos pilares nas vigas (menu Analisar, desligada de fábrica): o encontro de viga e
   pilar vira trecho rígido (14.6.2.1) e a armadura de cima usa o momento na face do pilar, nunca
   menos que 0,65 do momento no eixo. Vale para o prédio todo e muda os esforços de todas as peças.
@@ -853,6 +867,8 @@ DETALHAMENTO DE PILARES DE CONCRETO (tecla D)
   - Seção que muda: em "Mudança de b" e "Mudança de h", escolha centralizada (de fábrica) ou
     com uma face no mesmo prumo. Com a face alinhada, os eixos se afastam e o cálculo do
     prédio passa a ter o momento desse desvio; ao salvar, tudo é recalculado.
+  - Topo do último lance: a ancoragem é conferida com a altura da viga ou da laje de cima. Se o gancho de 12φ
+    não basta, as barras terminam com dobra de 35φ, deitada na peça de cima; se nem ela cabe, o pilar reprova.
   - Passagem de um lance ao de cima (botão "Passagens..."): cada barra de baixo segue reta, se
     cabe na seção de cima; desvia, inclinada no máximo 1:6 e até 7,5 cm; ou para no piso, com
     gancho. As que faltam em cima entram como arranques. O pé do lance de cima sempre recebe
@@ -1416,6 +1432,10 @@ O QUE O DETALHAMENTO FAZ E NÃO FAZ
   - Cortante no nó: conferido pelo ACI 318 (sem exigência sísmica), porque a NBR 6118 não traz um
     critério. Se passar do limite, aparece como atenção, e a decisão é do engenheiro. Não confere
     nó de viga apoiada em viga, nem ligação em concreto pré-moldado.
+  Desde a 0.53.0 entram também as barras de baixo que se cruzam, as da laje sobre a viga, a laje pendurada em
+  viga invertida e o topo do pilar. Projetos antigos podem mudar um pouco: veja "O que mudou na armação". Não
+  confere: o choque de uma dobra com as barras da viga perpendicular nem o nó de pórtico que abre (canto com
+  momento que traciona por dentro).
   É um pré-dimensionamento: um engenheiro responsável deve conferir antes de
   qualquer execução.
 

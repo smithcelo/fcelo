@@ -140,6 +140,15 @@ ConsiderationsPanel::ConsiderationsPanel(Document* document, Hooks hooks, QWidge
     group(tr("Vigas e pilares"));
     width_ = check("considerColumnWidth", tr("Largura dos pilares"),
                    tr("O momento das vigas é tomado na face do pilar."), &solver::Options::rigidJoints);
+    tee_ = new QCheckBox(tr("Laje como mesa das vigas (T)"));
+    tee_->setObjectName("considerSlabFlange");
+    tee_->setToolTip(tr("Muda todas as vigas retangulares detalhadas. Uma por uma: na janela da viga (D)."));
+    box->addWidget(tee_);
+    box->addWidget(note(tr("A laje ajuda na compressão e na flecha (NBR 6118, 14.6.2.2). Os esforços não mudam.")));
+    connect(tee_, &QCheckBox::clicked, this, [this](bool on) {
+        document_->setSlabFlanges(on);
+        refresh();
+    });
     joints_ = note({});
     box->addWidget(joints_);
     button("considerJoints", tr("Ligações viga-pilar..."), "actionJoints");
@@ -197,6 +206,8 @@ void ConsiderationsPanel::refresh() {
     mesh_->setChecked(o.slabMesh);
     edges_->setChecked(o.slabEdgeSteel);
     width_->setChecked(o.rigidJoints);
+    const auto& details = document_->model().details();
+    tee_->setChecked(std::any_of(details.begin(), details.end(), [](const auto& d) { return d.second.params.slabFlange; }));
     physical_->setChecked(o.physicalNonlinearity);
     int sprung = 0;
     for (const auto& [id, f] : document_->model().footings())

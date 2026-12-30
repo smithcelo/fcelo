@@ -30,7 +30,7 @@ public:
 private:
     Document* document_;
     Hooks hooks_;
-    QCheckBox *soil_, *weight_, *combinations_, *alternate_, *diaphragm_, *mesh_, *edges_, *width_, *physical_, *shared_, *frames_, *strain_;
+    QCheckBox *soil_, *weight_, *combinations_, *alternate_, *diaphragm_, *mesh_, *edges_, *width_, *physical_, *shared_, *frames_, *strain_, *tee_;
     QLabel *soilHint_, *sharedHint_, *framesHint_, *strainHint_, *joints_, *torsion_;
     QPushButton* footings_;
     QComboBox* type_;

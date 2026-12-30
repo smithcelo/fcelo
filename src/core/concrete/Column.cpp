@@ -378,6 +378,74 @@ bool choose(const Params& p, Lance& l, double phi, int fixedB, int fixedH, bool 
     return false;
 }
 
+// Quanto do aço o topo do lance realmente usa, por caso: a menor fração das barras com que ele ainda passa.
+double steelShare(const Params& p, const Lance& l, const ColumnCase& c) {
+    Section2d section = sectionOf(l, p.cover);
+    const auto whole = section.bars;
+    const auto holds = [&](double share) {
+        for (std::size_t i = 0; i < whole.size(); ++i) section.bars[i].area = whole[i].area * share;
+        const double ratio = l.shape == ColumnShape::Circle  ? roundRatio(p, section, c.n, c.mh)
+                             : l.shape == ColumnShape::Angle ? contourRatio(interaction(p, section, c.n), c.mh, c.mb)
+                                                             : symmetricRatio(p, section, c.n, c.mh, c.mb);
+        return ratio <= 1 + 1e-6;
+    };
+    if (!holds(1)) return 1;
+    double low = 0, high = 1;
+    if (holds(0.02)) return 0.02;
+    for (int i = 0; i < 6; ++i) (holds((low + high) / 2) ? high : low) = (low + high) / 2;
+    return high;
+}
+
+// O último lance entrega a força das barras à viga ou à laje de cima. Tracionadas, ancoram com o gancho; se
+// não couber, com dobra comprida, como as da viga. Comprimidas, só o trecho reto conta.
+void anchorTop(const StructuralModel& m, const Params& p, ColumnDesign& out) {
+    Lance& l = out.lances.back();
+    if (!l.bars()) return;
+    const ElementId last = l.elements.back();
+    const NodeId node = upward(m, last) ? m.elements().at(last).end : m.elements().at(last).start;
+    TopAnchor& a = out.top;
+    double low = 1e9;  // o topo mais baixo entre as vigas: a dobra fica dentro dele
+    for (ElementId id : m.elementsOf(node))
+        if (m.level(id))
+            if (const double depth = beamDepth(m, id); depth > a.depth) a.depth = depth, low = std::max(0.0, beamDrop(m, id));
+    if (!(a.depth > 0))
+        if (slabs::touchesSlab(m, node))
+            for (const auto& [id, slab] : m.slabs())
+                if (const auto r = slabs::region(m, slab); r && std::abs(r->z - l.z1) < 1e-4) a.depth = std::max(a.depth, slab.thickness);
+    if (!(a.depth > 0) || low > a.depth / 2) return a = {}, void();
+    a.checked = true;
+    a.available = a.depth - p.cover;
+    const double basic = anchorageLength(p, l.phi, true), least = std::max({0.3 * basic, 10 * l.phi, 0.10});
+    bool straight = false;
+    // O pior caso primeiro com o aço todo; se já couber, não é preciso saber quanto trabalha.
+    for (const auto& c : l.cases) {
+        if (c.name != "topo") continue;
+        const double away = c.n > 1 ? std::abs(c.mh) / c.n / l.h + std::abs(c.mb) / c.n / l.b : 1;
+        const bool pulled = away > 1.0 / 6;
+        const double factor = pulled ? 0.7 : 1.0;
+        double share = std::min(1.0, c.ratio);
+        if (std::max(factor * basic, least) > a.available) share = steelShare(p, l, c);
+        const double needed = std::max(factor * basic * share, least);
+        if (needed <= a.needed) continue;
+        a.needed = needed, a.share = share, straight = !pulled;
+    }
+    if (!(a.needed > 0)) a.needed = least;
+    if (a.available >= a.needed - 1e-9) return;
+    const double bend = 8.5 * l.phi, leg = 35 * l.phi;
+    a.longBend = !straight, a.ok = !straight && a.available >= bend - 1e-9;
+    const std::string need = fixed(std::ceil(a.needed * 100 - 1e-6), 0) + " cm", has = fixed(a.available * 100, 0) + " cm";
+    if (!a.ok) {
+        out.failures.push_back("Topo do pilar: as barras φ" + millimetres(l.phi) + " pedem " + need + " dentro da viga ou laje de cima" + (straight ? ", retas," : "") + " e há " + has +
+                               ". Use barras mais finas ou viga mais alta.");
+        a.longBend = false;
+        return;
+    }
+    for (auto& g : l.groups)
+        if (g.fate == BarFate::End) l.mass += g.count * (leg - g.hook) * barMass(l.phi), l.barLength += leg - g.hook, g.hook = leg;
+    out.notes.push_back("Topo do pilar: a ancoragem pede " + need + " e a peça de cima dá " + has + ". As barras terminam com dobra de " + fixed(std::ceil(leg * 100 - 1e-6), 0) +
+                        " cm (35φ) para dentro da viga ou da laje.");
+}
+
 // Onde o lance de cima fica em relação ao de baixo e o que cada barra faz ali.
 void passages(const StructuralModel& m, const Params& p, ColumnDesign& out) {
     constexpr double kSlope = 6, kMostCrank = 0.075, kMostApart = 0.10;
@@ -508,6 +576,7 @@ void passages(const StructuralModel& m, const Params& p, ColumnDesign& out) {
         }
         out.transitions.push_back(std::move(t));
     }
+    anchorTop(m, p, out);
     out.steelMass = out.stirrupMass = 0;
     for (const auto& l : out.lances) out.steelMass += l.mass, out.stirrupMass += l.stirrupMass;
     for (const auto& t : out.transitions) out.steelMass += t.starters * t.starterLength() * barMass(t.starterDiameter);
@@ -890,7 +959,7 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     if (reduced)
         out.notes.push_back("Menor lado abaixo de 19 cm: esforços majorados por γn = 1,95 − 0,05·b (13.2.3).");
     out.notes.push_back("Traspasse das barras no pé de cada pavimento, calculado com a ancoragem básica em boa "
-                        "aderência; no último, dobra de 12φ no topo. Os arranques da fundação saem no detalhamento da sapata ou do bloco.");
+                        "aderência; no último, dobra no topo (12φ, ou 35φ onde a altura da viga não ancora). Os arranques da fundação saem no detalhamento da sapata ou do bloco.");
     if (std::any_of(out.transitions.begin(), out.transitions.end(), [](const Transition& t) { return t.resized; })) {
         out.notes.push_back("Onde a seção muda, as barras que cabem na seção de cima seguem retas; as que ficam perto dela "
                             "desviam com inclinação de até 1:6 (limite do ACI 318, 10.7.4.1; a NBR 6118 não fixa um); "

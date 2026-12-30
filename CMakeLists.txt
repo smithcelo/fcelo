@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.52.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.53.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,7 +60,7 @@ target_link_libraries(viga_core PUBLIC nlohmann_json::nlohmann_json Threads::Thr
 
 add_library(viga_ui STATIC
   src/ui/MainWindow.cpp src/ui/ConsiderationsPanel.cpp src/ui/ResultsTable.cpp src/ui/SearchBox.cpp src/ui/Session.cpp src/ui/AnalysisDialog.cpp src/ui/AuditDialog.cpp src/ui/Canvas.cpp
-  src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/Canvas3DResults.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/visualization/Solids.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
+  src/ui/Document.cpp src/ui/Canvas3D.cpp src/ui/Canvas3DResults.cpp src/ui/View3D.cpp src/visualization/Coordinates.cpp src/visualization/Solids.cpp src/visualization/Raster.cpp src/ui/PropertiesPanel.cpp src/ui/LibraryDialog.cpp src/ui/SectionPreview.cpp src/visualization/Symbols.cpp src/ui/ResultsText.cpp src/visualization/Diagram.cpp
   src/ui/DetailViews.cpp src/ui/DetailDialog.cpp src/ui/ColumnViews.cpp src/ui/ColumnDialog.cpp src/ui/SlabDialog.cpp src/ui/SlabBearing.cpp src/ui/Report.cpp src/ui/ActionDialogs.cpp src/ui/WindSketch.cpp src/ui/PasteTool.cpp src/ui/PasteBar.cpp src/ui/GroupPanel.cpp src/ui/Pending.cpp src/ui/NodeDialog.cpp src/ui/Changes.cpp src/ui/SizingDialog.cpp src/ui/CostStudy.cpp src/ui/StudyCharts.cpp src/ui/StudyDialog.cpp src/ui/PurchaseDialog.cpp src/ui/SheetExport.cpp src/ui/MaterialList.cpp src/ui/FootingDialog.cpp src/ui/GroundBeamDialog.cpp src/ui/UnderlayDialog.cpp src/ui/ColumnLinesDialog.cpp src/ui/FloorTypeDialog.cpp src/ui/StairDialog.cpp src/ui/SteelDialog.cpp src/ui/SteelDialog.h src/ui/JointDialog.cpp src/ui/JointDialog.h src/ui/WorkDialog.cpp
   resources/app.qrc)
 target_include_directories(viga_ui PUBLIC src ${VIGA_GEN_DIR})
@@ -94,7 +94,7 @@ if(VIGA_BUILD_TESTS)
   find_package(Qt6 REQUIRED COMPONENTS Test)
   add_executable(viga_tests
     tests/main.cpp tests/unit/spatial_test.cpp tests/unit/stability3d_test.cpp tests/unit/column_test.cpp tests/unit/slab_test.cpp tests/unit/mesh_test.cpp tests/unit/ribs_test.cpp tests/ui/ribs_ui_test.cpp tests/ui/free_slab_ui_test.cpp tests/unit/combinations_test.cpp tests/unit/wind_walls_test.cpp
-    tests/unit/shed_wind_test.cpp tests/unit/composite_test.cpp tests/ui/actions_ui_test.cpp tests/ui/shed_wind_ui_test.cpp tests/ui/composite_ui_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
+    tests/unit/shed_wind_test.cpp tests/unit/composite_test.cpp tests/unit/encounter_test.cpp tests/unit/raster_test.cpp tests/ui/actions_ui_test.cpp tests/ui/shed_wind_ui_test.cpp tests/ui/composite_ui_test.cpp tests/ui/encounter_ui_test.cpp tests/unit/fragment_test.cpp tests/unit/torsion_tee_test.cpp tests/unit/audit_test.cpp tests/unit/model_test.cpp tests/integration/project_test.cpp
     tests/ui/main_window_test.cpp tests/ui/interface_ui_test.cpp tests/unit/robot_import_test.cpp tests/unit/plan_test.cpp tests/unit/building_test.cpp tests/unit/beds_test.cpp tests/unit/strain_test.cpp tests/unit/works_test.cpp tests/unit/published_test.cpp tests/unit/steel_test.cpp tests/unit/joint_test.cpp tests/unit/works_building_test.cpp tests/ui/work_ui_test.cpp tests/ui/steel_ui_test.cpp tests/ui/joint_ui_test.cpp tests/unit/flat_frame_test.cpp tests/ui/building_ui_test.cpp tests/ui/together_ui_test.cpp tests/ui/underlay_ui_test.cpp tests/ui/robot_ui_test.cpp tests/ui/stability3d_ui_test.cpp tests/ui/column_ui_test.cpp tests/ui/slab_ui_test.cpp tests/ui/report_test.cpp tests/ui/editor_test.cpp tests/ui/library_test.cpp tests/ui/detail_all_ui_test.cpp tests/ui/material_list_test.cpp
     tests/unit/library_model_test.cpp tests/unit/shapes_test.cpp tests/unit/loads_test.cpp tests/ui/loads_ui_test.cpp
     tests/unit/solver_test.cpp tests/ui/results_ui_test.cpp

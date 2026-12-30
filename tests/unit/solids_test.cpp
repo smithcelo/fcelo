@@ -113,11 +113,11 @@ TEST(Solids, NearestPieceCoversTheOthers) {
     };
     const auto render = [&](bool slabFirst) {
         image.begin(800, 600, 2);
-        const auto slab = view::slabSolid(c.m, c.slab);
-        if (slabFirst) image.draw(slab, camera);
-        for (const auto& [id, e] : c.m.elements()) image.draw(view::barSolid(c.m, id), camera);
-        if (!slabFirst) image.draw(slab, camera);
-        image.outline();
+        std::vector<view::Solid> all;
+        if (slabFirst) all.push_back(view::slabSolid(c.m, c.slab));
+        for (const auto& [id, e] : c.m.elements()) all.push_back(view::barSolid(c.m, id));
+        if (!slabFirst) all.push_back(view::slabSolid(c.m, c.slab));
+        image.draw(all, camera);
     };
     // A ordem de desenho não importa.
     for (const bool slabFirst : {true, false}) {

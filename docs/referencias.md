@@ -329,3 +329,15 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Critérios do programa: 1 kN/m² na obra, coeficiente 1,3, limite vão/350, e grampo na borda com 6 diâmetros do pino até a face (recomendação do Eurocode 4,
   citada de memória).
 - Frequência: 0,18·√(g/flecha), com a permanente e um quinto da acidental. É estimativa, não verificação de vibração.
+
+## Encontros do concreto armado (0.53.0)
+
+- Cruzamento das barras de baixo: critério de execução, sem item próprio na NBR 6118. A viga apoiada passa por cima para entregar a carga dentro da que segura; no
+  pilar, perde altura a de menor momento positivo. A perda vale inteira até 50 cm do nó e some a 1 m, porque a barra volta ao cobrimento: é critério do programa.
+- Empilhamento no nó: as camadas de uma direção encostam nas da outra; entre camadas da mesma viga, 2 cm ou a bitola (18.3.2.2). Até 2 mm de diferença ficam na folga
+  da armação.
+- Barras da laje: no plano do estribo da viga. Bitola escolhida, ou 8 mm se automática.
+- Mesa T: 14.6.2.2 na largura; mínimo de 0,15% da área com a mesa (17.3.5.2); costura de 18.3.7, com a armadura da laje de cima e de baixo.
+- Laje em viga invertida: 18.3.6 com a carga distribuída, na razão entre a altura até o fundo da laje e a da viga. A carga é a queda do cortante, com o peso da viga dentro.
+- Topo do pilar: 9.4.2, com 0,7 do gancho se a barra está tracionada (excentricidade acima de 1/6 do lado), na fração do aço que o topo usa; dobra de 35φ como nas
+  pontas das vigas.

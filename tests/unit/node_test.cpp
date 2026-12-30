@@ -788,7 +788,12 @@ TEST(BeamCrossing, OnlyTheLessLoadedBeamLosesDepth) {
         EXPECT_TRUE(r);
         return std::pair{design(f.m, *r, f.m.details().at(f.m.detailOf(x[0]))), design(f.m, *r, f.m.details().at(f.m.detailOf(y[0])))};
     };
-    const auto [heavy, light] = cross(40e3, 20e3);
+    // Aqui só as de cima; as de baixo estão em encounter_test.cpp.
+    const auto top = [](std::pair<Design, Design> two) {
+        for (Design* d : {&two.first, &two.second}) std::erase_if(d->crossings, [](const Crossing& c) { return c.bottom; });
+        return two;
+    };
+    const auto [heavy, light] = top(cross(40e3, 20e3));
     EXPECT_TRUE(heavy.crossings.empty());
     ASSERT_EQ(light.crossings.size(), 1u);
     EXPECT_NEAR(light.crossings[0].x, 5, 1e-9);
@@ -803,9 +808,9 @@ TEST(BeamCrossing, OnlyTheLessLoadedBeamLosesDepth) {
     EXPECT_NEAR(s.requiredTop, std::max(steel, 0.0015 * 0.10), 1e-8);
     EXPECT_LE(s.momentRatio(), 1 + 1e-6);
     // Cargas iguais: só uma das duas desce. Topos afastados: nenhuma.
-    const auto [one, two] = cross(30e3, 30e3);
+    const auto [one, two] = top(cross(30e3, 30e3));
     EXPECT_EQ(one.crossings.size() + two.crossings.size(), 1u);
-    const auto [upper, lower] = cross(40e3, 20e3, 0.10);
+    const auto [upper, lower] = top(cross(40e3, 20e3, 0.10));
     EXPECT_TRUE(upper.crossings.empty());
     EXPECT_TRUE(lower.crossings.empty());
 }

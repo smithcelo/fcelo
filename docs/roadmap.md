@@ -74,7 +74,10 @@ Vento em galpões pela NBR 6123: paredes, telhado de duas águas, pressão inter
 
 Vigas mistas de aço e concreto: conectores, fase de obra, flecha por fases, costura da laje e prancha (0.52.0).
 
-Próxima etapa sugerida: chapa dobrada pela NBR 14762, nas terças do galpão (0.53.0). Quando o usuário mandar:
+Encontros do concreto armado: barras de baixo que se cruzam, barras da laje sobre a viga, nó completo em 3D, topo do
+pilar, laje como mesa e laje pendurada em viga invertida; vista 3D que só projeta ao girar (0.53.0).
+
+Próxima etapa sugerida: chapa dobrada pela NBR 14762, nas terças do galpão (0.54.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,
