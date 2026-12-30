@@ -14,6 +14,7 @@
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
+#include "core/steel/Member.h"
 #include "core/works/WorkDesign.h"
 #include "core/solver/Solver.h"
 #include "core/solver/Spatial.h"
@@ -208,6 +209,31 @@ public:
     // Troca as seções num passo só de desfazer e recalcula; detail grava também o
     // detalhamento das peças que não têm.
     bool applySections(const std::vector<std::pair<concrete::BeamDetail, sizing::Shape>>& chosen, bool detail);
+    // Barras de aço (NBR 8800), refeitas a cada cálculo. Vazio sem resultados ou sem barra de aço.
+    const std::vector<metal::MemberDesign>& steelDesigns() const;
+    const metal::MemberDesign* steelAt(int element) const;  // nulo se a barra não é de aço
+    std::string steelBlocked() const;  // por que não há verificação, se for o caso
+    // Muda os dados da verificação das barras de aço (a barra inteira, com todos os trechos em linha).
+    bool setSteelRules(const QSet<int>& bars, const metal::Rules& rules);
+    // Perfil mais leve do catálogo que atende, recalculando a estrutura até os esforços pararem de mudar. Não altera o
+    // projeto. Alike: as que hoje têm o mesmo perfil continuam iguais; One: um só para todas.
+    enum class Grouping { Each, Alike, One };
+    struct SteelSizing {
+        struct Change {
+            std::vector<int> elements;
+            std::string before, after;  // after vazio: nenhum atende
+            double ratio = 0;           // uso do perfil novo
+            double massBefore = 0, massAfter = 0;  // kg
+        };
+        std::vector<Change> changes;
+        model::StructuralModel from, to;
+        std::string error;
+        bool settled = false;  // todas atendem com os esforços já recalculados
+    };
+    SteelSizing sizeSteel(const QSet<int>& bars, Grouping grouping, const std::function<bool(int round)>& progress = {}) const;
+    bool applySteel(const SteelSizing& sizing);
+    // Troca o perfil (id negativo: do catálogo, como nas listas) e recalcula.
+    bool setSteelSection(const QSet<int>& bars, int section);
     // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), sem alterar o projeto.
     std::map<int, model::Footing> standardFootings(const QSet<int>& ids, int types);
     bool putFootings(const std::map<int, model::Footing>& footings);
@@ -470,6 +496,8 @@ private:
         std::vector<works::WorkDesign> designs;
     };
     mutable std::optional<KeptWorks> workDesigns_;
+    mutable std::optional<std::vector<metal::MemberDesign>> steelDesigns_;
+    mutable std::map<int, std::size_t> steelIndex_;
     works::Factors workFactors() const;
     void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;

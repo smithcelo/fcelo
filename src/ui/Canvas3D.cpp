@@ -1513,6 +1513,7 @@ void Canvas3D::drawStairs(QPainter& p) const {
 // Cor do aviso de uma barra, se houver: tensão vale mais que flecha.
 std::optional<QColor> Canvas3D::warningColour(int id) const {
     if (!showAlerts_ || skeleton_) return std::nullopt;
+    if (const auto* steel = document_->steelAt(id); steel && steel->verified() && !steel->ok()) return Canvas::alertColor(Canvas::Alert::Stress);
     for (const auto& w : document_->stressWarnings())
         if (w.element == id) return Canvas::alertColor(Canvas::Alert::Stress);
     for (const auto& w : document_->deflectionWarnings())
@@ -1536,6 +1537,8 @@ Canvas3D::BarLook Canvas3D::lookOf(int id) const {
         use(utilizationColor(worst), 6);
     } else if (const double share = columnUse(id); share >= 0 && stressColors_ && !skeleton_) {
         use(utilizationColor(share), 6);
+    } else if (const auto* steel = document_->steelAt(id); steel && steel->verified() && stressColors_ && !skeleton_) {
+        use(utilizationColor(steel->ok() ? std::min(steel->ratio, 1.0) : 2), 6);
     }
     // Sem a escala de cores, a própria barra leva a cor do aviso.
     if (const auto warning = warningColour(id); warning && barShares_.empty()) use(*warning, 7);

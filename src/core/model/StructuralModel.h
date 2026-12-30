@@ -1,6 +1,7 @@
 #pragma once
 #include "core/slabs/Slab.h"
 #include "core/stairs/Stair.h"
+#include "core/steel/Rules.h"
 #include "core/works/Work.h"
 #include "core/foundations/Footing.h"
 #include "core/concrete/Params.h"
@@ -62,6 +63,7 @@ struct Element {
     // Pilar vinculado: a seção e o giro são os do trecho de baixo, até o usuário mudar este
     // (core/building/Columns.h). section e roll já trazem o valor herdado.
     bool follow = false;
+    metal::Rules steel = {};  // só nas barras de aço (core/steel)
     bool operator==(const Element&) const = default;
 };
 
@@ -244,6 +246,7 @@ public:
     bool spatial() const;
     std::optional<std::string> setRoll(ElementId id, double radians);
     void setFollow(ElementId id, bool follow);
+    void setSteelRules(ElementId id, const metal::Rules& rules);
     const std::map<int, FloorType>& floorTypes() const { return floorTypes_; }
     // id 0 cria. As cotas são ordenadas, e uma cota só fica num tipo.
     std::optional<std::string> putFloorType(FloorType type, int* created = nullptr);

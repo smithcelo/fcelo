@@ -232,3 +232,11 @@ Só passa a 18.0 o projeto que tem alguma dessas peças: versões anteriores as 
   ângulos em graus. Campo ausente = valor de fábrica, menos `hatch` (abertura da tampa, desde a 0.48.0): ausente = 0, sem abertura.
 - Origem: no muro, o fundo da base, na ponta, no começo dele; no reservatório, o canto do fundo, no eixo das paredes; no
   consolo, o centro do pilar, no topo do consolo.
+
+## Barras de aço (19.0)
+
+Só passa a 19.0 o projeto com perfil laminado (forma "w") ou com dados de verificação digitados: versões anteriores não conhecem a forma.
+
+- `sections[].shape` = "w": perfil W ou HP; `dimensions` = altura, largura da mesa, alma, mesa e raio (m).
+- `elements[].steel`: `lx`, `ly` (comprimentos de flambagem em m; 0 = automático), `lb` (travamento da mesa em m; 0 = automático, negativo = presa em toda a
+  extensão), `net` (área líquida efetiva sobre a bruta), `centred` (cantoneira com a força no centro) e `tie` (contravento só à tração). Ausente = tudo automático.

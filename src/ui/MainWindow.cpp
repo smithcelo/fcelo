@@ -32,6 +32,7 @@
 #include "ui/ResultsText.h"
 #include "ui/SlabDialog.h"
 #include "ui/StairDialog.h"
+#include "ui/SteelDialog.h"
 #include "ui/WorkDialog.h"
 
 #include <QVBoxLayout>
@@ -623,6 +624,7 @@ void MainWindow::buildActions() {
     auto* stairs = action(tr("Escadas e elevadores..."), "actionStairs", {QKeySequence(Qt::Key_U)}, [this] { openStairs(); });
     stairs->setIconText(tr("Escadas (U)"));
     analyzeMenu->addAction(stairs);
+    analyzeMenu->addAction(action(tr("Barras de aço (NBR 8800)..."), "actionSteel", {QKeySequence(Qt::CTRL | Qt::Key_B)}, [this] { openSteel(); }));
     analyzeMenu->addAction(action(tr("Muros de arrimo, reservatórios e consolos..."), "actionWorks", {QKeySequence(Qt::CTRL | Qt::Key_U)}, [this] { openWorks(); }));
     analyzeMenu->addAction(action(tr("Pilares do térreo ao topo..."), "actionColumnLines", {}, [this] { showColumnLines(); }));
     analyzeMenu->addAction(action(tr("Pavimento-tipo..."), "actionFloorType", {}, [this] { showFloorTypes(); }));
@@ -799,7 +801,7 @@ void MainWindow::buildActions() {
         {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
-        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionUnderlay", tr("Planta")},
+        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionSteel", tr("Barras de aço")}, {"actionUnderlay", tr("Planta")},
         {"actionColumnLines", tr("Pilares")}, {"actionFloorType", tr("Pavimento-tipo")},
         {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
         {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
@@ -865,7 +867,7 @@ void MainWindow::buildActions() {
                           "plotBuckling", nullptr, "actionReactions", "actionValues", "actionAlerts",
                           "actionSkeleton", "actionSolids", nullptr, "actionResultsTable"});
     fill(Stage::Design, {"actionDetail", "actionDetailAll", "actionSlabs", "actionFootings", "actionGroundBeams",
-                         "actionStairs", "actionWorks", nullptr, "actionSizing", "actionStudy", nullptr, "actionPending",
+                         "actionStairs", "actionWorks", "actionSteel", nullptr, "actionSizing", "actionStudy", nullptr, "actionPending",
                          "actionChanges", "plotDetailing"});
     fill(Stage::Deliver, {"actionReport", "actionSheets", "actionMaterials", "actionCsv", "actionPurchase", nullptr,
                           "actionSave", "actionSaveAs"});
@@ -1208,6 +1210,8 @@ void MainWindow::setDiaphragm(bool on) {
 }
 
 void MainWindow::openDetail() {
+    const auto& bars = document_->selectedElements();
+    if (!bars.isEmpty() && std::all_of(bars.begin(), bars.end(), [&](int id) { return metal::isSteel(document_->model(), id); })) return openSteel();
     const auto& m = document_->model();
     std::vector<int> elements(document_->selectedElements().begin(), document_->selectedElements().end());
     // Uma barra só, já detalhada, abre a viga (ou o pilar) inteira.
@@ -1295,6 +1299,12 @@ void MainWindow::openSizing() {
 
 void MainWindow::openFootings() {
     auto* dialog = new FootingDialog(document_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
+void MainWindow::openSteel() {
+    auto* dialog = new SteelDialog(document_, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -1769,7 +1779,8 @@ void MainWindow::openPending(const Pending& item) {
         bool one = !item.ids.isEmpty();
         const int detail = one ? m.detailOf(*item.ids.begin()) : 0;
         for (const int id : item.ids) one = one && m.detailOf(id) == detail;
-        if (one && (detail || item.ids.size() == 1)) openDetail();
+        if (std::all_of(item.ids.begin(), item.ids.end(), [&](int id) { return metal::isSteel(m, id); }) && !item.ids.isEmpty()) openSteel();
+        else if (one && (detail || item.ids.size() == 1)) openDetail();
         else openSizing();
         break;
     }
@@ -1882,7 +1893,7 @@ void MainWindow::showResults() {
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
                           stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
-                          worksHtml(document_->model(), document_->workDesigns()) +
+                          worksHtml(document_->model(), document_->workDesigns()) + steelHtml(document_->steelDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + resultsHtml(document_->model(), *results));
         // Quem está conferindo o quantitativo continua nele.
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
@@ -1892,7 +1903,7 @@ void MainWindow::showResults() {
                           columnsHtml(document_->model(), document_->columnDesigns()) +
                           slabsHtml(document_->slabDesigns()) +
                           stairsHtml(document_->model(), document_->stairDesigns(), document_->elevatorChecks()) +
-                          worksHtml(document_->model(), document_->workDesigns()) +
+                          worksHtml(document_->model(), document_->workDesigns()) + steelHtml(document_->steelDesigns()) +
                           footingsHtml(document_->model(), document_->footingDesigns()) + spatialResultsHtml(document_->model(), *spatial));
         if (bottom_->currentWidget() != takeoff_ && bottom_->currentWidget() != cutting_)
             bottom_->setCurrentWidget(results_);

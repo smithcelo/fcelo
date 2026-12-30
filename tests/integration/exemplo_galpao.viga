@@ -1,0 +1,2031 @@
+{
+  "format": "analise-de-vigas",
+  "detailingRules": 40,
+  "formatVersion": "19.0",
+  "settings": {
+    "snapEnabled": true,
+    "gridSpacing": 1.0,
+    "analysis": {
+      "type": "linear",
+      "plumb": 0.0,
+      "bow": 0.0,
+      "steps": 20,
+      "deflectionRatio": 250.0,
+      "cantileverDouble": false,
+      "selfWeight": true,
+      "torsionStiffness": 1.0,
+      "plumbAxis": 0,
+      "physicalNonlinearity": false,
+      "gammaF": 1.4,
+      "combinations": {
+        "enabled": true,
+        "alternate": false,
+        "gammaG": 1.4,
+        "gammaGFavourable": 1.0,
+        "gammaQ": 1.5,
+        "gammaW": 1.4,
+        "psi0": 0.5,
+        "psi1": 0.4,
+        "psi2": 0.3,
+        "psi0Wind": 0.6,
+        "psi1Wind": 0.3,
+        "psi2Wind": 0.0
+      },
+      "diaphragm": false,
+      "soil": true
+    }
+  },
+  "supports": [
+    {
+      "node": 1,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 2,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 10,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 11,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 19,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 20,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 28,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    },
+    {
+      "node": 29,
+      "ux": true,
+      "uy": true,
+      "rz": false,
+      "ud": true,
+      "rx": false,
+      "rv": false
+    }
+  ],
+  "hinges": [],
+  "loads": [
+    {
+      "id": 1,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 33,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 33,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 34,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 34,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 35,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 35,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 36,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 36,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 37,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 37,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 38,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 38,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 39,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 39,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 40,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 40,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 41,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 41,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 42,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 42,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 43,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 43,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 44,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 44,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 45,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 45,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 46,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 46,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 47,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 47,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 48,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 48,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 49,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 49,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 50,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 50,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 51,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 51,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 52,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "distributed",
+      "value": -625.0,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 52,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "node": 0,
+      "segments": [
+        {
+          "element": 53,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "type": "distributed",
+      "value": -312.5,
+      "direction": "y",
+      "offset": 0.0,
+      "action": "live",
+      "node": 0,
+      "segments": [
+        {
+          "element": 53,
+          "a": 0.0,
+          "b": 5.0
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "type": "point_force",
+      "value": 3000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 3,
+      "segments": []
+    },
+    {
+      "id": 44,
+      "type": "point_force",
+      "value": 8000.0,
+      "direction": "depth",
+      "offset": 0.0,
+      "action": "wind_y_plus",
+      "node": 3,
+      "segments": []
+    },
+    {
+      "id": 45,
+      "type": "point_force",
+      "value": 3000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 9,
+      "segments": []
+    },
+    {
+      "id": 46,
+      "type": "point_force",
+      "value": 8000.0,
+      "direction": "depth",
+      "offset": 0.0,
+      "action": "wind_y_plus",
+      "node": 9,
+      "segments": []
+    },
+    {
+      "id": 47,
+      "type": "point_force",
+      "value": 6000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 12,
+      "segments": []
+    },
+    {
+      "id": 48,
+      "type": "point_force",
+      "value": 6000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 18,
+      "segments": []
+    },
+    {
+      "id": 49,
+      "type": "point_force",
+      "value": 6000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 21,
+      "segments": []
+    },
+    {
+      "id": 50,
+      "type": "point_force",
+      "value": 6000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 27,
+      "segments": []
+    },
+    {
+      "id": 51,
+      "type": "point_force",
+      "value": 3000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 30,
+      "segments": []
+    },
+    {
+      "id": 52,
+      "type": "point_force",
+      "value": 3000.0,
+      "direction": "x",
+      "offset": 0.0,
+      "action": "wind_x_plus",
+      "node": 36,
+      "segments": []
+    }
+  ],
+  "materials": [
+    {
+      "id": 1,
+      "name": "Aço ASTM A572 grau 50 (fy 345 MPa)",
+      "e": 200000000000.0,
+      "unit": "GPa",
+      "strengthTension": 345000000.0,
+      "strengthCompression": 345000000.0,
+      "unitWeight": 78500.0,
+      "poisson": 0.3
+    }
+  ],
+  "sections": [
+    {
+      "id": 1,
+      "name": "W 310 x 52,0",
+      "area": 0.006703200734641021,
+      "inertia": 0.00011909067427317061,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "w",
+      "dimensions": [
+        0.317,
+        0.167,
+        0.0076,
+        0.0132,
+        0.01
+      ],
+      "dimensionUnit": "mm"
+    },
+    {
+      "id": 2,
+      "name": "W 310 x 38,7",
+      "area": 0.004972320734641021,
+      "inertia": 8.581033824677057e-05,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "w",
+      "dimensions": [
+        0.31,
+        0.165,
+        0.0058,
+        0.009699999999999999,
+        0.01
+      ],
+      "dimensionUnit": "mm"
+    },
+    {
+      "id": 3,
+      "name": "W 150 x 13,0",
+      "area": 0.0016601007346410208,
+      "inertia": 6.348906191594196e-06,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "w",
+      "dimensions": [
+        0.148,
+        0.1,
+        0.0043,
+        0.004900000000000001,
+        0.01
+      ],
+      "dimensionUnit": "mm"
+    },
+    {
+      "id": 4,
+      "name": "L 76,2 x 6,4",
+      "area": 0.0009344,
+      "inertia": 5.214789255422831e-07,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "l",
+      "dimensions": [
+        0.0762,
+        0.0762,
+        0.0064
+      ],
+      "dimensionUnit": "mm"
+    },
+    {
+      "id": 5,
+      "name": "W 250 x 32,7",
+      "area": 0.004205820734641021,
+      "inertia": 4.937097026970091e-05,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "w",
+      "dimensions": [
+        0.258,
+        0.146,
+        0.0060999999999999995,
+        0.0091,
+        0.01
+      ],
+      "dimensionUnit": "mm"
+    },
+    {
+      "id": 6,
+      "name": "W 150 x 22,5",
+      "area": 0.0028972807346410202,
+      "inertia": 1.229169960564401e-05,
+      "areaUnit": "cm2",
+      "inertiaUnit": "cm4",
+      "shape": "w",
+      "dimensions": [
+        0.152,
+        0.152,
+        0.0058,
+        0.0066,
+        0.01
+      ],
+      "dimensionUnit": "mm"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": 2,
+      "x": 15.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": 3,
+      "x": 0.0,
+      "y": 6.0,
+      "z": 0.0
+    },
+    {
+      "id": 4,
+      "x": 2.5,
+      "y": 6.25,
+      "z": 0.0
+    },
+    {
+      "id": 5,
+      "x": 5.0,
+      "y": 6.5,
+      "z": 0.0
+    },
+    {
+      "id": 6,
+      "x": 7.5,
+      "y": 6.75,
+      "z": 0.0
+    },
+    {
+      "id": 7,
+      "x": 10.0,
+      "y": 6.5,
+      "z": 0.0
+    },
+    {
+      "id": 8,
+      "x": 12.5,
+      "y": 6.25,
+      "z": 0.0
+    },
+    {
+      "id": 9,
+      "x": 15.0,
+      "y": 6.0,
+      "z": 0.0
+    },
+    {
+      "id": 10,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 5.0
+    },
+    {
+      "id": 11,
+      "x": 15.0,
+      "y": 0.0,
+      "z": 5.0
+    },
+    {
+      "id": 12,
+      "x": 0.0,
+      "y": 6.0,
+      "z": 5.0
+    },
+    {
+      "id": 13,
+      "x": 2.5,
+      "y": 6.25,
+      "z": 5.0
+    },
+    {
+      "id": 14,
+      "x": 5.0,
+      "y": 6.5,
+      "z": 5.0
+    },
+    {
+      "id": 15,
+      "x": 7.5,
+      "y": 6.75,
+      "z": 5.0
+    },
+    {
+      "id": 16,
+      "x": 10.0,
+      "y": 6.5,
+      "z": 5.0
+    },
+    {
+      "id": 17,
+      "x": 12.5,
+      "y": 6.25,
+      "z": 5.0
+    },
+    {
+      "id": 18,
+      "x": 15.0,
+      "y": 6.0,
+      "z": 5.0
+    },
+    {
+      "id": 19,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 10.0
+    },
+    {
+      "id": 20,
+      "x": 15.0,
+      "y": 0.0,
+      "z": 10.0
+    },
+    {
+      "id": 21,
+      "x": 0.0,
+      "y": 6.0,
+      "z": 10.0
+    },
+    {
+      "id": 22,
+      "x": 2.5,
+      "y": 6.25,
+      "z": 10.0
+    },
+    {
+      "id": 23,
+      "x": 5.0,
+      "y": 6.5,
+      "z": 10.0
+    },
+    {
+      "id": 24,
+      "x": 7.5,
+      "y": 6.75,
+      "z": 10.0
+    },
+    {
+      "id": 25,
+      "x": 10.0,
+      "y": 6.5,
+      "z": 10.0
+    },
+    {
+      "id": 26,
+      "x": 12.5,
+      "y": 6.25,
+      "z": 10.0
+    },
+    {
+      "id": 27,
+      "x": 15.0,
+      "y": 6.0,
+      "z": 10.0
+    },
+    {
+      "id": 28,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 15.0
+    },
+    {
+      "id": 29,
+      "x": 15.0,
+      "y": 0.0,
+      "z": 15.0
+    },
+    {
+      "id": 30,
+      "x": 0.0,
+      "y": 6.0,
+      "z": 15.0
+    },
+    {
+      "id": 31,
+      "x": 2.5,
+      "y": 6.25,
+      "z": 15.0
+    },
+    {
+      "id": 32,
+      "x": 5.0,
+      "y": 6.5,
+      "z": 15.0
+    },
+    {
+      "id": 33,
+      "x": 7.5,
+      "y": 6.75,
+      "z": 15.0
+    },
+    {
+      "id": 34,
+      "x": 10.0,
+      "y": 6.5,
+      "z": 15.0
+    },
+    {
+      "id": 35,
+      "x": 12.5,
+      "y": 6.25,
+      "z": 15.0
+    },
+    {
+      "id": 36,
+      "x": 15.0,
+      "y": 6.0,
+      "z": 15.0
+    }
+  ],
+  "elements": [
+    {
+      "id": 1,
+      "type": "beam_eb",
+      "nodes": [
+        1,
+        3
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 2,
+      "type": "beam_eb",
+      "nodes": [
+        2,
+        9
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 3,
+      "type": "beam_eb",
+      "nodes": [
+        3,
+        4
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 4,
+      "type": "beam_eb",
+      "nodes": [
+        4,
+        5
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 5,
+      "type": "beam_eb",
+      "nodes": [
+        5,
+        6
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 6,
+      "type": "beam_eb",
+      "nodes": [
+        6,
+        7
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 7,
+      "type": "beam_eb",
+      "nodes": [
+        7,
+        8
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 8,
+      "type": "beam_eb",
+      "nodes": [
+        8,
+        9
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 9,
+      "type": "beam_eb",
+      "nodes": [
+        10,
+        12
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 10,
+      "type": "beam_eb",
+      "nodes": [
+        11,
+        18
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 11,
+      "type": "beam_eb",
+      "nodes": [
+        12,
+        13
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 12,
+      "type": "beam_eb",
+      "nodes": [
+        13,
+        14
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 13,
+      "type": "beam_eb",
+      "nodes": [
+        14,
+        15
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 14,
+      "type": "beam_eb",
+      "nodes": [
+        15,
+        16
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 15,
+      "type": "beam_eb",
+      "nodes": [
+        16,
+        17
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 16,
+      "type": "beam_eb",
+      "nodes": [
+        17,
+        18
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 17,
+      "type": "beam_eb",
+      "nodes": [
+        19,
+        21
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 18,
+      "type": "beam_eb",
+      "nodes": [
+        20,
+        27
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 19,
+      "type": "beam_eb",
+      "nodes": [
+        21,
+        22
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 20,
+      "type": "beam_eb",
+      "nodes": [
+        22,
+        23
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 21,
+      "type": "beam_eb",
+      "nodes": [
+        23,
+        24
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 22,
+      "type": "beam_eb",
+      "nodes": [
+        24,
+        25
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 23,
+      "type": "beam_eb",
+      "nodes": [
+        25,
+        26
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 24,
+      "type": "beam_eb",
+      "nodes": [
+        26,
+        27
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 25,
+      "type": "beam_eb",
+      "nodes": [
+        28,
+        30
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 26,
+      "type": "beam_eb",
+      "nodes": [
+        29,
+        36
+      ],
+      "material": 1,
+      "section": 2,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 27,
+      "type": "beam_eb",
+      "nodes": [
+        30,
+        31
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 28,
+      "type": "beam_eb",
+      "nodes": [
+        31,
+        32
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 29,
+      "type": "beam_eb",
+      "nodes": [
+        32,
+        33
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 30,
+      "type": "beam_eb",
+      "nodes": [
+        33,
+        34
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 31,
+      "type": "beam_eb",
+      "nodes": [
+        34,
+        35
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 32,
+      "type": "beam_eb",
+      "nodes": [
+        35,
+        36
+      ],
+      "material": 1,
+      "section": 5,
+      "releaseStart": 0,
+      "releaseEnd": 0,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 33,
+      "type": "beam_eb",
+      "nodes": [
+        3,
+        12
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 34,
+      "type": "beam_eb",
+      "nodes": [
+        4,
+        13
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 35,
+      "type": "beam_eb",
+      "nodes": [
+        5,
+        14
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 36,
+      "type": "beam_eb",
+      "nodes": [
+        6,
+        15
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 37,
+      "type": "beam_eb",
+      "nodes": [
+        7,
+        16
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 38,
+      "type": "beam_eb",
+      "nodes": [
+        8,
+        17
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 39,
+      "type": "beam_eb",
+      "nodes": [
+        9,
+        18
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 40,
+      "type": "beam_eb",
+      "nodes": [
+        12,
+        21
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 41,
+      "type": "beam_eb",
+      "nodes": [
+        13,
+        22
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 42,
+      "type": "beam_eb",
+      "nodes": [
+        14,
+        23
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 43,
+      "type": "beam_eb",
+      "nodes": [
+        15,
+        24
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 44,
+      "type": "beam_eb",
+      "nodes": [
+        16,
+        25
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 45,
+      "type": "beam_eb",
+      "nodes": [
+        17,
+        26
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 46,
+      "type": "beam_eb",
+      "nodes": [
+        18,
+        27
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 47,
+      "type": "beam_eb",
+      "nodes": [
+        21,
+        30
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 48,
+      "type": "beam_eb",
+      "nodes": [
+        22,
+        31
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 49,
+      "type": "beam_eb",
+      "nodes": [
+        23,
+        32
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 50,
+      "type": "beam_eb",
+      "nodes": [
+        24,
+        33
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 51,
+      "type": "beam_eb",
+      "nodes": [
+        25,
+        34
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 52,
+      "type": "beam_eb",
+      "nodes": [
+        26,
+        35
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 53,
+      "type": "beam_eb",
+      "nodes": [
+        27,
+        36
+      ],
+      "material": 1,
+      "section": 6,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0
+    },
+    {
+      "id": 54,
+      "type": "beam_eb",
+      "nodes": [
+        1,
+        12
+      ],
+      "material": 1,
+      "section": 4,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0,
+      "steel": {
+        "lx": 3.905124837953327,
+        "ly": 3.905124837953327,
+        "lb": 0.0,
+        "net": 0.75,
+        "centred": false,
+        "tie": true
+      }
+    },
+    {
+      "id": 55,
+      "type": "beam_eb",
+      "nodes": [
+        3,
+        10
+      ],
+      "material": 1,
+      "section": 4,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0,
+      "steel": {
+        "lx": 3.905124837953327,
+        "ly": 3.905124837953327,
+        "lb": 0.0,
+        "net": 0.75,
+        "centred": false,
+        "tie": true
+      }
+    },
+    {
+      "id": 56,
+      "type": "beam_eb",
+      "nodes": [
+        2,
+        18
+      ],
+      "material": 1,
+      "section": 4,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0,
+      "steel": {
+        "lx": 3.905124837953327,
+        "ly": 3.905124837953327,
+        "lb": 0.0,
+        "net": 0.75,
+        "centred": false,
+        "tie": true
+      }
+    },
+    {
+      "id": 57,
+      "type": "beam_eb",
+      "nodes": [
+        9,
+        11
+      ],
+      "material": 1,
+      "section": 4,
+      "releaseStart": 4,
+      "releaseEnd": 4,
+      "springStart": 0.0,
+      "springEnd": 0.0,
+      "steel": {
+        "lx": 3.905124837953327,
+        "ly": 3.905124837953327,
+        "lb": 0.0,
+        "net": 0.75,
+        "centred": false,
+        "tie": true
+      }
+    }
+  ],
+  "details": []
+}

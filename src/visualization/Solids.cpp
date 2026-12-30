@@ -126,7 +126,7 @@ Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
     } else if (shape == "rectangular_tube") {
         const double b = d[0] / 2, h = d[1] / 2, t = d[2];
         between(box(-b, -h, b, h), box(-b + t, -h + t, b - t, h - t));
-    } else if (shape == "i" || shape == "h" || shape == "u") {
+    } else if (shape == "i" || shape == "h" || shape == "w" || shape == "u") {
         const double h = d[0] / 2, b = d[1] / 2, tw = d[2], tf = d[3];
         const double left = shape == "u" ? -b : -tw / 2, right = left + tw;
         out.parts = {box(-b, h - tf, b, h), box(left, -h + tf, right, h - tf), box(-b, -h, b, -h + tf)};

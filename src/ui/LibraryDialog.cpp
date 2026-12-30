@@ -125,7 +125,7 @@ LibraryDialog::LibraryDialog(Document* document, Kind kind, QWidget* parent)
         ready->addWidget(add);
         form->insertRow(0, tr("Prontas"), ready);
         firstRow_ = form->rowCount();
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < kDimensions; ++i) {
             dimension_[i] = new QLineEdit;
             dimension_[i]->setObjectName(QString("dimension%1").arg(i));
             form->addRow(new QLabel, dimension_[i]);  // o rótulo muda com o tipo
@@ -220,7 +220,7 @@ std::vector<double> LibraryDialog::typedDimensions() const {
 void LibraryDialog::shapeChanged() {
     const auto* shape = sections::findShape(shapeId());
     const bool custom = shapeId() == "custom";
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kDimensions; ++i) {
         const bool used = i < static_cast<int>(shape->dimensions.size());
         if (used)
             qobject_cast<QLabel*>(form_->labelForField(dimension_[i]))->setText(QString::fromUtf8(shape->dimensions[i]));
@@ -302,7 +302,7 @@ void LibraryDialog::display(int id) {
         shape_->setCurrentIndex(shape_->findData(QString::fromStdString(s.shape)));
         dimensionUnit_->setCurrentIndex(dimensionUnit_->findData(QString::fromStdString(s.dimensionUnit)));
         const double factor = units::unitFactor(s.dimensionUnit);
-        for (std::size_t i = 0; i < 4; ++i)
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kDimensions); ++i)
             dimension_[i]->setText(i < s.dimensions.size() ? number(s.dimensions[i] / factor) : QString());
         set(first_, firstUnit_, s.area, s.areaUnit);
         set(second_, secondUnit_, s.inertia, s.inertiaUnit);

@@ -98,7 +98,11 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         if (section == m.sections().end() || !m.materials().count(e.material)) continue;
         const bool column = m.vertical(id);
         const auto part = column ? BillPart::Columns : BillPart::Beams;
-        solid(part, e.material, section->second.area * m.length(id));
+        const auto& own = m.materials().at(e.material);
+        const double volume = section->second.area * m.length(id);
+        // Aço estrutural: uma linha por perfil, com o preço do quilo do material.
+        if (model::looksSteel(own) && !pricedByVolume(m, e.material)) item(part, BillKind::Other, own.name, section->second.name, "kg").quantity += volume * model::massDensity(own);
+        else solid(part, e.material, volume);
         if (pricedByVolume(m, e.material)) form(part, formOf(section->second, column) * m.length(id));
     }
     for (const auto& [id, slab] : m.slabs()) {
@@ -198,11 +202,11 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
         if (at.diameter > 0) {
             at.mass = at.quantity;
         }
-        const auto q = at.diameter > 0 ? quoteSteel(p, steelKey(at.diameter, at.steel)) : quoteFor(p, at.name, m);
+        const auto q = at.diameter > 0 ? quoteSteel(p, steelKey(at.diameter, at.steel)) : quoteFor(p, at.kind == BillKind::Other && at.unit == std::string("kg") ? at.grade : at.name, m);
         at.price = q.price, at.work = q.work, at.source = q.source, at.derived = q.derived, at.own = q.own, at.ownWork = q.ownWork;
         if (!at.price) at.work.reset();  // sem o preço do material, o item fica fora do total
         if (const auto cost = at.cost()) out.total += *cost;
-        else missing.insert(at.grade + "/" + at.name);
+        else missing.insert(at.kind == BillKind::Other ? at.grade : at.grade + "/" + at.name);
         out.items.push_back(at);
     }
     out.unpriced = static_cast<int>(missing.size());

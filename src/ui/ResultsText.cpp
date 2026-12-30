@@ -788,6 +788,63 @@ QString workReportHtml(const works::WorkDesign& d) {
     return out;
 }
 
+QStringList steelCells(const metal::MemberDesign& d) {
+    const auto text = [](const std::string& s) { return QString::fromStdString(s); };
+    const QString ruling = d.checks.empty() ? QString("—") : text(d.checks.front().name) + (d.checks.front().mode.empty() ? QString() : ": " + text(d.checks.front().mode));
+    return {text(d.name), text(d.section), places(d.length, 2), !d.verified() ? QString("—") : d.ratio > 100 ? QString("> 100 vezes") : places(d.ratio * 100, 0) + "%", d.verified() ? ruling : QString("—"), places(d.mass, 1),
+            !d.verified() ? "não verificada: " + text(d.skipped) : d.ok() ? QString("atende") : "não atende: " + text(d.failures.front())};
+}
+
+QString steelHtml(const std::vector<metal::MemberDesign>& designs) {
+    if (designs.empty()) return {};
+    QString out = "<h3>Barras de aço (NBR 8800)</h3><table cellspacing='0'>" + row({"Barra", "Perfil", "Comprimento (m)", "Uso", "O que manda", "Massa (kg)", "Situação"}, "th");
+    for (const auto& d : designs) {
+        auto cells = steelCells(d);
+        cells.last() = d.ok() ? "<span style='color:#288c46'>atende</span>" : d.verified() ? "<b style='color:#c81e1e'>" + cells.last().toHtmlEscaped() + "</b>" : "<span style='color:#a05a00'>" + cells.last().toHtmlEscaped() + "</span>";
+        out += row(cells);
+    }
+    return out + "</table>";
+}
+
+QString steelReportHtml(const metal::MemberDesign& d) {
+    const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+    QString out = "<p><b>" + text(d.name) + "</b> — " + text(d.section) + ", " + text(d.material) + QString(". fy %1 e fu %2 MPa; %3 m, %4 kg.</p>").arg(places(d.fy / 1e6, 0), places(d.fu / 1e6, 0), places(d.length, 2), places(d.mass, 1));
+    if (!d.verified()) return out + "<p><b style='color:#a05a00'>Não verificada: " + text(d.skipped) + ".</b></p>";
+    for (const auto& f : d.failures) out += "<p><b style='color:#c81e1e'>" + text(f) + "</b></p>";
+    out += QString("<p>Comprimentos usados: flambagem em torno de x %1 m, em torno de y e por torção %2 m, mesa comprimida livre %3%4.</p>")
+               .arg(places(d.lx, 2), places(d.ly, 2), d.lb > 0 ? places(d.lb, 2) + " m" : QString("0 (presa em toda a extensão)"), d.slab ? QString("; a laje prende a mesa de cima, e a medida vale onde a de baixo está comprimida") : QString());
+    const auto shown = [](const metal::Check& c, double v) {
+        switch (c.unit) {
+        case metal::Check::Unit::Force: return places(v / 1000, 1) + " kN";
+        case metal::Check::Unit::Moment: return places(v / 1000, 1) + " kN·m";
+        case metal::Check::Unit::Length: return places(v * 1000, 1) + " mm";
+        case metal::Check::Unit::Plain: break;
+        }
+        return places(v, 2);
+    };
+    out += "<table cellspacing='0'>" + row({"Verificação", "Esforço de cálculo", "Resistência ou limite", "Uso", "Onde", "Estado-limite que manda"}, "th");
+    for (const auto& c : d.checks)
+        out += row({text(c.name), shown(c, c.demand), shown(c, c.capacity), (c.ratio <= 1 + 1e-6 ? "<span style='color:#288c46'>" : "<b style='color:#c81e1e'>") + (c.ratio > 100 ? QString("> 100 vezes") : places(c.ratio * 100, 0) + "%") + (c.ratio <= 1 + 1e-6 ? "</span>" : "</b>"),
+                    c.where.empty() ? QString("—") : text(c.where), c.mode.empty() ? QString("—") : text(c.mode)});
+    out += "</table>";
+    QString steps;
+    for (const auto& c : d.checks)
+        for (const auto& [label, value] : c.steps) {
+            QString name = text(label), number = places(value, 3);
+            const auto unit = [&](const char* from, const char* to, double scale, int digits) {
+                if (!name.endsWith(QString(" (") + from + ")")) return false;
+                name.chop(static_cast<int>(QString(from).size()) + 3);
+                number = places(value * scale, digits) + " " + to;
+                return true;
+            };
+            if (!unit("N·m", "kN·m", 1e-3, 1) && !unit("N", "kN", 1e-3, 1) && !unit("m²", "cm²", 1e4, 2)) unit("m", "m", 1, 2);
+            steps += row({text(c.name), name, number});
+        }
+    if (!steps.isEmpty()) out += "<table cellspacing='0'>" + row({"Verificação", "Passo do cálculo", "Valor"}, "th") + steps + "</table>";
+    for (const auto& n : d.notes) out += "<p><i>" + text(n) + "</i></p>";
+    return out;
+}
+
 QString stairsHtml(const model::StructuralModel& model, const std::vector<stairs::StairDesign>& designs,
                    const std::vector<stairs::ElevatorCheck>& elevators) {
     QString out;
@@ -1355,6 +1412,13 @@ QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff
         out += "</table>";
     }
 
+    if (!t.profiles.empty()) {
+        out += "<h3>Perfis de aço</h3><table cellspacing='0'>" + row({"Perfil", "Aço", "Barras", "Comprimento (m)", "kg/m", "Massa (kg)"}, "th");
+        double mass = 0;
+        for (const auto& p : t.profiles)
+            mass += p.mass, out += row({QString::fromStdString(p.name).toHtmlEscaped(), QString::fromStdString(p.material).toHtmlEscaped(), QString::number(p.bars), fixed(p.length, 1), fixed(p.length > 0 ? p.mass / p.length : 0, 1), fixed(p.mass, 1)});
+        out += row({"<b>Total</b>", "", "", "", "", "<b>" + fixed(mass, 1) + "</b>"}) + "</table><p><i>Comprimento entre nós, sem chapas de ligação, parafusos nem perdas de corte. O preço é o do material, por quilo, e já está na primeira tabela.</i></p>";
+    }
     out += "<h3>Aço das armaduras, por bitola</h3>";
     if (t.steel.empty()) {
         out += "<p>Nenhuma armadura somada: detalhe as vigas e os pilares (D), crie as lajes (L) e calcule (F5).</p>";

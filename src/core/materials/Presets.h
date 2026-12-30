@@ -1,6 +1,7 @@
 #pragma once
 #include "core/materials/Material.h"
 #include "core/sections/Section.h"
+#include "core/steel/Catalog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +32,7 @@ inline std::vector<Material> presetMaterials() {
     return out;
 }
 
-// Seções usuais de concreto, com o lado menor a partir de 14 cm (o mínimo dos
+// Seções usuais de concreto e os perfis de aço (core/steel/Catalog). Nas de concreto, com o lado menor a partir de 14 cm (o mínimo dos
 // pilares na NBR 6118); medidas em metros.
 inline std::vector<Section> presetSections() {
     std::vector<Section> out;
@@ -51,6 +52,7 @@ inline std::vector<Section> presetSections() {
     for (const auto& [b, h] : std::vector<std::pair<int, int>>{{20, 120}, {20, 150}, {25, 180}, {20, 200}})
         out.push_back({0, "Parede " + std::to_string(b) + "x" + std::to_string(h) + " cm", 0, 0, "cm2", "cm4", "rectangle",
                        {b / 100.0, h / 100.0}, "cm"});
+    out.insert(out.end(), metal::catalog().begin(), metal::catalog().end());
     return out;
 }
 }

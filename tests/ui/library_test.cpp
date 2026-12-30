@@ -1,3 +1,4 @@
+#include "core/sections/Shapes.h"
 #include "persistence/GlobalLibrary.h"
 #include "ui/GroupPanel.h"
 #include "ui/LibraryDialog.h"
@@ -138,6 +139,28 @@ TEST(LibraryUi, ShapeComputesAreaAndInertia) {
     EXPECT_EQ(d.findChild<QLineEdit*>("firstValue")->text(), "");
     press(d, "createItem");
     EXPECT_EQ(doc.model().sections().size(), 2u);
+}
+
+TEST(LibraryUi, RolledProfileHasFiveDimensions) {
+    Document doc;
+    LibraryDialog d(&doc, LibraryDialog::Kind::Sections);
+    // Toda forma cabe na janela.
+    for (const auto& shape : viga::sections::shapes()) {
+        unit(d, "sectionShape", shape.id);
+        for (std::size_t i = 0; i < shape.dimensions.size(); ++i) ASSERT_TRUE(d.findChild<QLineEdit*>(QString("dimension%1").arg(i))) << shape.id;
+    }
+    fill(d, "itemName", "Meu W");
+    unit(d, "sectionShape", "w");
+    unit(d, "dimensionUnit", "mm");
+    for (auto [name, v] : {std::pair{"dimension0", "310"}, {"dimension1", "165"}, {"dimension2", "5,8"}, {"dimension3", "9,7"}, {"dimension4", "10"}}) fill(d, name, v);
+    const double area = QString(d.findChild<QLineEdit*>("firstValue")->text()).replace(',', '.').toDouble();
+    EXPECT_NEAR(area, 49.7, 0.1) << "a do W 310 x 38,7 da tabela";
+    d.resize(700, 600);
+    d.grab();
+    const auto before = doc.model().sections().size();
+    press(d, "createItem");
+    ASSERT_EQ(doc.model().sections().size(), before + 1);
+    EXPECT_EQ(doc.model().sections().rbegin()->second.dimensions.size(), 5u);
 }
 
 TEST(LibraryUi, PoissonAndTorsionPropertiesForSpatialFrames) {

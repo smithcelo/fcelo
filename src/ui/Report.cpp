@@ -574,6 +574,14 @@ QString reportHtml(const Document& doc, const std::vector<ReportFigure>& figures
         for (const auto& d : doc.workDesigns()) out += workReportHtml(d);
     }
 
+    if (!doc.steelDesigns().empty()) {
+        out += QString("<h2 style='page-break-before:always'>%1. Barras de aço</h2>").arg(chapter++);
+        out += "<p>Resistências pela NBR 8800:2024: tração, compressão com flambagem global e local, flexão com tombamento lateral e flambagem da mesa e da alma, cortante e esforços combinados. "
+               "As ligações não estão verificadas aqui.</p>";
+        out += steelHtml(doc.steelDesigns());
+        for (const auto& d : doc.steelDesigns()) out += steelReportHtml(d);
+    }
+
     out += QString("<h2>%1. Quantitativo de materiais</h2>").arg(chapter++);
     const auto materials = doc.takeoff();
     const auto& cuts = doc.cutting(materials);
@@ -821,6 +829,21 @@ QString resultsCsv(const Document& doc) {
                       num(r.reactions.first.live / 1000, 2), num(r.reactions.second.dead / 1000, 2), num(r.reactions.second.live / 1000, 2),
                       d.ok() ? "atende" : "não atende"});
             }
+    }
+
+    if (!doc.steelDesigns().empty()) {
+        title("BARRAS DE AÇO");
+        line({"Barra", "Perfil", "Comprimento (m)", "Lx (m)", "Ly (m)", "Lb (m)", "Verificação", "Esforço", "Resistência", "Unidade", "Uso (%)", "Onde", "Estado-limite", "Situação"});
+        for (const auto& d : doc.steelDesigns()) {
+            const QStringList start{QString::fromStdString(d.name), QString::fromStdString(d.section), num(d.length, 2), num(d.lx, 2), num(d.ly, 2), num(d.lb, 2)};
+            if (!d.verified()) line(start + QStringList{"não verificada", "", "", "", "", "", QString::fromStdString(d.skipped), ""});
+            for (const auto& c : d.checks) {
+                const bool force = c.unit == metal::Check::Unit::Force, moment = c.unit == metal::Check::Unit::Moment, length = c.unit == metal::Check::Unit::Length;
+                const double scale = force || moment ? 1e-3 : length ? 1e3 : 1;
+                line(start + QStringList{QString::fromStdString(c.name), num(c.demand * scale, 2), num(c.capacity * scale, 2), force ? "kN" : moment ? "kN.m" : length ? "mm" : "", num(c.ratio * 100, 1),
+                                         QString::fromStdString(c.where), QString::fromStdString(c.mode), c.ratio <= 1 + 1e-6 ? "atende" : "não atende"});
+            }
+        }
     }
 
     if (!m.works().empty()) {

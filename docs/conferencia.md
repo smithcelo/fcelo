@@ -98,6 +98,39 @@ Fonte B2, pavimento de dez lajes. A terceira solução é nossa, por diferenças
 | Rigidez equivalente de Branson (kN·cm²) | B2 | 12.365.173 | 12.365.173 |
 | Flecha final / imediata | B2 | 2,34 | 2,32 |
 
+## Barras de aço, NBR 8800 (0.49.0)
+
+Testes `SteelStrength.*` e `SteelCatalog.*` (`tests/unit/steel_test.cpp`). Fontes: [S1] UFMS, planilha para pilares de aço pela edição de 2024,
+https://repositorio.ufms.br/retrieve/e3cda5af-bde1-4177-be62-a48f6882ac77/19218.pdf; [S2] UFU, planilhas para perfis laminados pela edição de 2024,
+https://repositorio.ufu.br/handle/123456789/47194; [S3] tabela Gerdau de perfis W e HP,
+https://fabricadoprojeto.com.br/en/tabelas-de-laminados-trefilados-e-itens-comerciais/tabela-de-perfil-w-h-hp; [S4] trabalhos de curso com exemplos de vigas.
+
+| Exemplo | Fonte | Publicado | SIGMA | Diferença |
+|---|---|---|---|---|
+| Área, inércias e módulo plástico de 85 perfis W e HP | S3 | tabela | calculado das medidas | até 0,5% |
+| W 150 × 37,1, A36, 3 m, travado em y: compressão (kN) | S1, S2 | 958,2 | 958,9 | +0,1% |
+| W 150 × 37,1, A36, 3 m: compressão (kN) | S1, S2 | 786,5 | 787,2 | +0,1% |
+| W 310 × 21, A36, 3 m: compressão (kN) | S1, S2 | 171,4 | 172,1 | +0,4% |
+| W 610 × 82, A36: área efetiva (cm²) | S1, S2 | 96,87 | 96,94 | +0,1% |
+| W 610 × 82, A36, 1 m: compressão (kN) | S1, S2 | 2.102,5 | 2.103,9 | +0,1% |
+| HP 310 × 93, grau 50, 3,2 m: compressão (kN) | S4 | 3.248,8 | 3.249,7 | 0% |
+| HP 310 × 93, grau 50: cortante (kN) | S4 | 747 | 747 | 0% |
+| HP 310 × 93, grau 50: momento, mesa não compacta (kN·m) | S4 | 408,9 | 424,8 | +3,9% (4) |
+| W 360 × 32,9, grau 50, travado: momento (kN·m) | S4 | 171,7 | 171,7 | 0% |
+| W 360 × 32,9, grau 50: cortante (kN) | S4 | 380,9 | 380,9 | 0% |
+| W 460 × 52, grau 50, travado: momento (kN·m) | S4 | 343,7 | 343,7 | 0% |
+| VS 650 × 98, fy 300: Mpl (kN·m) | S4 | 951,6 | 951,6 | 0% |
+| VS 650 × 98, fy 300: momento, mesa não compacta (kN·m) | S4 | 844,2 | 794,0 | −5,9% (5) |
+| VS 650 × 98, fy 300: cortante (kN) | S4 | 691,6 | 714,8 | +3,4% (6) |
+
+(4) Causa não identificada. O SIGMA interpola de Mpl (500,4 kN·m) a 0,7·fy·W (313,7 kN·m), com λ 11,76, λp 9,15 e λr 23,89, e a conta à mão dá os mesmos 424,8. O
+valor publicado corresponderia a um λr perto de 18,8, que nenhuma expressão conhecida dá. É a única diferença contra a segurança.
+(5) A fonte divide por kc onde a expressão multiplica (λr 43,6 em vez de 19,7). O SIGMA dá menos, a favor da segurança.
+(6) kv = 5,34 na edição de 2024 e 5,0 na de 2008, que a fonte usa. Com 5,0, o SIGMA dá 691,7.
+
+Uma série publicada com o CS 300 e mesas de várias espessuras foi refeita só em parte: com 12,5 e 8 mm os números são iguais; com 9,5 e 6,3 mm o SIGMA dá
+4,1% a mais e 4,8% a menos. A fonte não informa todas as medidas usadas; a causa não foi confirmada.
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

@@ -39,7 +39,15 @@ struct Supply {
     double mass = 0;  // kg
 };
 
+// Barras de aço estrutural de um perfil.
+struct ProfileUse {
+    std::string name, material;
+    int bars = 0;
+    double length = 0, mass = 0;  // m e kg
+};
+
 struct Takeoff {
+    std::vector<ProfileUse> profiles;    // da maior massa à menor
     std::vector<MaterialVolume> materials;
     double volume = 0;
     std::vector<Piece> pieces;           // a relação de aço, peça por peça

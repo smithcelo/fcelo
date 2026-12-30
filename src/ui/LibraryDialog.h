@@ -46,7 +46,8 @@ private:
     QFormLayout* form_ = nullptr;
     QComboBox* shape_ = nullptr;
     QComboBox* dimensionUnit_ = nullptr;
-    QLineEdit* dimension_[4] = {};
+    static constexpr int kDimensions = 5;  // o perfil laminado W é o que tem mais
+    QLineEdit* dimension_[kDimensions] = {};
     QLabel* result_ = nullptr;
     SectionPreview* preview_ = nullptr;
     int firstRow_ = 0;  // linha da primeira medida no formulário

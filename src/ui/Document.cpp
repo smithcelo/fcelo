@@ -1,3 +1,4 @@
+#include "core/steel/Catalog.h"
 #include "core/foundations/Starters.h"
 #include "ui/Document.h"
 
@@ -123,7 +124,7 @@ int Document::adoptSection(model::StructuralModel& m, int id) {
 }
 
 void Document::discardResults() {
-    footingDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset();
     if (!results_ && !overload_ && !spatial_ && !vibration_) return;
     shown_ = kCharacteristic;
     combined_.reset();
@@ -424,6 +425,197 @@ bool Document::applySections(const std::vector<std::pair<concrete::BeamDetail, s
     return commit(next, tr("Aplicar seções sugeridas"), true) && analyze();
 }
 
+namespace {
+bool curved(const solver::Options& o) { return o.type == solver::AnalysisType::PDelta || o.type == solver::AnalysisType::LargeDisplacement; }
+
+// Combinações últimas e vãos com flecha: o que a verificação do aço usa de um cálculo pronto.
+template <class Run>
+auto withSteelCases(const std::optional<solver::Results>& plane, const std::optional<solver::Results3d>& space, const solver::Combined* combined, bool secondOrder, Run run) {
+    const auto go = [&]<class R>(const R& base) {
+        std::vector<concrete::LoadCase<R>> cases;
+        if (!combined) cases.push_back({&base, 1.5, "cargas lançadas × 1,5"});
+        else
+            for (int index : combined->ultimate()) {
+                const auto& a = combined->analyses[static_cast<std::size_t>(index)];
+                const R* at = nullptr;
+                if constexpr (std::is_same_v<R, solver::Results>) at = a.results ? &*a.results : nullptr;
+                else at = a.spatial ? &*a.spatial : nullptr;
+                if (at) cases.push_back({at, 1, combined->list[static_cast<std::size_t>(index)].name()});
+            }
+        return run(cases, metal::Settings{base.spans, secondOrder});
+    };
+    return plane ? go(*plane) : go(*space);
+}
+}
+
+std::string Document::steelBlocked() const {
+    if (!solved()) return "Calcule a estrutura (F5).";
+    return designBlocked();
+}
+
+const std::vector<metal::MemberDesign>& Document::steelDesigns() const {
+    if (!steelDesigns_) {
+        steelIndex_.clear();
+        const auto& m = project_.model;
+        const bool any = std::any_of(m.elements().begin(), m.elements().end(), [&](const auto& e) { return metal::isSteel(m, e.first); });
+        if (any && steelBlocked().empty())
+            steelDesigns_ = withSteelCases(results_, spatial_, combined_ ? &*combined_ : nullptr, curved(project_.analysis),
+                                           [&](const auto& cases, const metal::Settings& settings) { return metal::designMembers(m, cases, settings); });
+        else steelDesigns_.emplace();
+        for (std::size_t i = 0; i < steelDesigns_->size(); ++i)
+            for (int id : (*steelDesigns_)[i].elements) steelIndex_[id] = i;
+    }
+    return *steelDesigns_;
+}
+
+const metal::MemberDesign* Document::steelAt(int element) const {
+    const auto& all = steelDesigns();
+    const auto found = steelIndex_.find(element);
+    return found == steelIndex_.end() ? nullptr : &all[found->second];
+}
+
+namespace {
+// As barras inteiras (todos os trechos em linha) que contêm as escolhidas; vazio = todas.
+std::vector<std::vector<int>> wholeMembers(const model::StructuralModel& m, const QSet<int>& bars) {
+    auto out = metal::steelMembers(m);
+    if (!bars.isEmpty())
+        std::erase_if(out, [&](const auto& member) { return std::none_of(member.begin(), member.end(), [&](int id) { return bars.contains(id); }); });
+    return out;
+}
+}
+
+bool Document::setSteelRules(const QSet<int>& bars, const metal::Rules& rules) {
+    if (!(rules.lx >= 0) || !(rules.ly >= 0) || !(rules.net > 0) || rules.net > 1 || rules.lx > 200 || rules.ly > 200 || rules.lb > 200)
+        return refuse("Comprimentos de 0 a 200 m, e área líquida entre 0 e 100% da bruta.");
+    const auto members = wholeMembers(project_.model, bars);
+    if (bars.isEmpty() || members.empty()) return refuse("Escolha barras de aço.");
+    auto next = project_.model;
+    for (const auto& member : members)
+        for (int id : member) next.setSteelRules(id, rules);
+    return commit(next, tr("Dados das barras de aço"));
+}
+
+bool Document::setSteelSection(const QSet<int>& bars, int section) {
+    const auto members = wholeMembers(project_.model, bars);
+    if (bars.isEmpty() || members.empty()) return refuse("Escolha barras de aço.");
+    auto next = project_.model;
+    const int own = adoptSection(next, section);
+    for (const auto& member : members)
+        if (const auto error = next.assign(member, std::nullopt, own)) return refuse(*error);
+    return commit(next, tr("Trocar perfil"), true) && analyze();
+}
+
+Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping grouping, const std::function<bool(int)>& progress) const {
+    SteelSizing out;
+    out.from = out.to = project_.model;
+    if (const auto blocked = designBlocked(); !blocked.empty()) {
+        out.error = blocked;
+        return out;
+    }
+    const auto familyOf = [&](const std::vector<int>& member) {
+        const auto& shape = out.to.sections().at(out.to.elements().at(member.front()).section).shape;
+        return std::string(shape == "i" || shape == "h" ? "w" : shape);
+    };
+    auto members = wholeMembers(project_.model, bars);
+    std::erase_if(members, [&](const auto& member) { return !metal::profileOf(out.to.sections().at(out.to.elements().at(member.front()).section)); });
+    if (members.empty()) {
+        out.error = "Não há barra de aço com perfil I, H, U, W, tubo ou cantoneira entre as escolhidas.";
+        return out;
+    }
+    // Um grupo por perfil a escolher.
+    std::vector<std::vector<std::vector<int>>> groups;
+    if (grouping != Grouping::Each) {
+        std::map<std::pair<std::string, int>, std::vector<std::vector<int>>> alike;
+        for (const auto& member : members) alike[{familyOf(member), grouping == Grouping::Alike ? out.to.elements().at(member.front()).section : 0}].push_back(member);
+        for (auto& [key, list] : alike) groups.push_back(std::move(list));
+    } else
+        for (const auto& member : members) groups.push_back({member});
+    std::map<std::string, std::vector<model::Section>> lists;
+    for (const auto& group : groups) {
+        const auto family = familyOf(group.front());
+        auto& list = lists[family];
+        if (!list.empty()) continue;
+        for (const auto& s : metal::catalog())
+            if (s.shape == family) list.push_back(s);
+        // Sem tabela pronta (tubos, U): os perfis dessa forma que já estão no projeto.
+        if (list.empty())
+            for (const auto& [id, s] : out.to.sections())
+                if (s.shape == family) list.push_back(s);
+    }
+    // Vizinhas em linha que ficam com o mesmo perfil passam a ser uma barra só.
+    const auto holds = [](const metal::MemberDesign& d, const std::vector<int>& member) { return std::find(d.elements.begin(), d.elements.end(), member.front()) != d.elements.end(); };
+    const auto sectionOf = [&](const model::StructuralModel& m, const std::vector<int>& member) -> const model::Section& { return m.sections().at(m.elements().at(member.front()).section); };
+    // Da quarta volta em diante o perfil só cresce: sem isso, duas barras podem trocar esforço para sempre.
+    std::vector<bool> none(groups.size());
+    std::vector<metal::MemberDesign> last;
+    for (int round = 0; round < 10; ++round) {
+        if (progress && !progress(round)) {
+            out.error = "Parado.";
+            return out;
+        }
+        solver::Analysis analysis;
+        std::optional<solver::Combined> combined;
+        if (project_.analysis.combinations.enabled) {
+            combined = solver::analyzeCombinations(out.to, project_.analysis);
+            analysis = combined->characteristic;
+        } else analysis = solver::analyze(out.to, project_.analysis);
+        if (!analysis.results && !analysis.spatial) {
+            out.error = analysis.errors.empty() ? "A estrutura não pôde ser calculada com os perfis novos." : analysis.errors.front();
+            return out;
+        }
+        auto next = out.to;
+        bool changed = false;
+        withSteelCases(analysis.results, analysis.spatial, combined ? &*combined : nullptr, curved(project_.analysis), [&](const auto& cases, const metal::Settings& settings) {
+            last = metal::designMembers(out.to, cases, settings);
+            for (std::size_t g = 0; g < groups.size(); ++g) {
+                const auto* best = metal::lightest(out.to, cases, settings, groups[g], lists[familyOf(groups[g].front())]);
+                none[g] = !best;
+                if (!best) continue;
+                double heaviest = 0;
+                for (const auto& member : groups[g]) heaviest = std::max(heaviest, metal::massPerMetre(sectionOf(out.to, member)));
+                const bool ok = std::all_of(groups[g].begin(), groups[g].end(), [&](const auto& member) {
+                    return std::any_of(last.begin(), last.end(), [&](const auto& d) { return d.ok() && holds(d, member); });
+                });
+                if (round >= 3 && ok && std::abs(heaviest - metal::massPerMetre(sectionOf(out.to, groups[g].front()))) < 1e-9) continue;
+                if (round >= 3 && metal::massPerMetre(*best) < heaviest) continue;
+                for (const auto& member : groups[g]) {
+                    if (sectionOf(next, member).name == best->name) continue;
+                    int own = 0;
+                    for (const auto& [id, s] : next.sections())
+                        if (s.name == best->name && s.shape == best->shape && s.dimensions == best->dimensions) own = id;
+                    if (!own) {
+                        auto fresh = *best;
+                        fresh.id = 0;
+                        if (next.putSection(fresh, &own)) continue;
+                    }
+                    if (!next.assign(member, std::nullopt, own)) changed = true;
+                }
+            }
+            return 0;
+        });
+        if (!changed) break;
+        out.to = std::move(next);
+    }
+    out.settled = true;
+    for (std::size_t g = 0; g < groups.size(); ++g)
+        for (const auto& member : groups[g]) {
+            const auto found = std::find_if(last.begin(), last.end(), [&](const auto& d) { return holds(d, member); });
+            const bool ok = found != last.end() && found->ok();
+            const auto &before = sectionOf(out.from, member), &after = sectionOf(out.to, member);
+            double length = 0;
+            for (int id : member) length += out.from.length(id);
+            out.settled = out.settled && ok;
+            out.changes.push_back({member, before.name, none[g] && !ok ? std::string() : after.name, found == last.end() ? 0 : found->ratio,
+                                   metal::massPerMetre(before) * length, metal::massPerMetre(after) * length});
+        }
+    return out;
+}
+
+bool Document::applySteel(const SteelSizing& sizing) {
+    if (!(sizing.from == project_.model)) return refuse("O projeto mudou depois da sugestão: peça de novo.");
+    return commit(sizing.to, tr("Aplicar perfis de aço"), true) && analyze();
+}
+
 std::map<int, model::Footing> Document::standardFootings(const QSet<int>& ids, int types) {
     if (!solved() && !analyze()) return {};
     if (const auto blocked = designBlocked(); !blocked.empty()) {
@@ -514,7 +706,7 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
 
 bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
     solver::Analysis analysis;
-    footingDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset();
     shown_ = kCharacteristic;
     combined_.reset();
     if (project_.analysis.combinations.enabled) {
@@ -1816,8 +2008,13 @@ void Document::restore(const model::StructuralModel& m) {
     const bool sameAnalysis = sameBeds && project_.model.sameAnalysis(m);
     const bool sameFootings = project_.model.footings() == m.footings() && project_.model.materials() == m.materials();
     const bool sameWorks = project_.model.works() == m.works();
+    const bool sameSteel = project_.model.elements().size() == m.elements().size() &&
+                           std::all_of(m.elements().begin(), m.elements().end(), [&](const auto& e) {
+                               const auto old = project_.model.elements().find(e.first);
+                               return old != project_.model.elements().end() && old->second.steel == e.second.steel;
+                           });
     project_.model = m;
-    footingDesigns_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset();
     shownNodes_.reset(), hidden_.reset(), views_.reset(), lines_.reset(), positions_.reset();
     // Um conjunto que deixou de existir não pode continuar escondendo, nem deixar a tela vazia.
     if (hidingAny()) {
@@ -1841,7 +2038,7 @@ void Document::restore(const model::StructuralModel& m) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
         emit changed();
-        if ((!sameFootings || !sameWorks) && solved()) emit resultsChanged();
+        if ((!sameFootings || !sameWorks || !sameSteel) && solved()) emit resultsChanged();
         emit selectionChanged();
         return;
     }

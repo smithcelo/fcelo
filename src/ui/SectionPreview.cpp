@@ -18,6 +18,7 @@ void SectionPreview::setShape(const std::string& shape, std::vector<double> d) {
         else if (shape == "rectangular_tube") d = {6, 10, 1};
         else if (shape == "l") d = {10, 8, 1.5};
         else if (shape == "t" || shape == "t_inverted") d = {10, 10, 3, 2.5};
+        else if (shape == "w") d = {10, 6, 1, 1.5, 0.8};
         else d = {10, 6, 1, 1.5};
     }
     d_ = std::move(d);
@@ -34,7 +35,7 @@ void SectionPreview::paintEvent(QPaintEvent*) {
         return;
     }
     const bool round = shape_ == "circle" || shape_ == "circular_tube";
-    const bool iLike = shape_ == "i" || shape_ == "h" || shape_ == "u";
+    const bool iLike = shape_ == "i" || shape_ == "h" || shape_ == "w" || shape_ == "u";
     const bool tee = shape_ == "t" || shape_ == "t_inverted";
     double w = d_[0], h = d_[0];
     if (shape_ == "rectangle" || shape_ == "rectangular_tube") { w = d_[0]; h = d_[1]; }

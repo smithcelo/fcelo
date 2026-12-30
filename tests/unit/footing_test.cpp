@@ -273,6 +273,7 @@ TEST(Presets, UsualConcretesAndSectionsAreValid) {
     for (const auto& item : model::presetSections()) {
         EXPECT_FALSE(m.putSection(item)) << item.name;
         squares += item.shape == "square";
+        if (item.dimensionUnit != "cm") continue;  // as de concreto; os perfis de aço estão em mm
         EXPECT_GE(item.dimensions.front(), 0.14 - 1e-12);
     }
     EXPECT_GE(squares, 6);

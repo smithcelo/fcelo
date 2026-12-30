@@ -17,7 +17,8 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
     Takeoff out;
     std::map<int, MaterialVolume> volumes;
     for (const auto& [id, e] : m.elements()) {
-        if (!m.detailOf(id)) std::abs(m.direction(id).y) > 1e-6 ? ++out.columns : ++out.undetailedBeams;
+        const bool metallic = m.materials().count(e.material) && model::looksSteel(m.materials().at(e.material));
+        if (!m.detailOf(id) && !metallic) std::abs(m.direction(id).y) > 1e-6 ? ++out.columns : ++out.undetailedBeams;
         const auto material = m.materials().find(e.material);
         const auto section = m.sections().find(e.section);
         if (material == m.materials().end() || section == m.sections().end()) {
@@ -30,9 +31,15 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         item.name = material->second.name;
         ++item.bars;
         item.volume += volume;
-        item.mass += volume * material->second.unitWeight / kGravity;
+        item.mass += volume * model::massDensity(material->second);
         out.volume += volume;
+        if (model::looksSteel(material->second)) {
+            auto at = std::find_if(out.profiles.begin(), out.profiles.end(), [&](const ProfileUse& p) { return p.name == section->second.name && p.material == item.name; });
+            if (at == out.profiles.end()) at = out.profiles.insert(out.profiles.end(), {section->second.name, item.name});
+            ++at->bars, at->length += m.length(id), at->mass += volume * 7850;
+        }
     }
+    std::stable_sort(out.profiles.begin(), out.profiles.end(), [](const auto& a, const auto& b) { return a.mass > b.mass; });
     // O volume das lajes vai até o eixo das vigas: a sobreposição fica a favor.
     for (const auto& [id, slab] : m.slabs()) {
         const auto material = m.materials().find(slab.material);

@@ -47,7 +47,7 @@ QString usualAdvice(const QString& problem, Target target) {
 
 std::pair<QString, QString> splitAdvice(const QString& failure) {
     static const QRegularExpression verb(
-        QString::fromUtf8("(?:[:;,.] |\\)[.:] )(?=(?:aumente|use|mude|troque|exclua|ligue|escolha|informe|defina|apoie|crie)\\b)"),
+        QString::fromUtf8("(?:[:;,.] |\\)[.:] )(?=(?:aumente|use|trave|mude|troque|exclua|ligue|escolha|informe|defina|apoie|crie)\\b)"),
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
     const auto found = verb.match(failure);
     if (!found.hasMatch()) return {failure, {}};
@@ -157,8 +157,22 @@ std::vector<Pending> pendingItems(const Document& document) {
         const auto material = m.materials().find(m.elements().at(element).material);
         return material != m.materials().end() && model::looksConcrete(material->second);
     };
+    const auto& steel = document.steelDesigns();
+    if (const auto& c = document.analysisOptions().combinations; !steel.empty() && c.enabled && c.gammaQ < 1.5 - 1e-9)
+        add(Level::Attention, "Barras de aço", QString("As combinações multiplicam as cargas acidentais por %1; para barras de aço, a NBR 8800 usa 1,5.").arg(number(c.gammaQ, 2)),
+            "Mude o fator das acidentais em Combinações (F7).");
+    for (const auto& d : steel) {
+        const QSet<int> bars(d.elements.begin(), d.elements.end());
+        if (!d.verified()) add(Level::Attention, barNames(bars), "Barra de aço sem verificação pela NBR 8800: " + text(d.skipped) + ".", "Escolha um perfil da lista de seções.", Target::Bars, bars);
+        for (const auto& f : d.failures) {
+            if (f.starts_with("Flecha")) continue;  // já está entre as flechas
+            const auto [problem, advice] = splitAdvice(text(f));
+            add(Level::Fails, barNames(bars), problem, advice.isEmpty() ? "Use um perfil maior (Barras de aço > Sugerir)." : advice, Target::Bars, bars);
+        }
+    }
     for (const auto& w : document.stressWarnings())
-        if (!isConcrete(w.element) && !detailed.contains(w.element))
+        if (document.steelAt(w.element) && document.steelAt(w.element)->verified()) continue;  // a verificação já cobre
+        else if (!isConcrete(w.element) && !detailed.contains(w.element))
             add(Level::Fails, barNames({w.element}),
                 QString("Tensão de %1 de %2 MPa, acima da permitida (%3 MPa).")
                     .arg(w.tension ? "tração" : "compressão", number(w.stress / 1e6, 1), number(w.limit / 1e6, 1)),

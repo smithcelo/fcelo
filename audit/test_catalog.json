@@ -8060,6 +8060,236 @@
       "gtest": "TogetherUi.TheHeldFloorGetsItsSteel",
       "criterion": "Ligar a opção acrescenta o aço; desligar volta ao de antes",
       "reference": "Pedido do usuário de 29/12/2026 (versão 0.48.0)"
+    },
+    {
+      "id": "T-ACO-001-02",
+      "name": "Módulos plásticos, empenamento e inércia mínima",
+      "objective": "Módulos plásticos, empenamento e inércia mínima",
+      "type": "unitario",
+      "featureId": "ACO-001",
+      "gtest": "SteelProfile.PlasticModuliAndWarpingFollowTheGeometry",
+      "criterion": "Iguais à soma por fatias finas em até 0,3%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-001-03",
+      "name": "Compressão com exemplos publicados",
+      "objective": "Compressão com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-001",
+      "gtest": "SteelStrength.CompressionMatchesPublishedExamples",
+      "criterion": "Seis valores em até 0,6%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-001-04",
+      "name": "U, cantoneiras e tubos comprimidos",
+      "objective": "U, cantoneiras e tubos comprimidos",
+      "type": "unitario",
+      "featureId": "ACO-001",
+      "gtest": "SteelStrength.ChannelsAnglesAndTubesInCompression",
+      "criterion": "Raiz da flexo-torção, comprimento equivalente da cantoneira; mais comprida nunca resiste mais",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-001-05",
+      "name": "Flexão com exemplos publicados",
+      "objective": "Flexão com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-001",
+      "gtest": "SteelStrength.BendingMatchesPublishedExamples",
+      "criterion": "Em até 0,3%, com os dois casos divergentes explicados em docs/conferencia.md",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-001-06",
+      "name": "Tombamento lateral",
+      "objective": "Tombamento lateral",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-001",
+      "gtest": "SteelStrength.LateralBucklingIsContinuousAndFollowsTheory",
+      "criterion": "Igual à solução elástica em até 1%, contínuo em Lr e nunca cresce com o comprimento",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-001-07",
+      "name": "Cortante, tração e combinação",
+      "objective": "Cortante, tração e combinação",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-001",
+      "gtest": "SteelStrength.ShearTensionAndInteraction",
+      "criterion": "Cortantes publicados em até 0,3%; as outras à mão",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-06",
+      "name": "Viga biapoiada à mão",
+      "objective": "Viga biapoiada à mão",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.SimpleBeamByHand",
+      "criterion": "Momento, cortante, flecha e Cb iguais à conta; dados da verificação não pedem outro cálculo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-07",
+      "name": "Travamento pelo desenho",
+      "objective": "Travamento pelo desenho",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.BracingComesFromTheModel",
+      "criterion": "Transversais, pilares de dois lances e ponta solta com K = 2",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-08",
+      "name": "Laje sobre a viga",
+      "objective": "Laje sobre a viga",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.SlabHoldsTheTopFlange",
+      "criterion": "Prende a mesa de cima; a de baixo segue com o vão",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-09",
+      "name": "Flexão com compressão",
+      "objective": "Flexão com compressão",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.SecondOrderInsideTheBar",
+      "criterion": "Momento multiplicado por 1/(1 − N/Ne) só na análise linear",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-10",
+      "name": "Contravento em X",
+      "objective": "Contravento em X",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.CrossBracingCountsOnlyInTension",
+      "criterion": "A diagonal tracionada leva a força das duas: 100 kN no quadro de 80 kN",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-11",
+      "name": "Todas as formas e giros",
+      "objective": "Todas as formas e giros",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.EveryShapeAndRotationGivesFiniteNumbers",
+      "criterion": "Sem número inválido; deitada, a carga dobra o eixo fraco",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-12",
+      "name": "Seção que não é perfil",
+      "objective": "Seção que não é perfil",
+      "type": "unitario",
+      "featureId": "ACO-002",
+      "gtest": "SteelMember.WhatIsNotAProfileSaysSo",
+      "criterion": "Diz que não verificou; concreto não entra",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-13",
+      "name": "Galpão de aço no F5",
+      "objective": "Galpão de aço no F5",
+      "type": "interface",
+      "featureId": "ACO-002",
+      "gtest": "SteelUi.ShedIsVerifiedOnCalculation",
+      "criterion": "41 barras, travadas pelas terças, e massa por perfil no quantitativo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-14",
+      "name": "Dados digitados",
+      "objective": "Dados digitados",
+      "type": "interface",
+      "featureId": "ACO-002",
+      "gtest": "SteelUi.RulesAreTypedStoredAndUndone",
+      "criterion": "Gravados no arquivo 19.0, desfeitos com Ctrl+Z e recusados se impossíveis",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-15",
+      "name": "Pendências, painel, memorial e planilha",
+      "objective": "Pendências, painel, memorial e planilha",
+      "type": "interface",
+      "featureId": "ACO-002",
+      "gtest": "SteelUi.SwapPendingReportAndPanel",
+      "criterion": "Barra fraca aparece com o que fazer; aviso do fator 1,5",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-002-16",
+      "name": "Projeto só de concreto",
+      "objective": "Projeto só de concreto",
+      "type": "interface",
+      "featureId": "ACO-002",
+      "gtest": "SteelUi.ConcreteProjectsAreUntouched",
+      "criterion": "Nada muda na tela, no memorial nem no arquivo",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-003-05",
+      "name": "Catálogo contra a tabela do fabricante",
+      "objective": "Catálogo contra a tabela do fabricante",
+      "type": "validacao_estrutural",
+      "featureId": "ACO-003",
+      "gtest": "SteelCatalog.MatchesTheManufacturersTable",
+      "criterion": "Área, inércias e módulo plástico de 85 perfis em até 0,6%",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-003-06",
+      "name": "O mais leve",
+      "objective": "O mais leve",
+      "type": "unitario",
+      "featureId": "ACO-003",
+      "gtest": "SteelMember.LightestProfileIsTheLightest",
+      "criterion": "Atende depois de recalcular, e todos os mais leves que ele reprovam",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-003-07",
+      "name": "Sugestão no galpão",
+      "objective": "Sugestão no galpão",
+      "type": "interface",
+      "featureId": "ACO-003",
+      "gtest": "SteelUi.LightestProfilesHoldAfterRecalculating",
+      "criterion": "Todas atendem com os esforços novos; só muda ao aplicar e volta com Ctrl+Z",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-003-08",
+      "name": "Exemplo do pacote",
+      "objective": "Exemplo do pacote",
+      "type": "interface",
+      "featureId": "ACO-003",
+      "gtest": "SteelUi.ShippedExampleOpensAndIsVerified",
+      "criterion": "galpao_de_aco.viga abre, calcula e atende",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-VAL-038-01",
+      "name": "Abrir o galpão de exemplo, calcular, ver o uso de cada barra e pedir a sugestão",
+      "objective": "Abrir o galpão de exemplo, calcular, ver o uso de cada barra e pedir a sugestão",
+      "type": "manual",
+      "featureId": "VAL-038",
+      "gtest": null,
+      "criterion": "A janela responde e os números fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
+    },
+    {
+      "id": "T-ACO-003-09",
+      "name": "Perfil laminado na janela de Seções",
+      "objective": "Perfil laminado na janela de Seções",
+      "type": "interface",
+      "featureId": "ACO-003",
+      "gtest": "LibraryUi.RolledProfileHasFiveDimensions",
+      "criterion": "Toda forma cabe na janela; o W digitado dá a área da tabela",
+      "reference": "Pedido do usuário de 29/12/2026 (versão 0.49.0)"
     }
   ]
 }

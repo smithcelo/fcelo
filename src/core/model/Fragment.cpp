@@ -218,6 +218,7 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             if (p.springStart > 0) m.setSpring(id, true, p.springStart);
             if (p.springEnd > 0) m.setSpring(id, false, p.springEnd);
             m.setRoll(id, p.roll);
+            m.setSteelRules(id, p.steel);
             for (int group : groupsOf(p))
                 if (m.groups().count(group)) m.joinGroup({id}, group);
         }

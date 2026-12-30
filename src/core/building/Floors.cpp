@@ -242,6 +242,7 @@ void write(StructuralModel& m, double z, const Content& want, bool details, std:
         if (own.springStart != p.springStart) m.setSpring(id, true, p.springStart);
         if (own.springEnd != p.springEnd) m.setSpring(id, false, p.springEnd);
         if (own.roll != p.roll) m.setRoll(id, p.roll);
+        if (!(own.steel == p.steel)) m.setSteelRules(id, p.steel);
         for (const NodeId node : {own.start, own.end}) {
             const auto at3 = m.point3d(node);
             const bool hinge = want.hinges.count(spot(at3.x, at3.y)) > 0;

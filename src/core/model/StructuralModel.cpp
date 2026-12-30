@@ -132,7 +132,7 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
     const auto plain = [](StructuralModel m) {
         m.groups_.clear();
         m.footings_.clear();
-        for (auto& [id, e] : m.elements_) clearGroups(e), e.follow = false;
+        for (auto& [id, e] : m.elements_) clearGroups(e), e.follow = false, e.steel = {};
         for (auto& [id, type] : m.floorTypes_) type.name.clear();
         for (auto& [id, slab] : m.slabs_) clearGroups(slab);
         for (auto& [id, stair] : m.stairs_) clearGroups(stair);
@@ -152,6 +152,10 @@ bool StructuralModel::sameAnalysis(const StructuralModel& other) const {
 
 void StructuralModel::setFollow(ElementId id, bool follow) {
     if (const auto found = elements_.find(id); found != elements_.end()) found->second.follow = follow;
+}
+
+void StructuralModel::setSteelRules(ElementId id, const metal::Rules& rules) {
+    if (const auto found = elements_.find(id); found != elements_.end()) found->second.steel = rules;
 }
 
 std::optional<std::string> StructuralModel::putFloorType(FloorType type, int* created) {

@@ -64,7 +64,10 @@ no prédio, armação, pranchas e quantitativo (0.47.0).
 Conferência com exemplos publicados de vigas, pilares e lajes (docs/conferencia.md), abertura da tampa e vento
 nos reservatórios, e barras corridas no piso tracionado pela retração (0.48.0).
 
-Próximas etapas: barras de aço pela NBR 8800 (0.49.0) e ligações metálicas (0.50.0). Quando o usuário mandar:
+Barras de aço pela NBR 8800:2024, com 111 perfis prontos, travamento medido no modelo, contravento só à tração
+e sugestão do perfil mais leve (0.49.0).
+
+Próxima etapa: ligações metálicas (0.50.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

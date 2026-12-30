@@ -426,6 +426,22 @@ void PropertiesPanel::refresh() {
         std::vector<std::vector<int>> groups;
         for (int id : document_->selectedElements()) groups.push_back(groupsOf(m.elements().at(id)));
         groupRow(groups);
+        // Barra de aço: quanto usa do que resiste.
+        const auto& chosen = document_->selectedElements();
+        if (std::all_of(chosen.begin(), chosen.end(), [&](int id) { return metal::isSteel(m, id); })) {
+            const metal::MemberDesign* worst = nullptr;
+            for (int id : chosen)
+                if (const auto* d = document_->steelAt(id); d && (!worst || std::pair(d->ok(), -d->ratio) < std::pair(worst->ok(), -worst->ratio))) worst = d;
+            const auto cells = worst ? steelCells(*worst) : QStringList{};
+            auto* use = value(!worst ? tr("calcule (F5)") : worst->verified() ? cells[3] + (worst->checks.empty() ? QString() : " · " + QString::fromStdString(worst->checks.front().name)) : cells[6], "steelPanelUse");
+            use->setWordWrap(true);
+            form->addRow(chosen.size() > 1 ? tr("Uso, na pior") : tr("Uso"), use);
+            auto* open = new QPushButton(tr("Barras de aço (D)"));
+            open->setObjectName("steelPanelOpen");
+            connect(open, &QPushButton::clicked, this, [this] { emit detailRequested(); });
+            form->addRow(open);
+            return;
+        }
         // Concreto armado: de qual detalhamento faz parte e o botão para abrir.
         QSet<int> details;
         bool horizontal = true, upright = true;

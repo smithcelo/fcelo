@@ -1,4 +1,4 @@
-SIGMA 0.48.0
+SIGMA 0.49.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -985,6 +985,38 @@ LAJE LISA: APOIADA DIRETO NO PILAR
   - O aço depende do vento: calcule (F5) antes de olhar a laje.
   Não faz: capitel, laje treliçada ou nervurada direto no pilar, pilar que nasce na laje.
 
+BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
+  Vale para toda barra com material de aço (A36, A572 grau 50 ou outro com fy de 200 a 700 MPa) e seção de
+  perfil: I, H, U, W, tubo ou cantoneira. É verificada pela NBR 8800:2024 a cada cálculo (F5), com todas as
+  combinações últimas. Exemplo pronto: exemplos/galpao_de_aco.viga.
+  - Perfis prontos no fim da lista de Seção: 85 W e HP laminados e 26 cantoneiras de abas iguais. Os W e HP levam o raio
+    entre a alma e as mesas; as cantoneiras são de cantos vivos. U e tubo: digite as medidas em Seções.
+  - A lista mostra o uso de cada barra: o esforço dividido pela resistência, na verificação mais apertada. Até
+    100% atende. Embaixo, o cálculo da barra marcada, passo a passo.
+  - Trechos em linha, com o mesmo perfil e sem rótula entre eles, são uma barra só.
+  O QUE É VERIFICADO: tração (seção bruta e líquida), compressão (flambagem por flexão, torção e flexo-torção, e
+  local da alma e das mesas), flexão nos dois eixos (tombamento lateral, mesa e alma), cortante, torção em
+  tubos, normal com flexão, esbeltez (200 na compressão) e a flecha, com o limite do projeto.
+  TRAVAMENTO. O programa mede no desenho a distância entre os nós que seguram a barra em cada direção: apoio,
+  outra barra que chega nessa direção, ou piso de laje. Ponta solta conta em dobro. Laje em cima de toda a viga
+  prende a mesa de cima; onde o momento comprime a de baixo, vale a distância entre nós. Dá para digitar outros
+  valores (Lx, Ly, Lb) ou marcar a mesa como presa em toda a extensão.
+  - Modelo plano: fora do plano, a barra é considerada presa só nas pontas e nos apoios. Digite a distância das
+    terças ou das vigas transversais, se houver.
+  - A flambagem entre os nós usa K = 1. Isso vale com γz até 1,1 ou com a análise P-Delta.
+  CONTRAVENTO EM X: marque "só tração" nas duas diagonais. A força passa a ser o dobro da calculada, porque a
+  diagonal comprimida não conta, e o limite de esbeltez é 300.
+  CANTONEIRA comprimida: por padrão, presa por uma aba só, com o comprimento equivalente da norma.
+  TRAÇÃO: enquanto a ligação não está definida, 75% da seção conta como área líquida efetiva. Mude se souber.
+  SUGERIR: o perfil mais leve do catálogo que atende, mantendo iguais as barras que hoje são iguais, um para
+  cada barra ou um só para todas as marcadas. A estrutura é recalculada a cada volta, e nada muda até aplicar.
+  U e tubo: escolhe entre os que já estão no projeto.
+  FATORES: a NBR 8800 usa 1,5 nas cargas acidentais; as Combinações (F7) vêm com 1,4, do concreto. Se houver
+  barra de aço, "O que falta" lembra. Sem combinações, todas as cargas são multiplicadas por 1,5.
+  Na vista 3D, as barras de aço levam a cor do uso, como as de concreto detalhadas.
+  NÃO ENTRAM: ligações (parafusos, solda, chapas), vigas de alma esbelta, vigas mistas com a laje, empenamento na
+  torção de perfis abertos, chapa dobrada (NBR 14762), fogo e fadiga.
+
 MUROS DE ARRIMO, RESERVATÓRIOS E CONSOLOS (Ctrl+U)
   Uma janela com três abas. À esquerda os dados, à direita a lista das peças, o desenho
   da armação e o cálculo. O que você digita aparece na hora como prévia; só entra no
@@ -1394,9 +1426,9 @@ LIMITES DESTA VERSÃO
   treliçadas e nervuradas com lados paralelos a X e Y, análise estática linear e de 2ª ordem, flambagem elástica e
   frequências naturais, escadas retas, em L e em U, muros de arrimo em balanço,
   reservatórios de seção retangular e consolos curtos. Não entram: deformação por cortante, rótulas plásticas,
-  empenamento na torção, flambagem lateral com torção e sismo. Molas
+  empenamento na torção e sismo. Molas
   são só de rotação, lineares.
-  Verificações normativas: detalhamento de vigas e pilares e cálculo das lajes,
+  Verificações normativas: detalhamento de vigas e pilares, cálculo das lajes e barras de aço (sem as ligações),
   com os limites descritos acima. Confira os resultados antes de usá-los em um
   projeto real.
 

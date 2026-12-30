@@ -15,6 +15,7 @@ const std::vector<Shape>& shapes() {
         {"rectangular_tube", "Tubo retangular", {"Base b", "Altura h", "Espessura t"}},
         {"i", "Perfil I", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"h", "Perfil H", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
+        {"w", "Perfil laminado W ou HP", {"Altura d", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf", "Raio R"}},
         {"u", "Perfil U (alma vertical)", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"l", "L (pilar ou cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
         {"t", "T (mesa em cima)", {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
@@ -72,6 +73,23 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
         const double J = 2 * t * bm * bm * hm * hm / (bm + hm);
         return Properties{b * h - bi * hi, (b * cube(h) - bi * cube(hi)) / 12, h / 2, h / 2,
                           (h * cube(b) - hi * cube(bi)) / 12, J, b, J / (2 * bm * hm * t)};
+    }
+    if (id == "w") {
+        const double h = d[0], bf = d[1], tw = d[2], tf = d[3], R = d[4], web = h - 2 * tf;
+        if (web <= 2 * R) return fail("As mesas e os raios não cabem na altura.");
+        if (tw + 2 * R >= bf) return fail("A alma e os raios não cabem na largura da mesa.");
+        // Quatro cantos entre o quadrado e o quarto de círculo: área, centro (do lado encostado) e inércia própria.
+        const double corner = (1 - pi / 4) * R * R, quarter = pi * R * R / 4, away = 4 * R / (3 * pi);
+        const double centre = (cube(R) / 2 - quarter * (R - away)) / corner;
+        const double onSide = R * cube(R) / 3 - (pi / 16 * R * cube(R) - quarter * away * away + quarter * (R - away) * (R - away));
+        const double own = onSide - corner * centre * centre;
+        const double strong = (bf * cube(h) - (bf - tw) * cube(web)) / 12 + 4 * (own + corner * (web / 2 - centre) * (web / 2 - centre));
+        const double weak = (2 * tf * cube(bf) + web * cube(tw)) / 12 + 4 * (own + corner * (tw / 2 + centre) * (tw / 2 + centre));
+        // Torção com o encontro arredondado da alma com as mesas (El Darwish e Johnston).
+        const double a = -0.042 + 0.2204 * tw / tf + 0.1355 * R / tf - 0.0865 * tw * R / (tf * tf) - 0.0725 * tw * tw / (tf * tf);
+        const double D = ((tf + R) * (tf + R) + (R + tw / 4) * tw) / (2 * R + tf);
+        const double J = 2 * bf * cube(tf) / 3 + web * cube(tw) / 3 + 2 * a * D * cube(D) - 0.420 * tf * cube(tf);
+        return Properties{2 * bf * tf + web * tw + 4 * corner, strong, h / 2, h / 2, weak, J, bf, std::max(tf, tw)};
     }
     if (id == "i" || id == "h" || id == "u") {
         // Sobre o eixo horizontal, o U tem as mesmas expressões do I.

@@ -80,7 +80,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorWorks)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSteel)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -232,6 +232,13 @@ Project fromJson(const std::string& text) {
             readGroups(grouped, e, p.model);
             for (int group : groupsOf(grouped)) p.model.joinGroup({e.at("id")}, group);
             if (e.value("follow", false)) p.model.setFollow(e.at("id"), true);
+            if (e.contains("steel")) {
+                const auto& s = e.at("steel");
+                const metal::Rules rules{s.value("lx", 0.0), s.value("ly", 0.0), s.value("lb", 0.0), s.value("net", 0.75), s.value("centred", false), s.value("tie", false)};
+                if (!(rules.lx >= 0) || !(rules.ly >= 0) || !std::isfinite(rules.lx + rules.ly + rules.lb) || !(rules.net > 0) || !(rules.net <= 1))
+                    throw std::runtime_error("Dados de barra de aço inválidos.");
+                p.model.setSteelRules(e.at("id"), rules);
+            }
         }
         for (const auto& t : j.value("floorTypes", Json::array())) {
             const int number = t.at("id");
@@ -461,7 +468,10 @@ std::string toJson(const Project& p) {
     const bool ignored = !p.analysis.soil && sprung(p.model);
     const bool together = p.analysis.soilShared || p.analysis.slabFrames || p.analysis.strain.enabled;
     const bool works = !p.model.works().empty();
-    const int major = works        ? kFormatMajorWorks
+    const bool steel = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "w"; }) ||
+                       std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& e) { return !(e.second.steel == metal::Rules{}); });
+    const int major = steel        ? kFormatMajorSteel
+                      : works      ? kFormatMajorWorks
                       : together   ? kFormatMajorTogether
                       : ignored    ? kFormatMajorSoil
                       : shapes     ? kFormatMajorShapes
@@ -477,7 +487,7 @@ std::string toJson(const Project& p) {
                       : outOfPlane ? kFormatMajorSpatial
                       : spatial    ? kFormatMajor3d
                                    : kFormatMajor,
-              minor = works || together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
+              minor = steel || works || together || ignored || shapes || rafts || joints || linked || walls || ribbed || meshed || stairs || actions || floors || spatial ? 0 : kFormatMinor;
     const std::string current = std::to_string(major) + "." + std::to_string(minor);
     // Um arquivo mais antigo passa à versão atual; um mais novo mantém a sua.
     const std::string read = j.value("formatVersion", current);
@@ -570,6 +580,8 @@ std::string toJson(const Project& p) {
         writeMore(item, e.moreGroups);
         if (e.follow) item["follow"] = true;
         else item.erase("follow");
+        if (e.steel == metal::Rules{}) item.erase("steel");
+        else item["steel"] = {{"lx", e.steel.lx}, {"ly", e.steel.ly}, {"lb", e.steel.lb}, {"net", e.steel.net}, {"centred", e.steel.centred}, {"tie", e.steel.tie}};
         elements.push_back(item);
     }
     Json materials = Json::array(), sections = Json::array();

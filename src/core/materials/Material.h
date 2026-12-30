@@ -22,4 +22,8 @@ inline bool looksConcrete(const Material& m) {
     return m.strengthCompression >= 8e6 && m.strengthCompression <= 100e6 && m.strengthTension >= 0 &&
            m.strengthTension < 0.2 * m.strengthCompression;
 }
+// Aço estrutural: módulo em torno de 200 GPa e escoamento dos aços de perfis.
+inline bool looksSteel(const Material& m) { return m.e >= 185e9 && m.e <= 215e9 && m.strengthTension >= 200e6 && m.strengthTension <= 700e6; }
+// kg/m³. No aço de perfis vale a massa das tabelas, e não o peso específico das cargas, que é arredondado para cima.
+inline double massDensity(const Material& m) { return looksSteel(m) && m.unitWeight > 0 ? 7850 : m.unitWeight / 9.81; }
 }

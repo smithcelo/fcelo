@@ -273,3 +273,16 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
 - Tabela completa, com as fontes e o motivo de cada diferença: `conferencia.md`.
 - Lajes: solução por diferenças finitas (13 pontos, malhas de 24 e 48 com extrapolação), feita à parte só para tirar a dúvida entre o programa e as tabelas.
 - Descartado: um trabalho da UFCG sobre fissuras, com tensões no aço de 1.315 e 2.630 MPa.
+
+## Barras de aço (0.49.0)
+
+- Edição em vigor: ABNT NBR 8800:2024, de 02/10/2024. O texto da norma não foi consultado: as expressões vieram de trabalhos que a citam (fontes S1, S2 e S4 de
+  `conferencia.md`, e notas de aula ECIV059, no eduCAPES) e, onde não havia fonte da edição nova, da de 2008.
+- Compressão da edição de 2024: χ sobre a área efetiva, com a largura efetiva de cada elemento no lugar do antigo fator Q.
+- Flexão da edição de 2024: o Cb só entra no trecho elástico do tombamento lateral e em λr. A expressão de λr com o Cb foi deduzida aqui, de Mcr(λr) = 0,7·fy·W, e o
+  teste `SteelStrength.LateralBucklingIsContinuousAndFollowsTheory` confere que ela fecha com a solução elástica. Dá resistência menor ou igual à da edição de 2008.
+- Interação normal com flexão, U à flexo-torção, cantoneira por uma aba e tubos: expressões da edição de 2008, iguais às do AISC 360.
+- Torção constante dos W com o encontro arredondado: El Darwish e Johnston; bate com quatro valores de tabela em menos de 0,5%.
+- fu pelo fy: A36 400 MPa, grau 50 450 MPa; nos outros, 1,18·fy.
+- Tração de contravento em X: força dobrada, porque o cálculo divide o esforço entre as duas diagonais. É critério do programa.
+- Massa do aço no quantitativo: 7.850 kg/m³, a das tabelas. O peso próprio no cálculo continua o do material (78,5 kN/m³).
