@@ -1,5 +1,6 @@
 #include "core/drawing/Sheets.h"
 
+#include "core/drawing/CompositeSheet.h"
 #include "core/drawing/JointSheet.h"
 
 #include "core/works/Fields.h"
@@ -1927,6 +1928,28 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
             y += mm(5);
             const auto lines = wrap(group.names, 60);
             for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {left, y}, lines[i], kTitle);
+            kind.block(block);
+            kind.list(group);
+        }
+        kind.compose(out);
+    }
+    if (data.steel) {
+        Kind kind(data, "VIGAS MISTAS");
+        kind.scale("Escalas indicadas em cada vista. Medidas em mm; na viga ao comprido e na costura, em cm.", "Desenho ampliado: use as cotas escritas.");
+        const auto of = [&](int id) { return std::find_if(data.steel->begin(), data.steel->end(), [id](const auto& d) { return d.elements.front() == id; }); };
+        for (const auto& group : gather(data, Owner::Mixed, [&](int id, std::ostream& key) {
+                 const auto& c = *of(id)->composite;
+                 key << of(id)->section << ' ' << c.studs << ' ' << c.rows << ' ' << tenth(c.spacing) << ' ' << tenth(c.stud) << ' ' << tenth(c.height) << ' ' << tenth(c.span) << ' ' << tenth(c.camber) << ' '
+                     << tenth(c.section.tc) << ' ' << tenth(c.section.hf) << ' ' << c.slab.freeLeft << c.slab.freeRight << ' ' << tenth(c.slab.left) << ' ' << tenth(c.slab.right);
+             })) {
+            const auto& d = *of(group.ids.front());
+            Drawing block = compositeDrawing(d);
+            double y = block.bounds().y1 + mm(5);
+            const double x = block.bounds().x0;
+            write(block, {x, y}, d.section + ", " + d.material + "; laje " + fckText(d.composite->section.fck) + (d.composite->wetMoment > 0 ? "; sem escora" : "; escorada até a cura"), kSmall);
+            y += mm(5);
+            const auto lines = wrap(group.names, 60);
+            for (std::size_t i = lines.size(); i-- > 0; y += mm(5.5)) write(block, {x, y}, lines[i], kTitle);
             kind.block(block);
             kind.list(group);
         }

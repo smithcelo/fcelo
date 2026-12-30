@@ -72,7 +72,9 @@ sugestão de medidas, desenho e quantitativo (0.50.0).
 
 Vento em galpões pela NBR 6123: paredes, telhado de duas águas, pressão interna e picos nas terças (0.51.0).
 
-Próxima etapa sugerida: vigas mistas de aço e concreto (0.52.0). Quando o usuário mandar:
+Vigas mistas de aço e concreto: conectores, fase de obra, flecha por fases, costura da laje e prancha (0.52.0).
+
+Próxima etapa sugerida: chapa dobrada pela NBR 14762, nas terças do galpão (0.53.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

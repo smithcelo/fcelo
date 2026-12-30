@@ -3,6 +3,9 @@
 #include "core/units/Number.h"
 #include "ui/PresetItems.h"
 #include "ui/ResultsText.h"
+#include "ui/StairDialog.h"
+
+#include "core/drawing/CompositeSheet.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -111,6 +114,35 @@ SteelDialog::SteelDialog(Document* document, QWidget* parent) : QDialog(parent),
     tie_->setObjectName("steelTie");
     tie_->setToolTip(tr("A diagonal comprimida é esbelta e sai de cena; a tracionada leva a força das duas. Para barras em X, com as duas diagonais desenhadas."));
     joints->addRow(tie_);
+    auto* slab = new QGroupBox(tr("Viga mista: a laje ajuda o aço"));
+    auto* mix = mixedForm_ = new QFormLayout(slab);
+    mixed_ = new QCheckBox(tr("Ligar à laje de cima com conectores"));
+    mixed_->setObjectName("steelMixed");
+    mixed_->setToolTip(tr("Pinos soldados na mesa de cima fazem a laje e a viga trabalharem juntas. Para viga com o momento liberado nas duas pontas e laje maciça ou com fôrma de aço."));
+    mix->addRow(mixed_);
+    deck_ = edit("steelDeck", tr("Altura das nervuras da fôrma de aço incorporada (steel deck), até 75 mm. Vazio: laje maciça."));
+    deck_->setPlaceholderText(tr("laje maciça"));
+    pitch_ = edit("steelPitch", tr("Distância entre as nervuras da fôrma: os pinos só cabem nelas."));
+    alongDeck_ = new QCheckBox(tr("Nervuras paralelas à viga"));
+    alongDeck_->setObjectName("steelAlongDeck");
+    stud_ = new QComboBox;
+    stud_->setObjectName("steelStud");
+    for (int size : {16, 19, 22}) stud_->addItem(tr("%1 mm").arg(size), size);
+    studs_ = edit("steelStuds", tr("Total de pinos na viga. Vazio: o menor número que atende."));
+    camber_ = edit("steelCamber", tr("Curvatura para cima que a viga já traz da fábrica e desconta da flecha."));
+    camber_->setPlaceholderText(tr("sem"));
+    shored_ = new QCheckBox(tr("Escorada até o concreto curar"));
+    shored_->setObjectName("steelShored");
+    shored_->setToolTip(tr("Desmarcado: o aço sozinho segura o concreto fresco e a obra, e isso é verificado."));
+    mix->addRow(tr("Nervura da fôrma de aço (mm)"), deck_), mix->addRow(tr("Entre nervuras (mm)"), pitch_), mix->addRow(alongDeck_);
+    mix->addRow(tr("Conector"), stud_), mix->addRow(tr("Quantidade"), studs_), mix->addRow(tr("Contraflecha (mm)"), camber_), mix->addRow(shored_);
+    const auto arrange = [this] {
+        const bool on = mixed_->isChecked(), ribs = on && !deck_->text().trimmed().isEmpty();
+        for (QWidget* w : std::initializer_list<QWidget*>{deck_, stud_, studs_, camber_, shored_}) mixedForm_->setRowVisible(w, on);
+        mixedForm_->setRowVisible(pitch_, ribs), mixedForm_->setRowVisible(alongDeck_, ribs);
+    };
+    connect(mixed_, &QCheckBox::toggled, this, arrange);
+    connect(deck_, &QLineEdit::textChanged, this, arrange);
     auto* rules = new QHBoxLayout;
     rules->addWidget(button(tr("Aplicar"), "steelApplyRules", tr("Grava estes dados em todas as barras marcadas na lista."), [this] { applyRules(false); }));
     rules->addWidget(button(tr("Voltar ao automático"), "steelAutoRules", tr("Apaga o que foi digitado nas marcadas."), [this] { applyRules(true); }));
@@ -131,7 +163,7 @@ SteelDialog::SteelDialog(Document* document, QWidget* parent) : QDialog(parent),
     apply_ = button(tr("Aplicar a sugestão"), "steelApply", tr("Troca os perfis e recalcula. Ctrl+Z desfaz."), [this] { applySuggestion(); });
     apply_->setEnabled(false);
     sections->addWidget(apply_);
-    side->addWidget(bracing), side->addWidget(joint), side->addLayout(rules), side->addWidget(section), side->addStretch(1);
+    side->addWidget(slab), side->addWidget(bracing), side->addWidget(joint), side->addLayout(rules), side->addWidget(section), side->addStretch(1);
     auto* scroll = new QScrollArea;
     scroll->setWidget(left);
     scroll->setWidgetResizable(true);
@@ -153,8 +185,11 @@ SteelDialog::SteelDialog(Document* document, QWidget* parent) : QDialog(parent),
     report_->setObjectName("steelReport");
     report_->setReadOnly(true);
     auto* right = new QSplitter(Qt::Vertical);
-    right->addWidget(table_), right->addWidget(report_);
-    right->setStretchFactor(0, 3), right->setStretchFactor(1, 4);
+    view_ = new StairView;
+    view_->setObjectName("steelView");
+    view_->hide();
+    right->addWidget(table_), right->addWidget(view_), right->addWidget(report_);
+    right->setStretchFactor(0, 3), right->setStretchFactor(1, 3), right->setStretchFactor(2, 4);
     auto* body = new QHBoxLayout;
     body->addWidget(scroll), body->addWidget(right, 1);
     status_ = new QLabel;
@@ -244,6 +279,8 @@ void SteelDialog::showCurrent() {
     const auto bars = marked();
     const auto rows = table_->selectionModel()->selectedRows();
     const auto* d = rows.isEmpty() ? nullptr : document_->steelAt(table_->item(rows.back().row(), Piece)->data(Qt::UserRole).toInt());
+    view_->setVisible(d && d->composite);
+    if (d && d->composite) view_->show(drawing::compositeDrawing(*d, false));
     if (!d) {
         report_->setHtml(metal::steelMembers(document_->model()).empty()
                              ? tr("<p>Para verificar uma barra de aço, dê a ela um material de aço (A36 ou A572 grau 50) e um perfil W, HP, U, tubo ou cantoneira, no painel Propriedades. "
@@ -261,6 +298,13 @@ void SteelDialog::showCurrent() {
     lb_->setEnabled(rules.lb >= 0);
     net_->setText(rules.net == metal::Rules{}.net ? QString() : plain(rules.net * 100));
     centred_->setChecked(rules.centred), tie_->setChecked(rules.tie);
+    const auto& mix = rules.composite;
+    const metal::Composite usual;
+    mixed_->setChecked(mix.on), alongDeck_->setChecked(mix.alongDeck), shored_->setChecked(mix.shored);
+    deck_->setText(mix.deck > 0 ? plain(mix.deck * 1000) : QString()), pitch_->setText(plain((mix.on ? mix.pitch : usual.pitch) * 1000));
+    studs_->setText(mix.studs > 0 ? QString::number(mix.studs) : QString()), camber_->setText(mix.camber > 0 ? plain(mix.camber * 1000) : QString());
+    stud_->setCurrentIndex(std::max(0, stud_->findData(static_cast<int>(std::lround((mix.on ? mix.stud : usual.stud) * 1000)))));
+    emit mixed_->toggled(mix.on);
     if (const int at = profile_->findData(d->sectionId); at >= 0) profile_->setCurrentIndex(at);
     report_->setHtml((bars.size() > 1 ? "<p><i>" + tr("%1 barras marcadas; o cálculo abaixo é o de %2.").arg(bars.size()).arg(text(d->name)) + "</i></p>" : QString()) + steelReportHtml(*d));
     if (!sizing_) said(d->ok() ? tr("%1 atende.").arg(text(d->name)) : tr("%1: %2").arg(text(d->name), text(d->verified() ? d->failures.front() : d->skipped)), d->ok() ? 1 : -1);
@@ -280,6 +324,27 @@ void SteelDialog::applyRules(bool automatic) {
         }
         if (braced_->isChecked()) rules.lb = -1;
         rules.centred = centred_->isChecked(), rules.tie = tie_->isChecked();
+    }
+    if (mixed_->isChecked()) {
+        auto& mix = rules.composite;
+        mix.on = true, mix.alongDeck = alongDeck_->isChecked(), mix.shored = shored_->isChecked(), mix.stud = stud_->currentData().toInt() / 1000.0;
+        for (const auto& [field, to] : {std::pair{deck_, &mix.deck}, std::pair{pitch_, &mix.pitch}, std::pair{camber_, &mix.camber}}) {
+            if (field->text().trimmed().isEmpty() || (field == pitch_ && deck_->text().trimmed().isEmpty())) continue;
+            const auto value = units::parseDecimal(field->text().toStdString());
+            if (!value || !(*value >= 0)) {
+                field->setFocus();
+                return said(tr("\"%1\" não é uma medida válida.").arg(field->text()), -1);
+            }
+            *to = *value / 1000;
+        }
+        if (!studs_->text().trimmed().isEmpty()) {
+            bool number = false;
+            mix.studs = studs_->text().trimmed().toInt(&number);
+            if (!number || mix.studs < 2) {
+                studs_->setFocus();
+                return said(tr("A quantidade de conectores é um número inteiro, de 2 em diante. Deixe vazio para o automático."), -1);
+            }
+        }
     }
     const auto bars = marked();
     if (bars.isEmpty()) return said(tr("Marque na lista as barras que devem mudar."), -1);

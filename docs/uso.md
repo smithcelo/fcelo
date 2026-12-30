@@ -1,4 +1,4 @@
-SIGMA 0.51.0
+SIGMA 0.52.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1039,8 +1039,32 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   FATORES: a NBR 8800 usa 1,5 nas cargas acidentais; as Combinações (F7) vêm com 1,4, do concreto. Se houver
   barra de aço, "O que falta" lembra. Sem combinações, todas as cargas são multiplicadas por 1,5.
   Na vista 3D, as barras de aço levam a cor do uso, como as de concreto detalhadas.
-  NÃO ENTRAM: vigas de alma esbelta, vigas mistas com a laje, empenamento na
+  NÃO ENTRAM: vigas de alma esbelta, empenamento na
   torção de perfis abertos, chapa dobrada (NBR 14762), fogo e fadiga.
+
+VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
+  A laje de concreto, presa ao aço por conectores, trabalha junto com a viga. Vale para perfil I ou W na horizontal, com
+  laje maciça em cima dela toda. Exemplo pronto: exemplos/piso_misto.viga.
+  - Marque as vigas na lista, ligue "Ligar à laje de cima com conectores" e "Aplicar". Nada é ligado sozinho.
+  - Fôrma de aço (steel deck): digite a altura da nervura (até 75 mm) e a distância entre elas. Só o concreto acima da
+    nervura trabalha. O peso e o volume continuam os da laje cheia, um pouco a mais que o real. A fôrma em si não é
+    calculada: use a tabela do fabricante.
+  - Conectores: vazio, o programa acha o menor número que atende. Com nervuras, um a cada tantas nervuras.
+  - Contraflecha: a viga sai da fábrica curvada para cima, e a flecha do concreto fresco some.
+  - Escorada até o concreto curar: o aço não carrega nada sozinho.
+  O QUE É VERIFICADO: a obra, com o aço sozinho levando 1,3 vez o concreto fresco e 1 kN/m² de gente e
+  equipamento; o momento com a laje, no estado-limite último; o número mínimo de conectores; a flecha somada (concreto fresco no aço,
+  o resto na viga mista, com a fluência), até vão/350; a tensão do aço em serviço; e o corte da laje ao longo da viga.
+  ARMADURA DE COSTURA: barras na laje, atravessadas à viga, que levam a força dos conectores para o concreto. Saem na
+  prancha VIGAS MISTAS, em corte e em planta, e na lista de aço. Na viga de borda, sem espaço para ancorar, viram grampos em volta dos
+  conectores. A ajuda da armadura da própria laje não é descontada.
+  - "Sugerir" já conta com a laje, e em geral dá um perfil mais leve.
+  - Se reprovar na "Fase de obra", o problema é antes de o concreto endurecer: trave a mesa de cima, escore ou use fôrma
+    de aço, que já prende a mesa quando as nervuras cruzam a viga.
+  - Momento negativo: conta só com o aço. Viga contínua sobre pilares não ganha armadura negativa na laje.
+  - A frequência do piso é uma estimativa pela flecha, para lembrar do conforto. Abaixo de 4 Hz, aparece o aviso.
+  - No quantitativo, os conectores saem por unidade. Não há preço de referência para eles: digite o seu.
+  NÃO ENTRAM: laje treliçada ou nervurada, pilar misto, perfil com alma esbelta, fogo e fadiga.
 
 LIGAÇÕES METÁLICAS (Ctrl+L)
   Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de

@@ -80,5 +80,6 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
                 const std::vector<slabs::SlabDesign>& floors = {},
                 const std::map<int, foundations::FootingDesign>& footings = {},
                 const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength,
-                const std::vector<works::WorkDesign>& works = {}, const std::vector<joints::JointDesign>& joints = {});
+                const std::vector<works::WorkDesign>& works = {}, const std::vector<joints::JointDesign>& joints = {},
+                const std::vector<metal::MemberDesign>& steel = {});
 }

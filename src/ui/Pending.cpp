@@ -186,7 +186,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         for (const auto& f : d.failures) {
             if (f.starts_with("Flecha")) continue;  // já está entre as flechas
             const auto [problem, advice] = splitAdvice(text(f));
-            add(Level::Fails, barNames(bars), problem, advice.isEmpty() ? "Use um perfil maior (Barras de aço > Sugerir)." : advice, Target::Bars, bars);
+            add(Level::Fails, barNames(bars), problem, f.starts_with("Viga mista: ") ? "Corrija a viga mista ou desligue-a (Barras de aço)." : advice.isEmpty() ? "Use um perfil maior (Barras de aço > Sugerir)." : advice, Target::Bars, bars);
         }
     }
     for (const auto& w : document.stressWarnings())

@@ -8660,6 +8660,116 @@
       "gtest": null,
       "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.51.0)"
+    },
+    {
+      "id": "T-VMI-001-01",
+      "name": "Momento e inércia, com exemplos publicados",
+      "objective": "Momento e inércia, com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "VMI-001",
+      "gtest": "CompositeSection.FullAndPartialMatchPublishedExamples",
+      "criterion": "Três vigas publicadas iguais, a menos de 0,5% (1% nos valores com dois algarismos)",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-02",
+      "name": "Conectores, com exemplos publicados",
+      "objective": "Conectores, com exemplos publicados",
+      "type": "validacao_estrutural",
+      "featureId": "VMI-001",
+      "gtest": "CompositeSection.StudsMatchPublishedExamples",
+      "criterion": "70,97 e 94,63 kN iguais",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-03",
+      "name": "Do aço sozinho à interação completa",
+      "objective": "Do aço sozinho à interação completa",
+      "type": "validacao_estrutural",
+      "featureId": "VMI-001",
+      "gtest": "CompositeSection.GrowsFromBareSteelToFullInteraction",
+      "criterion": "Nunca cai com mais conectores; equilíbrio; alma esbelta é recusada",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-04",
+      "name": "Fases, flecha e costura à mão",
+      "objective": "Fases, flecha e costura à mão",
+      "type": "validacao_estrutural",
+      "featureId": "VMI-001",
+      "gtest": "CompositeBeam.StagesAndDeflectionByHand",
+      "criterion": "Cargas de cada fase e 5ql⁴/384EI em até 2%; borda com grampo ancorado",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-05",
+      "name": "Menor número de conectores",
+      "objective": "Menor número de conectores",
+      "type": "unitario",
+      "featureId": "VMI-001",
+      "gtest": "CompositeBeam.StudsAreTheFewestThatHold",
+      "criterion": "Com dois a menos, falta conector ou momento; escorada, a obra não pesa no aço",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-06",
+      "name": "Fôrma de aço e recusas",
+      "objective": "Fôrma de aço e recusas",
+      "type": "unitario",
+      "featureId": "VMI-001",
+      "gtest": "CompositeBeam.DeckAndRefusals",
+      "criterion": "Fôrma alta, laje fina, viga engastada e sem laje são recusadas com o motivo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-001-07",
+      "name": "Arquivo 22.0",
+      "objective": "Arquivo 22.0",
+      "type": "unitario",
+      "featureId": "VMI-001",
+      "gtest": "CompositeBeam.SavedInTheProject",
+      "criterion": "Volta igual; sem viga mista, a versão do arquivo não muda",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-002-01",
+      "name": "Da janela à prancha",
+      "objective": "Da janela à prancha",
+      "type": "interface",
+      "featureId": "VMI-002",
+      "gtest": "CompositeUi.FromTheWindowToSheetsAndTakeoff",
+      "criterion": "Conectores e barras do quantitativo iguais aos do cálculo; flecha da tela é a mista; desfazer volta",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-002-02",
+      "name": "Sugestão de perfil",
+      "objective": "Sugestão de perfil",
+      "type": "interface",
+      "featureId": "VMI-002",
+      "gtest": "CompositeUi.SuggestionTakesTheSlabIntoAccount",
+      "criterion": "Com a laje, o perfil sugerido é mais leve",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VMI-002-03",
+      "name": "Exemplo piso_misto.viga",
+      "objective": "Exemplo piso_misto.viga",
+      "type": "interface",
+      "featureId": "VMI-002",
+      "gtest": "CompositeUi.ShippedExampleOpensAndIsVerified",
+      "criterion": "10 barras e 16 ligações atendem; uma viga mista impossível aparece na lista com o motivo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
+    },
+    {
+      "id": "T-VAL-041-01",
+      "name": "Abrir exemplos/piso_misto.viga, mudar fôrma, conectores e contraflecha, ver a prancha",
+      "objective": "Abrir exemplos/piso_misto.viga, mudar fôrma, conectores e contraflecha, ver a prancha",
+      "type": "manual",
+      "featureId": "VAL-041",
+      "gtest": null,
+      "criterion": "A janela responde, e os desenhos e números fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.52.0)"
     }
   ]
 }

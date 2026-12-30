@@ -185,7 +185,7 @@ Bill billOf(const model::StructuralModel& m, const Takeoff& t, const std::vector
     }
     std::map<std::tuple<int, int, int>, BarLength> lengths;
     for (const auto& piece : t.pieces) {
-        static constexpr BillPart parts[] = {BillPart::Beams, BillPart::Columns, BillPart::Slabs, BillPart::Foundations, BillPart::Stairs, BillPart::Works};
+        static constexpr BillPart parts[] = {BillPart::Beams, BillPart::Columns, BillPart::Slabs, BillPart::Foundations, BillPart::Stairs, BillPart::Works, BillPart::Slabs};
         const auto& [mass, group] = whole.at(steelKey(piece.diameter, piece.grade));
         auto& at = item(parts[static_cast<int>(piece.owner)], BillKind::Steel, "CA-" + std::to_string(piece.grade / 10),
                         "φ" + tenth(piece.diameter * 1000) + " mm", "kg", piece.diameter, piece.grade);

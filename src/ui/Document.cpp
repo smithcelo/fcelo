@@ -180,12 +180,17 @@ concrete::ServiceLoads<R> Document::serviceLoads() const {
 }
 
 void Document::mergeBeamDeflections() {
-    const auto merge = [this](auto& r) {
+    const bool mixed = metal::anyComposite(project_.model);
+    const auto merge = [this, mixed](auto& r) {
         for (auto& w : r.spans) {
             if (w.elastic > 0) w.deflection = w.elastic, w.elastic = 0;
             for (const auto& [id, d] : designs_)
                 for (const auto& span : d.spans)
                     if (span.elements == w.elements) w.elastic = span.elastic, w.deflection = span.net();
+            // Viga mista: a flecha com a laje, e não a do aço sozinho.
+            if (mixed)
+                if (const auto* d = steelAt(w.elements.front()); d && d->composite && std::all_of(w.elements.begin(), w.elements.end(), [&](int id) { return std::find(d->elements.begin(), d->elements.end(), id) != d->elements.end(); }))
+                    w.elastic = w.deflection, w.deflection = std::max(d->composite->sag, 0.0);
         }
         r.deflectionWarnings.clear();
         for (const auto& w : r.spans)
@@ -432,7 +437,9 @@ bool curved(const solver::Options& o) { return o.type == solver::AnalysisType::P
 
 // Combinações últimas e vãos com flecha: o que a verificação do aço usa de um cálculo pronto.
 template <class Run>
-auto withSteelCases(const std::optional<solver::Results>& plane, const std::optional<solver::Results3d>& space, const solver::Combined* combined, bool secondOrder, Run run) {
+auto withSteelCases(const model::StructuralModel& m, const solver::Options& options, const std::optional<solver::Results>& plane, const std::optional<solver::Results3d>& space, const solver::Combined* combined, Run run, bool design = true) {
+    // As vigas mistas pedem os momentos de cada fase, que as combinações não guardam.
+    const auto stages = design && metal::anyComposite(m) ? std::make_shared<const metal::Stages>(metal::stagesOf(m, options)) : nullptr;
     const auto go = [&]<class R>(const R& base) {
         std::vector<concrete::LoadCase<R>> cases;
         if (!combined) cases.push_back({&base, 1.5, "cargas lançadas × 1,5"});
@@ -444,7 +451,7 @@ auto withSteelCases(const std::optional<solver::Results>& plane, const std::opti
                 else at = a.spatial ? &*a.spatial : nullptr;
                 if (at) cases.push_back({at, 1, combined->list[static_cast<std::size_t>(index)].name()});
             }
-        return run(cases, metal::Settings{base.spans, secondOrder});
+        return run(cases, metal::Settings{base.spans, curved(options), stages, options.deflectionRatio});
     };
     return plane ? go(*plane) : go(*space);
 }
@@ -461,7 +468,7 @@ const std::vector<metal::MemberDesign>& Document::steelDesigns() const {
         const auto& m = project_.model;
         const bool any = std::any_of(m.elements().begin(), m.elements().end(), [&](const auto& e) { return metal::isSteel(m, e.first); });
         if (any && steelBlocked().empty())
-            steelDesigns_ = withSteelCases(results_, spatial_, combined_ ? &*combined_ : nullptr, curved(project_.analysis),
+            steelDesigns_ = withSteelCases(m, project_.analysis, results_, spatial_, combined_ ? &*combined_ : nullptr,
                                            [&](const auto& cases, const metal::Settings& settings) { return metal::designMembers(m, cases, settings); });
         else steelDesigns_.emplace();
         for (std::size_t i = 0; i < steelDesigns_->size(); ++i)
@@ -487,13 +494,20 @@ std::vector<std::vector<int>> wholeMembers(const model::StructuralModel& m, cons
 }
 
 bool Document::setSteelRules(const QSet<int>& bars, const metal::Rules& rules) {
+    const auto& mix = rules.composite;
+    if (mix.on && (!(mix.stud >= 0.010) || mix.stud > 0.025 || mix.studs < 0 || mix.studs > 2000 || !(mix.deck >= 0) || mix.deck > 0.2 || !(mix.pitch >= 0.05) || mix.pitch > 1 || !(mix.camber >= 0) || mix.camber > 0.3))
+        return refuse("Viga mista: conector de 10 a 25 mm, fôrma de até 200 mm, nervuras de 5 cm a 1 m e contraflecha de até 30 cm.");
     if (!(rules.lx >= 0) || !(rules.ly >= 0) || !(rules.net > 0) || rules.net > 1 || rules.lx > 200 || rules.ly > 200 || rules.lb > 200)
         return refuse("Comprimentos de 0 a 200 m, e área líquida entre 0 e 100% da bruta.");
     const auto members = wholeMembers(project_.model, bars);
     if (bars.isEmpty() || members.empty()) return refuse("Escolha barras de aço.");
     auto next = project_.model;
     for (const auto& member : members)
-        for (int id : member) next.setSteelRules(id, rules);
+        for (int id : member) {
+            auto own = rules;
+            if (!project_.model.level(id)) own.composite = {};  // pilar e contravento marcados junto não viram mistos
+            next.setSteelRules(id, own);
+        }
     return commit(next, tr("Dados das barras de aço"));
 }
 
@@ -567,7 +581,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
         }
         auto next = out.to;
         bool changed = false;
-        withSteelCases(analysis.results, analysis.spatial, combined ? &*combined : nullptr, curved(project_.analysis), [&](const auto& cases, const metal::Settings& settings) {
+        withSteelCases(out.to, project_.analysis, analysis.results, analysis.spatial, combined ? &*combined : nullptr, [&](const auto& cases, const metal::Settings& settings) {
             last = metal::designMembers(out.to, cases, settings);
             for (std::size_t g = 0; g < groups.size(); ++g) {
                 const auto* best = metal::lightest(out.to, cases, settings, groups[g], lists[familyOf(groups[g].front())]);
@@ -616,7 +630,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
 const joints::Ends& Document::jointEnds() const {
     if (!jointEnds_) {
         const auto& m = project_.model;
-        jointEnds_ = steelBlocked().empty() ? withSteelCases(results_, spatial_, combined_ ? &*combined_ : nullptr, false, [&](const auto& cases, const metal::Settings&) { return joints::Ends(m, cases); })
+        jointEnds_ = steelBlocked().empty() ? withSteelCases(m, project_.analysis, results_, spatial_, combined_ ? &*combined_ : nullptr, [&](const auto& cases, const metal::Settings&) { return joints::Ends(m, cases); }, false)
                                             : joints::Ends(m, std::vector<concrete::LoadCase<solver::Results>>{});
     }
     return *jointEnds_;
@@ -1713,7 +1727,7 @@ std::map<int, std::array<double, 2>> Document::columnFeet() const {
 
 concrete::Takeoff Document::takeoff() const {
     return concrete::takeoff(project_.model, designs_, columnDesigns(), slabDesigns(), footingDesigns(), stairDesigns(),
-                             project_.purchase.stock, workDesigns(), jointDesigns());
+                             project_.purchase.stock, workDesigns(), jointDesigns(), steelDesigns());
 }
 
 const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff& takeoff) const {

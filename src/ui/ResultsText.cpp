@@ -829,6 +829,20 @@ QString steelReportHtml(const metal::MemberDesign& d) {
         out += row({text(c.name), shown(c, c.demand), shown(c, c.capacity), (c.ratio <= 1 + 1e-6 ? "<span style='color:#288c46'>" : "<b style='color:#c81e1e'>") + (c.ratio > 100 ? QString("> 100 vezes") : places(c.ratio * 100, 0) + "%") + (c.ratio <= 1 + 1e-6 ? "</span>" : "</b>"),
                     c.where.empty() ? QString("—") : text(c.where), c.mode.empty() ? QString("—") : text(c.mode)});
     out += "</table>";
+    if (d.composite) {
+        const auto& c = *d.composite;
+        const auto cm = [](double v) { return places(v * 100, 1) + " cm"; };
+        const auto milli = [](double v) { return places(v * 1000, 1) + " mm"; };
+        out += "<p><b>Viga mista.</b> Laje de " + cm(c.section.hf + c.section.tc) + (c.section.hf > 0 ? ", com nervuras de " + milli(c.section.hf) : QString()) + QString(", fck %1 MPa, com %2 m trabalhando com a viga (%3 e %4 de cada lado).</p>").arg(places(c.section.fck / 1e6, 0), places(c.section.width, 2), places(c.slab.left, 2), places(c.slab.right, 2)) +
+               "<table cellspacing='0'>" + row({"Item", "Valor"}, "th") +
+               row({"Conectores", QString("%1 pinos de %2 × %3 mm%4, a cada %5").arg(c.studs).arg(places(c.stud * 1000, 0), places(c.height * 1000, 0), c.rows > 1 ? QString(", %1 por linha").arg(c.rows) : QString(), cm(c.spacing))}) +
+               row({"Resistência de cada um", places(c.each / 1000, 1) + " kN"}) + row({"Grau de interação (mínimo)", places(c.interaction * 100, 0) + "% (" + places(c.least * 100, 0) + "%)"}) +
+               row({"Momento resistente no meio", places(c.moment.value / 1000, 1) + " kN·m, com " + cm(c.moment.depth) + " de laje comprimida"}) +
+               row({"Armadura de costura na laje", QString(c.hairpin ? "ø%1 c/ %2, %3 grampos de %4, em U em volta dos conectores, com a volta na borda (%5 cm²/m pedidos)" : "ø%1 c/ %2, %3 barras de %4 (%5 cm²/m pedidos)").arg(places(c.bar * 1000, 1), places(c.barSpacing * 100, 0)).arg(c.bars).arg(cm(c.barLength), places(c.sew.steel * 1e4, 2))}) +
+               row({"Flecha: concreto fresco, só o aço", milli(c.wetSag)}) + row({"Flecha: permanente depois da cura, com fluência", milli(c.permanentSag)}) + row({"Flecha: acidental", milli(c.liveSag)}) +
+               row({"Flecha: fluência da acidental que dura", milli(c.creepSag)}) + row({"Contraflecha", milli(c.camber)}) + row({"Flecha total (limite)", milli(c.sag) + " (" + milli(c.limit) + ")"}) +
+               row({"Frequência estimada do piso", places(c.frequency, 1) + " Hz"}) + "</table>";
+    }
     QString steps;
     for (const auto& c : d.checks)
         for (const auto& [label, value] : c.steps) {

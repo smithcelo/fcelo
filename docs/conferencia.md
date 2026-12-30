@@ -183,6 +183,27 @@ https://repositorio.ufu.br/bitstream/123456789/21838/1/CalculoEstruturalProjetoG
 A soma das cargas em cada caso é conferida com a conta à mão, e é a mesma por terças, por vigas ou por longarinas. Nenhum exemplo publicado achado traz as
 reações de um galpão inteiro com todos os dados; os números da soma não têm essa conferência.
 
+## Vigas mistas, NBR 8800 (0.52.0)
+
+Testes `CompositeSection.*` (`tests/unit/composite_test.cpp`). Fontes: [M1] UFMG, viga VS 400 × 32 com laje de 75 mm sobre nervura de 75 mm, C20,
+https://repositorio.ufmg.br/bitstream/1843/RAOA-BDALSU/1/flavio_fonseca___trabalho_final.pdf; [M2] UFMG, vigas soldadas de 350 e 600 mm,
+https://repositorio.ufmg.br/bitstream/1843/RAOA-BDAHEM/1/tp_final_esp_rev0.pdf.
+
+| Grandeza | Fonte | Publicado | SIGMA | Diferença |
+|---|---|---|---|---|
+| Viga de 400 mm: momento com interação completa (kN·m) | M1 | 417,86 | 418,16 | +0,1% |
+| Viga de 400 mm: momento com 50% (kN·m) | M1 | 344,87 | 344,65 | −0,1% |
+| Inércia transformada, rápida e com fluência (cm⁴) | M1 | 43204 e 33581 | 43232 e 33602 | +0,1% |
+| Inércia efetiva a 50%, rápida e com fluência (cm⁴) | M1 | 33727 e 26923 | 33747 e 26937 | +0,1% |
+| Módulo da mesa de baixo: completa, com fluência e a 50% (cm³) | M1 | 962, 890 e 839 | 963, 891 e 840 | +0,1% |
+| Viga de 350 mm: momento, completa e mínima (kN·m) | M2 | 453,49 e 357,0 | 453,49 e 356,11 | 0 e −0,3% |
+| Viga de 600 mm: momento, completa e mínima (kN·m) | M2 | 1148,33 e 1002,99 | 1148,33 e 1001,24 | 0 e −0,2% |
+| Conector de 19 mm: em fôrma (Rp 0,75) e em laje maciça (kN) | M2 | 70,97 e 94,63 | 70,97 e 94,63 | 0% |
+| Grau mínimo de interação, vãos de 8 e 9 m | M2 | 0,50 e 0,53 | 0,496 e 0,525 | arredondamento |
+
+Conferidos só por contas à mão: as cargas de cada fase, as flechas (5ql⁴/384EI) e a armadura de costura (`CompositeBeam.*`). Os exemplos seguem a edição de
+2008.
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

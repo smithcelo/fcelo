@@ -7,12 +7,14 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QFormLayout;
 class QLineEdit;
 class QPushButton;
 class QTableWidget;
 class QTextEdit;
 
 namespace viga::ui {
+class StairView;
 // Barras de aço (NBR 8800): quanto cada uma usa do que resiste, os dados do travamento e o perfil mais leve que atende.
 class SteelDialog : public QDialog {
     Q_OBJECT
@@ -35,6 +37,12 @@ private:
     QComboBox *filter_, *profile_;
     QCheckBox *selected_, *braced_, *centred_, *tie_;
     QLineEdit *lx_, *ly_, *lb_, *net_;
+    // Viga mista.
+    QCheckBox *mixed_, *alongDeck_, *shored_;
+    QLineEdit *deck_, *pitch_, *studs_, *camber_;
+    QComboBox* stud_;
+    QFormLayout* mixedForm_;
+    StairView* view_;
     QTableWidget* table_;
     QTextEdit* report_;
     QLabel *summary_, *status_;

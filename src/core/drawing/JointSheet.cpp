@@ -41,11 +41,16 @@ int jointScale(const joints::JointDesign& d) {
 }
 
 Drawing jointDrawing(const joints::JointDesign& d) {
+    if (!d.errors.empty()) return {};
+    return viewsDrawing(d.views, std::vector<int>(d.views.size(), jointScale(d)));
+}
+
+Drawing viewsDrawing(const std::vector<View>& views, const std::vector<int>& scales) {
     Drawing out;
-    if (!d.errors.empty()) return out;
-    const double zoom = 50.0 / jointScale(d);  // as pranchas são em 1:50
     double x = 0;
-    for (const auto& v : d.views) {
+    for (std::size_t index = 0; index < views.size(); ++index) {
+        const auto& v = views[index];
+        const double zoom = 50.0 / scales[index];  // as pranchas são em 1:50
         Drawing part;
         const auto at = [&](const Spot& p) { return Point{cm(p.x) * zoom, cm(p.y) * zoom}; };
         for (const auto& line : v.lines) {
@@ -79,7 +84,7 @@ Drawing jointDrawing(const joints::JointDesign& d) {
             write(part, {to.x + (right ? mm(0.8) : -mm(0.8)), to.y - mm(0.9)}, l.text, kSmall, right ? Align::Left : Align::Right);
         }
         const Box box = part.bounds();
-        write(part, {box.x0, box.y1 + mm(4)}, v.title + " (1:" + std::to_string(jointScale(d)) + ")", kNormal);
+        write(part, {box.x0, box.y1 + mm(4)}, v.title + " (1:" + std::to_string(scales[index]) + ")", kNormal);
         const Box whole = part.bounds();
         out.add(part, {x - whole.x0, -whole.y1});
         x += whole.width() + mm(16);

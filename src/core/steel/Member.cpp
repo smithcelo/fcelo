@@ -101,9 +101,12 @@ struct Line {
     std::vector<double> strong, weak;  // nós que travam contra a flambagem em torno de x e de y
     bool freeStart = false, freeEnd = false;
     bool slab = false;
+    SlabOver over;              // só se a viga é mista
+    std::vector<Stage> stages;  // idem, ao longo da linha
 };
 
-Line lineOf(const StructuralModel& m, const Joints& joints, const std::vector<int>& elements, const std::vector<slabs::Region>& regions, const std::vector<double>& levels) {
+Line lineOf(const StructuralModel& m, const Joints& joints, const std::vector<int>& elements, const std::vector<slabs::Region>& regions, const std::vector<double>& levels,
+            const Stages* stages) {
     Line out;
     out.elements = elements;
     const auto& first = m.elements().at(elements.front());
@@ -171,6 +174,20 @@ Line lineOf(const StructuralModel& m, const Joints& joints, const std::vector<in
                 if (std::abs(levels[k] - p.z) < 1e-3)
                     for (double side : {-0.02, 0.02}) covered = covered || regions[k].contains(p.x - axes.x.y * side, p.y + axes.x.x * side);
             out.slab = out.slab && covered;
+        }
+    }
+    if (first.steel.composite.on) {
+        if (std::abs(axes.x.z) > 1e-6 || axes.y.z < 0.99) out.over.error = "a viga precisa estar deitada e de pé, sem giro";
+        else out.over = slabOver(m, elements, out.length);
+        if (stages && !stages->error.empty()) out.over.error = stages->error;
+        for (std::size_t i = 0; stages && i < elements.size(); ++i) {
+            const auto found = stages->bars.find(elements[i]);
+            if (found == stages->bars.end()) continue;
+            const double size = m.length(elements[i]);
+            auto own = found->second;
+            for (auto& s : own) s.at = out.offset[i] + (out.reversed[i] ? size - s.at : s.at);
+            if (out.reversed[i]) std::reverse(own.begin(), own.end());
+            out.stages.insert(out.stages.end(), own.begin(), own.end());
         }
     }
     return out;
@@ -242,6 +259,42 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     if (closed) cutX.name = "Cortante na largura", cutY.name = "Cortante na altura";
     if (p.family == Family::Angle) cutX.name = "Cortante na aba horizontal", cutY.name = "Cortante na aba vertical";
     std::set<std::string> errors;
+    // Viga mista: os conectores e a resistência saem do maior momento positivo em cada ponto.
+    std::string refused;
+    if (rules.composite.on) {
+        std::map<long, Demand> most;
+        double ends = 0, inside = 0;
+        for (const auto& stations : loads)
+            for (const auto& s : stations) {
+                auto& at = most[std::lround(s.at * 1e4)];
+                at.at = s.at, at.moment = std::max(at.moment, s.f.mx);
+                inside = std::max(inside, std::abs(s.f.mx));
+                if (s.at < 1e-6 || s.at > line.length - 1e-6) ends = std::max(ends, std::abs(s.f.mx));
+            }
+        std::vector<Demand> demands;
+        for (const auto& [key, d] : most) demands.push_back(d);
+        if (!line.over.error.empty()) refused = line.over.error;
+        else if (ends > 0.02 * inside + 1) refused = "a conta vale para viga biapoiada: libere o momento nas duas pontas";
+        else {
+            auto choice = designComposite(p, steel, rules.composite, line.over, line.length, demands, line.stages, settings.stages ? settings.stages->psi2 : 0.3, settings.sagRatio);
+            if (choice.error.empty()) out.composite = std::move(choice.design);
+            else refused = choice.error;
+            for (auto& f : choice.failures) out.failures.push_back(std::move(f));
+        }
+        if (!refused.empty()) out.failures.push_back("Viga mista: " + refused + ". Foi verificada sem a laje.");
+    }
+    std::map<double, Capacity> joined;  // resistência mista em cada ponto
+    const auto withSlab = [&](double at) -> const Capacity& {
+        auto found = joined.find(at);
+        if (found == joined.end()) {
+            const auto r = momentAt(*out.composite, at);
+            Capacity c;
+            c.value = r.value, c.mode = r.elastic ? "viga mista, tensões elásticas" : r.neutral > 0 ? "viga mista, linha neutra no aço" : "viga mista, linha neutra na laje";
+            c.steps = {{"Largura efetiva (m)", out.composite->section.width}, {"Força no concreto (N)", r.force}, {"Altura comprimida da laje (m)", r.depth}, {"Momento só do aço (N·m)", p.zx * steel.fy / kGammaYield}};
+            found = joined.emplace(at, std::move(c)).first;
+        }
+        return found->second;
+    };
     const auto pulled = tension(p, steel, rules.net), weakM = bendingWeak(p, steel), webV = shearStrong(p, steel), flangeV = shearWeak(p, steel);
     const double torque = torsionCapacity(p, steel);
     std::map<std::pair<double, double>, Capacity> pushed;
@@ -333,7 +386,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
                 }
                 take(push, -s.f.n, *axial, where);
             } else if (s.f.n > 1e-6) take(pull, s.f.n, pulled, where);
-            const auto& strongM = capacityAt(s.at, s.f.mx);
+            const auto& strongM = out.composite && s.f.mx > 0 ? withSlab(s.at) : capacityAt(s.at, s.f.mx);
             if (mx > 1e-6) {
                 if (!strongM.error.empty()) errors.insert(strongM.error);
                 take(bendX, mx, strongM, where);
@@ -367,7 +420,30 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         slender.mode = rules.tie ? "recomendação para barras tracionadas" : "limite das barras comprimidas";
         out.checks.push_back(std::move(slender));
     }
+    if (out.composite) {
+        const auto& d = *out.composite;
+        if (d.wetMoment > 0) {
+            // Com a fôrma de aço atravessada, ela já prende a mesa de cima; senão, só os nós.
+            double lb = 0;
+            if (!(rules.composite.deck > 0 && !rules.composite.alongDeck))
+                for (const auto& s : weak) lb = std::max(lb, lbAt((s.from + s.to) / 2));
+            const auto bare = bendingStrong(p, steel, lb, 1);
+            out.composite->wetCapacity = bare.value;
+            out.checks.push_back({"Fase de obra, só o aço", d.wetMoment, bare.value, Check::Unit::Moment, bare.value > 0 ? d.wetMoment / bare.value : 1e9, "1,3 × (peso próprio + 1 kN/m² de obra)", bare.mode, bare.steps});
+        }
+        if (d.limit > 0 && !line.stages.empty()) {
+            out.checks.push_back({"Flecha", std::max(d.sag, 0.0), d.limit, Check::Unit::Length, std::max(d.sag, 0.0) / d.limit, "vão de " + decimal(line.length, 2) + " m", "vão/" + decimal(line.length / d.limit, 0) + ", com a laje, a fluência e a contraflecha", {}});
+            const double wetLimit = steel.fy;
+            out.checks.push_back({"Tensão em serviço na mesa de baixo", d.stress / 1e6, wetLimit / 1e6, Check::Unit::Plain, d.stress / wetLimit, "carga característica (MPa)", "escoamento em serviço", {}});
+        }
+        out.checks.push_back({"Laje, corte ao longo da viga", d.sew.demand, d.sew.most, Check::Unit::Force, d.sew.demand / d.sew.most, "por metro", "esmagamento do concreto", {}});
+        if (p.area > 0 && pull.ratio + push.ratio > 0.05) out.notes.push_back("Viga mista com força normal: a combinação foi feita como na barra de aço, com o momento resistente misto.");
+        out.notes.push_back("Laje com " + decimal(d.section.width, 2) + " m trabalhando com a viga. O momento negativo, se houver, conta só com o aço.");
+        if (d.hairpin) out.notes.push_back("Laje que acaba junto à viga: a costura vai em grampos, em volta dos conectores. Deixe pelo menos " + decimal(6 * d.stud * 1000, 0) + " mm do eixo do conector à borda do concreto.");
+        if (d.frequency > 0 && d.frequency < 4) out.notes.push_back("Frequência do piso de " + decimal(d.frequency, 1) + " Hz, pela flecha: abaixo de 4 Hz, o andar das pessoas pode incomodar. Use viga mais alta.");
+    }
     for (const auto& span : settings.spans) {
+        if (out.composite) break;  // a flecha do cálculo não conta com a laje
         if (rules.tie || std::none_of(span.elements.begin(), span.elements.end(), [&](int id) { return std::find(line.elements.begin(), line.elements.end(), id) != line.elements.end(); }) || !(span.limit > 0)) continue;
         const double moved = span.deflection * stretch;
         const auto found = std::find_if(out.checks.begin(), out.checks.end(), [](const Check& c) { return c.name == "Flecha"; });
@@ -384,7 +460,11 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     for (const auto& check : out.checks) {
         if (check.ratio <= 1 + 1e-6) continue;
         const std::string over = check.name == "Esbeltez L/r" ? decimal(check.demand, 0) + ", acima de " + decimal(check.capacity, 0) : check.name == "Flecha" ? decimal(check.demand * 1000, 1) + " mm, acima de " + decimal(check.capacity * 1000, 1) + " mm" : check.ratio > 100 ? "muito acima do limite" : "usa " + decimal(check.ratio * 100, 0) + "% do que resiste";
-        const char* advice = check.name == "Flecha" ? "Use um perfil mais alto." : check.name == "Esbeltez L/r" || check.name == "Compressão" ? "Trave a barra em mais pontos ou use um perfil mais largo."
+        const char* advice = check.name == "Fase de obra, só o aço" ? "Escore a viga até o concreto curar, trave a mesa de cima durante a obra ou use um perfil maior."
+                             : check.name == "Laje, corte ao longo da viga" ? "Aumente a espessura da laje ou o fck."
+                             : check.name == "Tensão em serviço na mesa de baixo" ? "Escore a viga ou use um perfil maior."
+                             : check.name == "Flecha" && out.composite ? "Peça contraflecha, escore ou use um perfil mais alto."
+                             : check.name == "Flecha" ? "Use um perfil mais alto." : check.name == "Esbeltez L/r" || check.name == "Compressão" ? "Trave a barra em mais pontos ou use um perfil mais largo."
                              : check.mode.find("tombamento") != std::string::npos ? "Trave a mesa comprimida em mais pontos ou use um perfil mais largo."
                              : check.name == "Torção" && !closed ? "Perfil aberto resiste pouco à torção: use tubo ou evite a excentricidade." : "Use um perfil maior.";
         out.failures.push_back(check.name + ": " + over + (check.mode.empty() ? "" : " (" + check.mode + ")") + ". " + advice);
@@ -478,7 +558,7 @@ std::vector<MemberDesign> designMembers(const StructuralModel& m, const std::vec
     const auto ready = prepare(m);
     const auto piles = pilesOf(cases);
     for (const auto& elements : membersOf(m, ready.joints)) {
-        const auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels);
+        const auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
         out.push_back(verify(m, line, m.sections().at(m.elements().at(elements.front()).section), cases, stationsOf<R>(line, cases, piles), settings, 1));
     }
     return out;
@@ -496,7 +576,7 @@ const model::Section* lightest(const StructuralModel& m, const std::vector<concr
     std::vector<Job> jobs;
     const auto piles = pilesOf(cases);
     for (const auto& elements : members) {
-        auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels);
+        auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
         auto loads = stationsOf<R>(line, cases, piles);
         const auto now = profileOf(m.sections().at(m.elements().at(elements.front()).section));
         jobs.push_back({std::move(line), std::move(loads), now ? now->ix : 0});

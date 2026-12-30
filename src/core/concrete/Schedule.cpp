@@ -413,7 +413,7 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& all,
                             const std::map<int, foundations::FootingDesign>& footings,
                             const std::vector<stairs::StairDesign>& stairs, double stock,
-                            const std::vector<works::WorkDesign>& works) {
+                            const std::vector<works::WorkDesign>& works, const std::vector<metal::MemberDesign>& steel) {
     std::vector<Piece> out;
     for (const auto& [id, detail] : m.details()) {
         Piece base;
@@ -435,6 +435,14 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
         if (d.ok())
             for (auto& piece : workPieces(d)) out.push_back(std::move(piece));
     for (auto& piece : out) piece.splices = splicesOf(piece.length, piece.lap, stock);
+    for (const auto& d : steel) {
+        if (!d.ok() || !d.composite || !(d.composite->bars > 0)) continue;
+        const auto& c = *d.composite;
+        Piece piece;
+        piece.owner = Owner::Mixed, piece.id = d.elements.front(), piece.place = d.name, piece.use = BarUse::Sewing;
+        piece.diameter = c.bar, piece.number = 1, piece.quantity = c.bars, piece.length = piece.straight = c.barLength, piece.spacing = c.barSpacing;
+        out.push_back(std::move(piece));
+    }
     return out;
 }
 }

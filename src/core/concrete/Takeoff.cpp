@@ -13,7 +13,8 @@ constexpr double kGravity = 9.81;  // peso específico (N/m³) para massa (kg/m�
 Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& designs,
                 const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
                 const std::map<int, foundations::FootingDesign>& footings, const std::vector<stairs::StairDesign>& stairs,
-                double stock, const std::vector<works::WorkDesign>& works, const std::vector<joints::JointDesign>& connected) {
+                double stock, const std::vector<works::WorkDesign>& works, const std::vector<joints::JointDesign>& connected,
+                const std::vector<metal::MemberDesign>& steel) {
     Takeoff out;
     for (const auto& d : connected) {
         if (!d.ok()) {
@@ -28,6 +29,15 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
             if (at == out.connections.end()) at = out.connections.insert(out.connections.end(), {name, bolt ? "un" : "kg", 0, 0});
             at->quantity += bolt ? p.quantity : p.mass, at->mass += p.mass;
         }
+    }
+    for (const auto& d : steel) {
+        if (!d.composite || !d.ok()) continue;
+        const auto& c = *d.composite;
+        const auto mm = [](double v) { return std::to_string(static_cast<int>(std::lround(v * 1000))); };
+        const std::string name = "Conector pino com cabeça ø" + mm(c.stud) + " × " + mm(c.height) + " mm";
+        auto at = std::find_if(out.connections.begin(), out.connections.end(), [&](const Supply& s) { return s.name == name; });
+        if (at == out.connections.end()) at = out.connections.insert(out.connections.end(), {name, "un", 0, 0});
+        at->quantity += c.studs, at->mass += c.studs * 7850 * std::acos(-1.0) / 4 * c.stud * c.stud * (c.height + 1.5 * 0.010);
     }
     std::stable_sort(out.connections.begin(), out.connections.end(), [](const Supply& a, const Supply& b) { return a.name < b.name; });
     std::map<int, MaterialVolume> volumes;
@@ -199,16 +209,16 @@ Takeoff takeoff(const model::StructuralModel& m, const std::map<int, Design>& de
         if (!d.ok()) out.worksFailing.push_back(d.name);
         else out.workSteelMass += d.steelMass;
     }
-    out.pieces = schedule(m, designs, columns, floors, footings, stairs, stock, works);
-    std::map<std::pair<long, int>, SteelByDiameter> steel;  // décimos de milímetro e categoria
+    out.pieces = schedule(m, designs, columns, floors, footings, stairs, stock, works, steel);
+    std::map<std::pair<long, int>, SteelByDiameter> gauges;  // décimos de milímetro e categoria
     for (const auto& piece : out.pieces) {
-        auto& item = steel[{std::lround(piece.diameter * 1e4), piece.grade}];
+        auto& item = gauges[{std::lround(piece.diameter * 1e4), piece.grade}];
         item.diameter = piece.diameter, item.grade = piece.grade;
         item.length += piece.quantity * (piece.length + piece.splices * piece.lap);
         item.mass += piece.mass();
         out.lapMass += piece.lapMass();
     }
-    for (const auto& [key, item] : steel) {
+    for (const auto& [key, item] : gauges) {
         out.steel.push_back(item);
         out.steelLength += item.length;
         out.steelMass += item.mass;

@@ -36,7 +36,7 @@ std::vector<drawing::Sheet> sheetsOf(const Document& document) {
     data.beams = &document.designs(), data.columns = &document.columnDesigns();
     data.slabs = &document.slabDesigns(), data.footings = &document.footingDesigns();
     data.stairs = &document.stairDesigns();
-    data.works = &document.workDesigns(), data.joints = &document.jointDesigns();
+    data.works = &document.workDesigns(), data.joints = &document.jointDesigns(), data.steel = &document.steelDesigns();
     data.pieces = &takeoff.pieces;
     // As cargas de serviço que chegam às fundações, sem o peso delas.
     const auto feet = document.columnFeet();

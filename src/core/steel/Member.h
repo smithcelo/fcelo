@@ -3,7 +3,11 @@
 #include "core/model/StructuralModel.h"
 #include "core/results/Results.h"
 #include "core/results/Results3d.h"
+#include "core/steel/CompositeBeam.h"
 #include "core/steel/Strength.h"
+
+#include <memory>
+#include <optional>
 
 #include <string>
 #include <vector>
@@ -34,6 +38,7 @@ struct MemberDesign {
     double ratio = 0;                  // a maior delas; a flecha entra
     std::vector<std::string> failures, notes;
     std::string skipped;               // por que não foi verificada
+    std::optional<CompositeDesign> composite;  // trabalhando com a laje
     bool verified() const { return skipped.empty(); }
     bool ok() const { return verified() && failures.empty(); }
 };
@@ -42,6 +47,8 @@ struct MemberDesign {
 struct Settings {
     std::vector<solver::DeflectionWarning> spans;
     bool secondOrder = false;
+    std::shared_ptr<const Stages> stages;  // fases das vigas mistas; nulo se não há
+    double sagRatio = 250;                 // o vão/n do projeto
 };
 
 bool isSteel(const model::StructuralModel& m, model::ElementId element);

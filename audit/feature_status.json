@@ -4571,6 +4571,56 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "VMI-001",
+      "name": "Viga mista de aço e concreto (NBR 8800)",
+      "description": "Momento com interação completa e parcial, conectores, inércia efetiva, fases de obra, flecha e armadura de costura.",
+      "category": "Barras de aço",
+      "introducedIn": "0.52.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VMI-001-01",
+        "T-VMI-001-02",
+        "T-VMI-001-03",
+        "T-VMI-001-04",
+        "T-VMI-001-05",
+        "T-VMI-001-06",
+        "T-VMI-001-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VMI-002",
+      "name": "Janela, prancha, quantitativo e sugestão da viga mista",
+      "description": "Quadro na janela das barras de aço, desenho, prancha VIGAS MISTAS, conectores, costura, memorial e pendências.",
+      "category": "Barras de aço",
+      "introducedIn": "0.52.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VMI-002-01",
+        "T-VMI-002-02",
+        "T-VMI-002-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-041",
+      "name": "Viga mista conferida pelo usuário",
+      "description": "Uso da viga mista num projeto do usuário.",
+      "category": "Validação",
+      "introducedIn": "0.52.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-041-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

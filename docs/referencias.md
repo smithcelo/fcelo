@@ -314,3 +314,18 @@ citam; onde eles divergem, ficou a leitura mais segura. Confira na norma antes d
   fechado (−0,3 ou 0) é critério do programa.
 - Limites de deslocamento: H/300, L/180 nas terças e L/250 nas vigas: manual da Gerdau, Galpões em pórticos com perfis laminados, item 3.3.2. H/400 e Hi/500 em prédios de mais
   andares: NBR 8800:2008, anexo C, citada de memória.
+
+## Vigas mistas (0.52.0)
+
+- Edição em vigor: ABNT NBR 8800:2024. O texto não foi consultado: as expressões são as do anexo O de 2008, como reproduzidas nos trabalhos M1 e M2 de
+  `conferencia.md`. Se a edição de 2024 mudou algum fator, isso não foi visto.
+- Grau mínimo de interação: 1 − E/(578·fy)·(0,75 − 0,03·Le), nunca abaixo de 0,4. Um trabalho da UFPB (35863) imprime 758; só 578 reproduz os valores publicados.
+- Conector: 0,5·Acs·√(fck·Ec)/1,25, com o teto Rg·Rp·Acs·fu/1,25. Nervura atravessada: Rp = 0,60, o caso do pino do lado desfavorável, a favor da segurança.
+- Largura da laje: de cada lado, o menor entre vão/8, metade da distância à viga vizinha e a distância à borda.
+- Fluência: módulo do concreto dividido por 3 nas cargas que duram, e na parte ψ2 da acidental.
+- Interação parcial na flecha: Ief = Ia + √η·(Itr − Ia).
+- Costura: concreto com 0,6·fctk,inf/1,4, teto de 0,2·fck/1,4 e mínimo de 0,2% da espessura ou 1,5 cm²/m. As parcelas da fôrma e da armadura da laje não são
+  descontadas. Ancoragem reta de 44 diâmetros.
+- Critérios do programa: 1 kN/m² na obra, coeficiente 1,3, limite vão/350, e grampo na borda com 6 diâmetros do pino até a face (recomendação do Eurocode 4,
+  citada de memória).
+- Frequência: 0,18·√(g/flecha), com a permanente e um quinto da acidental. É estimativa, não verificação de vibração.

@@ -3,6 +3,7 @@
 #include "core/concrete/Design.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/slabs/SlabDesign.h"
+#include "core/steel/Member.h"
 #include "core/stairs/StairDesign.h"
 #include "core/works/WorkDesign.h"
 
@@ -15,10 +16,10 @@
 // Unidades SI.
 namespace viga::concrete {
 
-enum class Owner { Beam, Column, Slab, Footing, Stair, Work };
+enum class Owner { Beam, Column, Slab, Footing, Stair, Work, Mixed };  // Mixed: armadura de costura da viga mista
 enum class BarUse { Bottom, Top, Skin, Flange, FlangeTie, Stirrup, Tie, Main, Hairpin, Starter, SlabBottomX, SlabBottomY, SlabTop,
                     SlabCorner, SlabDistribution, SlabOpening, SlabTopping, SlabBracing, SlabColumn, SlabIntegrity, SlabTension, FootingX, FootingY, RaftBottom, RaftTop, RaftBottomExtra, RaftTopExtra, CapTie, CapTop, CapMesh, CapSkin, CapStirrup, StairMain, StairCrossing,
-                    StairTop, StairDistribution, Work };
+                    StairTop, StairDistribution, Work, Sewing };
 
 struct Piece {
     Owner owner = Owner::Beam;
@@ -61,7 +62,8 @@ std::vector<Piece> schedule(const model::StructuralModel& m, const std::map<int,
                             const std::map<int, ColumnDesign>& columns, const std::vector<slabs::SlabDesign>& floors,
                             const std::map<int, foundations::FootingDesign>& footings,
                             const std::vector<stairs::StairDesign>& stairs = {}, double stock = kStockLength,
-                            const std::vector<works::WorkDesign>& works = {});
+                            const std::vector<works::WorkDesign>& works = {},
+                            const std::vector<metal::MemberDesign>& steel = {});
 // Emendas de uma barra maior que a comercial (stock, em m).
 int splicesOf(double length, double lap, double stock);
 // Só as de uma escada.
