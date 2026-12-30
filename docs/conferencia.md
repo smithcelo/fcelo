@@ -224,6 +224,11 @@ D1 a D4 estão em `referencias.md`.
 A flambagem por distorção sai de 10% a 32% abaixo da de D1, que separa os modos; a curva completa, com tudo solto, dá menos. Fica do lado seguro. Cortante,
 fator da telha e flecha: só contas à mão (`ColdFormed.*`).
 
+## Perfil Z e suporte de terça (0.55.0)
+
+Sem exemplo publicado com todos os dados. Conferidos com soluções fechadas (empenamento e inércias do Z de chapa fina, até 1%), com o equilíbrio do nó e à mão:
+parafusos, furos, chapa, solda, esmagamento da alma e tombamento do Z (`PurlinJoint.*` e `ColdFormed.Zed*`).
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

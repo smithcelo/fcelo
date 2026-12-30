@@ -6,8 +6,8 @@
 // Ligações de barras de aço. Unidades SI.
 namespace viga::model {
 
-enum class JointKind { Cleats, Tab, EndPlate, Base, Splice, Gusset };
-inline constexpr int kJointKinds = 6;
+enum class JointKind { Cleats, Tab, EndPlate, Base, Splice, Gusset, Purlin };
+inline constexpr int kJointKinds = 7;
 
 // Uma ligação num nó. bar: a barra que chega (a viga, o pilar na base, um dos lados da emenda); no nó de treliça, 0.
 // Cada tipo usa parte dos campos (core/joints/Fields).
@@ -53,6 +53,8 @@ struct Joint {
     bool blockSteel = false;       // a armadura do bloco leva o arrancamento do cone
     double lug = 0;                // barra de cisalhamento: altura abaixo da placa; 0 = sem
     bool anchorShear = false;      // chumbadores também levam o cortante (arruelas soldadas)
+    // Suporte de terça: a terça apoiada direto na mesa da viga; se não, fica suspensa nos parafusos, com a folga offset.
+    bool seat = false;
     bool operator==(const Joint&) const = default;
 };
 std::string jointName(const Joint& j);  // "LG1"

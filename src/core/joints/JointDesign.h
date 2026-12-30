@@ -116,6 +116,9 @@ bool suggestJoint(const model::StructuralModel& m, model::Joint& joint, const En
 // Uma ligação para cada ponta de barra de aço ainda sem ligação, do tipo que combina com as rótulas e engastes do modelo.
 std::vector<model::Joint> proposeJoints(const model::StructuralModel& m);
 
+// Quanto a terça sobe no desenho 3D, da mesa de cima no nó até sentar no suporte; 0 se não tem suporte.
+double purlinLift(const model::StructuralModel& m, int bar);
+
 // Placa de base pelo diagrama retangular (Fisher e Kloiber), numa direção. n > 0 comprime.
 struct Bearing {
     double excentricity = 0, critical = 0, length = 0;  // e, e crítica e comprimento comprimido

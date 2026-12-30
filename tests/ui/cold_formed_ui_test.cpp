@@ -6,6 +6,7 @@
 #include "helpers/Shed.h"
 #include "ui/CalcSummary.h"
 #include "ui/Canvas3D.h"
+#include "ui/JointDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/Pending.h"
 #include "ui/ResultsText.h"
@@ -72,13 +73,28 @@ TEST(ColdFormedUi, ShippedShedWithFoldedPurlins) {
     EXPECT_NEAR(folded, 15 * 5 * 7850 * 9.737e-4, 1) << "15 terças de 5 m com 7,6 kg/m";
     const auto ink = s.w.findChild<CalcSummary*>("calcSummary")->ink();
     EXPECT_GT(ink.green(), ink.red());
-    // A ligação que o programa não calcula aparece uma vez só, sem virar reprovação.
-    int said = 0;
-    for (const auto& item : pendingItems(s.doc())) {
-        EXPECT_NE(item.level, Pending::Level::Fails) << item.problem.toStdString();
-        said += item.problem.contains("Chapa dobrada (15 barras)");
+    // Um suporte por nó de terça: 5 linhas em 4 pórticos. Nada fica pendente.
+    int cleats = 0;
+    for (const auto& d : s.doc().jointDesigns()) {
+        EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? "" : d.failures.front());
+        cleats += d.kind == model::JointKind::Purlin;
     }
-    EXPECT_EQ(said, 1);
+    EXPECT_EQ(cleats, 20);
+    EXPECT_TRUE(pendingItems(s.doc()).empty()) << pendingItems(s.doc()).front().problem.toStdString();
+    // Sem os suportes, um item só diz o que fazer; e criar resolve.
+    {
+        auto m = s.doc().model();
+        for (const auto& [id, j] : s.doc().model().joints())
+            if (j.kind == model::JointKind::Purlin) m.removeJoint(id);
+        s.doc().restore(m);
+        ASSERT_TRUE(s.doc().analyze());
+        const auto todo = pendingItems(s.doc());
+        ASSERT_EQ(todo.size(), 1u);
+        EXPECT_EQ(todo.front().level, Pending::Level::Todo);
+        EXPECT_TRUE(todo.front().problem.contains("sem o suporte calculado"));
+        EXPECT_EQ(s.doc().createJoints({}), 20);
+        EXPECT_TRUE(pendingItems(s.doc()).empty());
+    }
     const auto html = steelReportHtml(*s.doc().steelAt(*purlins.begin()));
     EXPECT_TRUE(html.contains("NBR 14762"));
     EXPECT_TRUE(html.contains("Esforços combinados"));
@@ -287,4 +303,41 @@ TEST(FastView, ColumnsStayOnThePlanWhilePanning) {
     EXPECT_EQ(filled(moving), still);
     shot(&view, "54_planta_arrastando");
     drag(view, QEvent::MouseButtonRelease, {520, 410}, Qt::MiddleButton, Qt::NoButton);
+}
+
+TEST(PurlinJointUi, WindowShowsTheCleatAndTheChoiceOfSeat) {
+    Screen s;
+    ASSERT_TRUE(s.open("exemplo_tercas_dobradas.viga"));
+    ASSERT_TRUE(s.doc().analyze());
+    int id = 0;
+    for (const auto& [key, j] : s.doc().model().joints())
+        if (j.kind == model::JointKind::Purlin && s.doc().model().elementsOf(j.node).size() >= 4) id = key;
+    ASSERT_GT(id, 0);
+    s.doc().select({s.doc().model().joints().at(id).node}, {});
+    s.w.findChild<QAction*>("actionJointsSteel")->trigger();
+    QTest::qWait(20);
+    auto* dialog = s.w.findChild<JointDialog*>();
+    ASSERT_TRUE(dialog);
+    shot(dialog, "55_suporte_de_terca");
+    auto* seat = dialog->findChild<QCheckBox*>("joint_seat");
+    ASSERT_TRUE(seat);
+    EXPECT_FALSE(seat->isChecked());
+    // Terça Z no mesmo galpão: os suportes continuam valendo.
+    auto m = s.doc().model();
+    int zed = 0;
+    for (const auto& item : metal::catalog())
+        if (item.name == "Ze 250 x 85 x 25 x 2,25") ASSERT_FALSE(m.putSection(item, &zed));
+    for (int bar : viga::actions::purlinsOf(m)) ASSERT_FALSE(m.assign({bar}, std::nullopt, zed));
+    s.doc().restore(m);
+    ASSERT_TRUE(s.doc().analyze());
+    for (const auto& d : s.doc().jointDesigns())
+        if (d.kind == model::JointKind::Purlin) EXPECT_TRUE(d.errors.empty()) << d.name;
+    for (int bar : viga::actions::purlinsOf(s.doc().model())) EXPECT_TRUE(s.doc().steelAt(bar)->ok()) << (s.doc().steelAt(bar)->failures.empty() ? "" : s.doc().steelAt(bar)->failures.front());
+    s.w.setSpatialView(true);
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->setDiagrams(0), canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
+    const auto at = s.doc().model().point3d(s.doc().model().joints().at(id).node);
+    canvas->focusOn({{at.x - 0.4, at.y - 0.4, at.z - 0.2}, {at.x + 0.4, at.y + 0.4, at.z + 0.5}});
+    shot(canvas, "55_terca_z_no_suporte");
 }

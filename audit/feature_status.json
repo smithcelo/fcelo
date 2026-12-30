@@ -4766,6 +4766,56 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "CHD-003",
+      "name": "Perfil Z enrijecido",
+      "description": "Z de chapa dobrada: eixos inclinados, flambagem, tombamento, telha e barra solta de lado.",
+      "category": "Barras de aço",
+      "introducedIn": "0.55.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CHD-003-01",
+        "T-CHD-003-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-004",
+      "name": "Suporte de terça",
+      "description": "Terça de chapa dobrada sobre a viga: parafusos em chapa fina, chapa, solda, mesa da viga e esmagamento da alma, com sugestão, desenho e 3D.",
+      "category": "Barras de aço",
+      "introducedIn": "0.55.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-004-01",
+        "T-LIG-004-02",
+        "T-LIG-004-03",
+        "T-LIG-004-04",
+        "T-LIG-004-05",
+        "T-LIG-004-06",
+        "T-LIG-004-07",
+        "T-LIG-004-08"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-044",
+      "name": "Suporte de terça e perfil Z conferidos pelo usuário",
+      "description": "Uso do exemplo do galpão com terças dobradas.",
+      "category": "Validação",
+      "introducedIn": "0.55.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-044-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

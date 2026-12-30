@@ -1,5 +1,6 @@
 #include "ui/Pending.h"
 
+#include "core/sections/Folded.h"
 #include "core/actions/ShedWind.h"
 #include "ui/WrapRows.h"
 
@@ -14,6 +15,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <set>
 #include <cmath>
 
 namespace viga::ui {
@@ -193,19 +195,35 @@ std::vector<Pending> pendingItems(const Document& document) {
     QSet<int> folded;
     const auto foldedBar = [&](int id) {
         const auto joint = m.joints().find(id);
-        if (joint == m.joints().end() || !m.elements().count(joint->second.bar)) return false;
+        if (joint == m.joints().end() || joint->second.kind == model::JointKind::Purlin || !m.elements().count(joint->second.bar)) return false;
         const auto section = m.sections().find(m.elements().at(joint->second.bar).section);
-        return section != m.sections().end() && (section->second.shape == "ue" || section->second.shape == "ud");
+        return section != m.sections().end() && viga::sections::isFolded(section->second.shape);
     };
     for (const auto& d : document.jointDesigns())
         if (foldedBar(d.id)) folded.insert(d.id);
-    QSet<int> thin;
+    // Terças sem suporte calculado, e as outras barras de chapa dobrada, que o programa não sabe ligar.
+    QSet<int> thin, loose;
     for (const auto& d : document.steelDesigns())
-        if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && (section->second.shape == "ue" || section->second.shape == "ud")) thin.insert(d.elements.front());
+        if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && viga::sections::isFolded(section->second.shape))
+            for (int bar : d.elements) thin.insert(bar);
+    if (!thin.isEmpty()) {
+        std::set<int> ready;
+        for (const auto& [id, j] : m.joints())
+            if (j.kind == model::JointKind::Purlin) ready.insert(j.node);
+        for (const auto& j : joints::proposeJoints(m))
+            if (j.kind == model::JointKind::Purlin) ready.insert(j.node), loose.insert(j.bar);
+        for (int bar : QSet<int>(thin))
+            if (const auto& e = m.elements().at(bar); ready.count(e.start) && ready.count(e.end)) thin.remove(bar);
+    }
+    if (!loose.isEmpty())
+        add(Level::Todo, barNames(loose), "Terça de chapa dobrada sem o suporte calculado.",
+            "Ligações metálicas > Criar as que faltam.", Target::Bars, loose);
+    if (!folded.isEmpty())
+        add(Level::Todo, folded.size() == 1 ? QString("1 ligação") : QString("%1 ligações").arg(folded.size()), "Feitas para outro perfil: a barra agora é de chapa dobrada, e esse tipo não serve para ela.",
+            "Apague-as em Ligações metálicas e clique em Criar as que faltam.", Target::Joints, folded);
     if (!thin.isEmpty())
         add(Level::Attention, barNames(thin), QString("Chapa dobrada (%1): a ligação das pontas não é calculada pelo programa.").arg(thin.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(thin.size())),
-            QString("Calcule à parte o suporte e os parafusos na chapa fina, com as tabelas do fabricante.") +
-                (folded.isEmpty() ? QString() : QString(" E apague as %1 ligações que eram do perfil anterior.").arg(folded.size())), Target::Bars, thin);
+            "O programa só calcula o suporte de terça sobre viga de aço. As outras ligações, calcule à parte.", Target::Bars, thin);
     for (const auto& d : document.jointDesigns())
         if (folded.contains(d.id)) continue;
         else for (const auto* list : {&d.errors, &d.failures})

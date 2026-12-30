@@ -80,7 +80,9 @@ pilar, laje como mesa e laje pendurada em viga invertida; vista 3D que só proje
 Chapa dobrada pela NBR 14762 (Ue e U simples): faixas finitas, resistência direta, terça com telha; linha com o resumo do cálculo
 (0.54.0).
 
-Próxima etapa sugerida: ligação das terças de chapa dobrada (parafuso em chapa fina, suporte, esmagamento da alma) e perfil Z (0.55.0). Quando o usuário mandar:
+Suporte de terça com parafusos em chapa fina e esmagamento da alma, e perfil Z enrijecido (0.55.0).
+
+Próxima etapa sugerida: tesouras e treliças de chapa dobrada, com cartola e tubo, e as ligações delas (0.56.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

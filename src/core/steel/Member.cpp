@@ -237,16 +237,20 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     out.name = m.elementNames(line.elements), out.section = section.name, out.sectionId = section.id, out.material = material.name;
     out.slab = line.slab;
     Steel steel = steelOf(material.strengthTension);
-    if (section.shape == "ue" || section.shape == "ud") steel.fu = std::min(steel.fu, 430e6);  // as chapas finas de fy 345 têm fu menor que o laminado
+    if (sections::isFolded(section.shape)) steel.fu = std::min(steel.fu, 430e6);  // as chapas finas de fy 345 têm fu menor que o laminado
     out.fy = steel.fy, out.fu = steel.fu;
     const auto profile = profileOf(section);
     if (!profile) {
         out.skipped = "a seção não é um perfil que o programa verifica (I, H, U, W, tubo, cantoneira ou chapa dobrada): só a tensão é comparada";
         return out;
     }
-    const Profile& p = *profile;
-    out.mass = p.area * kDensity * line.length;
     const Rules rules = bar.steel;
+    // Z sem telha nem laje que o segure: a flexão sai inclinada, e o módulo cai.
+    Profile own = *profile;
+    const bool drifts = own.zed && !rules.sheeted && !line.slab && rules.lb >= 0;
+    if (drifts) own.wx = own.zx = own.wxFree;
+    const Profile& p = own;
+    out.mass = p.area * kDensity * line.length;
     const auto strong = rules.lx > 0 ? std::vector<Segment>{{0, line.length, false}} : segmentsOf(line.strong, line.length);
     const auto weak = segmentsOf(line.weak, line.length);
     const auto lxAt = [&](double at) { return rules.lx > 0 ? rules.lx : segmentAt(strong, at).length() * (segmentAt(strong, at).free ? 2 : 1); };
@@ -277,7 +281,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         std::vector<Demand> demands;
         for (const auto& [key, d] : most) demands.push_back(d);
         if (!line.over.error.empty()) refused = line.over.error;
-        else if (section.shape == "ue" || section.shape == "ud") refused = "a conta não vale para perfil de chapa dobrada";
+        else if (sections::isFolded(section.shape)) refused = "a conta não vale para perfil de chapa dobrada";
         else if (ends > 0.02 * inside + 1) refused = "a conta vale para viga biapoiada: libere o momento nas duas pontas";
         else {
             auto choice = designComposite(p, steel, rules.composite, line.over, line.length, demands, line.stages, settings.stages ? settings.stages->psi2 : 0.3, settings.sagRatio);
@@ -373,7 +377,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
             if (rules.tie) {
                 // As duas diagonais dividiram a força no cálculo; com a comprimida fora, a outra leva tudo.
                 take(pull, 2 * std::abs(s.f.n), pulled, where);
-                worstSlender = std::max({worstSlender, lx / p.rx(), ly / (p.family == Family::Angle ? std::sqrt(p.imin / p.area) : p.ry())});
+                worstSlender = std::max({worstSlender, lx / p.rx(), ly / (p.family == Family::Angle || p.zed ? std::sqrt(p.imin / p.area) : p.ry())});
                 continue;
             }
             double mx = std::abs(s.f.mx), my = std::abs(s.f.my);
@@ -384,11 +388,11 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
                 axial = &found->second;
                 if (!axial->error.empty()) errors.insert(axial->error);
                 if (-s.f.n > 0.001 * p.area * steel.fy) {
-                    const double r = p.family == Family::Angle ? std::sqrt(p.imin / p.area) : p.ry();
+                    const double r = p.family == Family::Angle || p.zed ? std::sqrt(p.imin / p.area) : p.ry();
                     worstSlender = std::max({worstSlender, lx / p.rx(), ly / r});
                 }
                 if (!settings.secondOrder && (mx > 0 || my > 0)) {
-                    const double pi = std::acos(-1.0), nx = pi * pi * kModulus * p.ix / (lx * lx), ny = pi * pi * kModulus * p.iy / (ly * ly);
+                    const double pi = std::acos(-1.0), nx = pi * pi * kModulus * p.ix / (lx * lx), ny = pi * pi * kModulus * (p.zed ? p.imin : p.iy) / (ly * ly);
                     const auto grow = [&](double cm, double critical) { return -s.f.n >= critical ? 1e3 : std::max(1.0, cm / (1 + s.f.n / critical)); };
                     // Só vale a pena olhar o diagrama quando o fator passaria de 1.
                     if (mx > 0 && -s.f.n > 0.002 * nx) {
@@ -463,7 +467,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         if (d.frequency > 0 && d.frequency < 4) out.notes.push_back("Frequência do piso de " + decimal(d.frequency, 1) + " Hz, pela flecha: abaixo de 4 Hz, o andar das pessoas pode incomodar. Use viga mais alta.");
     }
     // A chapa fina que ondula em serviço perde rigidez; com o momento de cálculo, a favor da segurança.
-    const double softer = folded ? cold::stiffnessShare(p, peak) : 1;
+    double softer = folded ? cold::stiffnessShare(p, peak) : 1;
+    if (drifts) softer *= 1 - p.ixy * p.ixy / (p.ix * p.iy);
     for (const auto& span : settings.spans) {
         if (out.composite) break;  // a flecha do cálculo não conta com a laje
         if (rules.tie || std::none_of(span.elements.begin(), span.elements.end(), [&](int id) { return std::find(line.elements.begin(), line.elements.end(), id) != line.elements.end(); }) || !(span.limit > 0)) continue;
@@ -495,12 +500,13 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     if (amplified > 1.001 && amplified < 900) out.notes.push_back("Momentos multiplicados por até " + decimal(amplified, 2) + " pelo efeito da normal na barra curvada (B1), porque a análise é linear.");
     if (p.family == Family::Channel && bendX.capacity > 0) out.notes.push_back("Perfil U: a conta supõe que a carga não o torce, por estar presa à laje, às telhas ou passar pelo centro de cisalhamento.");
     if (folded) {
-        if (bendX.capacity > 0) out.notes.push_back("Chapa dobrada (NBR 14762, resistência direta): a conta supõe a barra presa pela alma nos apoios (suporte parafusado) e a carga sem torcê-la, por passar pela telha ou pelo centro de cisalhamento. Sentada direto na mesa, falta verificar o esmagamento da alma.");
+        if (bendX.capacity > 0) out.notes.push_back("Chapa dobrada (NBR 14762, resistência direta): a conta supõe a barra presa pela alma nos apoios (suporte parafusado) e a carga sem torcê-la, por passar pela telha ou pelo centro de cisalhamento. Sentada direto na mesa da viga, marque isso no suporte de terça (Ligações): ele verifica o esmagamento da alma.");
         if (rules.sheeted) {
             if (lifted.error.empty()) out.notes.push_back("Telha aparafusada na mesa de cima: vale para telha de aço presa com parafusos até 30 cm um do outro, em terça sem linha de corrente. Com linhas de corrente, vale o tombamento entre elas, se for melhor.");
             else out.notes.push_back("No vento para cima, a telha não foi contada: " + lifted.error + ". Valeu o tombamento entre os pontos travados.");
         }
-        if (softer < 0.999) out.notes.push_back("Flecha com " + decimal(softer * 100, 0) + "% da inércia, porque a chapa fina ondula.");
+        if (p.zed) out.notes.push_back(drifts ? "Perfil Z sem telha nem laje que o segure de lado: ele flexiona inclinado, e a conta usa o módulo menor (" + decimal(100 * p.wxFree / profile->wx, 0) + "% do cheio). Se a telha for aparafusada, marque a caixa da terça." : "Perfil Z: a conta supõe que a telha ou a laje não deixa a barra andar de lado.");
+        if (softer < 0.999) out.notes.push_back("Flecha com " + decimal(softer * 100, 0) + "% da inércia" + (drifts ? ", porque o Z livre flexiona inclinado." : ", porque a chapa fina ondula."));
     }
     if (rules.sheeted && !folded) out.notes.push_back("Telha aparafusada: só trava a mesa de cima. No vento para cima, vale o tombamento entre os pontos travados.");
     if (rules.tie) out.notes.push_back("Contravento em X que só trabalha à tração: a força é o dobro da calculada, porque a diagonal comprimida não conta. Os deslocamentos da estrutura foram calculados com as duas.");

@@ -8,20 +8,32 @@ namespace viga::sections {
 namespace {
 using Point = std::array<double, 2>;
 
-// Os vértices da linha a uma distância off da face de fora, com os cantos em arco de raio round.
-std::vector<Point> path(const Folded& f, double off, double round, int arc) {
-    const double top = f.h / 2 - off, right = f.b - off, tip = f.h / 2 - f.lip;
-    std::vector<Point> corners;
-    if (f.lip > 0) corners.push_back({right, -tip});
-    else corners.push_back({f.b, -top});
-    if (f.lip > 0) corners.push_back({right, -top});
-    corners.push_back({off, -top}), corners.push_back({off, top});
-    if (f.lip > 0) corners.push_back({right, top}), corners.push_back({right, tip});
-    else corners.push_back({f.b, top});
-    std::vector<Point> out{corners.front()};
+// Os vértices de uma linha paralela às faces, a off da face de fora da alma, com os cantos em arco. No Z, essa face é a
+// de fora das dobras de baixo e a de dentro das de cima.
+std::vector<Point> path(const Folded& f, double off, int arc) {
+    struct Corner {
+        Point at;
+        double round = 0;
+    };
+    const double top = f.h / 2, right = f.b - off, tip = f.h / 2 - f.lip, outer = f.radius() + f.t - off, inner = f.radius() + off;
+    std::vector<Corner> corners;
+    if (f.lip > 0) corners.push_back({{right, -tip}}), corners.push_back({{right, -top + off}, outer});
+    else corners.push_back({{f.b, -top + off}});
+    corners.push_back({{off, -top + off}, outer});
+    if (f.zed) {
+        const double level = top - f.t + off, left = f.t - f.b + f.t - off;
+        corners.push_back({{off, level}, inner});
+        if (f.lip > 0) corners.push_back({{left, level}, inner}), corners.push_back({{left, tip}});
+        else corners.push_back({{f.t - f.b, level}});
+    } else {
+        corners.push_back({{off, top - off}, outer});
+        if (f.lip > 0) corners.push_back({{right, top - off}, outer}), corners.push_back({{right, tip}});
+        else corners.push_back({{f.b, top - off}});
+    }
+    std::vector<Point> out{corners.front().at};
     for (std::size_t i = 1; i + 1 < corners.size(); ++i) {
-        const Point &a = corners[i - 1], &c = corners[i], &b = corners[i + 1];
-        const double la = std::hypot(a[0] - c[0], a[1] - c[1]), lb = std::hypot(b[0] - c[0], b[1] - c[1]);
+        const Point &a = corners[i - 1].at, &c = corners[i].at, &b = corners[i + 1].at;
+        const double round = corners[i].round, la = std::hypot(a[0] - c[0], a[1] - c[1]), lb = std::hypot(b[0] - c[0], b[1] - c[1]);
         const Point u{(a[0] - c[0]) / la, (a[1] - c[1]) / la}, v{(b[0] - c[0]) / lb, (b[1] - c[1]) / lb};
         const Point middle{c[0] + (u[0] + v[0]) * round, c[1] + (u[1] + v[1]) * round};
         for (int k = 0; k <= arc; ++k) {
@@ -29,14 +41,16 @@ std::vector<Point> path(const Folded& f, double off, double round, int arc) {
             out.push_back({middle[0] - v[0] * round * std::cos(turn) - u[0] * round * std::sin(turn), middle[1] - v[1] * round * std::cos(turn) - u[1] * round * std::sin(turn)});
         }
     }
-    out.push_back(corners.back());
+    out.push_back(corners.back().at);
     return out;
 }
 }
 
 Folded foldedOf(const std::string& shape, const std::vector<double>& d) {
-    return shape == "ue" ? Folded{d[0], d[1], d[2], d[3]} : Folded{d[0], d[1], 0, d[2]};
+    return shape == "ud" ? Folded{d[0], d[1], 0, d[2]} : Folded{d[0], d[1], d[2], d[3], shape == "ze"};
 }
+
+bool isFolded(const std::string& shape) { return shape == "ue" || shape == "ud" || shape == "ze"; }
 
 bool possible(const Folded& f, const char** problem) {
     const char* why = nullptr;
@@ -49,10 +63,10 @@ bool possible(const Folded& f, const char** problem) {
     return !why;
 }
 
-std::vector<Point> middleLine(const Folded& f, int arc) { return path(f, f.t / 2, f.radius() + f.t / 2, arc); }
+std::vector<Point> middleLine(const Folded& f, int arc) { return path(f, f.t / 2, arc); }
 
 std::vector<Point> outline(const Folded& f, int arc) {
-    auto out = path(f, 0, f.radius() + f.t, arc), inner = path(f, f.t, f.radius(), arc);
+    auto out = path(f, 0, arc), inner = path(f, f.t, arc);
     out.insert(out.end(), inner.rbegin(), inner.rend());
     return out;
 }
@@ -85,6 +99,7 @@ FoldedProperties propertiesOf(const Folded& f) {
         const double dx = line[i][0] - line[i - 1][0], dy = line[i][1] - line[i - 1][1], l = std::hypot(dx, dy);
         out.ix += l * t * t * t / 12 * (dx / l) * (dx / l), out.iy += l * t * t * t / 12 * (dy / l) * (dy / l);
     }
+    out.ixy = integral([](const Point& q, std::size_t, double) { return q[0] * q[1]; });
     // Coordenada setorial com o polo em (px, 0), a partir do centro de gravidade.
     const auto sectorial = [&](double px) {
         std::vector<double> w(line.size(), 0);
@@ -98,13 +113,23 @@ FoldedProperties propertiesOf(const Folded& f) {
     };
     const auto about = sectorial(0);
     const double coupling = integral([&](const Point& q, std::size_t i, double s) { return q[1] * (about[i - 1] + (about[i] - about[i - 1]) * s); });
-    const double at = coupling / out.ix;  // posição do centro de cisalhamento
-    out.shear = std::abs(at);
-    const double sc = -out.shear;         // sempre para o lado da alma
+    // Posição do centro de cisalhamento, sempre para o lado da alma; no Z, coincide com o de gravidade.
+    out.shear = f.zed ? 0 : std::abs(coupling / out.ix);
+    const double sc = -out.shear;
     const auto w = sectorial(sc);
     out.cw = integral([&](const Point&, std::size_t i, double s) { const double v = w[i - 1] + (w[i] - w[i - 1]) * s; return v * v; });
     out.skew = integral([](const Point& q, std::size_t, double) { return q[0] * (q[0] * q[0] + q[1] * q[1]); }) / (2 * out.iy) - sc;
-    out.wx = out.ix / (f.h / 2), out.wyWeb = out.iy / out.centre, out.wyLip = out.iy / (f.b - out.centre);
+    out.least = (out.ix + out.iy) / 2 - std::hypot((out.ix - out.iy) / 2, out.ixy);
+    out.wx = out.wxFree = out.ix / (f.h / 2);
+    if (f.zed) {
+        out.skew = 0;
+        out.wyWeb = out.wyLip = out.iy / (f.b - f.t / 2);
+        double worst = 0;  // tensão para o momento unitário, com os dois eixos juntos
+        for (const auto& q : outline(f, 8)) worst = std::max(worst, std::abs(out.iy * q[1] - out.ixy * (q[0] - out.centre)));
+        out.wxFree = std::min(out.wx, (out.ix * out.iy - out.ixy * out.ixy) / worst);
+        return out;
+    }
+    out.wyWeb = out.iy / out.centre, out.wyLip = out.iy / (f.b - out.centre);
     return out;
 }
 }

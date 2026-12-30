@@ -364,3 +364,25 @@ Critérios do programa:
 - fu de no máximo 430 MPa no aço de fy 345, como nas chapas finas.
 - Limites de esbeltez das paredes (h/t 200 e b/t 60): de memória, da tabela 4 da norma.
 - Vento para cima com telha: o maior entre o fator R e o tombamento do perfil sozinho; os dois são caminhos da norma.
+
+## Perfil Z e suporte de terça (0.55.0)
+
+O texto da NBR 14762:2010 não foi consultado.
+
+- P1: tese da UFOP sobre a confiabilidade da NBR 14762, <https://www.repositorio.ufop.br/server/api/core/bitstreams/c08b237c-15a6-4543-8cdc-49d09087bf55/content>:
+  rasgamento (t e fu, γ 1,45), esmagamento do furo (0,183 t + 1,53, γ 1,55), Ct de U preso só pela alma (1 − 1,2 x/L, de 0,4 a 0,9) e de furos numa seção só (2,5 d/g),
+  e o esmagamento da alma do anexo D (coeficientes por tipo de apoio, γ 1,35).
+- P2: Ficanha, Unioeste, 2020, <https://tede.unioeste.br/bitstream/tede/5243/5/Daniele%20C.%20Ficanha.pdf>: seção líquida com γ 1,65 e distâncias livres: 2 d entre furos e
+  1 d até a borda. Os γ de 1,35 que ela usa no rasgamento e no esmagamento do furo não foram adotados: valem os de P1, mais seguros.
+- P3: relatório RP02-2 do CFSD, <https://buildusingsteel.org/wp-content/uploads/2020/12/CFSD-Report-RP02-2.pdf>: esmagamento junto com momento, 0,91 P/Pn + M/Mn até 1,33 φ, com φ = 0,90 e
+  valores nominais. A tabela é a mesma de P1, salvo o primeiro coeficiente.
+- P4: Baságlia, EESC-USP, 2004, <https://producaocientifica.eesc.usp.br/producao/2004ME_CilmarDonizetiBasaglia.pdf>: fator R do Z: 0,50 biapoiado e 0,70 contínuo.
+
+Critérios do programa:
+
+- Z: tombamento com metade de r0 √(Ney Nez), de memória, conferido só à mão. Compressão com os dois eixos amarrados pelo produto de inércia; a torção vai separada.
+- Z solto: módulo da flexão inclinada (Iy y − Ixy x) e flecha com Ix − Ixy²/Iy. A análise da estrutura não conhece o produto de inércia.
+- Suporte: a força da terça é a do nó da análise, levada aos eixos da viga. Os parafusos e a chapa recebem os dois o momento da excentricidade até o eixo da viga,
+  a favor da segurança. A chapa é um balanço da mesa até o centro dos parafusos, com flexão plástica nos dois eixos somadas.
+- Solda: só no que fica sobre a mesa da viga. Mesa no arrancamento: 6,25 tf² fy / 1,10.
+- Esmagamento da alma: coeficientes da mesa solta do apoio (a terça é presa pela alma). Apoio de meia mesa da viga na ponta e da mesa inteira na contínua.

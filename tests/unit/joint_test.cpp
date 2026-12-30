@@ -1,5 +1,6 @@
 // Ligações metálicas: peças contra exemplos publicados, ligações do modelo e sugestões.
 #include "core/combinations/Combinations.h"
+#include "core/steel/Catalog.h"
 #include "core/joints/Fields.h"
 #include "core/joints/JointDesign.h"
 #include "core/materials/Presets.h"
@@ -481,13 +482,20 @@ TEST(JointStress, RandomMeasuresNeverBreakTheRules) {
         return low + (high - low) * (seed >> 8) / 16777216.0;
     };
     viga::tests::Shed shed;
-    const auto m = shed.build().model;
+    auto m = shed.build().model;
+    // As terças do meio, de chapa dobrada: uma água em U e a outra em Z.
+    int lipped = 0, zed = 0;
+    for (const auto& item : metal::catalog())
+        if (item.name == "Ue 200 x 75 x 20 x 2,65") EXPECT_FALSE(m.putSection(item, &lipped));
+        else if (item.name == "Ze 200 x 75 x 20 x 2,65") EXPECT_FALSE(m.putSection(item, &zed));
+    for (int id : shed.roof)
+        if (const double x = m.point3d(m.elements().at(id).start).x; x > 0.1 && x < shed.span - 0.1) EXPECT_FALSE(m.assign({id}, std::nullopt, x < shed.span / 2 ? lipped : zed));
     const auto r = solver::analyze(m, {});
     ASSERT_TRUE(r.spatial);
     const auto endsBy = [&](double factor) { return Ends(m, std::vector<concrete::LoadCase<solver::Results3d>>{{&*r.spatial, factor, "C1"}}); };
     const auto one = endsBy(1.4), two = endsBy(2.8);
     auto base = proposeJoints(m);
-    ASSERT_EQ(base.size(), 70u);
+    ASSERT_EQ(base.size(), 60u) << "um suporte por nó no lugar de duas ligações";
     // Mais os dois tipos que o galpão não propõe.
     for (int i = 0; i < 20; ++i) {
         for (const auto& j : base)

@@ -57,6 +57,12 @@ double minimumEdge(double d) {
 namespace {
 double strengthOf(const BoltGrade& g, double d) { return g.fu == 825e6 && d > 0.0256 ? 725e6 : g.fu; }
 }
+double thinBearing(double t, double fu, double d, double clear) {
+    if (t > 0.00475 + 1e-9) return bearing(t, fu, d, clear);
+    return std::max(0.0, std::min((0.183 * t * 1000 + 1.53) * d * t * fu / 1.55, t * clear * fu / 1.45));
+}
+double thinRupture(double net, double ct, double fu) { return ct * net * fu / 1.65; }
+
 double boltShear(const BoltGrade& g, double d) { return 0.4 * area(d) * strengthOf(g, d) / kGammaRupture; }
 double boltTension(const BoltGrade& g, double d) { return 0.75 * area(d) * strengthOf(g, d) / kGammaRupture; }
 double bearing(double t, double fu, double d, double clear) { return std::min(1.2 * std::max(clear, 0.0), 2.4 * d) * t * fu / kGammaRupture; }

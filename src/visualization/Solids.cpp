@@ -136,7 +136,7 @@ Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
         if (shape != "u")
             for (const Point p : {Point{-b, -h + tf}, Point{left, -h + tf}, Point{left, h - tf}, Point{-b, h - tf}}) loop.push_back(p);
         out.loops = {loop};
-    } else if (shape == "ue" || shape == "ud") {
+    } else if (sections::isFolded(shape)) {
         // Uma volta só pela chapa, com as dobras em arco; as partes vão de trecho em trecho.
         const auto loop = sections::outline(sections::foldedOf(shape, d), 3);
         std::vector<Point> all;
@@ -197,7 +197,7 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
         double top = 0;
         for (const auto& loop : shape.loops)
             for (const Point& p : loop) top = std::max(top, axes.z.z * p.first + axes.y.z * p.second);
-        const double drop = concrete::beamDrop(m, id);
+        const double drop = concrete::beamDrop(m, id) - (sections::isFolded(m.sections().at(e.section).shape) ? joints::purlinLift(m, id) : 0);
         a.z -= top + drop, b.z -= top + drop;
     } else {
         a = a + shiftOf(m, id), b = b + shiftOf(m, id);

@@ -20,32 +20,32 @@ struct Entry {
     works::Field field;
 };
 constexpr unsigned of(JointKind k) { return 1u << static_cast<unsigned>(k); }
-constexpr unsigned kC = of(JointKind::Cleats), kT = of(JointKind::Tab), kE = of(JointKind::EndPlate), kB = of(JointKind::Base), kS = of(JointKind::Splice), kG = of(JointKind::Gusset);
+constexpr unsigned kC = of(JointKind::Cleats), kT = of(JointKind::Tab), kE = of(JointKind::EndPlate), kB = of(JointKind::Base), kS = of(JointKind::Splice), kG = of(JointKind::Gusset), kP = of(JointKind::Purlin), kAll = (1u << model::kJointKinds) - 1;
 
 std::vector<Entry> entries(model::Joint& j) {
     const auto kind = j.kind;
-    const bool splice = kind == JointKind::Splice, gusset = kind == JointKind::Gusset, base = kind == JointKind::Base, end = kind == JointKind::EndPlate;
-    const std::string plate = kind == JointKind::Cleats ? "Espessura da cantoneira" : base ? "Espessura da placa" : splice ? "Espessura da chapa da mesa" : gusset ? "Espessura do gusset" : "Espessura da chapa";
+    const bool splice = kind == JointKind::Splice, gusset = kind == JointKind::Gusset, base = kind == JointKind::Base, end = kind == JointKind::EndPlate, purlin = kind == JointKind::Purlin;
+    const std::string plate = kind == JointKind::Cleats ? "Espessura da cantoneira" : base ? "Espessura da placa" : splice ? "Espessura da chapa da mesa" : gusset ? "Espessura do gusset" : purlin ? "Espessura do suporte" : "Espessura da chapa";
     return {
-        {kC | kT | kE | kS | kG, {"grade", &j.grade, kBolts, "Tipo", "", 1, 0, names(boltGrades()), "Resistência com a rosca no plano de corte."}},
-        {kC | kT | kE | kS | kG, {"size", &j.size, kBolts, "Diâmetro", "", 1, 0, names(boltSizes()), "Furo padrão, 1,5 mm maior."}},
-        {kC | kT | kS | kG, {"rows", &j.rows, kBolts, splice ? "Fileiras na mesa, de cada lado" : gusset ? "Mínimo por barra" : "Fileiras na altura", "", 1, 0, {}, gusset ? "Cada barra leva os parafusos que o esforço dela pede, e pelo menos estes." : ""}},
-        {kC | kT, {"columns", &j.columns, kBolts, "Colunas", "", 1, 0, {}, "1 ou 2."}},
+        {kC | kT | kE | kS | kG | kP, {"grade", &j.grade, kBolts, "Tipo", "", 1, 0, names(boltGrades()), "Resistência com a rosca no plano de corte."}},
+        {kC | kT | kE | kS | kG | kP, {"size", &j.size, kBolts, "Diâmetro", "", 1, 0, names(boltSizes()), "Furo padrão, 1,5 mm maior."}},
+        {kC | kT | kS | kG | kP, {"rows", &j.rows, kBolts, splice ? "Fileiras na mesa, de cada lado" : gusset ? "Mínimo por barra" : "Fileiras na altura", "", 1, 0, {}, gusset ? "Cada barra leva os parafusos que o esforço dela pede, e pelo menos estes." : ""}},
+        {kC | kT | kP, {"columns", &j.columns, kBolts, purlin ? "Colunas por terça" : "Colunas", "", 1, 0, {}, "1 ou 2."}},
         {kE, {"extended", &j.extended, kBolts, "Chapa passa das mesas, com parafusos dos dois lados delas", "", 1, 0, {}, "Desmarcado: a chapa acaba na altura da viga e só há parafusos por dentro das mesas."}},
         {kE, {"middle", &j.middle, kBolts, "Fileiras no meio da alma", "", 1, 0, {}, "Só para o cortante."}},
         {kS, {"webRows", &j.webRows, kBolts, "Fileiras na alma", "", 1, 0, {}, ""}},
-        {kC | kT | kS | kG, {"pitch", &j.pitch, kBolts, "Entre parafusos", "mm", 1000, 1, {}, "Pelo menos 2,7 diâmetros; o usual é 3."}},
+        {kC | kT | kS | kG | kP, {"pitch", &j.pitch, kBolts, "Entre parafusos", "mm", 1000, 1, {}, purlin ? "Pelo menos dois diâmetros de chapa livre entre os furos." : "Pelo menos 2,7 diâmetros; o usual é 3."}},
         {kE | kS, {"gauge", &j.gauge, kBolts, "Entre as duas colunas, através da alma", "mm", 1000, 1, {}, ""}},
         {kE, {"offset", &j.offset, kBolts, "Do parafuso à face da mesa", "mm", 1000, 1, {}, "Perto alivia a chapa; precisa caber a chave."}},
-        {kC | kT | kE | kS | kG, {"edge", &j.edge, kBolts, "Do parafuso à borda", "mm", 1000, 1, {}, ""}},
-        {63u, {"steel", &j.steel, kPlates, "Aço das chapas", "", 1, 0, names(plateSteels()), ""}},
-        {63u, {"plate", &j.plate, kPlates, plate, "mm", 1000, 1, {}, ""}},
+        {kC | kT | kE | kS | kG | kP, {"edge", &j.edge, kBolts, "Do parafuso à borda", "mm", 1000, 1, {}, purlin ? "Até a ponta da terça e até a borda do suporte." : ""}},
+        {kAll, {"steel", &j.steel, kPlates, "Aço das chapas", "", 1, 0, names(plateSteels()), ""}},
+        {kAll, {"plate", &j.plate, kPlates, plate, "mm", 1000, 1, {}, ""}},
         {kC, {"leg", &j.leg, kPlates, "Aba da cantoneira", "mm", 1000, 1, {}, "Abas iguais."}},
-        {kE | kB | kS | kG, {"width", &j.width, kPlates, base ? "Placa, na largura do perfil" : gusset ? "Comprimento soldado, pelo menos" : "Largura da chapa", "mm", 1000, 1, {}, gusset ? "0 = o que o desenho da chapa pede." : "0 = o programa ajusta ao perfil e aos parafusos."}},
+        {kE | kB | kS | kG | kP, {"width", &j.width, kPlates, purlin ? "Largura do suporte, ao longo da terça" : base ? "Placa, na largura do perfil" : gusset ? "Comprimento soldado, pelo menos" : "Largura da chapa", "mm", 1000, 1, {}, gusset ? "0 = o que o desenho da chapa pede." : "0 = o programa ajusta ao perfil e aos parafusos."}},
         {kB, {"height", &j.height, kPlates, "Placa, na altura do perfil", "mm", 1000, 1, {}, "0 = o programa ajusta ao perfil e aos chumbadores."}},
         {kS, {"webPlate", &j.webPlate, kPlates, "Espessura das chapas da alma", "mm", 1000, 1, {}, "Uma de cada lado."}},
-        {kT | kE | kB | kG, {"electrode", &j.electrode, kWelds, "Eletrodo", "", 1, 0, {"E60 (415 MPa)", "E70 (485 MPa)"}, ""}},
-        {kT | kE | kB | kG, {"weld", &j.weld, kWelds, end || base ? "Filete das mesas, perna" : "Filete, perna", "mm", 1000, 1, {}, "Dos dois lados da chapa."}},
+        {kT | kE | kB | kG | kP, {"electrode", &j.electrode, kWelds, "Eletrodo", "", 1, 0, {"E60 (415 MPa)", "E70 (485 MPa)"}, ""}},
+        {kT | kE | kB | kG | kP, {"weld", &j.weld, kWelds, end || base ? "Filete das mesas, perna" : "Filete, perna", "mm", 1000, 1, {}, "Dos dois lados da chapa."}},
         {kE | kB, {"webWeld", &j.webWeld, kWelds, "Filete da alma, perna", "mm", 1000, 1, {}, ""}},
         {kE, {"groove", &j.groove, kWelds, "Mesas com penetração total", "", 1, 0, {}, "No lugar do filete. É a saída para mesas grossas."}},
         {kE, {"stiffener", &j.stiffener, kColumn, "Enrijecedor na altura das mesas", "mm", 1000, 1, {}, "Espessura; dois por mesa da viga. 0 = sem."}},
@@ -64,6 +64,8 @@ std::vector<Entry> entries(model::Joint& j) {
         {kB, {"blockSteel", &j.blockSteel, kBlock, "A armadura do bloco leva o arrancamento", "", 1, 0, {}, "Dispensa o cone de concreto; o programa diz quanto aço é preciso."}},
         {kB, {"lug", &j.lug, kBlock, "Barra de cisalhamento, altura", "mm", 1000, 0, {}, "Chapa soldada por baixo da placa, que entra no bloco. 0 = sem."}},
         {kB, {"anchorShear", &j.anchorShear, kBlock, "Chumbadores levam a força horizontal", "", 1, 0, {}, "Pede arruelas soldadas na placa."}},
+        {kP, {"seat", &j.seat, kPlates, "Terça sentada na mesa da viga", "", 1, 0, {}, "A carga para baixo passa direto para a viga, e a alma da terça é verificada ao esmagamento. Desmarcado: a terça fica suspensa nos parafusos."}},
+        {kP, {"offset", &j.offset, kPlates, "Folga entre a terça e a viga", "mm", 1000, 1, {}, "Só com a terça suspensa. O usual é 10 mm."}},
         {kC | kT | kE | kS, {"minimum", &j.minimum, kForce, "Força de cálculo de pelo menos 45 kN", "", 1, 0, {}, "Mínimo da norma para ligações, menos em terças, travessas e tirantes."}},
     };
 }

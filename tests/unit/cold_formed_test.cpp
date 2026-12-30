@@ -23,9 +23,9 @@ using sections::Folded;
 namespace {
 constexpr double kPi = std::numbers::pi;
 Folded millimetres(double h, double b, double lip, double t) { return {h / 1000, b / 1000, lip / 1000, t / 1000}; }
-Profile profile(double h, double b, double lip, double t) {
+Profile profile(double h, double b, double lip, double t, bool zed = false) {
     model::Section s;
-    s.shape = lip > 0 ? "ue" : "ud";
+    s.shape = zed ? "ze" : lip > 0 ? "ue" : "ud";
     s.dimensions = lip > 0 ? std::vector<double>{h / 1000, b / 1000, lip / 1000, t / 1000} : std::vector<double>{h / 1000, b / 1000, t / 1000};
     const auto p = profileOf(s);
     EXPECT_TRUE(p);
@@ -148,7 +148,7 @@ TEST(ColdFormed, ColumnAndBeamMatchThePublishedExample) {
 TEST(ColdFormed, ResistancesAreContinuousAndMonotonic) {
     const Steel s{250e6, 400e6};
     for (const auto& section : catalog()) {
-        if (section.shape != "ue" && section.shape != "ud") continue;
+        if (!sections::isFolded(section.shape)) continue;
         const auto p = profileOf(section);
         ASSERT_TRUE(p) << section.name;
         double push = 1e30, bend = 1e30;
@@ -165,7 +165,7 @@ TEST(ColdFormed, ResistancesAreContinuousAndMonotonic) {
         EXPECT_LE(tension(*p, s, 0.75).value, p->area * s.fy / 1.1 * (1 + 1e-9));
         EXPECT_GT(shearStrong(*p, s).value, 0);
         EXPECT_GT(shearWeak(*p, s).value, 0);
-        EXPECT_GT(p->x0, 0);
+        if (!p->zed) EXPECT_GT(p->x0, 0);
         EXPECT_GT(p->cw, 0);
         EXPECT_TRUE(cold::outOfRange(*p).empty()) << section.name;
     }
@@ -315,13 +315,70 @@ TEST(ColdFormed, FilesKeepTheProfileAndTheSheeting) {
     persistence::Project p;
     p.model = beam.m;
     const auto json = persistence::toJson(p);
-    EXPECT_NE(json.find("\"24.0\""), std::string::npos);
+    EXPECT_NE(json.find("\"24.0\""), std::string::npos) << "sem Z nem suporte de terça, continua no 24.0";
     const auto back = persistence::fromJson(json);
     EXPECT_TRUE(back.model == p.model);
     EXPECT_TRUE(back.model.elements().begin()->second.steel.sheeted);
     // Sem nada disso, o arquivo continua no formato de antes.
     tests::Shed shed;
     EXPECT_EQ(persistence::toJson(shed.build()).find("\"24.0\""), std::string::npos);
+}
+
+// Z: ponto de simetria no meio da alma. Fórmulas fechadas da linha média numa chapa muito fina.
+TEST(ColdFormed, ZedGeometryAndPrincipalAxes) {
+    const double B = 0.08, H = 0.2, t = 0.0002;
+    const auto q = sections::propertiesOf({0.2002, 0.0801, 0, t, true});
+    EXPECT_NEAR(q.shear, 0, 1e-12);
+    EXPECT_NEAR(q.cw, t * H * H * B * B * B / 12 * (B + 2 * H) / (2 * B + H), 0.01 * q.cw);
+    EXPECT_NEAR(std::abs(q.ixy), t * B * B * H / 2, 0.01 * std::abs(q.ixy));
+    const auto z = sections::propertiesOf({0.2, 0.075, 0.02, 0.002, true}), u = sections::propertiesOf({0.2, 0.075, 0.02, 0.002});
+    EXPECT_NEAR(z.area, u.area, 1e-12);
+    EXPECT_NEAR(z.ix, u.ix, 1e-9 * u.ix) << "virar uma mesa não muda a inércia forte";
+    EXPECT_LT(z.least, z.iy);
+    EXPECT_NEAR(z.least * (z.ix + z.iy - z.least), z.ix * z.iy - z.ixy * z.ixy, 1e-6 * z.ix * z.iy) << "produto das inércias principais";
+    EXPECT_LT(z.wxFree, 0.6 * z.wx) << "solto de lado, o Z flexiona inclinado";
+    EXPECT_EQ(u.wxFree, u.wx);
+}
+
+TEST(ColdFormed, ZedStrengthByHand) {
+    const Steel s{250e6, 400e6};
+    const auto z = profile(200, 75, 20, 2, true), u = profile(200, 75, 20, 2);
+    // Chapas iguais ondulam na mesma tensão.
+    const auto &ez = cold::elasticOf(cold::foldedOf(z)), &eu = cold::elasticOf(cold::foldedOf(u));
+    EXPECT_NEAR(ez.push.local, eu.push.local, 0.01 * eu.push.local);
+    EXPECT_NEAR(ez.strong.local, eu.strong.local, 0.01 * eu.strong.local);
+    EXPECT_NEAR(ez.strong.distortional, eu.strong.distortional, 0.15 * eu.strong.distortional);
+    // Tombamento: metade de r0 √(Ney Nez).
+    const double L = 3, r0 = std::sqrt((z.ix + z.iy) / z.area), ney = kPi * kPi * kModulus * z.iy / (L * L), nez = (kPi * kPi * kModulus * z.cw / (L * L) + kShearModulus * z.j) / (r0 * r0);
+    EXPECT_NEAR(step(bendingStrong(z, s, L, 1), "crítico do tombamento"), 0.5 * r0 * std::sqrt(ney * nez), 1);
+    // Compressão com o mesmo comprimento nas duas direções: a menor inércia principal manda.
+    EXPECT_NEAR(step(compression(z, s, L, L, L), "eixo inclinado"), kPi * kPi * kModulus * z.imin / (L * L), 1);
+    // Telha: 0,50 e 0,70.
+    const double whole = cold::sectionMoment(z, s);
+    EXPECT_NEAR(cold::uplift(z, s, false).value, 0.50 * whole, 1e-6);
+    EXPECT_NEAR(cold::uplift(z, s, true).value, 0.70 * whole, 1e-6);
+    // Na barra: sem telha, o módulo é o da flexão inclinada.
+    const Purlin bare("Ze 200 x 75 x 20 x 2,00", 700, false), held("Ze 200 x 75 x 20 x 2,00", 700, true);
+    auto drift = z;
+    drift.wx = z.wxFree;
+    EXPECT_NEAR(find(bare.design, "Flexão em torno de x")->capacity, bendingStrong(drift, s, 5, 1.136).value, 0.005 * find(bare.design, "Flexão em torno de x")->capacity);
+    EXPECT_NEAR(find(held.design, "Flexão em torno de x")->capacity, bendingStrong(z, s, 0, 1).value, 1);
+    EXPECT_GT(find(bare.design, "Flecha")->demand, 1.5 * find(held.design, "Flecha")->demand);
+}
+
+// Esmagamento da alma (NBR 14762, anexo D), à mão.
+TEST(ColdFormed, WebCrushingByHand) {
+    const Steel s{250e6, 400e6};
+    const auto by = [&](double whole, double r, double c, double h, double length, double t, double flat) {
+        return whole * t * t * 250e6 * (1 - r) * (1 + c * std::sqrt(length / t)) * (1 - h * std::sqrt(flat / t)) / 1.35;  // raio interno = t
+    };
+    const double t = 0.002, flat = 0.2 - 4 * t;
+    EXPECT_NEAR(cold::webCrushing(profile(200, 75, 20, 2), s, 0.05, true).value, by(4.3, 0.14, 0.35, 0.02, 0.05, t, flat), 1e-6);
+    EXPECT_NEAR(cold::webCrushing(profile(200, 75, 20, 2), s, 0.10, false).value, by(15.8, 0.23, 0.14, 0.01, 0.10, t, flat), 1e-6);
+    EXPECT_NEAR(cold::webCrushing(profile(200, 75, 20, 2, true), s, 0.05, true).value, by(5.7, 0.09, 0.02, 0.001, 0.05, t, flat), 1e-6);
+    EXPECT_NEAR(cold::webCrushing(profile(200, 75, 0, 2), s, 0.05, true).value, by(4.6, 0.40, 0.60, 0.03, 0.05, t, flat), 1e-6);
+    EXPECT_FALSE(cold::webCrushing(profile(200, 75, 20, 2), s, 0.01, true).error.empty());
+    EXPECT_FALSE(cold::webCrushing(profile(200, 75, 20, 2), s, 0.45, false).error.empty());
 }
 
 TEST(ColdFormed, ConnectionsSayTheyAreNotCalculated) {
@@ -331,5 +388,5 @@ TEST(ColdFormed, ConnectionsSayTheyAreNotCalculated) {
     j.kind = model::JointKind::Tab, j.node = beam.m.elements().begin()->second.start, j.bar = beam.m.elements().begin()->first;
     const auto d = joints::designJoint(beam.m, j, joints::Ends(beam.m, std::vector<concrete::LoadCase<solver::Results>>{}));
     ASSERT_FALSE(d.errors.empty());
-    EXPECT_NE(d.errors.front().find("chapa dobrada"), std::string::npos);
+    EXPECT_NE(d.errors.front().find("suporte de terça"), std::string::npos);
 }

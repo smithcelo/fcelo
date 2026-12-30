@@ -1,5 +1,6 @@
 #include "persistence/ProjectSerializer.h"
 
+#include "core/sections/Folded.h"
 #include "core/joints/Fields.h"
 #include "core/works/Fields.h"
 
@@ -83,7 +84,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorFolded)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorPurlins)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -389,7 +390,7 @@ Project fromJson(const std::string& text) {
         }
         for (const auto& s : j.value("connections", Json::array())) {
             static const std::map<std::string, model::JointKind> kinds{{"cleats", model::JointKind::Cleats}, {"tab", model::JointKind::Tab}, {"endPlate", model::JointKind::EndPlate},
-                                                                       {"base", model::JointKind::Base}, {"splice", model::JointKind::Splice}, {"gusset", model::JointKind::Gusset}};
+                                                                       {"base", model::JointKind::Base}, {"splice", model::JointKind::Splice}, {"gusset", model::JointKind::Gusset}, {"purlin", model::JointKind::Purlin}};
             model::Joint joint;
             joint.id = s.at("id"), joint.kind = kinds.at(s.at("kind").get<std::string>()), joint.node = s.at("node"), joint.bar = s.value("bar", 0);
             const Json data = s.value("data", Json::object());
@@ -501,9 +502,12 @@ std::string toJson(const Project& p) {
                       std::any_of(p.model.loads().begin(), p.model.loads().end(), [](const auto& item) { return model::secondWind(item.second.action); });
     const bool composite = std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& item) { return item.second.steel.composite != metal::Composite{}; });
     const bool tee = std::any_of(p.model.details().begin(), p.model.details().end(), [](const auto& item) { return item.second.params.slabFlange; });
-    const bool folded = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "ue" || s.second.shape == "ud"; }) ||
+    const bool folded = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return sections::isFolded(s.second.shape); }) ||
                         std::any_of(p.model.elements().begin(), p.model.elements().end(), [](const auto& e) { return e.second.steel.sheeted; });
-    const int major = folded       ? kFormatMajorFolded
+    const bool purlins = std::any_of(p.model.sections().begin(), p.model.sections().end(), [](const auto& s) { return s.second.shape == "ze"; }) ||
+                         std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Purlin; });
+    const int major = purlins      ? kFormatMajorPurlins
+                      : folded     ? kFormatMajorFolded
                       : tee        ? kFormatMajorSlabFlange
                       : composite  ? kFormatMajorComposite
                       : shed       ? kFormatMajorShedWind
@@ -775,7 +779,7 @@ std::string toJson(const Project& p) {
     }
     j.erase("connections");
     for (const auto& [id, original] : p.model.joints()) {
-        static constexpr const char* kinds[] = {"cleats", "tab", "endPlate", "base", "splice", "gusset"};
+        static constexpr const char* kinds[] = {"cleats", "tab", "endPlate", "base", "splice", "gusset", "purlin"};
         auto joint = original;
         Json data = Json::object();
         for (const auto& field : joints::everyField(joint)) std::visit([&](const auto* at) { data[field.key] = *at; }, field.at);

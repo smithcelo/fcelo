@@ -68,13 +68,14 @@ std::optional<Profile> profileOf(const model::Section& section) {
         p.cw = p.tf * cube(b) * h * h / 12 * (3 * b * p.tf + 2 * h * p.tw) / (6 * b * p.tf + h * p.tw);
         return p;
     }
-    if (id == "ue" || id == "ud") {
+    if (sections::isFolded(id)) {
         const sections::Folded f = sections::foldedOf(id, v);
         const auto q = sections::propertiesOf(f);
         p.family = Family::Folded, p.welded = false;
         p.d = f.h, p.bf = f.b, p.lip = f.lip, p.tw = p.tf = f.t, p.flat = f.h - 2 * (f.t + f.radius());
         p.cw = q.cw, p.x0 = q.shear, p.skew = q.skew;
         p.wyWeb = q.wyWeb, p.wyLip = q.wyLip, p.wy = std::min(q.wyWeb, q.wyLip);
+        p.zed = f.zed, p.ixy = q.ixy, p.imin = q.least, p.wxFree = q.wxFree;
         p.zx = p.wx, p.zy = p.wy;  // a plastificação não é aproveitada na chapa fina
         return p;
     }

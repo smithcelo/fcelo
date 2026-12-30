@@ -9180,6 +9180,116 @@
       "gtest": null,
       "criterion": "As terças e o resumo fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.54.0)"
+    },
+    {
+      "id": "T-CHD-003-01",
+      "name": "Geometria do Z",
+      "objective": "Geometria do Z",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-003",
+      "gtest": "ColdFormed.ZedGeometryAndPrincipalAxes",
+      "criterion": "Empenamento e produto de inércia iguais às fórmulas fechadas, até 1%",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-CHD-003-02",
+      "name": "Resistência do Z",
+      "objective": "Resistência do Z",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-003",
+      "gtest": "ColdFormed.ZedStrengthByHand",
+      "criterion": "Tombamento, compressão, telha e módulo da flexão inclinada, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-01",
+      "name": "Esmagamento da alma",
+      "objective": "Esmagamento da alma",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-004",
+      "gtest": "ColdFormed.WebCrushingByHand",
+      "criterion": "U, Z e U simples, na ponta e no meio, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-02",
+      "name": "Parafuso em chapa fina",
+      "objective": "Parafuso em chapa fina",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.ThinSheetBoltsByHand",
+      "criterion": "Esmagamento, rasgamento e seção líquida, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-03",
+      "name": "Força, parafusos, chapa e solda",
+      "objective": "Força, parafusos, chapa e solda",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.EndReactionBoltsPlateAndWeldByHand",
+      "criterion": "Reação exata e tensões à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-04",
+      "name": "Duas terças no mesmo suporte",
+      "objective": "Duas terças no mesmo suporte",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.TwoPurlinsShareTheCleatAndBalance",
+      "criterion": "As forças se somam e os momentos se equilibram",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-05",
+      "name": "Terça sentada",
+      "objective": "Terça sentada",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.SeatedPurlinCrushesTheWeb",
+      "criterion": "Esmagamento na carga para baixo; parafusos no arrancamento; contínua com momento",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-06",
+      "name": "Criar e sugerir",
+      "objective": "Criar e sugerir",
+      "type": "unitario",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.ProposedOncePerNodeAndSuggestedWithinTheRules",
+      "criterion": "Um suporte por nó, com medidas que atendem; 3D e arquivo 25.0",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-07",
+      "name": "Casos recusados",
+      "objective": "Casos recusados",
+      "type": "unitario",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJoint.WhatItDoesNotServeSaysSo",
+      "criterion": "Dizem o motivo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-LIG-004-08",
+      "name": "Janela e galpão com terças Z",
+      "objective": "Janela e galpão com terças Z",
+      "type": "interface",
+      "featureId": "LIG-004",
+      "gtest": "PurlinJointUi.WindowShowsTheCleatAndTheChoiceOfSeat",
+      "criterion": "Abre no suporte; todas as terças Z atendem",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-VAL-044-01",
+      "name": "No exemplo galpao_tercas_dobradas.viga, abrir Ligações metálicas num suporte de terça e ver o 3D com a seção real",
+      "objective": "No exemplo galpao_tercas_dobradas.viga, abrir Ligações metálicas num suporte de terça e ver o 3D com a seção real",
+      "type": "manual",
+      "featureId": "VAL-044",
+      "gtest": null,
+      "criterion": "O suporte e a posição da terça fazem sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
     }
   ]
 }

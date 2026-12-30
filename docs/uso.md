@@ -1,4 +1,4 @@
-SIGMA 0.54.0
+SIGMA 0.55.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1066,9 +1066,9 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   NÃO ENTRAM: vigas de alma esbelta, empenamento na
   torção de perfis abertos, fogo e fadiga.
 
-CHAPA DOBRADA (U enrijecido "Ue" e U simples, NBR 14762)
-  O perfil usual das terças. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "U dobrado 100 x 50 x 3,00"); para outra
-  medida, Seções > U enrijecido de chapa dobrada. Exemplo pronto: exemplos/galpao_tercas_dobradas.viga.
+CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze" e U simples, NBR 14762)
+  O perfil usual das terças. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "Ze 200 x 75 x 20 x 2,00", "U dobrado 100 x 50 x
+  3,00"); para outra medida, Seções > U (ou Z) enrijecido de chapa dobrada. Exemplo pronto: exemplos/galpao_tercas_dobradas.viga.
   - Os cantos entram arredondados, com raio interno igual à espessura.
   - O QUE É VERIFICADO, pelo método da resistência direta: tração, compressão, flexão nos dois eixos, cortante, momento
     com cortante, normal com flexão, esbeltez e flecha. A chapa fina falha de três jeitos: a barra inteira tomba, a chapa
@@ -1076,14 +1076,16 @@ CHAPA DOBRADA (U enrijecido "Ue" e U simples, NBR 14762)
   - Flecha: se a chapa ondula em serviço, a inércia é reduzida, e o cálculo diz quanto.
   - TERÇA COM TELHA. Em Barras de aço, marque "Terça com telha de aço aparafusada em cima". Com a carga para baixo, a telha
     prende a mesa comprimida. Com o vento para cima, a mesa de baixo fica comprimida e solta: vale o melhor entre o tombamento
-    e 0,40 do momento da seção (0,60 em terça contínua). Essa ajuda só vale para Ue de até 255 mm, nas proporções ensaiadas;
+    e 0,40 do momento da seção no Ue, 0,50 no Ze (0,60 e 0,70 em terça contínua). Essa ajuda só vale até 255 mm de altura, nas proporções ensaiadas;
     fora delas, o cálculo diz por quê.
   - Linha de corrente (tirante entre as terças): desenhe-a chegando num nó no meio da terça. Ela corta o comprimento livre, e
     costuma ser o que mais alivia a terça.
+  - PERFIL Z. Os eixos dele são inclinados: solto, ele anda de lado ao fletir e resiste cerca de metade. Com a telha
+    aparafusada (marque a caixa) ou com laje em cima, vale a seção cheia; sem isso, o programa usa o módulo menor e avisa.
   - Limites: alma com h/t até 200 e mesa com b/t até 60.
-  - NÃO ENTRAM: a ligação da ponta (parafuso em chapa fina e suporte da terça), o esmagamento da alma se a terça se sentar
-    direto na mesa, perfil Z, cartola e tubo de chapa dobrada, furos na alma, o trespasse das terças e a torção da carga fora
-    do centro de cisalhamento. "O que falta" lembra da ligação.
+  - A ligação é o "Suporte de terça", em Ligações metálicas. "O que falta" lembra se ele não foi feito.
+  - NÃO ENTRAM: cartola e tubo de chapa dobrada, furos na alma fora do suporte, o trespasse das terças (uma encaixada na outra
+    no apoio), a torção da carga fora do centro de cisalhamento e ligações de chapa dobrada que não sejam de terça.
 
 VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
   A laje de concreto, presa ao aço por conectores, trabalha junto com a viga. Vale para perfil I ou W na horizontal, com
@@ -1111,7 +1113,8 @@ VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
 
 LIGAÇÕES METÁLICAS (Ctrl+L)
   Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de
-  todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 86 ligações dele.
+  todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 86 ligações dele, e o
+  exemplos/galpao_tercas_dobradas.viga, com os suportes das terças.
   - "Criar as que faltam" põe uma ligação em cada ponta de barra de aço que ainda não tem, escolhe o tipo pelo
     modelo e procura as medidas mais leves que atendem. Pontas iguais recebem a mesma ligação. Ctrl+Z desfaz.
   - Uma de cada vez: escolha o tipo, o nó e a barra, "Sugerir medidas" e "Criar nova". O que você digita aparece
@@ -1130,6 +1133,11 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
   - Emenda de viga com chapas nas mesas e na alma.
   - Nó com chapa gusset: as diagonais em cantoneira ou U que chegam ao nó, num plano só. Se chegam diagonais da parede e do
     telhado no mesmo nó, crie um gusset para cada plano: escreva o nome de uma diagonal em "Barra que chega".
+  - Suporte de terça: chapa em pé, soldada na mesa da viga, com a alma da terça de chapa dobrada parafusada nela. Um por
+    nó, para uma terça, para duas que acabam ali ou para uma contínua. Confere os parafusos, os furos na chapa fina
+    (esmagamento, rasgamento e seção líquida, NBR 14762), a chapa, a solda e a mesa da viga no arrancamento.
+    "Terça sentada na mesa da viga": a carga para baixo passa direto, e a alma da terça é conferida ao esmagamento.
+    No 3D, a terça passa a ser desenhada em cima da viga. O cálculo da estrutura continua com os eixos no mesmo nó.
   PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
   FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos. Nas terças
   o programa já desmarca; nas outras, a caixa fica na janela.

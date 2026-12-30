@@ -37,6 +37,10 @@ double boltShear(const BoltGrade& g, double d);
 double boltTension(const BoltGrade& g, double d);
 // Pressão de contato: clear é a distância livre entre furos, ou do furo à borda, na direção da força.
 double bearing(double t, double fu, double d, double clear);
+// O mesmo numa chapa de até 4,75 mm (NBR 14762, 10.3): o menor entre o esmagamento do furo e o rasgamento até o furo
+// vizinho ou a borda. Acima dessa espessura, vale a de cima.
+double thinBearing(double t, double fu, double d, double clear);
+double thinRupture(double net, double ct, double fu);  // seção líquida na ligação
 // Colapso por rasgamento. ct: 1 com tração uniforme na área líquida; 0,5 se não.
 double blockShear(double grossShear, double netShear, double netTension, double ct, double fy, double fu);
 double shearYield(double gross, double fy);

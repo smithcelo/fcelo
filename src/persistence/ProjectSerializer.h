@@ -56,6 +56,8 @@ inline constexpr int kFormatMajorComposite = 22;
 inline constexpr int kFormatMajorSlabFlange = 23;
 // Perfis de chapa dobrada e terças presas à telha.
 inline constexpr int kFormatMajorFolded = 24;
+// Perfil Z e suporte de terça.
+inline constexpr int kFormatMajorPurlins = 25;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 53;
 

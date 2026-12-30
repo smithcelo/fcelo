@@ -21,9 +21,10 @@ Strips stripsOf(const Folded& f, std::vector<char>& folds) {
     Strips out;
     out.thickness = f.t;
     const double e = f.t / 2, top = f.h / 2 - e, right = f.lip > 0 ? f.b - e : f.b, tip = f.h / 2 - f.lip;
-    std::vector<std::array<double, 2>> corners{{right, -top}, {e, -top}, {e, top}, {right, top}};
+    const double over = f.zed ? 2 * e - right : right;  // a mesa de cima do Z vai para o outro lado
+    std::vector<std::array<double, 2>> corners{{right, -top}, {e, -top}, {e, top}, {over, top}};
     std::vector<int> pieces{4, 8, 4};
-    if (f.lip > 0) corners.insert(corners.begin(), {right, -tip}), corners.push_back({right, tip}), pieces.insert(pieces.begin(), 2), pieces.push_back(2);
+    if (f.lip > 0) corners.insert(corners.begin(), {right, -tip}), corners.push_back({over, tip}), pieces.insert(pieces.begin(), 2), pieces.push_back(2);
     for (std::size_t i = 0; i < pieces.size(); ++i)
         for (int k = 0; k < pieces[i]; ++k) {
             const double z = double(k) / pieces[i];
@@ -123,9 +124,9 @@ Capacity sheared(double count, double h, double t, double kv, double fy) {
 
 const Elastic& elasticOf(const Folded& f) {
     static std::mutex guard;
-    static std::map<std::array<long, 4>, Elastic> known;
+    static std::map<std::array<long, 5>, Elastic> known;
     const auto key = [](double v) { return std::lround(v * 1e7); };
-    const std::array<long, 4> id{key(f.h), key(f.b), key(f.lip), key(f.t)};
+    const std::array<long, 5> id{key(f.h), key(f.b), key(f.lip), key(f.t), f.zed};
     {
         const std::lock_guard lock(guard);
         if (const auto found = known.find(id); found != known.end()) return found->second;
@@ -142,28 +143,38 @@ const Elastic& elasticOf(const Folded& f) {
     out.push = bucklingOf(f, loaded([](double, double) { return 1.0; }), folds, 1);
     out.strong = bucklingOf(f, loaded([&](double, double y) { return y / (f.h / 2); }), folds, 2);
     out.lips = bucklingOf(f, loaded([&](double x, double) { return (x - centre) / (f.b - centre); }), folds, 0);
-    out.web = bucklingOf(f, loaded([&](double x, double) { return (centre - x) / centre; }), folds, 0);
+    // No Z, um lado e o outro são iguais: a ponta de uma mesa é comprimida, e a da outra, tracionada.
+    out.web = f.zed ? out.lips : bucklingOf(f, loaded([&](double x, double) { return (centre - x) / centre; }), folds, 0);
     const std::lock_guard lock(guard);
     return known.emplace(id, out).first->second;
 }
 
-Folded foldedOf(const Profile& p) { return {p.d, p.bf, p.lip, p.tw}; }
+Folded foldedOf(const Profile& p) { return {p.d, p.bf, p.lip, p.tw, p.zed}; }
 
 Capacity compression(const Profile& p, const Steel& s, double lx, double ly, double lz) {
     Capacity out;
     const auto& b = elasticOf(foldedOf(p)).push;
-    const double yield = p.area * s.fy, polar = polarOf(p), nex = euler(p.ix, lx), ney = euler(p.iy, ly), nez = (euler(p.cw, lz) + kShearModulus * p.j) / polar;
+    const double yield = p.area * s.fy, polar = polarOf(p), nex = euler(p.ix, lx), nez = (euler(p.cw, lz) + kShearModulus * p.j) / polar;
+    double ney = euler(p.iy, ly);
     // Em torno de x, a flexão vem junto com a torção.
     double both = std::min(nex, nez);
-    if (nex < 1e29 && nez < 1e29) {
+    if (p.zed) {
+        // Dois eixos de flambagem amarrados pelo produto de inércia; a torção vai sozinha.
+        both = nez;
+        if (nex < 1e29 && ney < 1e29) {
+            const double mixed = kPi * kPi * kModulus * p.ixy / (lx * ly);
+            ney = (nex + ney) / 2 - std::hypot((nex - ney) / 2, mixed);
+        }
+    } else if (nex < 1e29 && nez < 1e29) {
         const double h = 1 - p.x0 * p.x0 / polar, sum = nex + nez;
         both = sum / (2 * h) * (1 - std::sqrt(std::max(0.0, 1 - 4 * nex * nez * h / (sum * sum))));
     }
     const double critical = std::min(ney, both);
-    out.mode = ney < both ? "flambagem em torno de y" : "flambagem por flexo-torção";
+    out.mode = ney < both ? (p.zed ? "flambagem no eixo fraco inclinado" : "flambagem em torno de y") : p.zed ? "flambagem por torção" : "flambagem por flexo-torção";
     if (nex < 1e29) out.steps.emplace_back("Força crítica Nex (N)", nex);
-    if (ney < 1e29) out.steps.emplace_back("Força crítica Ney (N)", ney);
-    if (nez < 1e29) out.steps.emplace_back("Força crítica de torção Nez (N)", nez), out.steps.emplace_back("Força crítica de flexo-torção Nexz (N)", both);
+    if (ney < 1e29) out.steps.emplace_back(p.zed ? "Força crítica no eixo inclinado (N)" : "Força crítica Ney (N)", ney);
+    if (nez < 1e29) out.steps.emplace_back("Força crítica de torção Nez (N)", nez);
+    if (nez < 1e29 && !p.zed) out.steps.emplace_back("Força crítica de flexo-torção Nexz (N)", both);
     const double slender = std::sqrt(yield / critical), global = globalShare(slender) * yield;
     const double local = std::sqrt(global / (b.local * p.area)), withLocal = localShare(local) * global;
     out.steps.emplace_back("Esbeltez reduzida λ0", slender), out.steps.emplace_back("Força com a flambagem global (N)", global);
@@ -182,7 +193,7 @@ Capacity compression(const Profile& p, const Steel& s, double lx, double ly, dou
 
 Capacity bendingStrong(const Profile& p, const Steel& s, double lb, double cb) {
     double critical = kNone;
-    if (lb > 1e-6) critical = cb * std::sqrt(polarOf(p)) * std::sqrt(euler(p.iy, lb) * (euler(p.cw, lb) + kShearModulus * p.j) / polarOf(p));
+    if (lb > 1e-6) critical = (p.zed ? 0.5 : 1) * cb * std::sqrt(polarOf(p)) * std::sqrt(euler(p.iy, lb) * (euler(p.cw, lb) + kShearModulus * p.j) / polarOf(p));
     auto out = bent(p.wx * s.fy, critical, elasticOf(foldedOf(p)).strong, p.wx);
     if (lb > 1e-6) out.steps.insert(out.steps.begin(), {{"Comprimento destravado Lb (m)", lb}, {"Cb", cb}});
     out.error = outOfRange(p);
@@ -193,6 +204,7 @@ double weakCritical(const Profile& p, double lb, bool webPushed) {
     if (!(lb > 1e-6)) return kNone;
     // Cs = 1 com a alma (o lado do centro de cisalhamento) comprimida, −1 com as bordas; Cm = 1.
     const double side = webPushed ? 1 : -1, polar = polarOf(p), nex = euler(p.ix, lb), nez = (euler(p.cw, lb) + kShearModulus * p.j) / polar;
+    if (p.zed) return std::sqrt(polar) * std::sqrt(nex * nez);
     return side * nex * (p.skew + side * std::sqrt(square(p.skew) + polar * nez / nex));
 }
 
@@ -200,7 +212,7 @@ Capacity bendingWeak(const Profile& p, const Steel& s, double lb) {
     const auto& e = elasticOf(foldedOf(p));
     const double yield = std::min(p.wyWeb, p.wyLip) * s.fy;
     auto web = bent(yield, weakCritical(p, lb, true), e.web, p.wyWeb), lips = bent(yield, weakCritical(p, lb, false), e.lips, p.wyLip);
-    web.mode += ", alma comprimida", lips.mode += ", bordas comprimidas";
+    if (!p.zed) web.mode += ", alma comprimida", lips.mode += ", bordas comprimidas";
     auto out = web.value < lips.value ? web : lips;
     out.error = outOfRange(p);
     return out;
@@ -216,15 +228,15 @@ double sectionMoment(const Profile& p, const Steel& s) {
 
 Capacity uplift(const Profile& p, const Steel& s, bool continuous) {
     Capacity out;
-    const double factor = continuous ? 0.60 : 0.40, flange = (p.bf - 4 * p.tw) / p.tw;
-    if (!(p.lip > 0)) out.error = "a regra da telha só vale para U enrijecido";
+    const double factor = (continuous ? 0.60 : 0.40) + (p.zed ? 0.10 : 0), flange = (p.bf - 4 * p.tw) / p.tw;
+    if (!(p.lip > 0)) out.error = "a regra da telha só vale para U e Z enrijecidos";
     else if (p.d > 0.2555) out.error = "a regra da telha só foi ensaiada até 255 mm de altura";
     else if (p.flat / p.tw < 60 || p.flat / p.tw > 170) out.error = "a regra da telha pede alma com h/t de 60 a 170";
     else if (p.d / p.bf < 2 || p.d / p.bf > 5) out.error = "a regra da telha pede altura de 2 a 5 vezes a mesa";
     else if (flange < 16 || flange > 43) out.error = "a regra da telha pede mesa com b/t de 16 a 43";
     if (!out.error.empty()) return out;
     out.value = factor * sectionMoment(p, s);
-    out.mode = "mesa de baixo comprimida, segura só pela telha (R = " + std::string(continuous ? "0,60" : "0,40") + ")";
+    out.mode = "mesa de baixo comprimida, segura só pela telha (R = " + std::string(p.zed ? (continuous ? "0,70" : "0,50") : continuous ? "0,60" : "0,40") + ")";
     out.steps = {{"Momento da seção, com a flambagem local (N·m)", sectionMoment(p, s)}, {"Fator R da telha", factor}};
     return out;
 }
@@ -232,6 +244,26 @@ Capacity uplift(const Profile& p, const Steel& s, bool continuous) {
 double stiffnessShare(const Profile& p, double moment) {
     if (!(moment > 0)) return 1;
     return localShare(std::sqrt(moment / (elasticOf(foldedOf(p)).strong.local * p.wx)));
+}
+
+Capacity webCrushing(const Profile& p, const Steel& s, double length, bool end) {
+    // α, αr, αc e αh: mesa enrijecida (U e Z) e U simples; na ponta e no meio da barra.
+    struct Factors {
+        double whole, corner, contact, slender, most;  // most: maior raio interno sobre a espessura
+    };
+    static constexpr Factors stiffU[] = {{15.8, 0.23, 0.14, 0.01, 5}, {4.3, 0.14, 0.35, 0.02, 5}}, stiffZ[] = {{15.8, 0.23, 0.14, 0.01, 5}, {5.7, 0.09, 0.02, 0.001, 5}},
+                             plain[] = {{14.9, 0.32, 0.10, 0.01, 1}, {4.6, 0.40, 0.60, 0.03, 2}};
+    const Factors& f = (p.lip > 0 ? (p.zed ? stiffZ : stiffU) : plain)[end];
+    Capacity out;
+    const double t = p.tw, corner = foldedOf(p).radius() / t, contact = length / t, slender = p.flat / t;
+    if (length < 0.020 - 1e-9) out.error = "o apoio tem menos de 20 mm";
+    else if (slender > 200) out.error = "a alma tem h/t acima de 200";
+    else if (contact > 210 || length > 2 * p.flat) out.error = "o apoio é comprido demais para a regra";
+    else if (corner > f.most + 1e-9) out.error = "o raio da dobra é grande demais para a regra";
+    const double nominal = f.whole * t * t * s.fy * (1 - f.corner * std::sqrt(corner)) * (1 + f.contact * std::sqrt(contact)) * (1 - f.slender * std::sqrt(slender));
+    out.value = nominal / 1.35, out.mode = end ? "esmagamento da alma na ponta" : "esmagamento da alma no meio da barra";
+    out.steps = {{"Comprimento de apoio (m)", length}, {"Força nominal (N)", nominal}};
+    return out;
 }
 
 std::string outOfRange(const Profile& p) {

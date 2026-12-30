@@ -38,6 +38,9 @@ double sectionMoment(const Profile& p, const Steel& s);
 Capacity uplift(const Profile& p, const Steel& s, bool continuous);
 // Quanto da inércia sobra para a flecha, com o momento em serviço.
 double stiffnessShare(const Profile& p, double moment);
+// Esmagamento da alma sob força concentrada, com a mesa solta do apoio (NBR 14762, anexo D). length: comprimento de
+// contato; end: a menos de 1,5 h da ponta. De cálculo; error se as medidas saem do que a regra cobre.
+Capacity webCrushing(const Profile& p, const Steel& s, double length, bool end);
 // Medidas fora do que a norma cobre; vazio se estão dentro.
 std::string outOfRange(const Profile& p);
 }
