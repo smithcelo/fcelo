@@ -410,6 +410,7 @@ TEST(JointDesign, ShedGetsEveryConnectionAndTheyHold) {
             for (const auto& q : b.outline) {
                 const auto at = m.point3d(j.node);
                 EXPECT_LT(std::hypot(std::hypot(q.x - at.x, q.y - at.y), q.z - at.z), 0.8) << d.name << " " << d.place;
+                if (j.kind == JointKind::Gusset && m.supports().count(j.node)) EXPECT_GT(q.z, at.z) << "o gusset não entra na placa de base";
             }
     }
     std::cout << "[galpão] " << held << " de " << wanted.size() << " ligações atendem\n";

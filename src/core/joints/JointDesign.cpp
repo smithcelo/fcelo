@@ -1084,7 +1084,10 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
         // Outra peça grande no nó (o pilar junto à viga): a chapa começa na face dela.
         // Nesse caso ela só cresce para o outro lado, até onde a barra acaba.
         const double away = side.front().u.x > 0 ? 1 : -1;
-        bool blocked = false;
+        // A peça que acaba no nó (o pé do pilar, sobre a placa de base) também limita: a chapa não passa da ponta dela.
+        const double stop = beyond || dot(main.out, along) * away < 0 ? -1 : m.supports().count(j.node) ? 0.020 : 0;
+        bool blocked = stop >= 0;
+        if (blocked) (away > 0 ? x0 : x1) = away > 0 ? std::max(x0, stop) : std::min(x1, -stop);
         for (const auto& o : all) {
             if (o.id == main.id || o.id == beyond || o.p.family == Family::Angle || o.p.family == Family::Channel || dot(o.out, up) * sign < 0.7) continue;
             const double block = (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
