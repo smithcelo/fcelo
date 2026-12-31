@@ -5,8 +5,26 @@ param([string[]]$Alvos, [switch]$Preparar)
 $ErrorActionPreference = 'Continue'
 $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
 $nuvem = 'nao conferida'
+# Verdadeiro quando o servico responde; espera ate cinco minutos.
+function Esperar-Defender {
+    foreach ($i in 1..30) {
+        try { Get-MpPreference -ErrorAction Stop | Out-Null; return $true } catch { Write-Host "Defender fora do ar ($i): $_" }
+        try { Start-Service WinDefend -ErrorAction Stop } catch { }
+        Start-Sleep 10
+    }
+    return $false
+}
 if ($Preparar) {
-    try { Update-MpSignature -ErrorAction Stop } catch { Write-Output "Assinaturas nao atualizadas: $_" }
+    # Atualizar pode reiniciar o servico do Defender: sem esperar por ele, o exame nem comeca.
+    foreach ($i in 1..3) {
+        try { Update-MpSignature -ErrorAction Stop; break } catch { Write-Output "Assinaturas nao atualizadas ($i): $_" }
+        if (-not (Esperar-Defender)) { break }
+    }
+    if (-not (Esperar-Defender)) {
+        Write-Output 'O servico do Defender nao voltou: sem exame, o pacote nao e publicado.'
+        'o servico do Defender caiu; nada foi examinado' | Set-Content "$env:RUNNER_TEMP/defender.txt"
+        exit 1
+    }
     foreach ($e in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $e }
     Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false
     # Consulta a nuvem, mas não envia arquivos.
