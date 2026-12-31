@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTextEdit>
 #include <gtest/gtest.h>
@@ -103,6 +104,41 @@ TEST(View3dUi, ButtonSwitchesViewsAndAFlatProjectGoesBack) {
     EXPECT_TRUE(s.w.spatialView()) << "a estrutura continua em 3D";
     s.action("actionView3d");
     EXPECT_FALSE(s.w.spatialView());
+}
+
+TEST(View3dUi, TheChosenViewSurvivesNewProjectsDiagramsAndClosing) {
+    QTemporaryDir dir;
+    const auto bar = [](Screen& s) { return s.w.findChild<QWidget*>("view3dCoordinates")->isVisible(); };
+    {
+        Screen s;
+        s.w.enableSession(dir.filePath("dados"));
+        EXPECT_TRUE(s.w.spatialView()) << "a primeira vez abre em 3D";
+        EXPECT_TRUE(bar(s));
+        s.action("actionNew");
+        EXPECT_TRUE(s.w.spatialView());
+        // Projeto plano: os diagramas são do desenho 2D, e "Estrutura" volta ao 3D.
+        ASSERT_TRUE(s.w.openProject(QString(VIGA_TESTS_DIR) + "/integration/exemplo_portico.viga"));
+        EXPECT_TRUE(s.w.spatialView());
+        s.action("plotMoment");
+        EXPECT_FALSE(s.w.spatialView());
+        s.action("plotShear");
+        s.action("plotStructure");
+        EXPECT_TRUE(s.w.spatialView());
+        EXPECT_TRUE(bar(s));
+        // Quem escolhe o 2D continua nele.
+        s.action("actionView3d");
+        EXPECT_FALSE(s.w.spatialView());
+        s.action("plotMoment");
+        s.action("plotStructure");
+        EXPECT_FALSE(s.w.spatialView());
+        s.action("actionNew");
+        EXPECT_FALSE(s.w.spatialView());
+        if (const char* folder = std::getenv("VIGA_SHOTS")) s.w.grab().save(QString("%1/eixos-2d.png").arg(folder));
+        s.w.close();
+    }
+    Screen again;
+    again.w.enableSession(dir.filePath("dados"));
+    EXPECT_FALSE(again.w.spatialView());
 }
 
 TEST(View3dUi, TypedCoordinatesCreateANodeWithoutTheMouse) {

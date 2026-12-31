@@ -1,5 +1,6 @@
 #include "ui/Canvas.h"
 #include "ui/PasteTool.h"
+#include "ui/Canvas3DDraw.h"
 #include "ui/SnapMark.h"
 
 #include <QScopeGuard>
@@ -474,8 +475,25 @@ void Canvas::paintScene(QPainter& p) {
         const QPointF at = camera_.toScreen({first_->x, first_->y});
         p.drawLine(at + QPointF(0, -30), at);
     }
+    drawAxes(p);
     drawCursor(p);
     drawAlerts(p);
+}
+
+// O mesmo ícone da vista 3D, e em que vista se está: no 2D não há barra de coordenadas.
+void Canvas::drawAxes(QPainter& p) const {
+    const QPointF origin(20, height() - 20);
+    p.setPen(QPen(QColor(200, 50, 50), 2));
+    draw::arrow(p, origin, origin + QPointF(28, 0));
+    p.drawText(origin + QPointF(34, 5), "X");
+    p.setPen(QPen(QColor(40, 90, 200), 2));
+    draw::arrow(p, origin, origin + QPointF(0, -28));
+    p.drawText(origin + QPointF(-4, -34), "Z");
+    const QString text = tr("Desenho 2D. Tecle T para a vista 3D.");
+    const QPointF at = origin + QPointF(56, 5);
+    p.fillRect(QRectF(at + QPointF(-3, -p.fontMetrics().ascent() - 1), QSizeF(p.fontMetrics().horizontalAdvance(text) + 6, p.fontMetrics().height() + 2)), QColor(255, 255, 255, 215));
+    p.setPen(QColor(110, 110, 110));
+    p.drawText(at, text);
 }
 
 void Canvas::drawCursor(QPainter& p) const {

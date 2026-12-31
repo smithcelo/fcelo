@@ -5023,6 +5023,20 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "VIS-058",
+      "name": "A vista escolhida é mantida",
+      "description": "Projeto novo ou plano abre na vista que o usuário usou por último; depois de um diagrama de projeto plano, volta-se ao 3D. O desenho 2D diz que é 2D e mostra os eixos.",
+      "category": "Vista",
+      "introducedIn": "0.58.1",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VIS-058-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

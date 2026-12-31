@@ -1,4 +1,4 @@
-SIGMA 0.58.0
+SIGMA 0.58.1
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -189,6 +189,10 @@ VISTA
   F                                        enquadrar a estrutura
 
 VISTA 3D (botão "Vista 3D" ou tecla T)
+  O programa abre na vista que você escolheu por último (na primeira vez, 3D), também
+  em projeto novo ou plano. A barra de coordenadas (X, Y, Z, L e ângulos) é só do 3D.
+  Num projeto plano, os diagramas aparecem no desenho 2D; o botão "Estrutura" volta
+  para o 3D, se era onde você estava. No 2D, o canto de baixo diz que é o desenho 2D.
   Z é a cota; X e Y formam a planta. Seu projeto 2D é o plano Y = 0.
   A vista 3D desenha, lança apoios e cargas e mostra o resultado do cálculo.
   A estrutura passa a ser calculada em 3D quando algum nó sai do plano Y = 0 ou

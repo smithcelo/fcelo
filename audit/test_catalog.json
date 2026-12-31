@@ -9800,6 +9800,16 @@
       "gtest": null,
       "criterion": "Os símbolos ajudam, o espelhar faz o que se espera e nada fica fora do lugar",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-VIS-058-01",
+      "name": "Vista mantida",
+      "objective": "Vista mantida",
+      "type": "interface",
+      "featureId": "VIS-058",
+      "gtest": "View3dUi.TheChosenViewSurvivesNewProjectsDiagramsAndClosing",
+      "criterion": "Projeto novo, projeto plano, ida e volta de um diagrama e reabertura do programa; a barra de coordenadas continua à vista",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.1)"
     }
   ]
 }

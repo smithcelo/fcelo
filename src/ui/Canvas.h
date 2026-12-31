@@ -112,6 +112,7 @@ private:
     // O que o cursor pega: nó, ponto exato de uma barra, ou a posição livre, alinhada ou na grade.
     view::Placed snapped(QPointF screen, const std::optional<model::Point3>& from = {}) const;
     void drawCursor(QPainter& p) const;
+    void drawAxes(QPainter& p) const;
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QRectF footingArea(const model::Footing& footing) const;
     QPointF nodeOnScreen(int node) const;

@@ -326,7 +326,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     position->setObjectName("cursorPosition");
     statusBar()->addPermanentWidget(position);
     connect(canvas_, &Canvas::cursorMoved, position, [position](double x, double y) {
-        position->setText(QString("X = %1 m   Y = %2 m").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).replace('.', ','));
+        position->setText(QString("X = %1 m   Z = %2 m").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).replace('.', ','));
     });
     connect(view3d_->canvas(), &Canvas3D::cursorMoved, position, [position](double x, double y, double z) {
         position->setText(QString("X = %1 m   Y = %2 m   Z = %3 m")
@@ -515,7 +515,11 @@ void MainWindow::buildActions() {
     spatialAction_ = action(tr("Vista 3D"), "actionView3d", {QKeySequence(Qt::Key_T)}, [] {});
     spatialAction_->setIconText(tr("Vista 3D (T)"));
     spatialAction_->setCheckable(true);
-    connect(spatialAction_, &QAction::toggled, this, [this](bool on) { setSpatialView(on); });
+    // O usuário escolheu: projeto novo ou plano abre nesta vista.
+    connect(spatialAction_, &QAction::toggled, this, [this](bool on) {
+        flatForPlot_ = false;
+        if (setSpatialView(on)) preferSpatial_ = on;
+    });
     view->addAction(spatialAction_);
     view->addSeparator();
     view->addActions({zoomIn, zoomOut, fit});
@@ -1145,6 +1149,8 @@ void MainWindow::enableSession(const QString& dir) {
     snaps.on = saved.value("drawing/snap", snaps.on).toBool();
     snaps.kinds = saved.value("drawing/snapKinds", snaps.kinds).toUInt() & view::SnapChoice{}.kinds;
     document_->setSnapChoice(snaps);
+    preferSpatial_ = saved.value("window/spatial", true).toBool();
+    if (!document_->model().spatial()) setSpatialView(preferSpatial_);
     recentMenu_->setEnabled(!session_->recent().isEmpty());
     QTimer::singleShot(0, this, [this] { offerRecovery(); });
 }
@@ -1655,7 +1661,8 @@ void MainWindow::adaptToModel(bool loaded) {
         view3d_->canvas()->setTool(canvas_->tool());
     }
     if (!planar && !spatialView()) setSpatialView(true);
-    else if (loaded && planar && spatialView()) setSpatialView(false);
+    else if (loaded && planar) setSpatialView(preferSpatial_);
+    if (loaded) flatForPlot_ = false;
 }
 
 bool MainWindow::showSpatialPlot(Plot plot) {
@@ -1711,7 +1718,8 @@ bool MainWindow::showPlot(Plot plot) {
     if (plot != Plot::Structure) leaveSkeleton();
     // Estrutura 3D: os resultados aparecem na própria vista 3D.
     if (document_->model().spatial()) return showSpatialPlot(plot);
-    if (spatialView() && plot != Plot::Structure) setSpatialView(false);
+    // Os diagramas de uma estrutura plana são do desenho 2D; ao sair deles, volta-se à vista 3D.
+    if (spatialView() && plot != Plot::Structure) setSpatialView(false), flatForPlot_ = true;
     if (plot == Plot::Buckling && (!document_->results() || document_->results()->modes.empty())) {
         // Os modos só existem na análise de flambagem.
         const auto previous = document_->analysisOptions();
@@ -1736,6 +1744,7 @@ bool MainWindow::showPlot(Plot plot) {
     plotActions_[static_cast<int>(plot)]->setChecked(true);
     for (auto* a : scaleOptions_) a->setVisible(plot != Plot::Structure && plot != Plot::Detailing);
     for (auto* a : modeOptions_) a->setVisible(plot == Plot::Buckling);
+    if (plot == Plot::Structure && std::exchange(flatForPlot_, false)) setSpatialView(true);
     return available;
 }
 
@@ -2332,6 +2341,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         saved.setValue("window/geometry", saveGeometry());
         saved.setValue("window/state", saveState(kLayout));
         saved.setValue("window/stage", static_cast<int>(stage()));
+        saved.setValue("window/spatial", preferSpatial_);
         saved.setValue("drawing/snap", document_->snapChoice().on);
         saved.setValue("drawing/snapKinds", document_->snapChoice().kinds);
         saved.sync();

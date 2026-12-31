@@ -144,6 +144,8 @@ private:
     QAction* propertiesAction_ = nullptr;
     Plot beforeSkeleton_ = Plot::Structure;  // no desenho 2D, para onde voltar
     PasteBar* pasteBar_ = nullptr;
+    bool preferSpatial_ = false;  // a última vista que o usuário escolheu
+    bool flatForPlot_ = false;    // saiu do 3D só para mostrar um diagrama
     QAction* spatialAction_ = nullptr;
     QLabel* banners_[3] = {};  // flambagem, tensão, flecha
     QLineEdit* deflectionEdit_ = nullptr;

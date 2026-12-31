@@ -172,9 +172,8 @@ void drawGhost(QPainter& p, const Document& document, const ScreenMap& screen) {
         }
         if (mirror && motion) {
             const auto& r = motion->r;
-            const QString z = document.model().spatial() ? "Z" : "Y";
             const QString where = r[0][0] == -1 ? "X = " + metres(motion->pivot.x) : r[1][1] == -1 ? "Y = " + metres(motion->pivot.y)
-                                  : r[2][2] == -1 ? z + " = " + metres(motion->pivot.z) : QString();
+                                  : r[2][2] == -1 ? "Z = " + metres(motion->pivot.z) : QString();
             write(top - QPointF(14, p.fontMetrics().height() + 16), where.isEmpty() ? QCoreApplication::translate("PasteTool", "eixo inclinado")
                                                          : QCoreApplication::translate("PasteTool", "eixo em %1 m").arg(where));
         }
@@ -194,7 +193,7 @@ void drawGhost(QPainter& p, const Document& document, const ScreenMap& screen) {
     if (std::abs(offset.x) > model::kCoincidence) parts << "ΔX " + metres(offset.x);
     if (std::abs(offset.y) > model::kCoincidence) parts << "ΔY " + metres(offset.y);
     if (std::abs(offset.z) > model::kCoincidence)
-        parts << (document.model().spatial() ? "ΔZ " : "ΔY ") + metres(offset.z);
+        parts << "ΔZ " + metres(offset.z);
     if (!parts.isEmpty()) {
         QString text = parts.join("  ") + " m";
         if (pasting->copies > 1) text += QString("  × %1").arg(pasting->copies);
