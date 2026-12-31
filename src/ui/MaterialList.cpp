@@ -398,6 +398,29 @@ std::string materialsXlsx(const Document& doc) {
     }
     std::vector<Sheet> sheets{brief, detail};
     if (!categories.empty()) sheets.push_back(steel);
+    // Perfis: as posições das tesouras, as peças soltas e o que comprar.
+    if (const auto& shop = doc.shop(); !shop.empty()) {
+        Sheet cuts{"Perfis de aço", {16, 34, 18, 14, 14, 16, 40}, {}, 0};
+        cuts.rows.push_back({{words("Lista de cortes dos perfis de aço", Look::Title)}});
+        cuts.rows.push_back({{words("Comprimentos em milímetros. As barras a comprar já contam a sobra e " + std::to_string(metal::kSaw) + " mm por corte.", Look::Note)}});
+        const auto table = [&](const std::string& title, const std::vector<metal::ShopPiece>& pieces) {
+            cuts.rows.push_back({{words(title, Look::Sub)}});
+            cuts.rows.push_back({{words("Marca", Look::Head), words("Perfil", Look::Head), head("Comprimento (mm)"), head("Por tesoura"), head("Total"), head("Massa (kg)"), words("Pontas e emendas", Look::Head)}});
+            for (const auto& p : pieces) {
+                std::string text = p.ends;
+                for (std::size_t i = 0; i < p.segments.size(); ++i) text += (i ? " + " : text.empty() ? "" : "; ") + std::to_string(p.segments[i]);
+                cuts.rows.push_back({{words(p.mark), words(p.profile), value(p.length, Format::Integer), value(p.each, Format::Integer), value(p.total, Format::Integer), value(p.mass * p.total, Format::One), words(text)}});
+            }
+            cuts.rows.push_back({});
+        };
+        for (const auto& t : shop.trusses) table("Tesoura " + t.mark + " (" + std::to_string(t.count) + "×)", t.pieces);
+        if (!shop.loose.empty()) table("Peças soltas", shop.loose);
+        cuts.rows.push_back({{words("Perfis a comprar", Look::Sub)}});
+        cuts.rows.push_back({{words("Barra (m)", Look::Head), words("Perfil", Look::Head), head("Barras"), head("Na obra (kg)"), head("Comprado (kg)")}});
+        for (const auto& c : shop.cuts)
+            cuts.rows.push_back({{value(c.stock / 1000.0, Format::One), words(c.profile), value(c.plan.bars, Format::Integer), value(c.net, Format::One), value(c.bought, Format::One)}});
+        sheets.push_back(std::move(cuts));
+    }
     sheets.push_back(prices);
     return xlsx::build(sheets, "Lista de materiais e custos");
 }

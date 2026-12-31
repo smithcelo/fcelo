@@ -2,6 +2,7 @@
 #include "core/concrete/Schedule.h"
 #include "core/drawing/Drawing.h"
 #include "core/joints/JointDesign.h"
+#include "core/steel/Fabrication.h"
 
 #include <array>
 #include <map>
@@ -23,6 +24,7 @@ struct SheetData {
     const std::vector<works::WorkDesign>* works = nullptr;  // muros, reservatórios e consolos
     const std::vector<joints::JointDesign>* joints = nullptr;  // ligações metálicas
     const std::vector<metal::MemberDesign>* steel = nullptr;   // barras de aço, pelas vigas mistas
+    const metal::Shop* shop = nullptr;   // tesouras e lista de cortes dos perfis
     const std::vector<concrete::Piece>* pieces = nullptr;  // a relação de aço
     // Força normal de serviço no pé de cada pilar, por nó: a maior e a menor (N), para a locação.
     const std::map<int, std::array<double, 2>>* feet = nullptr;

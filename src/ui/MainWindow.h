@@ -20,6 +20,7 @@ class QLineEdit;
 class QMenu;
 class QTabBar;
 class QToolBar;
+class QTimer;
 
 namespace viga::ui {
 class ConsiderationsPanel;
@@ -71,6 +72,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent*) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     bool showSpatialPlot(Plot plot);
@@ -83,6 +85,9 @@ private:
     void remembered(const QString& path);
     void offerRecovery();
     void resetLayout();
+    void watchDocks();   // avisa quando um painel solto cobre o desenho
+    void updateLoose();
+    bool covering(const QDockWidget* dock) const;
     bool saveProject(bool askPath);
     void updateState();
     void updateToolOptions();
@@ -137,6 +142,8 @@ private:
     QStackedWidget* views_ = nullptr;
     QLabel* hiddenBanner_ = nullptr;
     QLabel* spatialBanner_ = nullptr;
+    QLabel* looseBanner_ = nullptr;
+    QTimer* looseTimer_ = nullptr;
     QLabel* groupBanner_ = nullptr;  // há grupos ocultos
     GroupPanel* groups_ = nullptr;
     QDockWidget* groupDock_ = nullptr;

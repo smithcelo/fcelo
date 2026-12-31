@@ -128,6 +128,11 @@ double seatDrop(const model::StructuralModel& m, int node);
 model::Point3 landing(const model::StructuralModel& m, int bar, int node);
 bool inTruss(const model::StructuralModel& m, int bar);  // banzo em U de uma treliça soldada, ou barra que entra nele
 
+// A terça acaba neste nó, com a folga até a outra; falso: ela passa direto, ou não há suporte de terça ali.
+inline constexpr double kPurlinGap = 0.010;
+bool purlinEnds(const model::StructuralModel& m, int node, int bar);
+bool isPurlin(const model::StructuralModel& m, int bar);  // apoiada por cima de uma viga ou banzo, numa das pontas
+
 // Placa de base pelo diagrama retangular (Fisher e Kloiber), numa direção. n > 0 comprime.
 struct Bearing {
     double excentricity = 0, critical = 0, length = 0;  // e, e crítica e comprimento comprimido

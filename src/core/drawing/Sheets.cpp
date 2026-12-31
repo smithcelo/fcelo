@@ -1,6 +1,7 @@
 #include "core/drawing/Sheets.h"
 
 #include "core/drawing/CompositeSheet.h"
+#include "core/drawing/ShopSheet.h"
 #include "core/drawing/JointSheet.h"
 
 #include "core/works/Fields.h"
@@ -1953,6 +1954,18 @@ std::vector<Sheet> reinforcementSheets(const SheetData& data) {
             kind.block(block);
             kind.list(group);
         }
+        kind.compose(out);
+    }
+    if (data.shop && !data.shop->empty()) {
+        if (!data.shop->trusses.empty()) {
+            Kind kind(data, "FABRICAÇÃO DAS TESOURAS");
+            kind.scale("Escalas indicadas em cada vista. Medidas em mm.", "Desenho ampliado: use as cotas escritas.");
+            for (const auto& t : data.shop->trusses) kind.block(trussDrawing(t)), kind.block(trussTable(t));
+            kind.compose(out);
+        }
+        Kind kind(data, "LISTA DE CORTES DOS PERFIS");
+        kind.scale("Sem escala. Comprimentos em mm.", "");
+        for (auto& block : shopTables(*data.shop)) kind.block(std::move(block));
         kind.compose(out);
     }
     if (data.joints && !data.joints->empty()) {

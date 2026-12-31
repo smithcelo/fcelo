@@ -17,6 +17,7 @@
 #include "core/slabs/SlabDesign.h"
 #include "core/stairs/StairDesign.h"
 #include "core/joints/JointDesign.h"
+#include "core/steel/Fabrication.h"
 #include "core/steel/Member.h"
 #include "core/works/WorkDesign.h"
 #include "core/solver/Solver.h"
@@ -420,6 +421,7 @@ public:
     std::map<int, std::array<double, 2>> columnFeet() const;
     // Plano de corte do aço do quantitativo; guardado até algo mudar, porque demora.
     const std::vector<concrete::CutGroup>& cutting(const concrete::Takeoff& takeoff) const;
+    const metal::Shop& shop() const;  // tesouras, peças e plano de corte dos perfis; vazio antes de calcular
     bool applyWind(const actions::WindSettings& settings);
     bool removeWind();
     bool applyWalls(const QSet<int>& beams, const actions::WallSettings& settings);
@@ -581,6 +583,8 @@ private:
     QString path_;
     bool settingsModified_ = false;
     mutable std::vector<concrete::CutGroup> cuts_;
+    mutable std::optional<metal::Shop> shop_;
+    mutable double shopStock_ = 0;
     mutable std::vector<std::tuple<std::string, int, double, int, int, double, double>> cutsOf_;  // de que lista
     mutable double cutsStock_ = 0;
 };

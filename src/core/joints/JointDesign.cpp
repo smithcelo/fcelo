@@ -1282,7 +1282,6 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
 }
 
 // ------------------------------------------------------------------ suporte de terça
-constexpr double kPurlinGap = 0.010;  // entre as pontas de duas terças
 
 void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     const auto seat = purlinSeat(m, j.node, j.bar);
@@ -1638,11 +1637,16 @@ void designTruss(const StructuralModel& m, const Joint& j, const Ends& ends, Joi
     View view{"NÓ", {}, {}, {}, {}};
     double reach = 0.20;
     for (const auto& q : placed) reach = std::max(reach, std::abs(q.middle()) + q.line / 2 + 0.08);
-    const double left = node.beyond || dot(chord.out, along) < 0 ? -reach : 0, right = node.beyond || dot(chord.out, along) > 0 ? reach : 0;
+    // Na ponta, o banzo passa da última barra; na quebra, para no nó.
+    double before = 0, after = 0;
+    if (node.peers.empty())
+        for (const auto& q : placed) before = std::min(before, q.middle() - q.line / 2 - 0.010), after = std::max(after, q.middle() + q.line / 2 + 0.010);
+    const double left = node.beyond || dot(chord.out, along) < 0 ? -reach : before, right = node.beyond || dot(chord.out, along) > 0 ? reach : after;
     for (double y : {-centre, -centre + chord.p.tw}) view.lines.push_back(stroke(Ink::Profile, {left, y}, {right, y}));
     view.lines.push_back(stroke(Ink::Profile, {left, edge}, {right, edge}));
     view.lines.push_back(stroke(Ink::Axis, {left - 0.03, 0}, {right + 0.03, 0}));
-    int number = 0;
+    view.lines.push_back(stroke(Ink::Axis, {0, -centre - 0.06 - 0.035 * static_cast<double>(placed.size())}, {0, edge + 0.04}));  // o nó
+    int number = 0, offsets = 0;
     for (const auto& q : placed) {
         const double half = q.bar->p.bf / 2, far = edge + 0.22;
         // A linha média das mesas da barra, a partir de onde ela cruza a borda.
@@ -1657,6 +1661,11 @@ void designTruss(const StructuralModel& m, const Joint& j, const Ends& ends, Joi
         const Spot tip = spot(far + 0.05, 0);
         view.labels.push_back({spot(far - 0.04, 0), {tip.x, tip.y + 0.015 * (number++ % 2)}, q.bar->name + ": " + q.bar->section});
         view.sizes.push_back({{q.middle() - q.line / 2, -centre - 0.03}, {q.middle() + q.line / 2, -centre - 0.03}, millimetres(std::round(q.line * 1000) / 1000), -1});
+        // Do nó (o eixo em linha tracejada) ao meio do filete: onde pôr a barra na montagem.
+        if (std::abs(q.middle()) > 0.0015) {
+            const double row = -centre - 0.070 - 0.035 * offsets++;
+            view.sizes.push_back({{std::min(0.0, q.middle()), row}, {std::max(0.0, q.middle()), row}, millimetres(std::round(std::abs(q.middle()) * 1000) / 1000), -1});
+        }
     }
     view.labels.push_back({{left + 0.02, -centre / 2}, {left - 0.05, -centre - 0.06}, chord.name + ": " + chord.section});
     view.labels.push_back({{placed.back().middle() + placed.back().line / 2 - 0.005, edge}, {right + 0.05, edge + 0.05}, "1: filete " + millimetres(j.weld) + ", nas 2 mesas"});
@@ -2494,7 +2503,20 @@ Point3 landing(const StructuralModel& m, int bar, int node) {
             spread(placed, gap);
             const auto& q = *std::find_if(placed.begin(), placed.end(), [&](const InChord& one) { return one.bar->id == bar; });
             const double floor = chordCentre(truss.chord.p) - truss.chord.p.tw - 0.004;
-            return plus(times(truss.chord.axes.x, q.at - q.natural), times(q.bar->out, std::max(q.toe() - floor, 0.0) / q.s));
+            Point3 tip = plus(times(truss.chord.axes.x, q.at - q.natural), times(q.bar->out, std::max(q.toe() - floor, 0.0) / q.s));
+            // Na quebra do banzo (cumeeira), a ponta que cai do outro lado respeita a alma do outro banzo.
+            const double back = chordCentre(q.bar->p), front = q.bar->p.bf - back;
+            for (const auto& peer : truss.peers) {
+                if (!openU(peer.p)) continue;
+                const double steep = dot(q.bar->out, peer.axes.z);
+                double lack = 0;
+                for (const double side : {-back, front}) {
+                    const Point3 corner = plus(tip, times(q.bar->axes.z, side));
+                    if (dot(corner, peer.out) > 0) lack = std::max(lack, -(chordCentre(peer.p) - peer.p.tw - 0.004) - dot(corner, peer.axes.z));
+                }
+                if (lack > 0 && steep > 0.17) tip = plus(tip, times(q.bar->out, lack / steep));
+            }
+            return tip;
         }
     }
     if (std::none_of(m.joints().begin(), m.joints().end(), [](const auto& j) { return j.second.kind == JointKind::Purlin; })) return {};
@@ -2513,6 +2535,15 @@ Point3 landing(const StructuralModel& m, int bar, int node) {
     const double rise = lift - on.p.d / 2;
     if (others == 0 && own.out.z < -0.3) return times(own.out, rise / own.out.z);
     return {0, 0, rise};
+}
+bool purlinEnds(const StructuralModel& m, int node, int bar) {
+    const auto seat = purlinSeat(m, node, bar);
+    return seat.error.empty() && !seat.through;
+}
+bool isPurlin(const StructuralModel& m, int bar) {
+    if (!m.elements().count(bar) || !foldedBar(m, bar)) return false;
+    const auto& e = m.elements().at(bar);
+    return purlinSeat(m, e.start, bar).error.empty() || purlinSeat(m, e.end, bar).error.empty();
 }
 bool inTruss(const StructuralModel& m, int bar) {
     if (Bar b; !m.elements().count(bar) || !foldedBar(m, bar) || !barOf(m, bar, m.elements().at(bar).start, b, true) || !openU(b.p)) return false;

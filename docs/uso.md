@@ -1,4 +1,4 @@
-SIGMA 0.58.1
+SIGMA 0.59.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -39,6 +39,8 @@ A TELA
   Projetos recentes: Arquivo > Abrir recentes. O programa lembra o tamanho da
   janela, os painéis e a última aba. "Exibir > Restaurar os painéis" volta ao
   arranjo de fábrica.
+  Painel solto: um clique duplo no título solta o painel, e ele pode cobrir o pé do
+  desenho. Quando isso acontece, aparece uma faixa no alto com "Encaixar".
 
   Recuperação: com alterações não salvas, o programa guarda uma cópia a cada
   minuto, no seu computador. Se fechar sem querer (queda de energia, travamento),
@@ -1139,13 +1141,32 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   - FORMA: duas águas com o banzo de baixo reto, duas águas com os banzos paralelos, ou plana.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), ou pilares de concreto
-    engastados embaixo, que já saem armados se o projeto estava vazio. As fundações ficam para você, em Dimensionar.
+    engastados embaixo, que já saem armados se o projeto estava vazio.
+  - SAPATAS: com pilares de concreto, o programa cria e dimensiona uma sapata isolada em cada um, para a tensão admissível do
+    solo e a profundidade que você digitar. O valor do solo vem da sondagem: 200 kPa é só o preenchimento inicial. Se alguma não
+    couber, ele diz quantas faltaram. Desmarque a caixa para tratar as fundações à parte.
   - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
   - PERFIS: o programa tenta alturas de banzo da usual para o vão em diante e fica com a mais leve que passa. Em geral leva de
     segundos a um ou dois minutos, conforme o tamanho e o computador; "Parar" não muda nada no projeto.
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
   - Não entram: beiral em balanço, uma água só, lanternim, arco e tesoura que acaba em ponta no apoio.
+
+FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço e na planilha de materiais)
+  Depois de calcular, as barras de aço que passam vão para a serralheria. Vale para as tesouras do montador e para as que você
+  desenhar do mesmo jeito (banzos em U com as diagonais soldadas dentro).
+  - PRANCHA: a elevação de cada tesoura em 1:25 (1:50 acima de 16 m), com o número de cada peça, as cotas, as emendas e o nome
+    das ligações dos nós, e a tabela com perfil, comprimento, quantidade e massa. Tesouras iguais, até nas soldas, saem uma vez
+    só ("TS1 (4×)"). Uma solda diferente já dá outra marca.
+  - COMPRIMENTOS: os das tesouras são os de corte. As diagonais são cortadas no esquadro, já com o recuo dentro do banzo; o banzo
+    passa do último nó o suficiente para receber a barra; na cumeeira, o corte é na bissetriz, com o ângulo na tabela. As terças
+    descontam os 10 mm entre as pontas. Mãos-francesas, contraventos e barras comuns vão de nó a nó: desconte a ligação.
+  - AFASTAMENTO: no nó, as barras se afastam para caber a solda. O desenho da ligação traz a cota do nó ao meio de cada filete.
+  - EMENDAS: o banzo maior que a barra comercial sai em pedaços, com a emenda fora dos nós e em divisões diferentes nos dois
+    banzos. É solda de topo com penetração total em toda a seção; o programa não a calcula.
+  - PLANO DE CORTE: quantas barras comprar de cada perfil e como cortar cada uma, com 3 mm por corte. A barra é de 6 m (chapa
+    dobrada, tubos e cantoneiras) ou 12 m (laminados e o que não cabe em 6 m). Mude em Analisar > Preços e barra comercial.
+  - O custo dos perfis continua pela massa da estrutura, sem a sobra.
 
 CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze", U simples, cartola "Cr" e tubo, NBR 14762)
   O perfil usual das terças e das tesouras leves. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "Ze 200 x 75 x 20 x

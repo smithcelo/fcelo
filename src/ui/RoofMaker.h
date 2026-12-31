@@ -16,6 +16,9 @@ struct RoofRequest {
     actions::WindSettings windSettings;
     bool size = true;    // escolher os perfis de aço
     bool joints = true;  // criar as ligações
+    // Sapatas isoladas nos pilares de concreto, para a tensão admissível do solo (N/m²) e a profundidade da base (m).
+    bool footings = true;
+    double soil = 200e3, depth = 1.0;
 };
 struct RoofOutcome {
     std::string error;                 // vazio: project está pronto
@@ -23,6 +26,8 @@ struct RoofOutcome {
     building::TrussRoofBars bars;
     std::vector<std::string> notes;    // o que ficou por resolver, com o que fazer
     double steelMass = 0, jointMass = 0;  // kg
+    int footings = 0;                  // criadas
+    std::string footingSize;           // "S1 a S8: 1,20 x 1,60 m"
     int steelBars = 0, joints = 0, failing = 0;  // peças verificadas e as que não passam
     double worst = 0;                  // maior uso
     std::vector<std::pair<std::string, std::string>> sections;  // função e perfil escolhido

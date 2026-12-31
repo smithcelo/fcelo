@@ -5037,6 +5037,64 @@
       "lastRun": "2026-12-31T10:01:00Z",
       "testedCommit": "c0f1fd1c3f75962f3f018b362dd4591578a63b42",
       "notes": ""
+    },
+    {
+      "id": "FAB-001",
+      "name": "Fabricação das tesouras",
+      "description": "Pranchas com as posições, os comprimentos de corte e as emendas de cada tesoura, lista de peças soltas e plano de corte dos perfis.",
+      "category": "Barras de aço",
+      "introducedIn": "0.59.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FAB-001-01",
+        "T-FAB-001-02",
+        "T-FAB-001-03",
+        "T-FAB-001-04",
+        "T-FAB-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "COB-002",
+      "name": "Sapatas no montador de coberturas",
+      "description": "Cria e dimensiona a sapata de cada pilar de concreto para o solo informado.",
+      "category": "Fundações",
+      "introducedIn": "0.59.0",
+      "status": "NOT_TESTED",
+      "testIds": [],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "INT-059",
+      "name": "Painel solto em cima do desenho",
+      "description": "Avisa e devolve ao lugar o painel que, solto, cobre o ícone dos eixos e a barra de coordenadas.",
+      "category": "Interface",
+      "introducedIn": "0.59.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-INT-059-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-048",
+      "name": "Pranchas de fabricação no uso real",
+      "description": "Conferência manual: um serralheiro consegue cortar e montar a tesoura só com as pranchas.",
+      "category": "Validação",
+      "introducedIn": "0.59.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-048-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

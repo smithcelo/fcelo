@@ -270,3 +270,10 @@ retangular, W, T, U, L de abas diferentes e quadrada, giradas; rótula, mola, ca
 momentos em X, Y e Z) é copiada por nove movimentos: espelhos em X, Y, Z e em dois eixos inclinados, e giros de 90°, 37°,
 25° e 140°. Em todos, os deslocamentos e as rotações dos nós da cópia são a imagem dos do original a menos de 1e-7 do
 maior deslocamento (`Carry.MirroredAndTurnedCopiesDeflectAsTheImageOfTheOriginal`).
+
+## Fabricação das tesouras (0.59.0)
+
+Tesoura de 12 m, 0,60 m no apoio e 1,20 m no meio: banzo de cima √(6² + 0,6²) = 6,030 m mais a passagem no apoio, com corte a
+90° − 5,71° na cumeeira; montante do meio de 1200 mm; 27 terças de 5000 − 10 = 4990 mm. Nas três formas e nos dois sentidos de
+diagonal, nenhuma ponta fura a alma do banzo, e todas entram pelo menos 15 mm nele. Foi essa conferência que achou a diagonal que passava
+5 mm da conta na cumeeira das tesouras Howe, corrigida também no desenho 3D. O plano de corte entrega exatamente as peças pedidas.

@@ -8,6 +8,7 @@ SteelKey steelKey(double diameter, int grade) { return {static_cast<int>(std::lr
 
 std::string checkPurchase(const Purchase& p) {
     if (!(p.stock >= 3 && p.stock <= 30)) return "O comprimento da barra comercial deve ficar entre 3 e 30 m.";
+    if (!(p.profileStock >= 3 && p.profileStock <= 18)) return "O comprimento da barra dos perfis deve ficar entre 3 e 18 m.";
     if (!(p.useful >= 0 && p.useful < p.stock)) return "A sobra aproveitável deve ser menor que a barra.";
     const auto good = [](double v) { return v >= 0 && v <= 1e6; };
     for (const auto& [name, price] : p.materials)

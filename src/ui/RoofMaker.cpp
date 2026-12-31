@@ -195,6 +195,27 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         if (!say("Armando os pilares")) return stopped();
         d.detailAll();
     }
+    int wanted = 0;
+    if (request.footings && !best->bars.columns.empty()) {
+        if (!say("Dimensionando as sapatas")) return stopped();
+        QSet<int> feet;
+        const auto& now = d.model();
+        for (int id : best->bars.columns)
+            for (int node : {now.elements().at(id).start, now.elements().at(id).end})
+                if (now.supports().count(node)) feet << node;
+        model::Footing data;
+        data.material = now.elements().at(best->bars.columns.front()).material, data.soil = request.soil, data.depth = request.depth;
+        wanted = static_cast<int>(feet.size());
+        QObject::connect(&d, &Document::message, &d, [&](const QString& text) {
+            if (text.startsWith("Fundação não criada") && out.notes.empty()) out.notes.push_back(text.toStdString());
+        });
+        out.footings = d.createFootings(data, feet);
+        double a = 0, b = 0, h = 0;
+        for (const auto& [id, f] : d.model().footings())
+            if (feet.contains(f.node)) a = std::max(a, f.a), b = std::max(b, f.b), h = std::max(h, f.h);
+        const auto metres = [](double v) { return QString::number(v, 'f', 2).replace('.', ',').toStdString(); };
+        if (out.footings) out.footingSize = "até " + metres(a) + " x " + metres(b) + " m, com " + metres(h) + " m de altura";
+    }
     out.project = d.project(), out.bars = best->bars;
     for (const auto& s : d.steelDesigns()) out.steelMass += s.mass, ++out.steelBars, out.failing += !s.ok(), out.worst = std::max(out.worst, s.ratio);
     for (const auto& j : d.jointDesigns()) out.jointMass += j.mass, ++out.joints, out.failing += !j.ok(), out.worst = std::max(out.worst, j.ratio);
@@ -217,7 +238,10 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     int others = 0;
     for (const auto& item : pendingItems(d)) others += item.level == Pending::Level::Fails;
     out.failing = std::max(out.failing, others);
-    if (!b.columns.empty()) out.notes.push_back("Faltam as fundações dos pilares: Dimensionar > Fundações. No oitão, a parede abaixo da tesoura foi toda para os pilares dos cantos; se houver pilares no meio dela, desenhe-os e refaça o vento.");
+    if (wanted && out.footings == wanted) out.notes.push_back("Sapatas para solo de " + std::to_string(static_cast<int>(std::lround(request.soil / 1000))) + " kPa, o valor que você informou: confirme com a sondagem.");
+    else if (wanted) out.notes.push_back("Faltaram " + std::to_string(wanted - out.footings) + " sapata(s): resolva em Dimensionar > Fundações, com solo melhor, base mais funda ou estacas.");
+    else if (!b.columns.empty()) out.notes.push_back("Faltam as fundações dos pilares: Dimensionar > Fundações.");
+    if (!b.columns.empty()) out.notes.push_back("No oitão, a parede abaixo da tesoura foi toda para os pilares dos cantos; se houver pilares no meio dela, desenhe-os e refaça o vento.");
     if (out.failing) out.notes.push_back("Ainda há " + std::to_string(out.failing) + " item(ns) que não passam: veja \"O que falta\". Tesoura mais alta ou tesouras mais próximas costumam resolver.");
     return out;
 }

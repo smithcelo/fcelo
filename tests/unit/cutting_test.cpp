@@ -204,7 +204,7 @@ TEST(Cutting, TheSamePlanEveryTimeEvenWhenTheListIsLarge) {
 TEST(Purchase, PricesAreSavedInTheProject) {
     persistence::Project p;
     EXPECT_EQ(persistence::toJson(p).find("purchase"), std::string::npos);  // só quando há o que lembrar
-    p.purchase.stock = 10, p.purchase.useful = 0.3;
+    p.purchase.stock = 10, p.purchase.useful = 0.3, p.purchase.profileStock = 12;
     p.purchase.materials["Concreto C25"] = 512.35;
     p.purchase.steel[rc::steelKey(0.0125, 500)] = 7.89;
     p.purchase.steel[rc::steelKey(0.005, 600)] = 8.1;

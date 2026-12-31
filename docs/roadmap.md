@@ -88,7 +88,9 @@ Montador de coberturas com tesouras, apoio de tesoura com chumbadores e flambage
 
 Snaps escolhidos um a um, espelhar e girar cópia, no 2D e no 3D; colar em projetos grandes sem espera (0.58.0).
 
-Próxima etapa sugerida: pranchas de fabricação das tesouras, com lista de cortes, e a fundação dos pilares no montador (0.59.0). Quando o usuário mandar:
+Pranchas de fabricação das tesouras, lista e plano de corte dos perfis, sapatas no montador e aviso de painel solto (0.59.0).
+
+Próxima etapa sugerida: beiral, uma água só e pilares de oitão no montador, com o vento da parede nos pilares certos (0.60.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

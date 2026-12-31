@@ -9810,6 +9810,76 @@
       "gtest": "View3dUi.TheChosenViewSurvivesNewProjectsDiagramsAndClosing",
       "criterion": "Projeto novo, projeto plano, ida e volta de um diagrama e reabertura do programa; a barra de coordenadas continua à vista",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.1)"
+    },
+    {
+      "id": "T-FAB-001-01",
+      "name": "Tesoura de 12 m à mão",
+      "objective": "Tesoura de 12 m à mão",
+      "type": "unitario",
+      "featureId": "FAB-001",
+      "gtest": "Fabrication.TwelveMetreTrussByHand",
+      "criterion": "Banzos, corte na cumeeira, montante do meio, 27 terças de 4990 mm e massa",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-FAB-001-02",
+      "name": "Emendas",
+      "objective": "Emendas",
+      "type": "unitario",
+      "featureId": "FAB-001",
+      "gtest": "Fabrication.SplicesStayAwayFromNodesAndApart",
+      "criterion": "Barras de 6, 9 e 12 m e vãos de 10 a 25 m: fora dos nós, em divisões diferentes nos dois banzos, pedaços que cabem na barra",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-FAB-001-03",
+      "name": "Diagonais dentro do banzo",
+      "objective": "Diagonais dentro do banzo",
+      "type": "unitario",
+      "featureId": "FAB-001",
+      "gtest": "Fabrication.BracesFitInsideTheChordsInEveryShape",
+      "criterion": "3 formas e 2 diagonais: nenhuma ponta fura a alma do banzo e todas entram nele",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-FAB-001-04",
+      "name": "Tesouras iguais",
+      "objective": "Tesouras iguais",
+      "type": "unitario",
+      "featureId": "FAB-001",
+      "gtest": "Fabrication.SameMarkOnlyWhenEverythingMatches",
+      "criterion": "Espelhada é a mesma; solda diferente é outra; a que não passa fica de fora, com aviso",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-FAB-001-05",
+      "name": "Prancha e tabelas",
+      "objective": "Prancha e tabelas",
+      "type": "unitario",
+      "featureId": "FAB-001",
+      "gtest": "Fabrication.SheetShowsEveryPositionAndLength",
+      "criterion": "Toda peça numerada no desenho e listada, com as cotas",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-INT-059-01",
+      "name": "Aviso e encaixe",
+      "objective": "Aviso e encaixe",
+      "type": "interface",
+      "featureId": "INT-059",
+      "gtest": "View3dUi.ALooseDockOverTheDrawingIsToldAndPutBack",
+      "criterion": "A faixa aparece só quando o painel cobre o desenho, e o clique encaixa",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-VAL-048-01",
+      "name": "Uso real",
+      "objective": "Uso real",
+      "type": "unitario",
+      "featureId": "VAL-048",
+      "gtest": null,
+      "criterion": "Medidas claras, nada falta para cortar, montar e soldar",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
     }
   ]
 }

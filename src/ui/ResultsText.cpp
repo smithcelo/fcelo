@@ -1372,6 +1372,47 @@ QString marksText(const std::vector<std::string>& marks, bool all) {
 }
 }
 
+QString shopHtml(const metal::Shop& shop, double stock) {
+    if (shop.empty()) return {};
+    const auto fixed = [](double v, int places) { return QString::number(v, 'f', places).replace('.', ','); };
+    const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+    const auto lengths = [](const std::vector<int>& list) {
+        QStringList out;
+        for (int v : list) out << QString::number(v);
+        return out.join(" + ");
+    };
+    QString out = "<h2>Perfis de aço</h2><p>Barra comercial de <b>" + number(stock) + " m</b>; W, I e U laminados, de 12 m. <a href='precos'>Mudar</a></p>";
+    out += "<h3>O que comprar</h3><table cellspacing='0'>" + row({"Perfil", "Barras inteiras", "Barra (m)", "Na obra (kg)", "Comprado (kg)", "Sobra (%)"}, "th");
+    double net = 0, bought = 0;
+    for (const auto& c : shop.cuts) {
+        out += row({text(c.profile), "<b>" + QString::number(c.plan.bars) + "</b>", number(c.stock / 1000.0), fixed(c.net, 1), fixed(c.bought, 1), fixed(c.bought > 0 ? 100 * (1 - c.net / c.bought) : 0, 1)});
+        net += c.net, bought += c.bought;
+    }
+    out += row({"<b>Total</b>", "", "", "<b>" + fixed(net, 1) + "</b>", "<b>" + fixed(bought, 1) + "</b>", fixed(bought > 0 ? 100 * (1 - net / bought) : 0, 1)}) + "</table>";
+    for (const auto& t : shop.trusses) {
+        out += QString("<h3>Tesoura %1: %2 igual(is)</h3><p>%3. Vão de %4 m, %5 kg cada, sem as chapas.</p>").arg(text(t.mark)).arg(t.count).arg(marksText(t.places, false), fixed(t.span, 2), fixed(t.mass, 1));
+        out += "<table cellspacing='0'>" + row({"Pos.", "Perfil", "Comprimento (mm)", "Por tesoura", "Total", "Pontas e emendas"}, "th");
+        for (const auto& p : t.pieces) out += row({text(p.mark), text(p.profile), QString::number(p.length), QString::number(p.each), QString::number(p.total), text(p.ends) + (!p.ends.empty() && !p.segments.empty() ? "; " : "") + lengths(p.segments)});
+        out += "</table>";
+    }
+    if (!shop.loose.empty()) {
+        out += "<h3>Peças soltas</h3><table cellspacing='0'>" + row({"Marca", "Perfil", "Comprimento (mm)", "Quantidade", "Massa (kg)"}, "th");
+        for (const auto& p : shop.loose) out += row({text(p.mark), text(p.profile), QString::number(p.length), QString::number(p.total), fixed(p.mass * p.total, 1)});
+        out += "</table>";
+    }
+    for (const auto& c : shop.cuts) {
+        out += "<h3>" + text(c.profile) + QString(": %1 barra(s) de ").arg(c.plan.bars) + number(c.stock / 1000.0) + " m</h3><table cellspacing='0'>" + row({"Barras", "Cortes em cada uma (mm)", "Sobra (mm)"}, "th");
+        for (const auto& p : c.plan.patterns) {
+            QStringList list;
+            for (const auto& cut : p.cuts) list << (cut.quantity > 1 ? QString::number(cut.quantity) + QString::fromUtf8(" × ") : QString()) + QString::number(cut.length);
+            out += row({QString::number(p.times), list.join(" + "), QString::number(p.left)});
+        }
+        out += "</table>";
+    }
+    for (const auto& note : shop.notes) out += "<p>" + text(note) + "</p>";
+    return out + QString("<p><i>Com %1 mm perdidos em cada corte. Só entra o aço que foi verificado e passa.</i></p>").arg(metal::kSaw);
+}
+
 QString cuttingHtml(const std::vector<concrete::CutGroup>& cuts, const concrete::Purchase& purchase, bool links) {
     if (cuts.empty())
         return "<p>Nenhuma armadura para cortar: detalhe as vigas e os pilares (D), crie as lajes (L) e calcule (F5).</p>";

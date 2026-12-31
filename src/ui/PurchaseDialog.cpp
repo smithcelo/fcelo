@@ -56,11 +56,15 @@ PurchaseDialog::PurchaseDialog(Document* document, QWidget* parent) : QDialog(pa
     stock_ = new QLineEdit(plain(p.stock));
     stock_->setObjectName("purchaseStock");
     stock_->setToolTip(tr("Comprimento da barra reta que se compra. No Brasil, o vergalhão vem com 12 m."));
+    profile_ = new QLineEdit(plain(p.profileStock));
+    profile_->setObjectName("purchaseProfileStock");
+    profile_->setToolTip(tr("Chapa dobrada, tubos e cantoneiras: 6 m é o usual; 12 m sob encomenda. Os perfis laminados W, I e U contam com 12 m."));
     useful_ = new QLineEdit(plain(std::round(p.useful * 1000) / 10));
     useful_->setObjectName("purchaseUseful");
     useful_->setToolTip(tr("Pontas deste tamanho para cima aparecem como sobra aproveitável; as menores, como perda."));
     auto* form = new QFormLayout;
     form->addRow(tr("Barra comercial (m)"), stock_);
+    form->addRow(tr("Barra dos perfis de aço (m)"), profile_);
     form->addRow(tr("Sobra aproveitável a partir de (cm)"), useful_);
 
     region_ = new QComboBox;
@@ -290,9 +294,9 @@ bool PurchaseDialog::collect(concrete::Purchase& next) {
         return false;
     };
     const auto stock = units::parseDecimal(stock_->text().toStdString());
-    const auto useful = units::parseDecimal(useful_->text().toStdString());
-    if (!stock || !useful) return refuse(tr("Confira os comprimentos: só números, com vírgula."));
-    next.stock = *stock, next.useful = *useful / 100;
+    const auto useful = units::parseDecimal(useful_->text().toStdString()), profile = units::parseDecimal(profile_->text().toStdString());
+    if (!stock || !useful || !profile) return refuse(tr("Confira os comprimentos: só números, com vírgula."));
+    next.stock = *stock, next.profileStock = *profile, next.useful = *useful / 100;
     next.wallType = walls_->currentIndex(), next.typedWalls = typed_->isChecked();
     // O que está igual à referência não se grava: acompanha a tabela e o estado.
     const auto read = [&](const QTableWidgetItem* item, auto& list, const auto& key) {

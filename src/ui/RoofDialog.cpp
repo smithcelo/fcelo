@@ -162,6 +162,14 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     level_ = field("roofLevel", tr("Altura do chão ao apoio (m)"), usual.level, tr("Conta na pressão do vento, mesmo sem os pilares."));
     columnB_ = field("roofColumnB", tr("Pilar: largura, em Y (cm)"), usual.columnB * 100);
     columnH_ = field("roofColumnH", tr("Pilar: altura da seção, em X (cm)"), usual.columnH * 100);
+    footings_ = new QCheckBox(tr("criar as sapatas dos pilares"));
+    footings_->setObjectName("roofFootings");
+    footings_->setChecked(true);
+    form->addRow(QString(), footings_);
+    connect(footings_, &QCheckBox::toggled, this, [this] { refresh(); });
+    const auto& known = document_->model().footings();  // o solo que o projeto já usa
+    soil_ = field("roofSoil", tr("Tensão admissível do solo (kPa)"), (known.empty() ? RoofRequest{}.soil : known.begin()->second.soil) / 1000, tr("Do relatório de sondagem."));
+    depth_ = field("roofDepth", tr("Profundidade da base (m)"), known.empty() ? RoofRequest{}.depth : known.begin()->second.depth, tr("Do nível do chão à base da sapata. Base mais funda ajuda contra o vento, que puxa a cobertura para cima."));
     x_ = field("roofX", tr("Canto da cobertura, X (m)"), 0), y_ = field("roofY", tr("Canto da cobertura, Y (m)"), 0);
     heading(tr("Cargas"));
     dead_ = field("roofDead", tr("Telha, forro e instalações (kN/m²)"), usual.dead / 1000, tr("Sem o peso do aço, que o programa soma. Telha simples: 0,05 a 0,10; com forro e luminárias, 0,15 ou mais."));
@@ -231,6 +239,8 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
     if (p.shape != Plan::Shape::Flat) number(slope_, p.slope, 0.01);
     if (p.under == Plan::Under::Concrete) number(columnB_, p.columnB, 0.01), number(columnH_, p.columnH, 0.01);
     number(dead_, p.dead, 1000, true), number(live_, p.live, 1000, true), number(x_, p.x, 1, true), number(y_, p.y, 1, true);
+    out.footings = p.under == Plan::Under::Concrete && footings_->isChecked();
+    if (out.footings) number(soil_, out.soil, 1000), number(depth_, out.depth, 1);
     p.bays = bays_->value(), p.panels = panels_->value(), p.knees = knees_->isChecked();
     out.wind = wind_->isChecked(), out.joints = joints_->isChecked();
     out.windSettings = document_->windSettings();
@@ -252,7 +262,8 @@ void RoofDialog::refresh() {
     if (!make_) return;  // a janela ainda está sendo montada
     const bool flat = shape_->currentIndex() == static_cast<int>(Plan::Shape::Flat), concrete = under_->currentIndex() == static_cast<int>(Plan::Under::Concrete);
     form_->setRowVisible(slope_, !flat);
-    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete);
+    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, concrete);
+    for (QWidget* row : {soil_, depth_}) form_->setRowVisible(row, concrete && footings_->isChecked());
     for (QWidget* row : std::initializer_list<QWidget*>{v0_, category_, openings_}) form_->setRowVisible(row, wind_->isChecked());
     QString problem;
     const auto request = read(&problem);
@@ -292,6 +303,7 @@ void RoofDialog::build() {
     QStringList names;
     for (const auto& [part, name] : o.sections) names << QString::fromStdString(part) + ": " + QString::fromStdString(name);
     lines << names.join(". ") + ".";
+    if (o.footings) lines << tr("%1 sapatas: %2.").arg(o.footings).arg(QString::fromStdString(o.footingSize));
     for (const auto& note : o.notes) lines << QString::fromStdString(note);
     if (!o.failing) lines << tr("Tudo o que foi verificado passa, com uso de até %1%.").arg(fixed(100 * o.worst, 0));
     said(lines.join("\n"), !o.failing);

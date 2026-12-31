@@ -38,6 +38,7 @@ std::vector<drawing::Sheet> sheetsOf(const Document& document) {
     data.stairs = &document.stairDesigns();
     data.works = &document.workDesigns(), data.joints = &document.jointDesigns(), data.steel = &document.steelDesigns();
     data.pieces = &takeoff.pieces;
+    data.shop = &document.shop();
     // As cargas de serviço que chegam às fundações, sem o peso delas.
     const auto feet = document.columnFeet();
     if (!feet.empty()) data.feet = &feet;
@@ -91,7 +92,7 @@ void paintSheet(QPainter& p, const drawing::Sheet& sheet, double pixels) {
 QString writeSheets(const Document& document, const QString& path, int* count) {
     const auto sheets = sheetsOf(document);
     if (count) *count = static_cast<int>(sheets.size());
-    if (sheets.empty()) return "Não há armadura para desenhar.";
+    if (sheets.empty()) return "Não há o que desenhar: detalhe as peças de concreto ou calcule a estrutura de aço.";
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return "Não foi possível gravar o arquivo: " + file.errorString();
     if (path.endsWith(".pdf", Qt::CaseInsensitive)) {

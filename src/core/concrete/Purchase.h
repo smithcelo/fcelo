@@ -16,6 +16,7 @@ SteelKey steelKey(double diameter, int grade);
 
 struct Purchase {
     double stock = 12;     // comprimento da barra comercial (m)
+    double profileStock = 6;  // e a dos perfis de chapa dobrada, tubos e cantoneiras (m)
     double useful = 0.5;   // sobra que ainda serve para outro uso (m)
     std::map<std::string, double> materials;  // pelo nome: R$/m³, ou R$/kg nos que não são concreto
     std::map<SteelKey, double> steel;         // R$/kg

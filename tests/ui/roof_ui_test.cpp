@@ -2,7 +2,9 @@
 #include "ui/Canvas3D.h"
 #include "ui/MainWindow.h"
 #include "ui/Pending.h"
+#include "ui/MaterialList.h"
 #include "ui/RoofDialog.h"
+#include "ui/SheetExport.h"
 
 #include <QAction>
 #include <QApplication>
@@ -12,7 +14,9 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTest>
+#include <QTextBrowser>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -86,6 +90,7 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     s.type("roofSpan", "6");
     s.dialog->findChild<QSpinBox*>("roofBays")->setValue(2);
     s.dialog->findChild<QComboBox*>("roofUnder")->setCurrentIndex(1);
+    s.type("roofSoil", "180");
     ASSERT_TRUE(s.make()->isEnabled()) << s.status().toStdString();
     bool created = false;
     QObject::connect(s.dialog, &RoofDialog::created, [&] { created = true; });
@@ -95,7 +100,10 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     EXPECT_EQ(o.failing, 0) << s.status().toStdString();
     EXPECT_TRUE(s.status().contains("Pronta"));
     EXPECT_TRUE(s.status().contains("Banzos: U dobrado"));
-    EXPECT_TRUE(s.status().contains("fundações"));
+    // As sapatas nascem com a cobertura, para o solo informado.
+    EXPECT_EQ(o.footings, 6);
+    EXPECT_TRUE(s.status().contains("6 sapatas")) << s.status().toStdString();
+    EXPECT_TRUE(s.status().contains("180 kPa")) << s.status().toStdString();
     auto& doc = *s.w.document();
     EXPECT_TRUE(doc.solved());
     EXPECT_TRUE(doc.windSettings().shed.on);
@@ -103,6 +111,26 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     for (const auto& d : doc.steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
     for (const auto& d : doc.jointDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << d.place;
     for (const auto& item : pendingItems(doc)) EXPECT_NE(static_cast<int>(item.level), static_cast<int>(Pending::Level::Fails)) << item.piece.toStdString() << ": " << item.problem.toStdString();
+    ASSERT_EQ(doc.footingDesigns().size(), 6u);
+    for (const auto& [id, d] : doc.footingDesigns()) EXPECT_TRUE(d.ok()) << id;
+    for (const auto& [id, f] : doc.model().footings()) EXPECT_DOUBLE_EQ(f.soil, 180e3);
+    // Pranchas, planilha e a aba Corte do aço trazem as tesouras.
+    const auto& shop = doc.shop();
+    ASSERT_EQ(shop.trusses.size(), 1u);
+    EXPECT_EQ(shop.trusses.front().count, 3);
+    QStringList titles;
+    for (const auto& sheet : sheetsOf(doc)) titles << QString::fromStdString(sheet.title);
+    EXPECT_TRUE(titles.join("|").contains("FABRICAÇÃO DAS TESOURAS"));
+    EXPECT_TRUE(titles.join("|").contains("LISTA DE CORTES DOS PERFIS"));
+    auto* cuts = s.w.findChild<QTextBrowser*>("cutting");
+    s.w.findChild<QTabWidget*>("bottomTabs")->setCurrentWidget(cuts);
+    QApplication::processEvents();
+    EXPECT_TRUE(cuts->toPlainText().contains("Tesoura TS1")) << cuts->toPlainText().left(300).toStdString();
+    EXPECT_NE(materialsXlsx(doc).size(), 0u);
+    auto prices = doc.purchase();
+    prices.profileStock = 12;
+    ASSERT_TRUE(doc.setPurchase(prices));
+    EXPECT_NE(doc.shop().cuts.front().stock, 6000);
     shot(s.dialog, "57_cobertura_montada");
     s.dialog->close();
     auto* canvas = s.w.findChild<Canvas3D*>();

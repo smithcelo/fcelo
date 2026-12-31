@@ -50,9 +50,9 @@ private:
     Document* document_;
     QFormLayout* form_ = nullptr;
     QComboBox *shape_, *web_, *under_, *category_, *openings_;
-    QLineEdit *span_, *bay_, *slope_, *end_, *level_, *columnB_, *columnH_, *dead_, *live_, *v0_, *x_, *y_;
+    QLineEdit *span_, *bay_, *slope_, *end_, *level_, *columnB_, *columnH_, *soil_, *depth_, *dead_, *live_, *v0_, *x_, *y_;
     QSpinBox *bays_, *panels_;
-    QCheckBox *wind_, *knees_, *joints_;
+    QCheckBox *wind_, *knees_, *joints_, *footings_;
     RoofPreview* preview_;
     QLabel* status_;
     QPushButton* make_ = nullptr;

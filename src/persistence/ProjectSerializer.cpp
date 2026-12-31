@@ -179,6 +179,7 @@ Project fromJson(const std::string& text) {
             const auto& w = settings.at("purchase");
             p.purchase.stock = w.value("stock", p.purchase.stock);
             p.purchase.useful = w.value("useful", p.purchase.useful);
+            p.purchase.profileStock = w.value("profileStock", p.purchase.profileStock);
             for (const auto& item : w.value("materials", Json::array()))
                 p.purchase.materials[item.at("name").get<std::string>()] = item.at("price").get<double>();
             for (const auto& item : w.value("steel", Json::array()))
@@ -603,6 +604,7 @@ std::string toJson(const Project& p) {
                                      {"materials", materials}, {"steel", steel}, {"region", p.purchase.region},
                                      {"work", work}, {"steelWork", steelWork}, {"wallType", p.purchase.wallType},
                                      {"typedWalls", p.purchase.typedWalls}};
+        if (p.purchase.profileStock != concrete::Purchase{}.profileStock) j["settings"]["purchase"]["profileStock"] = p.purchase.profileStock;
     }
     Json nodes = Json::array(), elements = Json::array();
     for (const auto& [id, n] : p.model.nodes()) {

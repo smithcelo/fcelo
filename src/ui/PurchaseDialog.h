@@ -30,7 +30,7 @@ private:
     std::vector<std::string> materials_;           // uma linha cada
     std::vector<concrete::SteelKey> steel_;
     bool filling_ = false;
-    QLineEdit *stock_, *useful_;
+    QLineEdit *stock_, *useful_, *profile_;
     QComboBox *region_, *walls_;
     QCheckBox* typed_;
     QTableWidget *materialTable_, *steelTable_;

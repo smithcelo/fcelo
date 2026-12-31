@@ -300,3 +300,4 @@ Só passa a 27.0 o projeto com apoio de tesoura ou com a altura da parede abaixo
 - `connections[].kind`: `bearing`, no mesmo nó do `truss`, com `bar` = 0. Usa os campos da base de pilar: `anchors`, `anchorSteel`, `anchorSize`, `offset` (à mesa
   do banzo), `gauge` (entre chumbadores, ao longo do banzo), `outside` = false para os dois em linha com o banzo, `blockX` (topo do pilar, atravessado) e `blockY` (ao longo).
 - `settings.wind.shed.below`: do chão ao ponto mais baixo do modelo, em metros.
+- `settings.purchase.profileStock` (0.59.0): barra comercial dos perfis de chapa dobrada, tubos e cantoneiras (m). Só é gravado se não for 6.

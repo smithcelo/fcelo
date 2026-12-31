@@ -10,6 +10,7 @@
 #include <QWheelEvent>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QLabel>
 #include <QLineEdit>
 #include <QTemporaryDir>
@@ -139,6 +140,34 @@ TEST(View3dUi, TheChosenViewSurvivesNewProjectsDiagramsAndClosing) {
     Screen again;
     again.w.enableSession(dir.filePath("dados"));
     EXPECT_FALSE(again.w.spatialView());
+}
+
+TEST(View3dUi, ALooseDockOverTheDrawingIsToldAndPutBack) {
+    Screen s;
+    s.view().setMinimumSize(0, 0), s.view().setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    s.action("actionView3d");
+    auto* dock = s.w.findChild<QDockWidget*>("messagesDock");
+    auto* banner = s.w.findChild<QLabel*>("looseDockBanner");
+    auto* bar = s.w.findChild<QWidget*>("view3dCoordinates");
+    ASSERT_TRUE(dock && banner && bar);
+    EXPECT_FALSE(banner->isVisible());
+    // Solto, ele fica onde estava, e o desenho cresce por trás: a barra de coordenadas some.
+    dock->setFloating(true);
+    QTest::qWait(300);
+    ASSERT_TRUE(dock->isFloating());
+    EXPECT_TRUE(QRect(bar->mapToGlobal(QPoint(0, 0)), bar->size()).intersects(dock->frameGeometry()));
+    ASSERT_TRUE(banner->isVisible());
+    EXPECT_TRUE(banner->text().contains("Mensagens"));
+    emit banner->linkActivated("dock");
+    QTest::qWait(300);
+    EXPECT_FALSE(dock->isFloating());
+    EXPECT_FALSE(banner->isVisible());
+    EXPECT_TRUE(bar->isVisible());
+    // Longe do desenho, ele pode ficar solto.
+    dock->setFloating(true);
+    dock->move(s.w.geometry().right() + 200, s.w.geometry().bottom() + 200);
+    QTest::qWait(300);
+    EXPECT_FALSE(banner->isVisible());
 }
 
 TEST(View3dUi, TypedCoordinatesCreateANodeWithoutTheMouse) {

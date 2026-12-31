@@ -149,6 +149,19 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     groupBanner_->hide();
     connect(groupBanner_, &QLabel::linkActivated, this, [this] { document_->showEverything(); });
     stack->addWidget(groupBanner_);
+    // Um painel solto por engano (clique duplo no título) fica por cima do desenho e esconde o pé dele.
+    looseBanner_ = new QLabel;
+    looseBanner_->setObjectName("looseDockBanner");
+    looseBanner_->setWordWrap(true);
+    looseBanner_->setAlignment(Qt::AlignCenter);
+    looseBanner_->setStyleSheet("background:#fdf3d7; color:#5a4408; padding:3px;");
+    looseBanner_->hide();
+    connect(looseBanner_, &QLabel::linkActivated, this, [this] {
+        for (auto* dock : findChildren<QDockWidget*>())
+            if (covering(dock)) dock->setFloating(false);
+        updateLoose();
+    });
+    stack->addWidget(looseBanner_);
     // O que os diagramas mostram; só aparece depois de calcular com combinações. Fica
     // junto do desenho, e não nas barras, que em tela estreita escondem o fim.
     shownBar_ = new QWidget;
@@ -289,6 +302,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     stacked->addWidget(summary_), stacked->addWidget(bottom_, 1);
     messages->setWidget(lower);
     addDockWidget(Qt::BottomDockWidgetArea, messages);
+    watchDocks();
     resizeDocks({messages}, {170}, Qt::Vertical);
 
     document_->confirm = [this](const QString& question) {
@@ -1193,6 +1207,39 @@ void MainWindow::offerRecovery() {
     box->open();
 }
 
+bool MainWindow::covering(const QDockWidget* dock) const {
+    if (!dock->isFloating() || !dock->isVisible() || !views_) return false;
+    const QRect drawing(views_->mapToGlobal(QPoint(0, 0)), views_->size());
+    return dock->frameGeometry().intersects(drawing);
+}
+
+void MainWindow::updateLoose() {
+    QStringList names;
+    for (const auto* dock : findChildren<QDockWidget*>())
+        if (covering(dock)) names << dock->windowTitle();
+    looseBanner_->setText(names.size() == 1 ? tr("O painel \"%1\" está solto, em cima do desenho. <a href=\"dock\">Encaixar</a>").arg(names.front())
+                                            : tr("Painéis soltos em cima do desenho: %1. <a href=\"dock\">Encaixar</a>").arg(names.join(", ")));
+    looseBanner_->setVisible(!names.isEmpty());
+}
+
+void MainWindow::watchDocks() {
+    auto* settle = new QTimer(this);  // o painel sendo arrastado manda dezenas de avisos
+    settle->setSingleShot(true);
+    settle->setInterval(150);
+    connect(settle, &QTimer::timeout, this, &MainWindow::updateLoose);
+    for (auto* dock : findChildren<QDockWidget*>()) {
+        connect(dock, &QDockWidget::topLevelChanged, settle, [settle] { settle->start(); });
+        connect(dock, &QDockWidget::visibilityChanged, settle, [settle] { settle->start(); });
+        dock->installEventFilter(this);
+    }
+    looseTimer_ = settle;
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (looseTimer_ && (event->type() == QEvent::Move || event->type() == QEvent::Resize) && qobject_cast<QDockWidget*>(watched)) looseTimer_->start();
+    return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::resetLayout() {
     auto* properties = findChild<QDockWidget*>("propertiesDock");
     auto* messages = findChild<QDockWidget*>("messagesDock");
@@ -1763,7 +1810,10 @@ void MainWindow::showTakeoff() {
     if (wanted) QGuiApplication::restoreOverrideCursor();
     set(takeoff_, (wanted ? budgetHtml(*document_) : QString()) +
                       takeoffHtml(document_->model(), takeoff, concrete::completed(document_->purchase(), takeoff, document_->model()), cuts, true));
-    if (wanted) set(cutting_, cuttingHtml(cuts, document_->purchase(), true));
+    if (wanted) {
+        const QString profiles = shopHtml(document_->shop(), document_->purchase().profileStock);
+        set(cutting_, cuts.empty() && !profiles.isEmpty() ? profiles : cuttingHtml(cuts, document_->purchase(), true) + profiles);
+    }
 }
 
 void MainWindow::goToPending(const Pending& item) {
@@ -2278,7 +2328,7 @@ bool MainWindow::exportSheets(QString path) {
     if (!document_->solved() && !document_->analyze())
         return refuse(tr("A estrutura precisa calcular antes. Veja a aba Mensagens."));
     const auto takeoff = document_->takeoff();
-    if (takeoff.pieces.empty())
+    if (takeoff.pieces.empty() && sheetsOf(*document_).empty())
         return refuse(tr("Ainda não há armadura para desenhar: detalhe as vigas e os pilares (D), crie as lajes (L), as "
                          "sapatas (B) ou as escadas (U). Só entra nas pranchas o que atende."));
     if (path.isEmpty())
@@ -2305,6 +2355,8 @@ bool MainWindow::exportSheets(QString path) {
     for (int id : takeoff.stairsFailing) missing << QString("ESC%1").arg(id);
     for (const auto& name : takeoff.worksFailing) missing << QString::fromStdString(name);
     if (!missing.isEmpty()) text += " " + tr("FORA das pranchas, por não atender: %1.").arg(missing.join("; "));
+    for (const auto& note : document_->shop().notes)
+        if (note.find("de fora") != std::string::npos) text += " " + tr("Fabricação do aço: %1").arg(QString::fromStdString(note));
     if (takeoff.undetailedBeams + takeoff.columns)
         text += " " + tr("Há %1 barra(s) sem detalhamento, que não aparecem.").arg(takeoff.undetailedBeams + takeoff.columns);
     emit document_->message(text);

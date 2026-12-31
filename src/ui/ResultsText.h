@@ -1,4 +1,5 @@
 #pragma once
+#include "core/steel/Fabrication.h"
 #include "core/combinations/Combinations.h"
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
@@ -72,6 +73,7 @@ QStringList stairCells(const model::StructuralModel& model, const stairs::StairD
 QString takeoffHtml(const model::StructuralModel& model, const concrete::Takeoff& takeoff,
                     const concrete::Purchase& purchase, const std::vector<concrete::CutGroup>& cuts, bool links);
 // Aba de corte: barras e estribos por comprimento, barras inteiras a comprar e como cortar.
+QString shopHtml(const metal::Shop& shop, double stock);  // perfis de aço: o que comprar e como cortar
 QString cuttingHtml(const std::vector<concrete::CutGroup>& cuts, const concrete::Purchase& purchase, bool links);
 QString steelName(double diameter, int grade);  // "φ10 CA-50"
 QString money(double value);                    // "1.234,56"

@@ -129,7 +129,7 @@ int Document::adoptSection(model::StructuralModel& m, int id) {
 }
 
 void Document::discardResults() {
-    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset(), shop_.reset();
     if (!results_ && !overload_ && !spatial_ && !vibration_) return;
     shown_ = kCharacteristic;
     combined_.reset();
@@ -891,7 +891,7 @@ void Document::analyzeAgain(const model::StructuralModel& before, std::map<int, 
 bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<int, concrete::ColumnDesign> columns) {
     solver::Analysis analysis;
     clock_.start(), ++calculations_;
-    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset(), shop_.reset();
     shown_ = kCharacteristic;
     combined_.reset();
     if (project_.analysis.combinations.enabled) {
@@ -1818,6 +1818,24 @@ const std::vector<concrete::CutGroup>& Document::cutting(const concrete::Takeoff
     return cuts_;
 }
 
+const metal::Shop& Document::shop() const {
+    const double stock = project_.purchase.profileStock;
+    if (!shop_ || shopStock_ != stock) {
+        shop_.emplace(), shopStock_ = stock;
+        // Só o que foi verificado e passa vai para a serralheria.
+        const auto& designs = steelDesigns();
+        if (!designs.empty()) {
+            std::set<int> failing;
+            for (const auto& [id, e] : project_.model.elements()) failing.insert(id);
+            for (const auto& d : designs)
+                if (d.ok())
+                    for (int id : d.elements) failing.erase(id);
+            *shop_ = metal::shopOf(project_.model, stock, failing);
+        }
+    }
+    return *shop_;
+}
+
 bool Document::removeWind() {
     auto next = project_.model;
     actions::Wind nothing;
@@ -2214,7 +2232,7 @@ void Document::restore(const model::StructuralModel& m) {
                                return old != project_.model.elements().end() && old->second.steel == e.second.steel;
                            });
     project_.model = m;
-    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset();
+    footingDesigns_.reset(), steelDesigns_.reset(), jointDesigns_.reset(), jointEnds_.reset(), shop_.reset();
     shownNodes_.reset(), hidden_.reset(), views_.reset(), lines_.reset(), positions_.reset();
     // Um conjunto que deixou de existir não pode continuar escondendo, nem deixar a tela vazia.
     if (hidingAny()) {
