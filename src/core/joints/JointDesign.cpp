@@ -2222,7 +2222,7 @@ Point3 landing(const StructuralModel& m, int bar, int node) {
     if (foldedBar(m, bar)) {
         const auto truss = trussNode(m, node);
         std::vector<InChord> placed;
-        for (const auto& b : truss.error.empty() ? truss.braces : std::vector<Bar>{})
+        for (const auto& b : truss.braces)  // vazia se o nó não é de treliça; placed aponta para dentro dela
             if (dot(b.out, truss.chord.axes.z) >= 0.17) placed.push_back(inChord(truss.chord, b));
         if (std::any_of(placed.begin(), placed.end(), [&](const InChord& q) { return q.bar->id == bar; })) {
             double gap = 0;
