@@ -335,7 +335,7 @@ TEST(MirrorUi, TurnedCopiesIn3dAroundAPoint) {
     QTest::keyClicks(field, "0");
     QTest::keyClick(field, Qt::Key_Return);
     EXPECT_FALSE(s.doc().pasting());
-    EXPECT_TRUE(s.model().nodeAtPoint({5 * std::cos(M_PI / 6), 2.5, 3}));
+    EXPECT_TRUE(s.model().nodeAtPoint({5 * std::sqrt(3.0) / 2, 2.5, 3}));
 }
 
 TEST(MirrorUi, Mirrors3dBuildingToTheSideOfTheMouse) {
