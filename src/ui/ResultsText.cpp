@@ -881,7 +881,7 @@ QString jointsHtml(const std::vector<joints::JointDesign>& designs) {
 
 QString jointReportHtml(const joints::JointDesign& d) {
     const auto text = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
-    QString out = "<p><b>" + text(d.name) + "</b> — " + QString(joints::kindName(d.kind)).toLower() + (d.place.empty() ? QString() : ", " + text(d.place)) + ".</p>";
+    QString out = "<p><b>" + text(d.name) + "</b> — " + [&] { QString kind = joints::kindName(d.kind); kind[0] = kind[0].toLower(); return kind; }() + (d.place.empty() ? QString() : ", " + text(d.place)) + ".</p>";
     for (const auto* list : {&d.errors, &d.failures})
         for (const auto& f : *list) out += "<p><b style='color:#c81e1e'>" + text(f) + "</b></p>";
     if (!d.errors.empty()) return out;

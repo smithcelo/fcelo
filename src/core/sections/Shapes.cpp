@@ -21,6 +21,8 @@ const std::vector<Shape>& shapes() {
         {"u", "Perfil U (alma vertical)", {"Altura h", "Largura da mesa bf", "Espessura da alma tw", "Espessura da mesa tf"}},
         {"ue", "U enrijecido de chapa dobrada (Ue)", {"Altura h", "Largura da mesa bf", "Enrijecedor D", "Espessura t"}},
         {"ze", "Z enrijecido de chapa dobrada (Ze)", {"Altura h", "Largura da mesa bf", "Enrijecedor D", "Espessura t"}},
+        {"cr", "Cartola de chapa dobrada (mesa em cima)", {"Altura h", "Largura da mesa bf", "Aba D", "Espessura t"}},
+        {"tf", "Tubo retangular de chapa dobrada", {"Altura h", "Largura b", "Espessura t"}},
         {"ud", "U simples de chapa dobrada", {"Altura h", "Largura da mesa bf", "Espessura t"}},
         {"l", "L (pilar ou cantoneira)", {"Aba vertical h", "Aba horizontal b", "Espessura t"}},
         {"t", "T (mesa em cima)", {"Altura h", "Largura da mesa bf", "Largura da alma bw", "Altura da mesa hf"}},
@@ -115,6 +117,7 @@ std::optional<Properties> compute(const std::string& id, const std::vector<doubl
         const char* why = nullptr;
         if (!possible(f, &why)) return fail(why);
         const auto q = propertiesOf(f);
+        if (f.hat) return Properties{q.area, q.iy, q.centre, f.b - q.centre, q.ix, q.j, 2 * f.half(), f.t};
         return Properties{q.area, q.ix, f.h / 2, f.h / 2, q.iy, q.j, f.zed ? 2 * f.b - f.t : f.b, f.t};
     }
     if (id == "t" || id == "t_inverted") {
@@ -171,7 +174,13 @@ std::vector<std::pair<double, double>> corners(const std::string& id, const std:
         both(p->top, -centre, bf - centre);
         both(-p->bottom, -centre, bf - centre);
     } else if (sections::isFolded(id)) {
-        const double centre = propertiesOf(foldedOf(id, d)).centre;
+        const Folded f = foldedOf(id, d);
+        const double centre = propertiesOf(f).centre;
+        if (f.hat) {
+            both(p->top, -f.h / 2, f.h / 2);
+            both(-p->bottom, -f.half(), f.half());
+            return out;
+        }
         if (id == "ze") both(p->top, d[3] - d[1] - centre, d[3] - centre);
         else both(p->top, -centre, d[1] - centre);
         both(-p->bottom, -centre, d[1] - centre);

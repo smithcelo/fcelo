@@ -207,13 +207,39 @@ std::vector<Pending> pendingItems(const Document& document) {
         if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && viga::sections::isFolded(section->second.shape))
             for (int bar : d.elements) thin.insert(bar);
     if (!thin.isEmpty()) {
+        const auto covers = [](model::JointKind k) { return k == model::JointKind::Purlin || k == model::JointKind::Truss || k == model::JointKind::Gusset; };
         std::set<int> ready;
         for (const auto& [id, j] : m.joints())
-            if (j.kind == model::JointKind::Purlin) ready.insert(j.node);
-        for (const auto& j : joints::proposeJoints(m))
-            if (j.kind == model::JointKind::Purlin) ready.insert(j.node), loose.insert(j.bar);
-        for (int bar : QSet<int>(thin))
-            if (const auto& e = m.elements().at(bar); ready.count(e.start) && ready.count(e.end)) thin.remove(bar);
+            if (covers(j.kind)) ready.insert(j.node);
+        for (const auto& j : joints::proposeJoints(m)) {
+            if (!covers(j.kind)) continue;
+            ready.insert(j.node);
+            if (j.kind == model::JointKind::Purlin) loose.insert(j.bar);
+        }
+        // Onde a barra segue reta e sem rótula não há ligação; no apoio, a chapa de base fica por calcular.
+        std::map<int, std::vector<int>> meeting;
+        for (int bar : thin) {
+            const auto& e = m.elements().at(bar);
+            meeting[e.start].push_back(bar), meeting[e.end].push_back(bar);
+        }
+        const auto runs = [&](int bar, int node) {
+            const auto& e = m.elements().at(bar);
+            if ((e.start == node ? e.releaseStart : e.releaseEnd) != 0) return false;
+            const auto here = m.point3d(node), far = m.point3d(e.start == node ? e.end : e.start);
+            for (int other : meeting[node]) {
+                const auto& o = m.elements().at(other);
+                if (other == bar || o.section != e.section || (o.start == node ? o.releaseStart : o.releaseEnd) != 0) continue;
+                const auto next = m.point3d(o.start == node ? o.end : o.start);
+                const double ax = far.x - here.x, ay = far.y - here.y, az = far.z - here.z, bx = next.x - here.x, by = next.y - here.y, bz = next.z - here.z;
+                if (ax * bx + ay * by + az * bz < -0.999 * std::sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz))) return true;
+            }
+            return false;
+        };
+        for (int bar : QSet<int>(thin)) {
+            const auto& e = m.elements().at(bar);
+            const auto solved = [&](int node) { return !m.supports().count(node) && (ready.count(node) || runs(bar, node)); };
+            if (solved(e.start) && solved(e.end)) thin.remove(bar);
+        }
     }
     if (!loose.isEmpty())
         add(Level::Todo, barNames(loose), "Terça de chapa dobrada sem o suporte calculado.",
@@ -223,7 +249,7 @@ std::vector<Pending> pendingItems(const Document& document) {
             "Apague-as em Ligações metálicas e clique em Criar as que faltam.", Target::Joints, folded);
     if (!thin.isEmpty())
         add(Level::Attention, barNames(thin), QString("Chapa dobrada (%1): a ligação das pontas não é calculada pelo programa.").arg(thin.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(thin.size())),
-            "O programa só calcula o suporte de terça sobre viga de aço. As outras ligações, calcule à parte.", Target::Bars, thin);
+            "O programa calcula o suporte de terça, a chapa gusset e o nó de treliça soldado. As outras, como o apoio na base, calcule à parte.", Target::Bars, thin);
     for (const auto& d : document.jointDesigns())
         if (folded.contains(d.id)) continue;
         else for (const auto* list : {&d.errors, &d.failures})

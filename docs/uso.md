@@ -1,4 +1,4 @@
-SIGMA 0.55.0
+SIGMA 0.56.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1066,9 +1066,10 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   NÃO ENTRAM: vigas de alma esbelta, empenamento na
   torção de perfis abertos, fogo e fadiga.
 
-CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze" e U simples, NBR 14762)
-  O perfil usual das terças. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "Ze 200 x 75 x 20 x 2,00", "U dobrado 100 x 50 x
-  3,00"); para outra medida, Seções > U (ou Z) enrijecido de chapa dobrada. Exemplo pronto: exemplos/galpao_tercas_dobradas.viga.
+CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze", U simples, cartola "Cr" e tubo, NBR 14762)
+  O perfil usual das terças e das tesouras leves. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "Ze 200 x 75 x 20 x
+  2,00", "U dobrado 100 x 50 x 3,00", "Cr 100 x 50 x 20 x 2,00", "Tubo dobrado 100 x 50 x 3,00"); para outra medida, Seções e a forma
+  de chapa dobrada. Exemplos prontos: exemplos/galpao_tercas_dobradas.viga e exemplos/cobertura_com_tesouras.viga.
   - Os cantos entram arredondados, com raio interno igual à espessura.
   - O QUE É VERIFICADO, pelo método da resistência direta: tração, compressão, flexão nos dois eixos, cortante, momento
     com cortante, normal com flexão, esbeltez e flecha. A chapa fina falha de três jeitos: a barra inteira tomba, a chapa
@@ -1084,8 +1085,14 @@ CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze" e U simples, NBR 14762)
     aparafusada (marque a caixa) ou com laje em cima, vale a seção cheia; sem isso, o programa usa o módulo menor e avisa.
   - Limites: alma com h/t até 200 e mesa com b/t até 60.
   - A ligação é o "Suporte de terça", em Ligações metálicas. "O que falta" lembra se ele não foi feito.
-  - NÃO ENTRAM: cartola e tubo de chapa dobrada, furos na alma fora do suporte, o trespasse das terças (uma encaixada na outra
-    no apoio), a torção da carga fora do centro de cisalhamento e ligações de chapa dobrada que não sejam de terça.
+  - CARTOLA: a mesa em cima e as abas embaixo. A altura, a mesa e a aba são por fora. TUBO: fechado, sem distorção nem tombamento.
+  - TESOURA OU TRELIÇA. Desenhe os banzos em U com a abertura virada para as diagonais (giro 90° no de cima, −90° no de baixo) e as
+    diagonais e montantes em U com rótula nas pontas, giro 90° ou −90°. As diagonais entram no banzo: a altura delas é a de dentro
+    dele, com até 7 mm de folga (U de 100 x 3,75: diagonais de 86 a 92). "Sugerir" só oferece o que entra.
+    O banzo de baixo fica comprimido com o vento para cima: trave-o de lado, por exemplo com mãos-francesas até as terças.
+    O exemplo cobertura_com_tesouras.viga tem tudo isso montado: 4 tesouras de 12 m, terças, mãos-francesas, contraventos e ligações.
+  - NÃO ENTRAM: furos na alma fora do suporte, o trespasse das terças (uma encaixada na outra no apoio), a torção da carga fora do
+    centro de cisalhamento, a placa de base de chapa dobrada, e ligação soldada em tubo ou em cartola.
 
 VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
   A laje de concreto, presa ao aço por conectores, trabalha junto com a viga. Vale para perfil I ou W na horizontal, com
@@ -1114,7 +1121,7 @@ VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
 LIGAÇÕES METÁLICAS (Ctrl+L)
   Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de
   todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 86 ligações dele, e o
-  exemplos/galpao_tercas_dobradas.viga, com os suportes das terças.
+  exemplos/galpao_tercas_dobradas.viga, com os suportes das terças. O exemplos/cobertura_com_tesouras.viga tem 132.
   - "Criar as que faltam" põe uma ligação em cada ponta de barra de aço que ainda não tem, escolhe o tipo pelo
     modelo e procura as medidas mais leves que atendem. Pontas iguais recebem a mesma ligação. Ctrl+Z desfaz.
   - Uma de cada vez: escolha o tipo, o nó e a barra, "Sugerir medidas" e "Criar nova". O que você digita aparece
@@ -1137,9 +1144,17 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
     nó, para uma terça, para duas que acabam ali ou para uma contínua. Confere os parafusos, os furos na chapa fina
     (esmagamento, rasgamento e seção líquida, NBR 14762), a chapa, a solda e a mesa da viga no arrancamento.
     "Terça sentada na mesa da viga": a carga para baixo passa direto, e a alma da terça é conferida ao esmagamento.
-    No 3D, a terça passa a ser desenhada em cima da viga. O cálculo da estrutura continua com os eixos no mesmo nó.
+    Serve também em cima do banzo de uma tesoura de chapa dobrada: aí confere a parede do banzo junto à solda.
+    No 3D, a terça passa a ser desenhada em cima da viga, com a mão-francesa que chega nela. O cálculo da estrutura continua com os
+    eixos no mesmo nó.
+  - Nó de treliça soldado, em banzo U: diagonais e montantes em U dentro do banzo, com filete na borda das duas mesas dele e, se
+    pedir, ao longo de cada borda da barra. Uma ligação por nó, com todas as barras. Confere a solda em chapa fina, a barra presa só
+    pelas mesas e o banzo entre uma barra e outra. Se as barras se cruzariam na borda do banzo, o programa afasta uma da outra, conta
+    o momento desse afastamento e mostra quanto foi. Às vezes, virar a abertura de uma diagonal (giro mais 180°) resolve: a janela diz.
+    Banzo que acaba no nó (cumeeira, apoio) pede solda de topo com o vizinho; ela não é calculada.
   PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
-  FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos. Nas terças
+  FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos, e metade da resistência da
+  barra nos nós de treliça soldados. Nas terças
   o programa já desmarca; nas outras, a caixa fica na janela.
   Onde aparecem: vista 3D com a seção real (clique leva ao nó), pranchas em DXF e PDF, memorial, CSV,
   Quantitativo (parafusos por unidade, chapas e solda em kg) e "O que falta".

@@ -138,11 +138,18 @@ Outline outlineOf(const std::string& shape, const std::vector<double>& d) {
         out.loops = {loop};
     } else if (sections::isFolded(shape)) {
         // Uma volta só pela chapa, com as dobras em arco; as partes vão de trecho em trecho.
-        const auto loop = sections::outline(sections::foldedOf(shape, d), 3);
-        std::vector<Point> all;
-        for (const auto& q : loop) all.push_back({q[0], q[1]});
-        for (std::size_t i = 0, n = all.size(); i + 1 < n / 2; ++i) out.parts.push_back({all[i], all[i + 1], all[n - 2 - i], all[n - 1 - i]});
-        out.loops = {all};
+        const auto loops = sections::drawn(sections::foldedOf(shape, d), 3);
+        std::vector<std::vector<Point>> all;
+        for (const auto& loop : loops) {
+            all.emplace_back();
+            for (const auto& q : loop) all.back().push_back({q[0], q[1]});
+        }
+        if (all.size() == 2) between(all[0], all[1]);
+        else {
+            const auto& one = all.front();
+            for (std::size_t i = 0, n = one.size(); i + 1 < n / 2; ++i) out.parts.push_back({one[i], one[i + 1], one[n - 2 - i], one[n - 1 - i]});
+            out.loops = all;
+        }
     } else if (shape == "t" || shape == "t_inverted") {
         const double h = d[0], b = d[1] / 2, w = d[2] / 2, hf = d[3];
         const double sign = shape == "t" ? 1 : -1;  // y medido da face da mesa para dentro
@@ -191,7 +198,8 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
     if (shape.empty() || m.length(id) < 1e-9) return out;
     const auto axes = solver::localAxes(m, id);
     Point3 a = m.point3d(e.start), b = m.point3d(e.end);
-    if (m.level(id)) {
+    const bool truss = joints::inTruss(m, id);  // no eixo do nó: as diagonais entram no banzo
+    if (m.level(id) && !truss) {
         a = a - axes.x * cornerReach(m, id, e.start, axes.x);
         b = b + axes.x * cornerReach(m, id, e.end, axes.x);
         double top = 0;
@@ -200,7 +208,7 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
         const double drop = concrete::beamDrop(m, id) - (sections::isFolded(m.sections().at(e.section).shape) ? joints::purlinLift(m, id) : 0);
         a.z -= top + drop, b.z -= top + drop;
     } else {
-        a = a + shiftOf(m, id), b = b + shiftOf(m, id);
+        a = a + shiftOf(m, id) + joints::landing(m, id, e.start), b = b + shiftOf(m, id) + joints::landing(m, id, e.end);
     }
     extrude(out, shape, a, b, axes.y, axes.z);
     return out;

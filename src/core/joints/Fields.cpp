@@ -20,7 +20,7 @@ struct Entry {
     works::Field field;
 };
 constexpr unsigned of(JointKind k) { return 1u << static_cast<unsigned>(k); }
-constexpr unsigned kC = of(JointKind::Cleats), kT = of(JointKind::Tab), kE = of(JointKind::EndPlate), kB = of(JointKind::Base), kS = of(JointKind::Splice), kG = of(JointKind::Gusset), kP = of(JointKind::Purlin), kAll = (1u << model::kJointKinds) - 1;
+constexpr unsigned kC = of(JointKind::Cleats), kT = of(JointKind::Tab), kE = of(JointKind::EndPlate), kB = of(JointKind::Base), kS = of(JointKind::Splice), kG = of(JointKind::Gusset), kP = of(JointKind::Purlin), kW = of(JointKind::Truss), kAll = (1u << model::kJointKinds) - 1;
 
 std::vector<Entry> entries(model::Joint& j) {
     const auto kind = j.kind;
@@ -38,14 +38,17 @@ std::vector<Entry> entries(model::Joint& j) {
         {kE | kS, {"gauge", &j.gauge, kBolts, "Entre as duas colunas, através da alma", "mm", 1000, 1, {}, ""}},
         {kE, {"offset", &j.offset, kBolts, "Do parafuso à face da mesa", "mm", 1000, 1, {}, "Perto alivia a chapa; precisa caber a chave."}},
         {kC | kT | kE | kS | kG | kP, {"edge", &j.edge, kBolts, "Do parafuso à borda", "mm", 1000, 1, {}, purlin ? "Até a ponta da terça e até a borda do suporte." : ""}},
-        {kAll, {"steel", &j.steel, kPlates, "Aço das chapas", "", 1, 0, names(plateSteels()), ""}},
-        {kAll, {"plate", &j.plate, kPlates, plate, "mm", 1000, 1, {}, ""}},
+        {kAll & ~kW, {"steel", &j.steel, kPlates, "Aço das chapas", "", 1, 0, names(plateSteels()), ""}},
+        {kAll & ~kW, {"plate", &j.plate, kPlates, plate, "mm", 1000, 1, {}, ""}},
         {kC, {"leg", &j.leg, kPlates, "Aba da cantoneira", "mm", 1000, 1, {}, "Abas iguais."}},
         {kE | kB | kS | kG | kP, {"width", &j.width, kPlates, purlin ? "Largura do suporte, ao longo da terça" : base ? "Placa, na largura do perfil" : gusset ? "Comprimento soldado, pelo menos" : "Largura da chapa", "mm", 1000, 1, {}, gusset ? "0 = o que o desenho da chapa pede." : "0 = o programa ajusta ao perfil e aos parafusos."}},
         {kB, {"height", &j.height, kPlates, "Placa, na altura do perfil", "mm", 1000, 1, {}, "0 = o programa ajusta ao perfil e aos chumbadores."}},
         {kS, {"webPlate", &j.webPlate, kPlates, "Espessura das chapas da alma", "mm", 1000, 1, {}, "Uma de cada lado."}},
-        {kT | kE | kB | kG | kP, {"electrode", &j.electrode, kWelds, "Eletrodo", "", 1, 0, {"E60 (415 MPa)", "E70 (485 MPa)"}, ""}},
-        {kT | kE | kB | kG | kP, {"weld", &j.weld, kWelds, end || base ? "Filete das mesas, perna" : "Filete, perna", "mm", 1000, 1, {}, "Dos dois lados da chapa."}},
+        {kT | kE | kB | kG | kP | kW, {"electrode", &j.electrode, kWelds, "Eletrodo", "", 1, 0, {"E60 (415 MPa)", "E70 (485 MPa)"}, ""}},
+        {kT | kE | kB | kG | kP | kW, {"weld", &j.weld, kWelds, end || base ? "Filete das mesas, perna" : "Filete, perna", "mm", 1000, 1, {}, kind == JointKind::Truss ? "Na borda das duas mesas do banzo. Até a espessura da chapa." : "Dos dois lados da chapa."}},
+        {kW, {"width", &j.width, kWelds, "Filete ao longo de cada borda da barra", "mm", 1000, 1, {}, "Dentro do banzo, dos dois lados e nas duas mesas. 0 = só na borda do banzo."}},
+        {kW, {"offset", &j.offset, "Posição das barras", "Folga entre as barras, na borda do banzo", "mm", 1000, 1, {}, "Se elas se cruzariam ali, o programa afasta uma da outra e conta a excentricidade."}},
+        {kW, {"minimum", &j.minimum, kForce, "Pelo menos metade da resistência da barra", "", 1, 0, {}, "Mínimo da norma para barras de treliça."}},
         {kE | kB, {"webWeld", &j.webWeld, kWelds, "Filete da alma, perna", "mm", 1000, 1, {}, ""}},
         {kE, {"groove", &j.groove, kWelds, "Mesas com penetração total", "", 1, 0, {}, "No lugar do filete. É a saída para mesas grossas."}},
         {kE, {"stiffener", &j.stiffener, kColumn, "Enrijecedor na altura das mesas", "mm", 1000, 1, {}, "Espessura; dois por mesa da viga. 0 = sem."}},

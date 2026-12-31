@@ -165,8 +165,8 @@ TEST(ColdFormed, ResistancesAreContinuousAndMonotonic) {
         EXPECT_LE(tension(*p, s, 0.75).value, p->area * s.fy / 1.1 * (1 + 1e-9));
         EXPECT_GT(shearStrong(*p, s).value, 0);
         EXPECT_GT(shearWeak(*p, s).value, 0);
-        if (!p->zed) EXPECT_GT(p->x0, 0);
-        EXPECT_GT(p->cw, 0);
+        if (!p->zed && !p->tube) EXPECT_GT(p->x0, 0);
+        if (!p->tube) EXPECT_GT(p->cw, 0);  // o tubo é simétrico e quase não empena
         EXPECT_TRUE(cold::outOfRange(*p).empty()) << section.name;
     }
     // Chapa mais grossa na mesma medida resiste mais por quilo de esbeltez.
@@ -389,4 +389,115 @@ TEST(ColdFormed, ConnectionsSayTheyAreNotCalculated) {
     const auto d = joints::designJoint(beam.m, j, joints::Ends(beam.m, std::vector<concrete::LoadCase<solver::Results>>{}));
     ASSERT_FALSE(d.errors.empty());
     EXPECT_NE(d.errors.front().find("suporte de terça"), std::string::npos);
+}
+
+// Cartola e tubo: propriedades contra fórmulas fechadas da linha média, numa chapa muito fina.
+TEST(ColdFormed, HatAndTubeGeometry) {
+    const double t = 0.0002, H = 0.10, B = 0.08, C = 0.03;  // alma (a mesa da cartola), mesas e abas, na linha média
+    Folded f{H + t, B + t, C + t / 2, t};
+    f.hat = true;
+    const auto q = sections::propertiesOf(f);
+    EXPECT_NEAR(q.area, t * (H + 2 * B + 2 * C), 0.01 * q.area);
+    const double e = B * (3 * H * H * B + 6 * H * H * C - 8 * C * C * C) / (H * H * H + 6 * H * H * B + 6 * H * H * C + 8 * C * C * C + 12 * H * C * C);
+    EXPECT_NEAR(q.shear - (q.centre - t / 2), e, 0.02 * e) << "do meio da alma ao centro de cisalhamento";
+    // O mesmo desenvolvimento com as bordas para dentro: mesma área e mesmo centro, menos inércia no plano da alma.
+    auto u = f;
+    u.hat = false;
+    EXPECT_NEAR(sections::propertiesOf(u).area, q.area, 0.01 * q.area);
+    EXPECT_LT(sections::propertiesOf(u).ix, q.ix);
+    Folded k{0.1002, 0.0502, 0, t};
+    k.tube = true;
+    const auto w = sections::propertiesOf(k);
+    EXPECT_NEAR(w.area, t * 0.30, 0.01 * w.area);
+    EXPECT_NEAR(w.ix, t * (0.1 * 0.1 * 0.1 / 6 + 2 * 0.05 * 0.05 * 0.05), 0.01 * w.ix);
+    EXPECT_NEAR(w.j, 4 * std::pow(0.1 * 0.05, 2) * t / 0.30, 0.02 * w.j) << "Bredt";
+    EXPECT_NEAR(w.shear, 0, 1e-9);
+    // No desenho, o tubo tem dois contornos e a cartola fica de pé.
+    EXPECT_EQ(sections::drawn(k).size(), 2u);
+    model::Section s;
+    s.shape = "cr", s.dimensions = {0.1, 0.05, 0.02, 0.002};
+    const auto p = profileOf(s);
+    ASSERT_TRUE(p && p->hat);
+    EXPECT_NEAR(p->d, 0.1, 1e-12);
+    double wide = 0, high = 0;
+    for (const auto& loop : sections::drawn(sections::foldedOf(s.shape, s.dimensions)))
+        for (const auto& c : loop) wide = std::max(wide, 2 * std::abs(c[0])), high = std::max(high, std::abs(c[1]));
+    EXPECT_GT(high, 0.05);
+    EXPECT_NEAR(wide, 0.05 - 2 * 0.002 + 2 * 0.02, 1e-6) << "mesa por fora, abas para os dois lados";
+}
+
+// Tensões de flambagem publicadas (AISI RP21-01, mesmo método), em kip e kip·pol.
+TEST(ColdFormed, BucklingMatchesTheAisiTables) {
+    constexpr double kInch = 0.0254, kKip = 4448.222, kKipInch = 112.9848, kStiff = 29500.0 / 29007.5;  // E dos dois
+    const auto of = [&](const char* shape, std::vector<double> d) {
+        model::Section s;
+        for (double& v : d) v *= kInch;
+        s.shape = shape, s.dimensions = d;
+        return *profileOf(s);
+    };
+    const auto near = [](const char* what, double mine, double theirs, double tolerance) {
+        std::cout << "[AISI] " << what << ": " << mine << " contra " << theirs << "\n";
+        EXPECT_NEAR(mine, theirs, tolerance * theirs) << what;
+    };
+    const auto c = of("ue", {9, 2.5, 0.773, 0.059});
+    const auto e = cold::elasticOf(cold::foldedOf(c));
+    near("9CS2.5x059, compressão, local", e.push.local * c.area * kStiff / kKip, 6.05, 0.03);
+    near("9CS2.5x059, compressão, distorcional", e.push.distortional * c.area * kStiff / kKip, 13.39, 0.03);
+    near("9CS2.5x059, flexão, local", e.strong.local * c.wx * kStiff / kKipInch, 84.55, 0.03);
+    near("9CS2.5x059, flexão, distorcional", e.strong.distortional * c.wx * kStiff / kKipInch, 107.56, 0.13);
+    const auto h = of("cr", {3, 4.5, 1.67, 0.135});
+    near("3HU4.5x135, área", h.area / kInch / kInch, 1.74, 0.01);
+    const auto k = cold::elasticOf(cold::foldedOf(h));
+    near("3HU4.5x135, compressão, local", k.push.local * h.area * kStiff / kKip, 229.88, 0.03);
+}
+
+TEST(ColdFormed, HatAndTubeStrength) {
+    const Steel s{250e6, 400e6};
+    const auto of = [](const char* shape, std::vector<double> d) {
+        model::Section q;
+        q.shape = shape, q.dimensions = std::move(d);
+        return *profileOf(q);
+    };
+    const double L = 3;
+    // Tubo: esbeltez pela menor inércia, sem tombamento (torção enorme) e sem distorção.
+    const auto tube = of("tf", {0.1, 0.05, 0.003});
+    const auto e = cold::elasticOf(cold::foldedOf(tube));
+    EXPECT_EQ(e.push.distortional, 0);
+    const double ne = kPi * kPi * kModulus * tube.iy / (L * L), plain = tube.area * s.fy, slender = std::sqrt(plain / ne), chi = slender <= 1.5 ? std::pow(0.658, slender * slender) : 0.877 / (slender * slender);
+    EXPECT_NEAR(compression(tube, s, L, L, L).value, chi * plain / 1.2, 0.01 * chi * plain) << "chapa grossa: a ondulação não manda";
+    EXPECT_NEAR(bendingStrong(tube, s, L, 1).value, tube.wx * s.fy / 1.1, 0.02 * tube.wx * s.fy);
+    // Cartola: a menor das três combinações de eixos e, curta, o escoamento.
+    const auto hat = of("cr", {0.1, 0.05, 0.02, 0.002});
+    EXPECT_GT(hat.iy, 0);
+    const double push = compression(hat, s, L, L, L).value;
+    EXPECT_LE(push, kPi * kPi * kModulus * std::min(hat.ix, hat.iy) / (L * L) / 1.2);
+    EXPECT_GT(push, 0);
+    const auto stout = of("cr", {0.075, 0.04, 0.025, 0.00475});
+    EXPECT_NEAR(compression(stout, s, 0.01, 0.01, 0.01).value, stout.area * s.fy / 1.2, 0.03 * stout.area * s.fy);
+    // Na fina, a aba curta gira antes: a distorção (NBR 14762, 9.7.3) manda, à mão com a força crítica das faixas.
+    const double fdist = cold::elasticOf(cold::foldedOf(hat)).push.distortional * hat.area, y = hat.area * s.fy, l = std::sqrt(y / fdist);
+    ASSERT_GT(l, 0.561);
+    EXPECT_NEAR(compression(hat, s, 0.01, 0.01, 0.01).value, (1 - 0.25 / std::pow(l, 1.2)) * y / std::pow(l, 1.2) / 1.2, 0.01 * y);
+    EXPECT_TRUE(cold::webCrushing(hat, s, 0.05, true).error.empty());
+    // Mais comprida, nunca mais forte.
+    for (const auto& p : {tube, hat}) {
+        double before = 1e30, bent = 1e30;
+        for (double l = 0.25; l < 8; l += 0.25) {
+            const double now = compression(p, s, l, l, l).value, m = bendingStrong(p, s, l, 1).value;
+            EXPECT_LE(now, before + 1e-6);
+            EXPECT_LE(m, bent + 1e-6);
+            before = now, bent = m;
+        }
+    }
+    // Todas as do catálogo têm resistência ou dizem por que não.
+    int count = 0;
+    for (const auto& item : catalog())
+        if (item.shape == "cr" || item.shape == "tf") {
+            const auto p = *profileOf(item);
+            ++count;
+            EXPECT_TRUE(cold::outOfRange(p).empty()) << item.name << " " << cold::outOfRange(p);
+            EXPECT_GT(compression(p, s, 2, 2, 2).value, 0) << item.name;
+            EXPECT_GT(bendingStrong(p, s, 2, 1).value, 0) << item.name;
+        }
+    EXPECT_GE(count, 20);
 }

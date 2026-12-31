@@ -22,7 +22,8 @@ void SectionPreview::setShape(const std::string& shape, std::vector<double> d) {
         else if (shape == "w") d = {10, 6, 1, 1.5, 0.8};
         else if (shape == "ue") d = {10, 5, 2, 0.4};
         else if (shape == "ze") d = {10, 4, 1.5, 0.4};
-        else if (shape == "ud") d = {10, 5, 0.5};
+        else if (shape == "cr") d = {6, 7, 2.5, 0.4};
+        else if (shape == "ud" || shape == "tf") d = {10, 5, 0.5};
         else d = {10, 6, 1, 1.5};
     }
     d_ = std::move(d);
@@ -43,7 +44,7 @@ void SectionPreview::paintEvent(QPaintEvent*) {
     const bool folded = sections::isFolded(shape_), tee = shape_ == "t" || shape_ == "t_inverted";
     double w = d_[0], h = d_[0];
     if (shape_ == "rectangle" || shape_ == "rectangular_tube") { w = d_[0]; h = d_[1]; }
-    else if (iLike || tee || folded) { h = d_[0]; w = shape_ == "ze" ? 2 * d_[1] - d_[3] : d_[1]; }
+    else if (iLike || tee || folded) { h = d_[0]; w = shape_ == "ze" ? 2 * d_[1] - d_[3] : shape_ == "cr" ? d_[1] - 2 * d_[3] + 2 * d_[2] : d_[1]; }
     else if (shape_ == "l") { h = d_[0]; w = d_[1]; }
     const double s = std::min((width() - 70) / w, (height() - 50) / h);
     const QRectF box((width() - w * s) / 2, (height() - h * s) / 2 - 6, w * s, h * s);
@@ -56,10 +57,17 @@ void SectionPreview::paintEvent(QPaintEvent*) {
     } else if (folded) {
         const std::vector<double> sizes(d_.begin(), d_.end());
         const auto f = sections::foldedOf(shape_, sizes);
-        QPolygonF loop;
-        if (sections::possible(f))
-            for (const auto& q : sections::outline(f, 6)) loop << QPointF(box.left() + (q[0] + (f.zed ? f.b - f.t : 0)) * s, box.center().y() - q[1] * s);
-        path.addPolygon(loop), path.closeSubpath();
+        if (sections::possible(f)) {
+            // Do centro de gravidade para o meio do quadro.
+            const auto loops = sections::drawn(f, 6);
+            double left = 1e9, top = -1e9;
+            for (const auto& q : loops.front()) left = std::min(left, q[0]), top = std::max(top, q[1]);
+            for (const auto& points : loops) {
+                QPolygonF loop;
+                for (const auto& q : points) loop << QPointF(box.left() + (q[0] - left) * s, box.top() + (top - q[1]) * s);
+                path.addPolygon(loop), path.closeSubpath();
+            }
+        }
     } else if (iLike) {
         const double tw = d_[2] * s, tf = d_[3] * s;
         const double left = shape_ == "u" ? box.left() : box.center().x() - tw / 2;
@@ -112,7 +120,7 @@ void SectionPreview::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(box.left() - 28, box.center().y() - 9, 22, 18), Qt::AlignRight, vertical);
     if (iLike) p.drawText(QPointF(box.right() + 6, box.center().y()), "tw, tf");
     else if (tee) p.drawText(QPointF(box.right() + 6, box.center().y()), "bw, hf");
-    else if (folded) p.drawText(QPointF(box.right() + 6, box.top() + 12), shape_ != "ud" ? "D, t" : "t");
+    else if (folded) p.drawText(QPointF(box.right() + 6, box.top() + 12), shape_ == "ud" || shape_ == "tf" ? "t" : "D, t");
     else if (shape_ == "l" || shape_.ends_with("tube")) p.drawText(QPointF(box.right() + 6, box.top() + 12), "t");
 }
 }

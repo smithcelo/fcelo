@@ -386,3 +386,24 @@ Critérios do programa:
   a favor da segurança. A chapa é um balanço da mesa até o centro dos parafusos, com flexão plástica nos dois eixos somadas.
 - Solda: só no que fica sobre a mesa da viga. Mesa no arrancamento: 6,25 tf² fy / 1,10.
 - Esmagamento da alma: coeficientes da mesa solta do apoio (a terça é presa pela alma). Apoio de meia mesa da viga na ponta e da mesa inteira na contínua.
+
+## Tesouras de chapa dobrada: cartola, tubo e nó soldado (0.56.0)
+
+O texto da NBR 14762:2010 não foi consultado.
+
+- P1 (acima): filete em chapa fina. Ao longo da força, com L/t até 25: t L fu (1 − 0,01 L/t)/1,65; mais comprido: 0,75 t L fu/2,00. Atravessado: t L fu/1,55. O metal da
+  solda só se verifica acima de 2,5 mm: 0,75 × 0,7 × perna × L × fw/1,65. Esmagamento da alma da cartola: tabela 3.6.
+- T1: relatório RP21-01 do CFSRC para a AISI, <https://cfsei.memberclicks.net/assets/docs/research_report/RP21-01%20Development%20of%20Design%20Tables%20for%20the%20Cold-Formed%20Steel%20Cross-Sections%20in%20AISI%20D100.pdf>:
+  forças e momentos críticos por faixas finitas de U, Z e cartola, usados na conferência.
+- Mínimo de metade da resistência da barra nas ligações de treliça: visto num trecho citado da norma, não no texto dela.
+
+Critérios do programa:
+
+- Cartola: U deitado com as bordas para fora, no mesmo caminho de cálculo do U, com os eixos trocados. Centro de cisalhamento pela integral setorial.
+- Tubo: torção por Bredt, sem distorção e sem empenamento; ondulação nas quatro faces ao mesmo tempo.
+- Distorção: além do vale da curva e da expressão fechada de Schafer, a curva de faixas finitas é lida na meia onda dessa expressão, como faz a AISI. Vale o menor.
+- Nó de treliça: o filete na borda do banzo trabalha todo com o valor do longitudinal, o menor, com a excentricidade entre o eixo da barra e o meio da mesa dela.
+  A folga entre a barra e a mesa, acima de 1,5 mm, come a perna do filete.
+- Barra presa só pelas mesas: a área das duas mesas ou, com filete ao longo dela, Ct = 1 − 0,36 x/L (de 0,5 a 0,9) da área toda. Vale o maior.
+- Banzo entre as barras: a componente atravessada no corte das duas mesas, e o momento do afastamento somado à normal, até 1.
+- Mão-francesa: a chapa vai na mesa do montante, que fica no plano dela. No desenho, a barra segue reta até a terça levantada pelo suporte.

@@ -30,6 +30,7 @@ struct Profile {
     double lip = 0, wyWeb = 0, wyLip = 0, skew = 0;
     bool zed = false;               // Z: imin é a menor inércia principal; wxFree, o módulo sem nada que a trave de lado
     double ixy = 0, wxFree = 0;
+    bool hat = false, tube = false;  // cartola (bf é a mesa) e tubo de chapa dobrada
     double rx() const;
     double ry() const;
 };

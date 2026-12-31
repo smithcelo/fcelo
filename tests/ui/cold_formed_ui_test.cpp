@@ -25,7 +25,10 @@
 #include <QTextEdit>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
 
 using namespace viga::ui;
 namespace model = viga::model;
@@ -340,4 +343,100 @@ TEST(PurlinJointUi, WindowShowsTheCleatAndTheChoiceOfSeat) {
     const auto at = s.doc().model().point3d(s.doc().model().joints().at(id).node);
     canvas->focusOn({{at.x - 0.4, at.y - 0.4, at.z - 0.2}, {at.x + 0.4, at.y + 0.4, at.z + 0.5}});
     shot(canvas, "55_terca_z_no_suporte");
+}
+
+// 0.56.0: a cobertura com tesouras que vai junto do programa.
+TEST(TrussRoofUi, ShippedRoofPassesAndShowsTheNode) {
+    Screen s;
+    ASSERT_TRUE(s.open("exemplo_tesouras_dobradas.viga"));
+    ASSERT_TRUE(s.doc().analyze());
+    EXPECT_FALSE(s.doc().overload());
+    std::map<model::JointKind, int> kinds;
+    int node = 0;
+    for (const auto& d : s.doc().jointDesigns()) {
+        EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? "" : d.failures.front());
+        if (++kinds[d.kind] == 11 && d.kind == model::JointKind::Truss) node = s.doc().model().joints().at(d.id).node;
+    }
+    EXPECT_EQ(kinds[model::JointKind::Truss], 72);
+    EXPECT_EQ(kinds[model::JointKind::Purlin], 36);
+    EXPECT_EQ(kinds[model::JointKind::Gusset], 24);
+    for (const auto& d : s.doc().steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    // Sobra um aviso só, das pontas nos apoios: a placa de base de chapa dobrada não é calculada.
+    const auto left = pendingItems(s.doc());
+    ASSERT_EQ(left.size(), 1u) << left[1].problem.toStdString();
+    EXPECT_EQ(left.front().level, Pending::Level::Attention);
+    EXPECT_TRUE(left.front().problem.contains("16 barras")) << left.front().problem.toStdString();
+    s.w.setSpatialView(true);
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->reset();
+    shot(&s.w, "56_cobertura_com_tesouras");
+    ASSERT_GT(node, 0);
+    s.doc().select({node}, {});
+    s.w.findChild<QAction*>("actionJointsSteel")->trigger();
+    QTest::qWait(20);
+    auto* dialog = s.w.findChild<JointDialog*>();
+    ASSERT_TRUE(dialog);
+    shot(dialog, "56_no_de_trelica");
+}
+
+TEST(TrussRoofUi, SizingKeepsWhatFitsInsideTheChord) {
+    Screen s;
+    ASSERT_TRUE(s.open("exemplo_tesouras_dobradas.viga"));
+    ASSERT_TRUE(s.doc().analyze());
+    QSet<int> webs, chords;
+    for (const auto& d : s.doc().steelDesigns())
+        for (int id : d.elements)
+            if (const int role = viga::joints::trussRole(s.doc().model(), {id}); role == 2) webs << id;
+            else if (role == 1) chords << id;
+    ASSERT_EQ(webs.size(), 68);
+    ASSERT_EQ(chords.size(), 64);
+    const auto sized = s.doc().sizeSteel(webs, Document::Grouping::Alike);
+    ASSERT_TRUE(sized.error.empty()) << sized.error;
+    s.doc().restore(sized.to);
+    for (int id : webs) {
+        const auto& section = s.doc().model().sections().at(s.doc().model().elements().at(id).section);
+        EXPECT_EQ(section.shape, "ud");
+        EXPECT_TRUE(section.dimensions[0] < 0.0937 && section.dimensions[0] > 0.0854) << section.name;
+    }
+    ASSERT_TRUE(s.doc().analyze());
+    for (int id : webs) EXPECT_TRUE(s.doc().steelAt(id)->ok());
+}
+
+TEST(ColdFormedUi, HatAndTubeInTheLibraryAndTheDrawing) {
+    int hats = 0, tubes = 0;
+    for (const auto& item : metal::catalog()) hats += item.shape == "cr", tubes += item.shape == "tf";
+    EXPECT_GE(hats, 8);
+    EXPECT_GE(tubes, 8);
+    for (const char* name : {"Cr 100 x 50 x 20 x 2,00", "Tubo dobrado 100 x 50 x 3,00"}) {
+        const auto all = metal::catalog();
+        const auto item = std::find_if(all.begin(), all.end(), [&](const auto& q) { return q.name == name; });
+        ASSERT_NE(item, all.end()) << name;
+        SectionPreview preview;
+        preview.resize(320, 320);
+        preview.setShape(item->shape, item->dimensions);
+        preview.show();
+        const auto image = preview.grab().toImage();
+        shot(&preview, item->shape == "cr" ? "56_cartola" : "56_tubo");
+        // O meio do tubo é oco e a parede aparece.
+        std::set<QRgb> colours;
+        for (int x = 0; x < image.width(); ++x) colours.insert(image.pixel(x, image.height() / 2));
+        EXPECT_GE(colours.size(), 2u) << name;
+    }
+    // Numa barra: verificação completa e contorno fechado no 3D.
+    Screen s;
+    ASSERT_TRUE(s.open("exemplo_tercas_dobradas.viga"));
+    auto m = s.doc().model();
+    int tube = 0;
+    for (const auto& item : metal::catalog())
+        if (item.name == "Tubo dobrado 100 x 50 x 3,00") ASSERT_FALSE(m.putSection(item, &tube));
+    const int id = *viga::actions::purlinsOf(m).begin();
+    ASSERT_FALSE(m.assign({id}, std::nullopt, tube));
+    s.doc().restore(m);
+    ASSERT_TRUE(s.doc().analyze());
+    const auto* d = s.doc().steelAt(id);
+    ASSERT_TRUE(d);
+    EXPECT_TRUE(d->skipped.empty()) << d->skipped;
+    EXPECT_GT(d->ratio, 0);
+    EXPECT_GE(viga::view::barSolid(m, id).faces.size(), 16u) << "por fora e por dentro";
 }

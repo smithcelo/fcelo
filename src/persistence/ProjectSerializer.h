@@ -58,6 +58,8 @@ inline constexpr int kFormatMajorSlabFlange = 23;
 inline constexpr int kFormatMajorFolded = 24;
 // Perfil Z e suporte de terça.
 inline constexpr int kFormatMajorPurlins = 25;
+// Cartola, tubo de chapa dobrada e nó de treliça soldado.
+inline constexpr int kFormatMajorTrusses = 26;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 53;
 

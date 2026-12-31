@@ -40,6 +40,9 @@ double bearing(double t, double fu, double d, double clear);
 // O mesmo numa chapa de até 4,75 mm (NBR 14762, 10.3): o menor entre o esmagamento do furo e o rasgamento até o furo
 // vizinho ou a borda. Acima dessa espessura, vale a de cima.
 double thinBearing(double t, double fu, double d, double clear);
+// Filete em chapa fina (NBR 14762, 10.2.3): ruptura da chapa, pela força paralela ao filete, a menor das duas direções; e
+// do metal da solda, que só entra com chapa de mais de 2,5 mm. t: a chapa mais fina.
+double thinFillet(double t, double length, double fu, double leg, double fw);
 double thinRupture(double net, double ct, double fu);  // seção líquida na ligação
 // Colapso por rasgamento. ct: 1 com tração uniforme na área líquida; 0,5 se não.
 double blockShear(double grossShear, double netShear, double netTension, double ct, double fy, double fu);

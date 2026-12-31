@@ -1,5 +1,7 @@
 #include "core/steel/Catalog.h"
 
+#include <array>
+
 namespace viga::metal {
 namespace {
 struct Row {
@@ -150,6 +152,18 @@ const std::vector<model::Section>& catalog() {
                 if (f.lip > 0) out.push_back({0, (f.zed ? "Ze " : "Ue ") + size + " x " + std::to_string(static_cast<int>(f.lip)) + " x " + plate, 0, 0, "cm2", "cm4", f.zed ? "ze" : "ue", {f.h / 1000, f.b / 1000, f.lip / 1000, t / 1000}, "mm"});
                 else out.push_back({0, "U dobrado " + size + " x " + plate, 0, 0, "cm2", "cm4", "ud", {f.h / 1000, f.b / 1000, t / 1000}, "mm"});
             }
+        // Cartolas (altura, mesa e aba) e tubos retangulares de chapa dobrada.
+        const auto comma = [](double t) {
+            const int hundredths = static_cast<int>(t * 100 + 0.5);
+            return std::to_string(hundredths / 100) + "," + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100);
+        };
+        const auto whole = [](double v) { return std::to_string(static_cast<int>(v + 0.5)); };
+        for (const auto& [h, b, lip] : std::vector<std::array<double, 3>>{{40, 60, 20}, {50, 80, 25}, {60, 60, 25}, {75, 75, 30}, {100, 50, 20}, {100, 80, 30}, {150, 80, 30}, {200, 100, 40}})
+            for (double t : {1.5, 2.0, 2.25, 2.65, 3.0, 3.75, 4.75})
+                if (lip > 5 * t && t < h / 15) out.push_back({0, "Cr " + whole(h) + " x " + whole(b) + " x " + whole(lip) + " x " + comma(t), 0, 0, "cm2", "cm4", "cr", {h / 1000, b / 1000, lip / 1000, t / 1000}, "mm"});
+        for (const auto& [h, b] : std::vector<std::array<double, 2>>{{40, 40}, {50, 30}, {50, 50}, {60, 40}, {80, 40}, {80, 80}, {100, 50}, {100, 100}, {120, 60}, {150, 50}, {150, 100}, {200, 100}, {200, 150}})
+            for (double t : {1.5, 2.0, 2.25, 2.65, 3.0, 3.75, 4.75})
+                if (b > 8 * t && h / t < 110) out.push_back({0, "Tubo dobrado " + whole(h) + " x " + whole(b) + " x " + comma(t), 0, 0, "cm2", "cm4", "tf", {h / 1000, b / 1000, t / 1000}, "mm"});
         return out;
     }();
     return all;

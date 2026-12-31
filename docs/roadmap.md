@@ -82,7 +82,10 @@ Chapa dobrada pela NBR 14762 (Ue e U simples): faixas finitas, resistência dire
 
 Suporte de terça com parafusos em chapa fina e esmagamento da alma, e perfil Z enrijecido (0.55.0).
 
-Próxima etapa sugerida: tesouras e treliças de chapa dobrada, com cartola e tubo, e as ligações delas (0.56.0). Quando o usuário mandar:
+Tesouras de chapa dobrada: cartola e tubo, nó soldado dentro do banzo em U, gusset da mão-francesa e exemplo de cobertura (0.56.0).
+
+Próxima etapa sugerida: montar tesouras e treliças por uma janela (vão, inclinação, painéis, espaçamento), com terças, travamentos, vento e a
+placa de apoio de chapa dobrada (0.57.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

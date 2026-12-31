@@ -9290,6 +9290,156 @@
       "gtest": null,
       "criterion": "O suporte e a posição da terça fazem sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.55.0)"
+    },
+    {
+      "id": "T-CHD-004-01",
+      "name": "Geometria da cartola e do tubo",
+      "objective": "Geometria da cartola e do tubo",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-004",
+      "gtest": "ColdFormed.HatAndTubeGeometry",
+      "criterion": "Área, centro de cisalhamento, inércia e torção iguais às fórmulas fechadas, até 2%",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-CHD-004-02",
+      "name": "Flambagem contra as tabelas da AISI",
+      "objective": "Flambagem contra as tabelas da AISI",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-004",
+      "gtest": "ColdFormed.BucklingMatchesTheAisiTables",
+      "criterion": "Ondulação até 3%; distorção na flexão até 13%, do lado seguro",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-CHD-004-03",
+      "name": "Resistência da cartola e do tubo",
+      "objective": "Resistência da cartola e do tubo",
+      "type": "validacao_estrutural",
+      "featureId": "CHD-004",
+      "gtest": "ColdFormed.HatAndTubeStrength",
+      "criterion": "Compressão e flexão à mão; mais comprida, nunca mais forte; catálogo inteiro",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-CHD-004-04",
+      "name": "Catálogo, prévia e barra no 3D",
+      "objective": "Catálogo, prévia e barra no 3D",
+      "type": "interface",
+      "featureId": "CHD-004",
+      "gtest": "ColdFormedUi.HatAndTubeInTheLibraryAndTheDrawing",
+      "criterion": "Aparecem na lista, no desenho e são verificados numa barra",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-01",
+      "name": "Filete em chapa fina",
+      "objective": "Filete em chapa fina",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.FilletsInThinSheetByHand",
+      "criterion": "Curto, comprido e metal da solda, à mão",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-02",
+      "name": "Solda, barra e excentricidade",
+      "objective": "Solda, barra e excentricidade",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.WeldAndEccentricityByHand",
+      "criterion": "Força do modelo e resistências à mão; afastar as barras aumenta o momento no banzo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-03",
+      "name": "Peças que não servem",
+      "objective": "Peças que não servem",
+      "type": "unitario",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.WrongPiecesSayWhatToDo",
+      "criterion": "Banzo de costas, barra de lado, altura que não entra e altura folgada dizem o que fazer",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-04",
+      "name": "Criar e sugerir",
+      "objective": "Criar e sugerir",
+      "type": "unitario",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.ProposedAtEveryNodeAndSuggestedWithinTheRules",
+      "criterion": "Um nó soldado por nó da treliça, suportes e gussets; todos atendem; arquivo 26.0",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-05",
+      "name": "Gusset da mão-francesa",
+      "objective": "Gusset da mão-francesa",
+      "type": "unitario",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.KneeBraceGussetSitsOnThePost",
+      "criterion": "A chapa fica fora da face do montante e acima do banzo",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-06",
+      "name": "O 3D bate com a ligação",
+      "objective": "O 3D bate com a ligação",
+      "type": "unitario",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.SolidsMeetEachOther",
+      "criterion": "Pontas dentro do banzo, terça inteira levantada, mão-francesa chega nela",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-07",
+      "name": "1.500 medidas sorteadas",
+      "objective": "1.500 medidas sorteadas",
+      "type": "unitario",
+      "featureId": "LIG-005",
+      "gtest": "TrussJoint.RandomMeasuresNeverBreakTheRules",
+      "criterion": "Nenhum número inválido; mais força nunca folga; conta rápida igual à completa",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-08",
+      "name": "Exemplo cobertura_com_tesouras.viga",
+      "objective": "Exemplo cobertura_com_tesouras.viga",
+      "type": "interface",
+      "featureId": "LIG-005",
+      "gtest": "TrussRoofUi.ShippedRoofPassesAndShowsTheNode",
+      "criterion": "131 barras e 132 ligações atendem; sobra só o aviso das bases",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-09",
+      "name": "Sugerir perfil das diagonais",
+      "objective": "Sugerir perfil das diagonais",
+      "type": "interface",
+      "featureId": "LIG-005",
+      "gtest": "TrussRoofUi.SizingKeepsWhatFitsInsideTheChord",
+      "criterion": "Só oferece o que entra no banzo, e atende",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-LIG-005-10",
+      "name": "γz só com carga vertical",
+      "objective": "γz só com carga vertical",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-005",
+      "gtest": "SpatialGammaZ.VerticalLoadsOnlyGiveNone",
+      "criterion": "Não aparece γz falso por arredondamento",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-VAL-045-01",
+      "name": "No exemplo cobertura_com_tesouras.viga, ver um nó com a seção real no 3D e abrir a ligação dele em Ligações metálicas",
+      "objective": "No exemplo cobertura_com_tesouras.viga, ver um nó com a seção real no 3D e abrir a ligação dele em Ligações metálicas",
+      "type": "manual",
+      "featureId": "VAL-045",
+      "gtest": null,
+      "criterion": "A posição das barras, do banzo e da solda faz sentido para o usuário",
+      "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
     }
   ]
 }

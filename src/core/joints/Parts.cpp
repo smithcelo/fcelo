@@ -61,6 +61,13 @@ double thinBearing(double t, double fu, double d, double clear) {
     if (t > 0.00475 + 1e-9) return bearing(t, fu, d, clear);
     return std::max(0.0, std::min((0.183 * t * 1000 + 1.53) * d * t * fu / 1.55, t * clear * fu / 1.45));
 }
+double thinFillet(double t, double length, double fu, double leg, double fw) {
+    if (!(length > 0)) return 0;
+    const double ratio = length / t;
+    double out = ratio < 25 ? t * length * fu * (1 - 0.01 * ratio) / 1.65 : 0.75 * t * length * fu / 2.00;
+    if (t > 0.0025) out = std::min(out, 0.75 * 0.7 * leg * length * fw / 1.65);
+    return out;
+}
 double thinRupture(double net, double ct, double fu) { return ct * net * fu / 1.65; }
 
 double boltShear(const BoltGrade& g, double d) { return 0.4 * area(d) * strengthOf(g, d) / kGammaRupture; }

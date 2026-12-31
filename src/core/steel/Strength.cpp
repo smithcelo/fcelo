@@ -75,6 +75,8 @@ std::optional<Profile> profileOf(const model::Section& section) {
         p.d = f.h, p.bf = f.b, p.lip = f.lip, p.tw = p.tf = f.t, p.flat = f.h - 2 * (f.t + f.radius());
         p.cw = q.cw, p.x0 = q.shear, p.skew = q.skew;
         p.wyWeb = q.wyWeb, p.wyLip = q.wyLip, p.wy = std::min(q.wyWeb, q.wyLip);
+        p.hat = f.hat, p.tube = f.tube;
+        if (f.hat) p.d = f.b, p.bf = f.h, p.flat = f.b - 2 * (f.t + f.radius()), p.wx = p.ix / std::max(shape->top, shape->bottom), p.wy = q.wx;
         p.zed = f.zed, p.ixy = q.ixy, p.imin = q.least, p.wxFree = q.wxFree;
         p.zx = p.wx, p.zy = p.wy;  // a plastificação não é aproveitada na chapa fina
         return p;

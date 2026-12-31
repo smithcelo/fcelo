@@ -223,6 +223,7 @@ double torsionCapacity(const Profile& p, const Steel& s) {
         const double share = slender <= compact ? 1 : slender <= elastic ? compact / slender : compact * elastic / (slender * slender);
         return stress * share * 2 * p.tw * (p.d - p.tw) * (p.bf - p.tw);
     }
+    if (p.tube) return stress * 2 * p.tw * (p.d - p.tw) * (p.bf - p.tw) * std::min(1.0, 80 * p.tw / std::max(p.d, p.bf));  // parede fina: reduzida acima de 80 t
     if (p.family == Family::Pipe) return stress * std::acos(-1.0) * (p.d - p.tw) * (p.d - p.tw) * p.tw / 2;
     return stress * p.j / std::max(p.tf, p.tw);
 }
@@ -262,7 +263,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     Check cutY{"Cortante na alma", 0, 0, Check::Unit::Force, 0, {}, {}, {}}, cutX{"Cortante nas mesas", 0, 0, Check::Unit::Force, 0, {}, {}, {}};
     Check twist{"Torção", 0, 0, Check::Unit::Moment, 0, {}, {}, {}}, both{"Esforços combinados", 0, 1, Check::Unit::Plain, 0, {}, {}, {}};
     Check cutBent{"Momento com cortante", 0, 1, Check::Unit::Plain, 0, {}, "alma com as duas tensões juntas", {}};
-    const bool folded = p.family == Family::Folded, closed = p.family == Family::Box || p.family == Family::Pipe;
+    const bool folded = p.family == Family::Folded, closed = p.family == Family::Box || p.family == Family::Pipe || p.tube;
     if (closed) cutX.name = "Cortante na largura", cutY.name = "Cortante na altura";
     if (p.family == Family::Angle) cutX.name = "Cortante na aba horizontal", cutY.name = "Cortante na aba vertical";
     std::set<std::string> errors;

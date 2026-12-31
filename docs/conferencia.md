@@ -229,6 +229,23 @@ fator da telha e flecha: só contas à mão (`ColdFormed.*`).
 Sem exemplo publicado com todos os dados. Conferidos com soluções fechadas (empenamento e inércias do Z de chapa fina, até 1%), com o equilíbrio do nó e à mão:
 parafusos, furos, chapa, solda, esmagamento da alma e tombamento do Z (`PurlinJoint.*` e `ColdFormed.Zed*`).
 
+## Tesouras de chapa dobrada (0.56.0)
+
+T1 está em `referencias.md`. Valores em kip e kip·pol, com o módulo de elasticidade de T1.
+
+| O que | Publicado | SIGMA | Diferença |
+|---|---|---|---|
+| U 9CS2.5x059: compressão, ondulação e distorção | 6,05 e 13,39 | 6,00 e 13,50 | −0,9% e +0,8% |
+| Idem: flexão em x, ondulação e distorção | 84,55 e 107,56 | 85,17 e 97,26 | +0,7% e −9,6% |
+| Cartola 3HU4.5x135: área (pol²) e ondulação na compressão | 1,74 e 229,88 | 1,749 e 230,5 | +0,5% e +0,3% |
+
+O enrijecedor do 9CS2.5x059 não está na parte lida de T1: usei 0,773 pol, a medida usual dessa série. Na distorção da cartola em flexão, os valores saem maiores que os de T1 (até 21%), mas numa
+faixa em que ela não reduz a resistência. O nó soldado, a solda em chapa fina e o tubo foram conferidos só com fórmulas fechadas e contas à mão (`TrussJoint.*` e `ColdFormed.Hat*`):
+não achei exemplo publicado de nó com todos os dados.
+
+A leitura nova da distorção muda pouco o que já existia: das 684 resistências à compressão do catálogo (Ue, Ze e U simples, de 0,5 a 5 m), 11 diminuem, no máximo 3,4%, em barras
+curtas de alma alta. A flexão não muda.
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

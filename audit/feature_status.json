@@ -4816,6 +4816,60 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "CHD-004",
+      "name": "Cartola e tubo de chapa dobrada",
+      "description": "Perfis Cr e tubo retangular dobrado: propriedades, flambagem, resistências, catálogo e desenho.",
+      "category": "Barras de aço",
+      "introducedIn": "0.56.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-CHD-004-01",
+        "T-CHD-004-02",
+        "T-CHD-004-03",
+        "T-CHD-004-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-005",
+      "name": "Nó de treliça soldado e tesoura de chapa dobrada",
+      "description": "Diagonais em U soldadas dentro do banzo em U, gusset da mão-francesa, terça no banzo, sugestão de perfis que entram no banzo e exemplo de cobertura.",
+      "category": "Barras de aço",
+      "introducedIn": "0.56.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-005-01",
+        "T-LIG-005-02",
+        "T-LIG-005-03",
+        "T-LIG-005-04",
+        "T-LIG-005-05",
+        "T-LIG-005-06",
+        "T-LIG-005-07",
+        "T-LIG-005-08",
+        "T-LIG-005-09",
+        "T-LIG-005-10"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-045",
+      "name": "Tesouras de chapa dobrada conferidas pelo usuário",
+      "description": "Uso do exemplo da cobertura com tesouras.",
+      "category": "Validação",
+      "introducedIn": "0.56.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-045-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

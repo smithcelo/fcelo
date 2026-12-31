@@ -1,6 +1,8 @@
 #include "core/joints/JointDesign.h"
 
 #include "core/sections/Folded.h"
+#include "core/sections/Shapes.h"
+#include "core/steel/Catalog.h"
 #include "core/steel/ColdFormed.h"
 #include "core/materials/Material.h"
 #include "core/solver/Spatial.h"
@@ -969,45 +971,120 @@ std::vector<Spot> hull(std::vector<Spot> points) {
     return out;
 }
 
+bool openU(const Profile& p) { return p.family == Family::Channel || (p.family == Family::Folded && !p.zed && !p.hat && !p.tube); }
+
+double chordCentre(const Profile& p) {
+    if (p.family == Family::Folded) return sections::propertiesOf(metal::cold::foldedOf(p)).centre;
+    const double web = p.d - 2 * p.tf;
+    return (p.tf * p.bf * p.bf + web * p.tw * p.tw / 2) / p.area;
+}
+
+// Quem chega ao nó na linha da terça e a viga em que o suporte é soldado.
+struct PurlinSeat {
+    std::vector<Bar> ends;   // a da ligação e, se houver, a do outro lado
+    Bar beam;
+    bool sheet = false;      // a viga é de chapa dobrada (o banzo de uma tesoura)
+    bool lying = false;      // com a alma deitada, virada para cima
+    double top = 0;          // do eixo da viga à face em que o suporte é soldado
+    double across = 0, depth = 0;  // largura dessa face, ao longo da terça, e altura da viga
+    bool through = false;    // a mesma terça passa pelo nó
+    std::string error;
+};
+bool foldedBar(const StructuralModel& m, int id) {
+    const auto section = m.sections().find(m.elements().at(id).section);
+    return section != m.sections().end() && sections::isFolded(section->second.shape);
+}
+PurlinSeat purlinSeat(const StructuralModel& m, int node, int bar) {
+    PurlinSeat out;
+    Bar own;
+    if (!barOf(m, bar, node, own, true) || own.p.hat || own.p.tube) return out.error = "O suporte de terça é para terça de chapa dobrada (Ue, U ou Ze).", out;
+    out.ends.push_back(own);
+    double most = 0;
+    for (int id : steelAt(m, node)) {
+        if (id == bar) continue;
+        Bar other;
+        if (barOf(m, id, node, other, true)) {
+            if (dot(other.out, own.out) < -0.999) out.ends.push_back(other);
+            continue;
+        }
+        if (!barOf(m, id, node, other) || other.p.family == Family::Angle || other.p.family == Family::Pipe) continue;
+        if (std::abs(other.axes.x.z) > 0.7 || std::abs(dot(other.out, own.out)) > 0.2 || other.p.d <= most) continue;
+        most = other.p.d, out.beam = other;
+        out.top = other.p.d / 2, out.across = other.p.bf, out.depth = other.p.d;
+    }
+    // Sem perfil laminado ou soldado, o banzo de chapa dobrada que passa ou acaba no nó: o mais deitado.
+    double flat = 0.7;
+    for (int id : out.beam.id ? std::vector<int>{} : steelAt(m, node)) {
+        Bar other;
+        if (id == bar || !barOf(m, id, node, other, true) || std::abs(dot(other.out, own.out)) > 0.2 || std::abs(other.axes.x.z) > flat || other.p.zed) continue;
+        const bool lying = std::abs(other.axes.z.z) > std::abs(other.axes.y.z);
+        if (lying && (other.p.hat || (!other.p.tube && other.axes.z.z > 0))) continue;  // aberto para cima
+        const double centre = sections::propertiesOf(metal::cold::foldedOf(other.p)).centre;
+        flat = std::abs(other.axes.x.z) - 0.01, out.beam = other, out.sheet = true, out.lying = lying;
+        out.top = lying ? centre : other.p.hat ? centre : other.p.d / 2, out.across = lying ? other.p.d : other.p.bf, out.depth = lying ? other.p.bf : other.p.d;
+    }
+    if (out.beam.id == 0) return out.error = "Não há viga de aço atravessada neste nó em que soldar o suporte da terça, com a face de cima fechada.", out;
+    if (std::abs(own.axes.x.z) > 0.2) return out.error = "O suporte de terça é para barra deitada.", out;
+    if (out.ends.size() == 2) {
+        const auto &a = m.elements().at(out.ends[0].id), &b = m.elements().at(out.ends[1].id);
+        const auto released = [&](const model::Element& e) { return ((e.start == node ? e.releaseStart : e.releaseEnd) & model::kReleaseMoment) != 0; };
+        out.through = a.section == b.section && !released(a) && !released(b) && !m.hinges().count(node);
+    }
+    return out;
+}
+
 void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     std::vector<Bar> all, braces;
     for (int id : steelAt(m, j.node))
-        if (Bar b; barOf(m, id, j.node, b)) all.push_back(b);
+        if (Bar b; barOf(m, id, j.node, b) || (barOf(m, id, j.node, b, true) && !purlinSeat(m, j.node, id).error.empty())) all.push_back(b);  // a terça passa por cima
+    const auto slim = [](const Profile& p) { return p.family == Family::Angle || openU(p); };  // o que se parafusa na chapa
+    const auto across = [&](const Bar& b) {  // a barra do outro lado do nó, na mesma linha
+        for (const auto& o : all)
+            if (o.id != b.id && dot(o.out, b.out) < -0.999) return o.id;
+        return 0;
+    };
     // Banzo: a maior peça que não é cantoneira nem U; numa treliça só de cantoneiras, as duas em linha.
     int chord = -1;
     for (std::size_t i = 0; i < all.size(); ++i)
-        if (all[i].p.family != Family::Angle && all[i].p.family != Family::Channel && (chord < 0 || all[i].p.d > all[static_cast<std::size_t>(chord)].p.d)) chord = static_cast<int>(i);
+        if (!slim(all[i].p) && (chord < 0 || all[i].p.d > all[static_cast<std::size_t>(chord)].p.d)) chord = static_cast<int>(i);
     for (std::size_t i = 0; chord < 0 && i < all.size(); ++i)
-        if (oppositeOf(m, all[i], j.node)) chord = static_cast<int>(i);
+        if (across(all[i])) chord = static_cast<int>(i);
     // Gusset de um plano só: a peça em que a chapa encosta de frente, com a diagonal no plano de um dos eixos dela
     // (a do telhado vai na viga do pórtico; a da lateral, no pilar).
     if (const auto chosen = std::find_if(all.begin(), all.end(), [&](const Bar& b) { return b.id == j.bar; }); j.bar) {
-        if (chosen == all.end() || (chosen->p.family != Family::Angle && chosen->p.family != Family::Channel)) return out.errors.push_back("No gusset de um plano só, a barra precisa ser uma das diagonais (cantoneira ou U) do nó."), void();
+        if (chosen == all.end() || !slim(chosen->p)) return out.errors.push_back("No gusset de um plano só, a barra precisa ser uma das diagonais (cantoneira ou U) do nó."), void();
         double best = 1;
         for (std::size_t i = 0; i < all.size(); ++i) {
-            if (all[i].p.family == Family::Angle || all[i].p.family == Family::Channel) continue;
+            if (slim(all[i].p)) continue;
             const double off = std::min(std::abs(dot(chosen->out, all[i].axes.y)), std::abs(dot(chosen->out, all[i].axes.z)));
             const bool better = off < best - 0.02 || (off < best + 0.02 && chord >= 0 && all[i].p.d > all[static_cast<std::size_t>(chord)].p.d);
             if (better && std::abs(dot(chosen->out, all[i].out)) < 0.98) best = std::min(best, off), chord = static_cast<int>(i);
         }
     }
+    // Mão-francesa que chega de través no banzo de uma tesoura: a chapa encosta na mesa do montante, que está no plano dela.
+    double crossed = 0;  // até onde o banzo ocupa a mesa do montante
+    if (const auto chosen = std::find_if(all.begin(), all.end(), [&](const Bar& b) { return b.id == j.bar; });
+        chosen != all.end() && chord >= 0 && openU(all[static_cast<std::size_t>(chord)].p) && std::abs(dot(chosen->out, all[static_cast<std::size_t>(chord)].out)) < 0.02) {
+        const Bar& across = all[static_cast<std::size_t>(chord)];
+        int post = -1;
+        double best = 0.98;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            const double line = dot(chosen->out, all[i].out);
+            if (static_cast<int>(i) == chord || all[i].id == chosen->id || !openU(all[i].p) || std::abs(line) > 0.95) continue;
+            if (const double facing = std::abs(dot(chosen->out, all[i].axes.y)) / std::sqrt(1 - line * line); facing > best) best = facing, post = static_cast<int>(i);
+        }
+        if (post >= 0) crossed = (dot(across.axes.z, all[static_cast<std::size_t>(post)].out) > 0 ? across.p.bf - chordCentre(across.p) : chordCentre(across.p)) + 0.005, chord = post;
+    }
     if (chord < 0) return out.errors.push_back("A chapa gusset precisa de uma peça contínua neste nó (banzo, viga ou pilar) em que ser soldada."), void();
     const Bar main = all[static_cast<std::size_t>(chord)];
-    const int beyond = oppositeOf(m, main, j.node);
+    const int beyond = across(main);
     for (const auto& b : all)
-        if (b.id != main.id && b.id != beyond && (b.p.family == Family::Angle || b.p.family == Family::Channel)) braces.push_back(b);
+        if (b.id != main.id && b.id != beyond && slim(b.p)) braces.push_back(b);
     if (j.bar) {
         std::stable_partition(braces.begin(), braces.end(), [&](const Bar& b) { return b.id == j.bar; });
         const Point3 side = cross(main.axes.x, braces.front().out);
-        const double across = std::sqrt(dot(side, side));
-        std::erase_if(braces, [&](const Bar& b) { return across > 1e-6 && std::abs(dot(b.out, side)) > 0.02 * across; });
-    }
-    for (int id : steelAt(m, j.node)) {
-        const auto& section = m.sections().at(m.elements().at(id).section);
-        const auto along = solver::localAxes(m, id).x;
-        if (std::abs(along.z) < 0.01 && std::abs(dot(along, main.axes.x)) < 0.02) continue;  // terça, que passa por cima
-        if (sections::isFolded(section.shape) && !braces.empty() && std::abs(dot(along, cross(main.axes.x, braces[0].out))) < 0.02)
-            return out.errors.push_back("Há barra de chapa dobrada neste nó, e a ligação dela não é calculada pelo programa."), void();
+        const double size = std::sqrt(dot(side, side));
+        std::erase_if(braces, [&](const Bar& b) { return size > 1e-6 && std::abs(dot(b.out, side)) > 0.02 * size; });
     }
     if (braces.empty()) return out.errors.push_back("Não há cantoneira nem U chegando a este nó para parafusar no gusset."), void();
     // O plano: a linha do banzo e a primeira diagonal.
@@ -1026,14 +1103,15 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     const auto f = fastenerOf(j);
     const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
     const double t = j.plate, dh = hole(f.d), dn = netHole(f.d), fw = electrode(j.electrode);
-    const double face = std::abs(dot(up, main.axes.y)) > 0.7 ? main.p.d / 2 : main.p.family == Family::Box ? main.p.bf / 2 : main.p.tw / 2;
-    const double wall = std::abs(dot(up, main.axes.y)) > 0.7 || main.p.family == Family::Box ? main.p.tf : main.p.tw;
+    const double face = std::abs(dot(up, main.axes.y)) > 0.7 ? main.p.d / 2 : main.p.family == Family::Box || main.p.tube ? main.p.bf / 2 : main.p.tw / 2;
+    const double wall = std::abs(dot(up, main.axes.y)) > 0.7 || main.p.family == Family::Box || main.p.tube ? main.p.tf : main.p.tw;
     spacing(sheet, j, f, t, true);
     welds(sheet, "do gusset", j.weld, std::min(t, wall), 1);
     out.views.push_back({"NÓ", {}, {}, {}, {}});
     auto& view = out.views.front();
     using Ink = View::Ink;
-    const Frame at{m.point3d(j.node), along, up, normal};
+    const Point3 rise = landing(m, braces.front().id, j.node);  // a terça passa por cima do banzo
+    const Frame at{plus(m.point3d(j.node), rise), along, up, normal};
     int total = 0;
     double boltMassSum = 0, weldLength = 0;
     double left = 1e30, right = -1e30, high = 0, low = 0;
@@ -1061,7 +1139,7 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
                     const Spot w{way * dot(o.out, along), way * dot(o.out, up)};
                     const double cosine = q.u.x * w.x + q.u.y * w.y, sine = std::abs(q.u.x * w.y - q.u.y * w.x);
                     if (sine < 0.05 || cosine < -0.3) continue;
-                    const double other = o.id == main.id ? face : o.p.family == Family::Angle || o.p.family == Family::Channel ? o.p.d / 2 : (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
+                    const double other = o.id == main.id ? face : slim(o.p) ? o.p.d / 2 : (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
                     q.start = std::max(q.start, (q.half * cosine + other + 0.012) / sine);
                 }
             }
@@ -1069,14 +1147,16 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
             // Parafusos: os que o maior esforço pede, dos dois lados da chapa e da barra.
             const bool tie = m.elements().at(q.bar->id).steel.tie;
             const double thick = p.family == Family::Channel ? p.tw : p.tf;
+            const bool thin = p.family == Family::Folded;  // regras de chapa fina (NBR 14762)
+            const double free1 = std::min(j.pitch - dh, j.edge - dh / 2), press = thin ? thinBearing(thick, q.bar->fu, f.d, free1) : bearing(thick, q.bar->fu, f.d, free1);
             double most = 0;
             for (const auto& e : ends.at(q.bar->id, j.node)) most = std::max(most, std::abs(e.n) * (tie ? 2 : 1));
-            const double one = std::min({f.shear, bearing(thick, q.bar->fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2))});
+            const double one = std::min({f.shear, press, bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2))});
             q.bolts = std::clamp(static_cast<int>(std::ceil(most / one - 1e-6)), std::max(j.rows, 2), 14);
             const double span = (q.bolts - 1) * j.pitch;
             q.end = q.start + span + 2 * j.edge;
-            const double centre = p.family == Family::Angle ? (p.d * p.d + p.d * p.tw - p.tw * p.tw) / (2 * (2 * p.d - p.tw)) : p.wy > 0 ? p.bf - p.iy / p.wy : 0;
-            const double ct = std::clamp(1 - centre / span, 0.3, 0.9), net = (p.area - dn * thick) * ct;
+            const double centre = thin ? chordCentre(p) - p.tw / 2 : p.family == Family::Angle ? (p.d * p.d + p.d * p.tw - p.tw * p.tw) / (2 * (2 * p.d - p.tw)) : p.wy > 0 ? p.bf - p.iy / p.wy : 0;
+            const double ct = thin ? std::clamp(1 - 1.2 * centre / span, 0.4, 0.9) : std::clamp(1 - centre / span, 0.3, 0.9), net = (p.area - dn * thick) * ct;
             const double whitmore = 2 * span * std::tan(std::numbers::pi / 6);
             const double free = std::max(q.start + j.edge - face / std::max(std::abs(q.u.y), 0.2), 0.02);  // do banzo ao primeiro parafuso
             const std::string who = q.bar->name;
@@ -1086,13 +1166,13 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
                 const bool pulls = tie || e.n > 0;
                 const auto& where = e.name;
                 sheet.check(who + ", parafusos, corte", n / q.bolts, f.shear, where);
-                sheet.check(who + ", pressão dos parafusos na barra", n / q.bolts, bearing(thick, q.bar->fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
+                sheet.check(who + ", pressão dos parafusos na barra", n / q.bolts, press, where);
                 sheet.check(who + ", pressão dos parafusos no gusset", n / q.bolts, bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
                 sheet.check(who + ", gusset na largura de Whitmore, escoamento", n, tensionYield(std::max(whitmore, 2 * minimumEdge(f.d)) * t, plate.fy), where);
                 if (pulls) {
-                    sheet.check(who + ", ruptura na seção dos furos (Ct " + decimal(ct, 2) + ")", n, tensionRupture(net, q.bar->fu), where);
+                    sheet.check(who + ", ruptura na seção dos furos (Ct " + decimal(ct, 2) + ")", n, thin ? thinRupture(net, 1, q.bar->fu) : tensionRupture(net, q.bar->fu), where);
                     const double gross = (span + j.edge) * thick;
-                    sheet.check(who + ", rasgamento da barra", n, blockShear(gross, gross - (q.bolts - 0.5) * dn * thick, (p.d / 2 - 0.5 * dn) * thick, 1, q.bar->fy, q.bar->fu), where);
+                    sheet.check(who + ", rasgamento da barra", n, (thin ? 1.35 / 1.65 : 1) * blockShear(gross, gross - (q.bolts - 0.5) * dn * thick, (p.d / 2 - 0.5 * dn) * thick, 1, q.bar->fy, q.bar->fu), where);
                     sheet.check(who + ", gusset na largura de Whitmore, ruptura", n, tensionRupture((std::max(whitmore, 2 * minimumEdge(f.d)) - dn) * t, plate.fu), where);
                 } else {
                     const double slender = 0.65 * free / (t / std::sqrt(12.0)), reduced = slender / std::numbers::pi * std::sqrt(plate.fy / kModulus);
@@ -1115,11 +1195,11 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
         // Nesse caso ela só cresce para o outro lado, até onde a barra acaba.
         const double away = side.front().u.x > 0 ? 1 : -1;
         // A peça que acaba no nó (o pé do pilar, sobre a placa de base) também limita: a chapa não passa da ponta dela.
-        const double stop = beyond || dot(main.out, along) * away < 0 ? -1 : m.supports().count(j.node) ? 0.020 : 0;
+        const double stop = beyond || dot(main.out, along) * away < 0 ? -1 : crossed > 0 ? crossed : m.supports().count(j.node) ? 0.020 : 0;
         bool blocked = stop >= 0;
         if (blocked) (away > 0 ? x0 : x1) = away > 0 ? std::max(x0, stop) : std::min(x1, -stop);
         for (const auto& o : all) {
-            if (o.id == main.id || o.id == beyond || o.p.family == Family::Angle || o.p.family == Family::Channel || dot(o.out, up) * sign < 0.7) continue;
+            if (o.id == main.id || o.id == beyond || slim(o.p) || dot(o.out, up) * sign < 0.7) continue;
             const double block = (std::abs(dot(normal, o.axes.z)) > 0.7 ? o.p.d : o.p.bf) / 2;
             (away > 0 ? x0 : x1) = away > 0 ? std::max(x0, block) : std::min(x1, -block), blocked = true;
         }
@@ -1153,7 +1233,7 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
             sheet.check("Solda do gusset (por mm)", per / 1000, fillet(j.weld, fw) / 1000, where);
             const double cut = fx / shearYield(weld * t, plate.fy), axial = fy / tensionYield(weld * t, plate.fy), bent = moment / (t * weld * weld / 4 * plate.fy / kGammaYield);
             sheet.check("Gusset junto à solda", std::hypot(std::abs(axial) + bent, cut), 1, where, Check::Unit::Plain);
-            sheet.check("Parede da peça soldada (por mm)", per / 1000, 0.6 * main.fu * wall / kGammaRupture / 1000, where);
+            sheet.check("Parede da peça soldada (por mm)", per / 1000, (main.p.family == Family::Folded ? thinFillet(wall, 25 * wall, main.fu, 1, fw) / (25 * wall) : 0.6 * main.fu * wall / kGammaRupture) / 1000, where);
         }
         weldLength += 2 * weld;
         double x = 0;
@@ -1199,43 +1279,6 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
 }
 
 // ------------------------------------------------------------------ suporte de terça
-// Quem chega ao nó na linha da terça e a viga em que o suporte é soldado.
-struct PurlinSeat {
-    std::vector<Bar> ends;   // a da ligação e, se houver, a do outro lado
-    Bar beam;
-    bool through = false;    // a mesma terça passa pelo nó
-    std::string error;
-};
-bool foldedBar(const StructuralModel& m, int id) {
-    const auto section = m.sections().find(m.elements().at(id).section);
-    return section != m.sections().end() && sections::isFolded(section->second.shape);
-}
-PurlinSeat purlinSeat(const StructuralModel& m, int node, int bar) {
-    PurlinSeat out;
-    Bar own;
-    if (!barOf(m, bar, node, own, true)) return out.error = "O suporte de terça é para barra de aço de chapa dobrada (Ue, U ou Ze).", out;
-    out.ends.push_back(own);
-    double most = 0;
-    for (int id : steelAt(m, node)) {
-        if (id == bar) continue;
-        Bar other;
-        if (barOf(m, id, node, other, true)) {
-            if (dot(other.out, own.out) < -0.999) out.ends.push_back(other);
-            continue;
-        }
-        if (!barOf(m, id, node, other) || other.p.family == Family::Angle || other.p.family == Family::Pipe) continue;
-        if (std::abs(other.axes.x.z) > 0.7 || std::abs(dot(other.out, own.out)) > 0.2 || other.p.d <= most) continue;
-        most = other.p.d, out.beam = other;
-    }
-    if (out.beam.id == 0) return out.error = "Não há viga de aço atravessada neste nó em que soldar o suporte da terça.", out;
-    if (std::abs(own.axes.x.z) > 0.2) return out.error = "O suporte de terça é para barra deitada.", out;
-    if (out.ends.size() == 2) {
-        const auto &a = m.elements().at(out.ends[0].id), &b = m.elements().at(out.ends[1].id);
-        const auto released = [&](const model::Element& e) { return ((e.start == node ? e.releaseStart : e.releaseEnd) & model::kReleaseMoment) != 0; };
-        out.through = a.section == b.section && !released(a) && !released(b) && !m.hinges().count(node);
-    }
-    return out;
-}
 constexpr double kPurlinGap = 0.010;  // entre as pontas de duas terças
 
 void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
@@ -1253,7 +1296,7 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     // x ao longo da terça, a partir do eixo da viga.
     const double first = seat.through ? -(c - 1) * j.pitch / 2 : kPurlinGap / 2 + j.edge, centre = seat.through ? 0 : first + (c - 1) * j.pitch / 2;
     const double wide = j.width > 0 ? j.width : 2 * (std::abs(seat.through ? (c - 1) * j.pitch / 2 : first + (c - 1) * j.pitch) + j.edge);
-    const double lever = gap + own.p.d / 2, high = lever + (n - 1) * j.pitch / 2 + j.edge, weld = std::min(wide, beam.p.bf);
+    const double lever = gap + own.p.d / 2, high = lever + (n - 1) * j.pitch / 2 + j.edge, weld = std::min(wide, seat.across);
     // Medidas. Na chapa fina, a norma mede o que sobra entre os furos.
     if (n > 1 || c > 1) sheet.size("Chapa livre entre os furos", j.pitch - dh, 2 * f.d, true);
     sheet.size("Do furo à borda, chapa livre", j.edge - dh / 2, f.d, true);
@@ -1274,11 +1317,11 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     const double ct = c > 1 ? std::clamp(1 - 1.2 * offAxis / ((c - 1) * j.pitch), 0.4, 0.9) : std::min(1.0, 2.5 * f.d / std::max(j.pitch, 2 * j.edge));
     const double net = own.p.area - n * dn * tw;
     const metal::Steel sheetSteel{own.fy, own.fu};
-    const double contact = seat.through ? beam.p.bf : (beam.p.bf - kPurlinGap) / 2;
+    const double contact = seat.through ? seat.across : (seat.across - kPurlinGap) / 2;
     const auto crushed = metal::cold::webCrushing(own.p, sheetSteel, contact, !seat.through);
     const double bendingLimit = metal::cold::sectionMoment(own.p, sheetSteel) * metal::cold::kGammaBend;  // nominal
     if (j.seat && !crushed.error.empty()) out.failures.push_back("Esmagamento da alma sem verificação: " + crushed.error + ". Deixe a terça suspensa no suporte.");
-    const Point3 along = own.out, up = beam.axes.y.z >= 0 ? beam.axes.y : times(beam.axes.y, -1), side = beam.axes.x;
+    const Point3 along = own.out, rise = seat.lying ? beam.axes.z : beam.axes.y, up = rise.z >= 0 ? rise : times(rise, -1), side = beam.axes.x;
     const double fw = electrode(j.electrode);
     const auto& mine = ends.at(own.id, j.node);
     double most = 0, lift = 0;
@@ -1327,7 +1370,8 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
         // Dois filetes, um de cada lado da chapa.
         const double normal = std::abs(total) / (2 * weld) + 3 * inPlane / (weld * weld) + across / ((t + 0.7 * j.weld) * weld), shear = std::hypot(pull, sideways) / (2 * weld);
         sheet.check("Solda do suporte na viga (por mm)", std::hypot(normal, shear) / 1000, fillet(j.weld, fw) / 1000, where);
-        if (uplift > 1) sheet.check("Mesa da viga, flexão pelo arrancamento", uplift, 6.25 * beam.p.tf * beam.p.tf * beam.fy / kGammaYield, where);
+        if (seat.sheet) sheet.check("Parede do banzo junto à solda (por mm)", std::hypot(normal, shear) / 1000, thinFillet(std::min(t, beam.p.tw), weld, beam.fu, j.weld, fw) / weld / 1000, where);
+        else if (uplift > 1) sheet.check("Mesa da viga, flexão pelo arrancamento", uplift, 6.25 * beam.p.tf * beam.p.tf * beam.fy / kGammaYield, where);
         if (std::abs(total) > 1 && beam.p.family == Family::I) sheet.check("Alma da viga sob o suporte", std::abs(total), webYield(beam.web(), t + 2 * j.weld, false), where);
     }
     sheet.fact("Maior força da terça na viga", kn(most));
@@ -1348,7 +1392,13 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     const double h = own.p.d, low = gap, reach = std::max(wide / 2 + 0.12, 0.20);
     // De frente para a alma da terça: a viga aparece em corte.
     View front{"VISTA PELA ALMA DA TERÇA", {}, {}, {}, {}};
-    profileCut(front, beam.p, 0, -beam.p.d / 2, false);
+    if (seat.sheet) {
+        for (const auto& loop : sections::drawn(metal::cold::foldedOf(beam.p), 4)) {
+            View::Line line{Ink::Profile, {}, true};
+            for (const auto& q : loop) line.points.push_back(seat.lying ? Spot{q[1], -seat.top + (beam.axes.z.z > 0 ? q[0] : -q[0])} : Spot{q[0], -seat.top + q[1]});
+            front.lines.push_back(line);
+        }
+    } else profileCut(front, beam.p, 0, -beam.p.d / 2, false);
     front.lines.push_back(rectangle(Ink::Plate, -wide / 2, wide / 2, 0, high));
     for (std::size_t g = 0; g < seat.ends.size(); ++g) {
         const double s = g == 0 ? 1 : -1, from = seat.through ? 0 : kPurlinGap / 2;
@@ -1373,7 +1423,7 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     // Ao longo da terça: o perfil em corte e o suporte de topo.
     View cut{"CORTE DA TERÇA", {}, {}, {}, {}};
     const double wing = std::max(0.16, own.p.bf + 0.10);
-    for (double y : {0.0, -beam.p.tf, -beam.p.d + beam.p.tf, -beam.p.d}) cut.lines.push_back(stroke(Ink::Profile, {-wing, y}, {wing, y}));
+    for (double y : {0.0, -beam.p.tf, -seat.depth + beam.p.tf, -seat.depth}) cut.lines.push_back(stroke(Ink::Profile, {-wing, y}, {wing, y}));
     cut.lines.push_back(rectangle(Ink::Plate, -t, 0, 0, high));
     View::Line profile{Ink::Profile, {}, true};
     for (const auto& q : sections::outline(metal::cold::foldedOf(own.p), 4)) profile.points.push_back({q[0], low + h / 2 + q[1]});
@@ -1385,22 +1435,250 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     for (double s : {-t - 0.001, 0.001}) cut.lines.push_back(stroke(Ink::Weld, {s, 0}, {s, j.weld}));
     cut.sizes.push_back({{-wing, 0}, {-wing, high}, millimetres(high), 1});
     cut.labels.push_back({{own.p.bf / 2, low + h}, {wing + 0.04, low + h + 0.04}, own.section});
-    cut.labels.push_back({{wing - 0.02, -beam.p.d / 2}, {wing + 0.04, -beam.p.d / 2}, beam.section});
+    cut.labels.push_back({{wing - 0.02, -seat.depth / 2}, {wing + 0.04, -seat.depth / 2}, beam.section});
     out.views.push_back(cut);
 
     // No espaço, junto da terça como ela é desenhada.
     const Point3 z = own.axes.z, y = own.axes.y;
     const double face = -(own.p.zed ? tw / 2 : shape.centre);
-    const double floor = beam.p.d / 2;
+    const double floor = seat.top;
     const Frame at{m.point3d(j.node), along, y, z};
     at.box(out.blocks, -wide / 2, wide / 2, floor, floor + high, face - t, face);
     for (int g = 0; g < groups; ++g)
         for (const auto& b : bolts) at.bolt(out.blocks, (g == 0 ? 1 : -1) * (first + b.x), floor + low + h / 2 - (n - 1) * j.pitch / 2 + b.y, 0, f.d, 2, face - t - 0.65 * f.d, face + tw + 0.65 * f.d);
 }
+
+// ------------------------------------------------------------------ nó de treliça com as barras soldadas dentro do banzo U
+struct TrussNode {
+    Bar chord;                    // o U em que as outras entram
+    int beyond = 0;               // o mesmo banzo do outro lado
+    std::vector<Bar> braces;      // diagonais e montantes
+    std::vector<Bar> peers;       // outro banzo que acaba aqui (cumeeira, apoio)
+    std::string error;
+};
+bool anyBar(const StructuralModel& m, int id, int node, Bar& out) { return barOf(m, id, node, out) || barOf(m, id, node, out, true); }
+
+TrussNode trussNode(const StructuralModel& m, int node) {
+    TrussNode out;
+    std::vector<Bar> all;
+    for (int id : steelAt(m, node))
+        if (Bar b; anyBar(m, id, node, b) && openU(b.p)) all.push_back(b);
+    // O banzo: o U mais alto que tem outra barra no plano das mesas dele.
+    const auto inPlane = [](const Bar& chord, const Bar& b) { return std::abs(dot(b.out, chord.axes.y)) < 0.02; };
+    int best = -1;
+    double most = 0;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        int inside = 0, beyond = 0;
+        for (const auto& b : all) {
+            if (b.id == all[i].id || !inPlane(all[i], b)) continue;
+            if (dot(b.out, all[i].out) < -0.999) ++beyond;
+            else inside += b.p.d < all[i].p.d - 1e-6;
+        }
+        if (!inside) continue;
+        if (const double rank = all[i].p.d + (beyond ? 1e-3 : 0); rank > most) most = rank, best = static_cast<int>(i);
+    }
+    if (best < 0) return out.error = "Não há banzo em U com diagonais mais estreitas, no plano das mesas dele, neste nó.", out;
+    out.chord = all[static_cast<std::size_t>(best)];
+    for (const auto& b : all) {
+        if (b.id == out.chord.id || !inPlane(out.chord, b)) continue;
+        if (dot(b.out, out.chord.out) < -0.999) out.beyond = b.id;
+        else if (b.p.d < out.chord.p.d - 1e-6) out.braces.push_back(b);
+        else out.peers.push_back(b);
+    }
+    return out;
+}
+// Folga total entre a barra e as duas mesas do banzo.
+double playOf(const Bar& chord, const Bar& brace) { return chord.p.d - 2 * chord.p.tf - brace.p.d; }
+constexpr double kPlay = 0.0070;
+
+// Uma diagonal ou montante dentro do banzo.
+struct InChord {
+    const Bar* bar;
+    double s = 0, c = 0;         // seno e cosseno com o banzo
+    double line = 0;             // comprimento do filete na borda da mesa
+    double at = 0, natural = 0;  // onde o eixo cruza a borda, e onde cruzaria sem afastar
+    double side = 0;             // do eixo da barra ao meio da mesa dela, atravessado (+ para a frente do banzo)
+    double middle() const { return at + side / s; }  // o meio do filete na borda
+    double toe() const { return side * c + bar->p.bf / 2 * std::abs(c); }  // quanto o canto da ponta desce abaixo do eixo
+    double room = 0;             // até onde dá para soldar ao longo da barra
+    double least = 0;            // força mínima
+};
+InChord inChord(const Bar& chord, const Bar& b) {
+    const double s = dot(b.out, chord.axes.z), c = dot(b.out, chord.axes.x), edge = chord.p.bf - chordCentre(chord.p);
+    const double off = (b.p.bf / 2 - chordCentre(b.p)) * (dot(b.axes.z, chord.axes.x) < 0 ? -1 : 1);
+    return {&b, s, c, b.p.bf / s, edge * c / s, edge * c / s, off, 0, 0};
+}
+// Quem se cruzaria na borda do banzo se afasta por igual; o que anda vira excentricidade.
+void spread(std::vector<InChord>& placed, double gap) {
+    std::sort(placed.begin(), placed.end(), [](const auto& a, const auto& b) { return a.middle() < b.middle(); });
+    for (int round = 0; round < 200; ++round) {
+        bool moved = false;
+        for (std::size_t i = 0; i + 1 < placed.size(); ++i) {
+            auto &a = placed[i], &b = placed[i + 1];
+            if (const double lack = a.middle() + a.line / 2 + gap - (b.middle() - b.line / 2); lack > 1e-6) a.at -= lack / 2, b.at += lack / 2, moved = true;
+        }
+        if (!moved) break;
+    }
+}
+
+void designTruss(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    const auto node = trussNode(m, j.node);
+    if (!node.error.empty()) return out.errors.push_back(node.error), void();
+    const Bar& chord = node.chord;
+    // Eixos do plano: ao longo do banzo e para o lado aberto dele.
+    const Point3 along = chord.axes.x, open = chord.axes.z;
+    const double centre = chordCentre(chord.p), edge = chord.p.bf - centre, tc = chord.p.tf, fw = electrode(j.electrode);
+    std::vector<InChord> placed;
+    std::string names;
+    for (const auto& b : node.braces) {
+        const double s = dot(b.out, open), c = dot(b.out, along);
+        names += (names.empty() ? "" : ", ") + b.name, out.bars.push_back(b.id);
+        if (s < 0.17) return out.errors.push_back(b.name + (s < 0 ? " chega pelas costas do banzo. A abertura do U precisa olhar para as diagonais: mude o giro do banzo em 180°." : " chega quase paralela ao banzo: o ângulo precisa ser de pelo menos 10°.")), void();
+        if (std::abs(std::abs(dot(b.axes.y, chord.axes.y)) - 1) > 0.02) return out.errors.push_back(b.name + " está de lado: a altura do perfil dela precisa ficar atravessada no banzo (giro de 90°)."), void();
+        const double play = playOf(chord, b);
+        if (play < -0.0011 || play > kPlay + 1e-6)
+            out.failures.push_back(b.name + (play < 0 ? " não entra no banzo" : " fica folgada dentro do banzo") + ": tem " + mm(b.p.d) + " de altura, e o espaço entre as mesas é de " + mm(chord.p.d - 2 * tc) + ". Use uma altura até " + millimetres(kPlay) + " mm menor que ele.");
+        placed.push_back(inChord(chord, b));
+    }
+    out.place = names + " em " + chord.name, out.bars.push_back(chord.id);
+    spread(placed, j.offset);
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        auto& q = placed[i];
+        double depth = chord.p.bf - chord.p.tw;
+        for (std::size_t k : {i - 1, i + 1}) {
+            if (k >= placed.size()) continue;
+            const auto& o = placed[k];
+            const double gap = std::abs(q.middle() - o.middle()) - (q.line + o.line) / 2, closing = k > i ? o.c / o.s - q.c / q.s : q.c / q.s - o.c / o.s;  // por metro para dentro
+            if (closing > 1e-6) depth = std::min(depth, gap / closing);
+        }
+        q.room = std::max(0.0, depth / q.s);
+        if (j.width > q.room + 1e-6) out.failures.push_back(q.bar->name + ": só há " + mm(std::floor(q.room * 1000) / 1000) + " para soldar ao longo da barra dentro do banzo, e foram pedidos " + mm(j.width) + ". Aumente a folga entre as barras ou diminua o filete.");
+        // Metade da resistência, na solicitação que manda na barra.
+        const double length = m.length(q.bar->id);
+        const metal::Steel steel{q.bar->fy, q.bar->fu};
+        const double pull = metal::tension(q.bar->p, steel, 1).value, push = metal::compression(q.bar->p, steel, length, length, length).value;
+        double mostPull = 0, mostPush = 0;
+        for (const auto& e : ends.at(q.bar->id, j.node)) mostPull = std::max(mostPull, e.n), mostPush = std::max(mostPush, -e.n);
+        if (j.minimum) q.least = 0.5 * (mostPush / push > mostPull / pull ? push : pull);
+    }
+    sheet.size("Solda, perna", j.weld, tc, false);
+    sheet.size("Solda, perna", j.weld, 0.0015, true);
+
+    double weldLength = 0;
+    for (const auto& q : placed) {
+        const auto& p = q.bar->p;
+        const double t = std::min(tc, p.tf), fu = std::min(chord.fu, q.bar->fu), play = std::max(playOf(chord, *q.bar), 0.0) / 2;
+        const double leg = play > 0.0015 ? std::max(j.weld - play, 0.0) : j.weld;  // folga grande come a perna
+        // Excentricidade do eixo da barra até o meio da mesa dela, num filete todo plastificado.
+        const double off = std::abs(p.bf / 2 - chordCentre(p)) / p.bf, share = std::sqrt(1 + 4 * off * off) - 2 * off;
+        // O metal da solda é verificado à parte, porque com folga a perna encolhe mesmo em chapa fina.
+        const auto fillets = [&](double length) { return std::min(thinFillet(t, length, fu, leg, fw), play > 0.0015 ? 0.75 * 0.7 * leg * length * fw / 1.65 : 1e30); };
+        const double side = std::min(j.width, q.room), carry = 2 * share * fillets(q.line) + 4 * fillets(side);
+        weldLength += 2 * q.line + 4 * side;
+        const double joined = 2 * p.bf * p.tf, ct = side > 0 ? std::clamp(1 - 0.36 * chordCentre(p) / side, 0.5, 0.9) : 0;
+        const double tear = std::max(thinRupture(joined, 1, q.bar->fu), thinRupture(p.area, ct, q.bar->fu)), crush = std::max(joined, ct * p.area) * q.bar->fy / 1.20;
+        for (const auto& e : ends.at(q.bar->id, j.node)) {
+            // Barra engastada no banzo: o momento vira força nas mesas (fora do plano) e nas pontas do filete (no plano).
+            const double n = std::max(std::abs(e.n) + 2 * std::abs(e.mz) / p.d + 4 * std::abs(e.my) / p.bf, q.least);
+            sheet.check(q.bar->name + ", solda nas mesas do banzo", n, carry, e.name);
+            if (e.n >= 0) sheet.check(q.bar->name + ", ruptura só com as mesas presas", n, tear, e.name);
+            else sheet.check(q.bar->name + ", esmagamento só com as mesas presas", n, crush, e.name);
+        }
+    }
+    // O banzo entre uma barra e outra: corte nas duas mesas e o momento do afastamento.
+    const metal::Steel steel{chord.fy, chord.fu};
+    const double cut = metal::shearWeak(chord.p, steel).value, bend = metal::bendingWeak(chord.p, steel).value, squash = metal::tension(chord.p, steel, 1).value;
+    const auto& mine = ends.at(chord.id, j.node);
+    const auto& theirs = ends.at(node.beyond, j.node);
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        double most = 0, moment = 0;
+        for (const auto& q : placed) {
+            const auto& own = ends.at(q.bar->id, j.node);
+            if (i >= own.size()) continue;
+            const double across = own[i].n * q.s;
+            most = std::max(most, std::abs(across)), moment += across * (q.at - q.natural);
+        }
+        if (placed.size() > 1) sheet.check("Banzo, corte nas mesas entre as barras", most, cut, mine[i].name);
+        const double shared = std::abs(moment) / (node.beyond ? 2 : 1), axial = std::max(std::abs(mine[i].n), i < theirs.size() ? std::abs(theirs[i].n) : 0.0);
+        if (shared > 1) sheet.check("Banzo, normal com o momento da excentricidade", axial / squash + shared / bend, 1, mine[i].name, Check::Unit::Plain);
+    }
+    double shift = 0;
+    for (const auto& q : placed) shift = std::max(shift, std::abs(q.at - q.natural));
+    if (shift > 5e-4) sheet.fact("Afastamento das barras, na borda do banzo", mm(std::ceil(shift * 1000) / 1000));
+    for (const auto& q : placed)
+        if (q.least > 0) sheet.fact(q.bar->name + ", força mínima", kn(q.least));
+    // Virar a abertura de uma das barras pode trazer as mesas para mais perto do eixo do nó.
+    if (shift > 5e-4 && !out.quick) {
+        const auto widest = [&](std::vector<InChord> all) {
+            for (auto& q : all) q.at = q.natural;
+            spread(all, j.offset);
+            double most = 0;
+            for (const auto& q : all) most = std::max(most, std::abs(q.at - q.natural));
+            return most;
+        };
+        double best = shift - 0.003;
+        std::string turned;
+        for (std::size_t i = 0; i < placed.size(); ++i) {
+            auto other = placed;
+            other[i].side = -other[i].side;
+            if (const double now = widest(other); now < best) best = now, turned = placed[i].bar->name;
+        }
+        if (!turned.empty()) out.notes.push_back("Com a abertura do U da " + turned + " virada para o outro lado (giro mais 180°), o afastamento cai para " + mm(std::ceil(best * 1000) / 1000) + ", e com ele o momento no banzo.");
+    }
+    for (const auto& peer : node.peers) out.notes.push_back(peer.name + " é outro banzo que acaba neste nó: una os dois com solda de topo em toda a volta, com penetração total. Ela resiste como o perfil e não é calculada aqui.");
+    out.notes.push_back("O filete corre na borda das duas mesas do banzo, em toda a largura da barra. Corte a ponta da barra para ela não encostar na alma do banzo.");
+
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", weldLength, 7850 * weldLength * j.weld * j.weld / 2, 1});
+    if (out.quick) return;
+    using Ink = View::Ink;
+    View view{"NÓ", {}, {}, {}, {}};
+    double reach = 0.20;
+    for (const auto& q : placed) reach = std::max(reach, std::abs(q.middle()) + q.line / 2 + 0.08);
+    const double left = node.beyond || dot(chord.out, along) < 0 ? -reach : 0, right = node.beyond || dot(chord.out, along) > 0 ? reach : 0;
+    for (double y : {-centre, -centre + chord.p.tw}) view.lines.push_back(stroke(Ink::Profile, {left, y}, {right, y}));
+    view.lines.push_back(stroke(Ink::Profile, {left, edge}, {right, edge}));
+    view.lines.push_back(stroke(Ink::Axis, {left - 0.03, 0}, {right + 0.03, 0}));
+    int number = 0;
+    for (const auto& q : placed) {
+        const double half = q.bar->p.bf / 2, far = edge + 0.22;
+        // A linha média das mesas da barra, a partir de onde ela cruza a borda.
+        const auto spot = [&](double y, double w) { return Spot{q.at + (y - edge) * q.c / q.s + w * q.s, y - w * q.c}; };
+        const double low = -centre + chord.p.tw + 0.004 + q.toe(), w0 = q.side - half, w1 = q.side + half;
+        view.lines.push_back({Ink::Profile, {spot(far, w0), spot(low, w0), spot(low, w1), spot(far, w1)}, false});
+        view.lines.push_back(stroke(Ink::Axis, spot(low, 0), spot(far + 0.03, 0)));
+        view.lines.push_back(stroke(Ink::Weld, {q.middle() - q.line / 2, edge + 0.001}, {q.middle() + q.line / 2, edge + 0.001}));
+        const double side = std::min(j.width, q.room);
+        for (double w : {w0, w1})
+            if (side > 0) view.lines.push_back(stroke(Ink::Weld, spot(edge, w), spot(edge - side * q.s, w)));
+        const Spot tip = spot(far + 0.05, 0);
+        view.labels.push_back({spot(far - 0.04, 0), {tip.x, tip.y + 0.015 * (number++ % 2)}, q.bar->name + ": " + q.bar->section});
+        view.sizes.push_back({{q.middle() - q.line / 2, -centre - 0.03}, {q.middle() + q.line / 2, -centre - 0.03}, millimetres(std::round(q.line * 1000) / 1000), -1});
+    }
+    view.labels.push_back({{left + 0.02, -centre / 2}, {left - 0.05, -centre - 0.06}, chord.name + ": " + chord.section});
+    view.labels.push_back({{placed.back().middle() + placed.back().line / 2 - 0.005, edge}, {right + 0.05, edge + 0.05}, "1: filete " + millimetres(j.weld) + ", nas 2 mesas"});
+    out.views.push_back(view);
+    // Corte atravessado: o U aberto com a barra dentro.
+    View cutView{"CORTE NO BANZO", {}, {}, {}, {}};
+    if (chord.p.family == Family::Folded)
+        for (const auto& loop : sections::drawn(metal::cold::foldedOf(chord.p), 4)) {
+            View::Line line{Ink::Profile, {}, true};
+            for (const auto& q : loop) line.points.push_back({q[1], q[0]});
+            cutView.lines.push_back(line);
+        }
+    else cutView.lines.push_back({Ink::Profile, {{-chord.p.d / 2, edge}, {-chord.p.d / 2, -centre}, {chord.p.d / 2, -centre}, {chord.p.d / 2, edge}, {chord.p.d / 2 - tc, edge}, {chord.p.d / 2 - tc, -centre + chord.p.tw}, {-chord.p.d / 2 + tc, -centre + chord.p.tw}, {-chord.p.d / 2 + tc, edge}}, true});
+    const auto& first = *placed.front().bar;
+    const double wide = first.p.d / 2, far = edge + 0.12;
+    cutView.lines.push_back({Ink::Profile, {{-wide, far}, {-wide, -centre + chord.p.tw + 0.006}, {wide, -centre + chord.p.tw + 0.006}, {wide, far}}, false});
+    for (double x : {-wide + first.p.tf, wide - first.p.tf}) cutView.lines.push_back(stroke(Ink::Profile, {x, -centre + chord.p.tw + 0.006}, {x, far}));
+    for (double x : {-1.0, 1.0}) cutView.lines.push_back({Ink::Weld, {{x * wide, edge}, {x * (wide + j.weld), edge}, {x * wide, edge + j.weld}}, true});
+    cutView.sizes.push_back({{-wide, far + 0.02}, {wide, far + 0.02}, millimetres(first.p.d), 1});
+    cutView.sizes.push_back({{-chord.p.d / 2, -centre - 0.02}, {chord.p.d / 2, -centre - 0.02}, millimetres(chord.p.d), -1});
+    out.views.push_back(cutView);
+}
 }
 
 const char* kindName(JointKind kind) {
-    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça"};
+    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça", "Nó de treliça soldado, em banzo U"};
     return names[static_cast<int>(kind)];
 }
 
@@ -1479,6 +1757,7 @@ JointDesign designJoint(const StructuralModel& m, const Joint& j, const Ends& en
     case JointKind::Splice: designSplice(m, j, ends, out, sheet); break;
     case JointKind::Gusset: designGusset(m, j, ends, out, sheet); break;
     case JointKind::Purlin: designPurlin(m, j, ends, out, sheet); break;
+    case JointKind::Truss: designTruss(m, j, ends, out, sheet); break;
     }
     if (out.errors.empty() && out.checks.empty()) out.notes.push_back("Sem esforços nesta ligação.");
     sheet.close();
@@ -1551,7 +1830,7 @@ StructuralModel around(const StructuralModel& m, int node) {
 bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, bool keepBolt) {
     const auto m = around(whole, joint.node);
     Bar bar;
-    if (joint.kind != JointKind::Gusset && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin)) return false;
+    if (joint.kind != JointKind::Gusset && joint.kind != JointKind::Truss && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin)) return false;
     Best best;
     const auto fit = [&](Joint& j, double d) { j.pitch = upTo(3 * d, 0.005), j.edge = upTo(std::max(minimumEdge(d), 1.5 * d), 0.005); };
     if (joint.kind == JointKind::Cleats || joint.kind == JointKind::Tab) {
@@ -1694,6 +1973,18 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                     }
                 }
         }
+    } else if (joint.kind == JointKind::Truss) {
+        const auto node = trussNode(m, joint.node);
+        if (!node.error.empty()) return false;
+        Joint j = joint;
+        j.weld = std::max(std::floor(node.chord.p.tf * 2000 + 1e-6) / 2000, 0.0015);  // a perna cheia da chapa: a solda é pouca de qualquer jeito
+        bool found = false;
+        for (double side : {0.0, 0.015, 0.020, 0.025, 0.030, 0.040, 0.050, 0.060})
+            for (double gap : {0.010, 0.020, 0.030, 0.040, 0.060, 0.080, 0.100}) {
+                if (found) break;
+                j.width = side, j.offset = gap;
+                found = best.take(j, designJoint(m, j, ends, true));
+            }
     } else if (joint.kind == JointKind::Purlin) {
         for (int size : sizesFor(joint, keepBolt, {0, 1, 2}))
             for (int columns : {1, 2})
@@ -1750,13 +2041,20 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
 std::vector<Joint> proposeJoints(const StructuralModel& m) {
     std::vector<Joint> out;
     std::set<std::pair<int, int>> taken;  // (nó, barra)
-    std::set<int> gussets, pairs;
+    std::set<int> gussets, pairs, trusses;
     for (const auto& [id, j] : m.joints()) {
         taken.insert({j.node, j.bar});
         if (j.kind == JointKind::Gusset && !j.bar) gussets.insert(j.node);
         if (j.kind == JointKind::Gusset && j.bar)
             for (int bar : designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).bars) taken.insert({j.node, bar});
         if (j.kind == JointKind::EndPlate || j.kind == JointKind::Splice) pairs.insert(j.node);
+        if (j.kind == JointKind::Truss) {
+            const auto truss = trussNode(m, j.node);
+            trusses.insert(j.node);
+            for (const auto* list : {&truss.braces, &truss.peers})
+                for (const auto& b : *list) taken.insert({j.node, b.id});
+            taken.insert({j.node, truss.chord.id}), taken.insert({j.node, truss.beyond});
+        }
         if (j.kind == JointKind::Purlin && m.elements().count(j.bar))
             for (const auto& b : purlinSeat(m, j.node, j.bar).ends) taken.insert({j.node, b.id});
     }
@@ -1772,9 +2070,30 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
         for (int node : {e.start, e.end}) {
             Bar bar;
             if (taken.count({node, id})) continue;
+            // Barra de treliça que entra num banzo em U: uma ligação só para o nó.
+            if (!trusses.count(node)) {
+                trusses.insert(node);
+                if (const auto truss = trussNode(m, node); truss.error.empty() && std::none_of(truss.braces.begin(), truss.braces.end(), [&](const Bar& b) { return taken.count({node, b.id}) || playOf(truss.chord, b) < -0.0011 || playOf(truss.chord, b) > kPlay + 1e-6; })) {
+                    Joint j;
+                    j.kind = JointKind::Truss, j.node = node, j.weld = 0.002, j.offset = 0.010, j.width = 0;
+                    if (designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).errors.empty()) {
+                        for (const auto& b : truss.braces) taken.insert({node, b.id});
+                        for (const auto& b : truss.peers) taken.insert({node, b.id});
+                        taken.insert({node, truss.chord.id}), taken.insert({node, truss.beyond});
+                        out.push_back(j);
+                        if (taken.count({node, id})) continue;
+                    }
+                }
+            }
             if (foldedBar(m, id)) {
                 const auto seat = purlinSeat(m, node, id);
-                if (!seat.error.empty()) continue;
+                if (!seat.error.empty()) {
+                    if (gussets.count(node) || inside.count({node, id}) || !barOf(m, id, node, bar, true) || !openU(bar.p)) continue;
+                    Joint j;
+                    j.kind = JointKind::Gusset, j.node = node, j.plate = 0.0063;
+                    if (designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).errors.empty()) gussets.insert(node), out.push_back(j);
+                    continue;
+                }
                 for (const auto& b : seat.ends) taken.insert({node, b.id});
                 Joint j;
                 j.kind = JointKind::Purlin, j.node = node, j.bar = id, j.grade = 1, j.size = 0, j.rows = 2, j.columns = 1, j.offset = 0.010, j.plate = 0.0063, j.pitch = 0.060, j.edge = 0.025, j.weld = 0.004, j.minimum = false;
@@ -1830,16 +2149,115 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
     return out;
 }
 
+int trussRole(const StructuralModel& m, const std::vector<int>& bars) {
+    for (int id : bars)
+        for (int node : {m.elements().at(id).start, m.elements().at(id).end}) {
+            const auto truss = trussNode(m, node);
+            if (!truss.error.empty()) continue;
+            if (std::any_of(truss.braces.begin(), truss.braces.end(), [&](const Bar& b) { return b.id == id; })) return 2;
+            if (id == truss.chord.id || id == truss.beyond || std::any_of(truss.peers.begin(), truss.peers.end(), [&](const Bar& b) { return b.id == id; })) return 1;
+        }
+    return 0;
+}
+
+std::vector<model::Section> trussSections(const StructuralModel& m, const std::vector<int>& bars) {
+    std::vector<model::Section> out;
+    if (bars.empty() || !m.elements().count(bars.front())) return out;
+    const auto& now = m.sections().at(m.elements().at(bars.front()).section);
+    double room = 0;
+    bool chord = false;
+    for (int id : bars)
+        for (int node : {m.elements().at(id).start, m.elements().at(id).end}) {
+            const auto truss = trussNode(m, node);
+            if (!truss.error.empty()) continue;
+            if (id == truss.chord.id || id == truss.beyond || std::any_of(truss.peers.begin(), truss.peers.end(), [&](const Bar& b) { return b.id == id; })) chord = true;
+            if (std::any_of(truss.braces.begin(), truss.braces.end(), [&](const Bar& b) { return b.id == id; })) room = room > 0 ? std::min(room, truss.chord.p.d - 2 * truss.chord.p.tf) : truss.chord.p.d - 2 * truss.chord.p.tf;
+        }
+    if (chord) {
+        // O banzo guarda a altura: as diagonais foram dobradas para entrar nele.
+        for (const auto& s : metal::catalog())
+            if (s.shape == now.shape && std::abs(s.dimensions[0] - now.dimensions[0]) < 5e-4) out.push_back(s);
+        return out;
+    }
+    if (!(room > 0) || now.shape != "ud") return out;
+    const double h = std::floor(room * 1000 - 0.5) / 1000;
+    for (double b : {0.025, 0.030, 0.040, 0.050, 0.060, 0.075})
+        for (double t : {0.0015, 0.0020, 0.00225, 0.00265, 0.0030, 0.00375, 0.00475}) {
+            const std::vector<double> d{h, b, t};
+            if (!sections::compute("ud", d) || (b - 2 * t) / t > 60) continue;
+            char plate[16];
+            std::snprintf(plate, sizeof plate, "%d,%02d", static_cast<int>(t * 1e5 + 0.5) / 100, static_cast<int>(t * 1e5 + 0.5) % 100);
+            out.push_back({0, "U dobrado " + millimetres(h) + " x " + millimetres(b) + " x " + plate, 0, 0, "cm2", "cm4", "ud", d, "mm"});
+        }
+    return out;
+}
+
 double purlinLift(const StructuralModel& m, int bar) {
+    if (!m.elements().count(bar)) return 0;
+    // A linha toda: os trechos da mesma terça sobem juntos, mesmo os que não tocam em nenhum suporte.
+    std::set<int> line{bar}, nodes;
+    std::vector<int> open{bar};
+    const int section = m.elements().at(bar).section;
+    while (!open.empty()) {
+        const int at = open.back();
+        open.pop_back();
+        const auto& e = m.elements().at(at);
+        const Point3 axis = solver::localAxes(m, at).x;
+        for (int node : {e.start, e.end})
+            if (nodes.insert(node).second)
+                for (int next : m.elementsOf(node))
+                    if (m.elements().at(next).section == section && std::abs(dot(solver::localAxes(m, next).x, axis)) > 0.999 && line.insert(next).second) open.push_back(next);
+    }
     double out = 0;
     for (const auto& [id, j] : m.joints()) {
-        if (j.kind != JointKind::Purlin || !m.elements().count(bar)) continue;
-        const auto& e = m.elements().at(bar);
-        if (e.start != j.node && e.end != j.node) continue;
+        if (j.kind != JointKind::Purlin || !nodes.count(j.node)) continue;
         const auto seat = purlinSeat(m, j.node, j.bar);
-        if (!seat.error.empty() || std::none_of(seat.ends.begin(), seat.ends.end(), [&](const Bar& b) { return b.id == bar; })) continue;
-        out = std::max(out, seat.beam.p.d / 2 + (j.seat ? 0 : j.offset) + seat.ends.front().p.d);
+        if (!seat.error.empty() || std::none_of(seat.ends.begin(), seat.ends.end(), [&](const Bar& b) { return line.count(b.id) > 0; })) continue;
+        out = std::max(out, seat.top + (j.seat ? 0 : j.offset) + seat.ends.front().p.d);
     }
     return out;
+}
+Point3 landing(const StructuralModel& m, int bar, int node) {
+    // Dentro do banzo em U: afastada das vizinhas como na ligação e cortada antes da alma dele.
+    if (foldedBar(m, bar)) {
+        const auto truss = trussNode(m, node);
+        std::vector<InChord> placed;
+        for (const auto& b : truss.error.empty() ? truss.braces : std::vector<Bar>{})
+            if (dot(b.out, truss.chord.axes.z) >= 0.17) placed.push_back(inChord(truss.chord, b));
+        if (std::any_of(placed.begin(), placed.end(), [&](const InChord& q) { return q.bar->id == bar; })) {
+            double gap = 0;
+            for (const auto& [id, j] : m.joints())
+                if (j.kind == JointKind::Truss && j.node == node) gap = j.offset;
+            spread(placed, gap);
+            const auto& q = *std::find_if(placed.begin(), placed.end(), [&](const InChord& one) { return one.bar->id == bar; });
+            const double floor = chordCentre(truss.chord.p) - truss.chord.p.tw - 0.004;
+            return plus(times(truss.chord.axes.x, q.at - q.natural), times(q.bar->out, std::max(q.toe() - floor, 0.0) / q.s));
+        }
+    }
+    if (std::none_of(m.joints().begin(), m.joints().end(), [](const auto& j) { return j.second.kind == JointKind::Purlin; })) return {};
+    int raised = 0, others = 0;
+    for (int id : m.elementsOf(node)) {
+        if (id == bar) continue;
+        if (Bar b; barOf(m, id, node, b, true) && std::abs(b.axes.x.z) < 0.7 && !purlinSeat(m, node, id).error.empty()) raised = id;
+        else ++others;
+    }
+    const double lift = raised ? purlinLift(m, raised) : 0;
+    if (lift <= 0) return {};
+    Bar on, own;
+    barOf(m, raised, node, on, true);
+    if (!anyBar(m, bar, node, own)) return {};
+    // Uma barra só: ela segue reta até a terça. Várias: o ponto sobe a prumo.
+    const double rise = lift - on.p.d / 2;
+    if (others == 0 && own.out.z < -0.3) return times(own.out, rise / own.out.z);
+    return {0, 0, rise};
+}
+bool inTruss(const StructuralModel& m, int bar) {
+    if (Bar b; !m.elements().count(bar) || !foldedBar(m, bar) || !barOf(m, bar, m.elements().at(bar).start, b, true) || !openU(b.p)) return false;
+    const auto& e = m.elements().at(bar);
+    const int tips[] = {e.start, e.end};
+    return std::any_of(std::begin(tips), std::end(tips), [&](int node) {
+        const auto found = trussNode(m, node);
+        return found.error.empty() && (found.chord.id == bar || found.beyond == bar || std::any_of(found.braces.begin(), found.braces.end(), [&](const Bar& q) { return q.id == bar; }));
+    });
 }
 }

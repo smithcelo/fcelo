@@ -1,3 +1,4 @@
+#include "core/sections/Folded.h"
 #include "core/steel/Catalog.h"
 #include "core/foundations/Starters.h"
 #include "ui/Document.h"
@@ -577,6 +578,8 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
         const auto& shape = out.to.sections().at(out.to.elements().at(member.front()).section).shape;
         return std::string(shape == "i" || shape == "h" ? "w" : shape);
     };
+    // Banzo e diagonal de treliça em U não trocam de papel: cada um tem a sua lista.
+    const auto roleOf = [&](const std::vector<int>& member) { return familyOf(member) + (sections::isFolded(familyOf(member)) ? std::to_string(joints::trussRole(out.to, member)) : std::string()); };
     auto members = wholeMembers(project_.model, bars);
     std::erase_if(members, [&](const auto& member) { return !metal::profileOf(out.to.sections().at(out.to.elements().at(member.front()).section)); });
     if (members.empty()) {
@@ -587,7 +590,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
     std::vector<std::vector<std::vector<int>>> groups;
     if (grouping != Grouping::Each) {
         std::map<std::pair<std::string, int>, std::vector<std::vector<int>>> alike;
-        for (const auto& member : members) alike[{familyOf(member), grouping == Grouping::Alike ? out.to.elements().at(member.front()).section : 0}].push_back(member);
+        for (const auto& member : members) alike[{roleOf(member), grouping == Grouping::Alike ? out.to.elements().at(member.front()).section : 0}].push_back(member);
         for (auto& [key, list] : alike) groups.push_back(std::move(list));
     } else
         for (const auto& member : members) groups.push_back({member});
@@ -603,6 +606,14 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
             for (const auto& [id, s] : out.to.sections())
                 if (s.shape == family) list.push_back(s);
     }
+    // Barras de treliça: só o que entra no banzo, ou o banzo da mesma altura.
+    std::vector<std::vector<model::Section>> fitted(groups.size());
+    for (std::size_t g = 0; g < groups.size(); ++g)
+        if (sections::isFolded(familyOf(groups[g].front()))) {
+            std::vector<int> bars;
+            for (const auto& member : groups[g]) bars.insert(bars.end(), member.begin(), member.end());
+            fitted[g] = joints::trussSections(out.to, bars);
+        }
     // Vizinhas em linha que ficam com o mesmo perfil passam a ser uma barra só.
     const auto holds = [](const metal::MemberDesign& d, const std::vector<int>& member) { return std::find(d.elements.begin(), d.elements.end(), member.front()) != d.elements.end(); };
     const auto sectionOf = [&](const model::StructuralModel& m, const std::vector<int>& member) -> const model::Section& { return m.sections().at(m.elements().at(member.front()).section); };
@@ -629,7 +640,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
         withSteelCases(out.to, project_.analysis, analysis.results, analysis.spatial, combined ? &*combined : nullptr, [&](const auto& cases, const metal::Settings& settings) {
             last = metal::designMembers(out.to, cases, settings);
             for (std::size_t g = 0; g < groups.size(); ++g) {
-                const auto* best = metal::lightest(out.to, cases, settings, groups[g], lists[familyOf(groups[g].front())]);
+                const auto* best = metal::lightest(out.to, cases, settings, groups[g], fitted[g].empty() ? lists[familyOf(groups[g].front())] : fitted[g]);
                 none[g] = !best;
                 if (!best) continue;
                 double heaviest = 0;

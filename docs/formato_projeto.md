@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas), 23.0 (laje como mesa das vigas), 24.0 (chapa dobrada) e 25.0 (perfil Z e suporte de terça)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas), 23.0 (laje como mesa das vigas), 24.0 (chapa dobrada), 25.0 (perfil Z e suporte de terça) e 26.0 (cartola, tubo dobrado e nó de treliça)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -284,3 +284,11 @@ Só passa a 25.0 o projeto com perfil Z ou com suporte de terça.
 - `sections[].shape`: `ze`, com as mesmas medidas do `ue`. A mesa de baixo vai para um lado, e a de cima, para o outro.
 - `connections[].kind`: `purlin`. `bar` é uma das terças que chegam ao nó; a do outro lado entra sozinha. Em `data`, `rows` e `columns` são por terça, `width` = 0
   deixa a largura automática, `offset` é a folga entre a terça e a viga, e `seat` = true é a terça sentada na mesa.
+
+## Cartola, tubo dobrado e nó de treliça (26.0)
+
+Só passa a 26.0 o projeto com um desses perfis ou com nó de treliça soldado.
+
+- `sections[].shape`: `cr` (altura, mesa, aba e espessura) ou `tf` (altura, largura e espessura), em metros e por fora.
+- `connections[].kind`: `truss`, uma por nó, com `bar` = 0. Em `data`, `weld` é a perna do filete, `width` o comprimento dele ao longo de cada borda
+  da barra, `offset` a folga mínima entre as barras na borda do banzo, e `minimum` = true exige metade da resistência da barra.

@@ -1000,10 +1000,10 @@ std::array<std::optional<GammaZ>, 2> gammaZ(const StructuralModel& m, const Mesh
         first = false;
     }
     for (const auto& p : mesh.points) top = std::max(top, p.z() - base);
-    double overturning[2] = {0, 0}, increment[2] = {0, 0}, horizontal[2] = {0, 0};
+    double overturning[2] = {0, 0}, increment[2] = {0, 0}, horizontal[2] = {0, 0}, vertical = 0;
     const auto add = [&](const Vec& force, double z, double ux, double uy) {
         overturning[0] += force.x() * (z - base), overturning[1] += force.y() * (z - base);
-        horizontal[0] += std::abs(force.x()), horizontal[1] += std::abs(force.y());
+        horizontal[0] += std::abs(force.x()), horizontal[1] += std::abs(force.y()), vertical += std::abs(force.z());
         increment[0] -= force.z() * ux, increment[1] -= force.z() * uy;
     };
     for (const auto& [node, load] : nodal) {
@@ -1039,8 +1039,9 @@ std::array<std::optional<GammaZ>, 2> gammaZ(const StructuralModel& m, const Mesh
     }
     std::array<std::optional<GammaZ>, 2> out;
     for (int axis = 0; axis < 2; ++axis) {
-        // Sem força horizontal resultante nesta direção, não há o que comparar.
-        if (!(horizontal[axis] > 0) || !(std::abs(overturning[axis]) > 1e-3 * horizontal[axis] * top)) continue;
+        // Sem força horizontal resultante nesta direção, não há o que comparar. Só cargas verticais deixam um resto
+        // de arredondamento, que também não conta.
+        if (!(horizontal[axis] > 1e-9 * vertical) || !(std::abs(overturning[axis]) > 1e-3 * horizontal[axis] * top)) continue;
         GammaZ g;
         g.moment = gammaF * std::abs(overturning[axis]);
         g.increment = gammaF * gammaF * increment[axis] * (overturning[axis] < 0 ? -1 : 1);

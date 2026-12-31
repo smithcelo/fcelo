@@ -116,8 +116,15 @@ bool suggestJoint(const model::StructuralModel& m, model::Joint& joint, const En
 // Uma ligação para cada ponta de barra de aço ainda sem ligação, do tipo que combina com as rótulas e engastes do modelo.
 std::vector<model::Joint> proposeJoints(const model::StructuralModel& m);
 
+// Os perfis que servem para uma barra de treliça de banzo U: para as diagonais, U dobrados na altura que entra nele; para o
+// banzo, os da mesma altura. Vazio se a barra não é de uma treliça assim.
+int trussRole(const model::StructuralModel& m, const std::vector<int>& bars);  // 0: não é de treliça assim; 1: banzo; 2: diagonal ou montante
+std::vector<model::Section> trussSections(const model::StructuralModel& m, const std::vector<int>& bars);
 // Quanto a terça sobe no desenho 3D, da mesa de cima no nó até sentar no suporte; 0 se não tem suporte.
 double purlinLift(const model::StructuralModel& m, int bar);
+// Quanto a ponta de uma barra anda no desenho para alcançar a terça levantada em que ela é presa (mão-francesa).
+model::Point3 landing(const model::StructuralModel& m, int bar, int node);
+bool inTruss(const model::StructuralModel& m, int bar);  // banzo em U de uma treliça soldada, ou barra que entra nele
 
 // Placa de base pelo diagrama retangular (Fisher e Kloiber), numa direção. n > 0 comprime.
 struct Bearing {

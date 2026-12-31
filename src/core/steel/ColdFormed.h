@@ -20,7 +20,7 @@ struct Buckling {
 struct Elastic {
     Buckling push, strong, lips, web;  // compressão; flexão em x; em y com as bordas ou com a alma comprimidas
 };
-const Elastic& elasticOf(const sections::Folded& f);  // guardado: só a primeira vez custa
+Elastic elasticOf(const sections::Folded& f);  // guardado: só a primeira vez custa
 
 sections::Folded foldedOf(const Profile& p);
 

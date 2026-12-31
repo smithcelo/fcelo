@@ -230,7 +230,7 @@ void JointDialog::load(const model::Joint& original) {
     const auto& m = document_->model();
     node_->setText(joint.node ? QString("N%1").arg(joint.node) : QString());
     bar_->setText(m.elements().count(joint.bar) ? text(m.elementName(joint.bar)) : QString());
-    bar_->setPlaceholderText(joint.kind == model::JointKind::Gusset ? tr("todas") : QString("V3"));
+    bar_->setPlaceholderText(joint.kind == model::JointKind::Gusset || joint.kind == model::JointKind::Truss ? tr("todas") : QString("V3"));
     const auto fields = joints::fieldsOf(joint);
     for (std::size_t i = 0; i < fields.size(); ++i) {
         auto* editor = editors_[i].second;
@@ -256,7 +256,7 @@ bool JointDialog::read(model::Joint& joint, bool quiet) {
     joint.node = node.toInt();
     if (!m.nodes().count(joint.node)) return wrong(tr("Informe o nó da ligação, como N12."), node_);
     joint.bar = 0;
-    if (const auto name = bar_->text().trimmed(); built_ != model::JointKind::Gusset || !name.isEmpty()) {
+    if (const auto name = bar_->text().trimmed(); built_ != model::JointKind::Truss && (built_ != model::JointKind::Gusset || !name.isEmpty())) {
         for (int id : m.elementsOf(joint.node))
             if (text(m.elementName(id)).compare(name, Qt::CaseInsensitive) == 0) joint.bar = id;
         if (!joint.bar) return wrong(name.isEmpty() ? tr("Informe a barra que chega ao nó, como V3.") : tr("%1 não chega ao nó N%2.").arg(name).arg(joint.node), bar_);
