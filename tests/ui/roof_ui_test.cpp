@@ -133,6 +133,7 @@ TEST(RoofUi, SingleSlopeWithEavesAndGablePosts) {
     s.type("roofVerge", "0,5");
     s.type("roofBay", "4");
     s.type("roofColumnB", "25");
+    s.dialog->findChild<QCheckBox*>("roofCladding")->setChecked(false);
     s.dialog->findChild<QSpinBox*>("roofBays")->setValue(1);
     QApplication::processEvents();
     shot(s.dialog, "60_uma_agua");
@@ -157,6 +158,66 @@ TEST(RoofUi, SingleSlopeWithEavesAndGablePosts) {
     canvas->setSolids(Canvas3D::AllSolids);
     canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
     shot(&s.w, "60_uma_agua_na_tela");
+}
+
+// Fechamento e portão: campos, prévia e a obra pronta, com cada longarina presa no concreto.
+TEST(RoofUi, CladdingAndGate) {
+    Screen s;
+    ASSERT_TRUE(s.dialog);
+    auto* clad = s.dialog->findChild<QCheckBox*>("roofCladding");
+    EXPECT_FALSE(clad->isVisible()) << "só com pilares de concreto";
+    s.dialog->findChild<QComboBox*>("roofUnder")->setCurrentIndex(1);
+    EXPECT_TRUE(clad->isVisible() && clad->isChecked());
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofGateWidth")->isVisible());
+    s.dialog->findChild<QComboBox*>("roofGate")->setCurrentIndex(1);
+    EXPECT_TRUE(s.dialog->findChild<QLineEdit*>("roofGateWidth")->isVisible());
+    s.type("roofGateWidth", "12");
+    EXPECT_TRUE(s.status().contains("largo demais")) << s.status().toStdString();
+    s.type("roofSpan", "9");
+    s.type("roofGateWidth", "2,5");
+    s.type("roofGateHeight", "2,8");
+    s.type("roofBay", "4");
+    s.type("roofColumnB", "30");
+    s.dialog->findChild<QSpinBox*>("roofBays")->setValue(1);
+    s.dialog->findChild<QComboBox*>("roofOpenings")->setCurrentIndex(4);
+    QApplication::processEvents();
+    shot(s.dialog, "61_fechamento_e_portao");
+    const auto r = s.dialog->read();
+    ASSERT_TRUE(r) << s.status().toStdString();
+    EXPECT_TRUE(r->plan.cladding && r->plan.gated(0) && !r->plan.gated(1));
+    EXPECT_EQ(r->windSettings.shed.openings, viga::actions::ShedSettings::Openings::Dominant);
+    EXPECT_EQ(r->windSettings.shed.face, 2) << "o portão fica na face −Y";
+    const auto o = makeRoof({}, *r);
+    ASSERT_EQ(o.error, "");
+    EXPECT_EQ(o.failing, 0);
+    ASSERT_EQ(o.project.wind.shed.gates.size(), 1u);
+    auto& doc = *s.w.document();
+    ASSERT_TRUE(doc.adoptRoof(o.project));
+    ASSERT_TRUE(doc.analyze());
+    int girts = 0;
+    for (const auto& d : doc.jointDesigns()) {
+        EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? "" : d.failures.front());
+        girts += d.kind == model::JointKind::Girt;
+    }
+    EXPECT_GT(girts, 20);
+    for (const auto& item : pendingItems(doc)) EXPECT_NE(static_cast<int>(item.level), static_cast<int>(Pending::Level::Fails)) << item.piece.toStdString() << ": " << item.problem.toStdString();
+    for (const auto& item : pendingItems(doc)) EXPECT_FALSE(item.problem.contains("igaç")) << item.problem.toStdString();
+    s.dialog->close();
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
+    shot(&s.w, "61_fechamento_na_tela");
+}
+
+TEST(RoofUi, ShippedClosedShedPasses) {
+    Document doc;
+    doc.confirm = [](const QString&) { return true; };
+    ASSERT_TRUE(doc.open(QString(VIGA_TESTS_DIR "/integration/exemplo_galpao_fechado.viga")));
+    ASSERT_TRUE(doc.analyze());
+    for (const auto& d : doc.steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    for (const auto& d : doc.jointDesigns()) EXPECT_TRUE(d.ok()) << d.name;
+    EXPECT_EQ(doc.columnDesigns().size(), 11u);
+    EXPECT_TRUE(pendingItems(doc).empty()) << pendingItems(doc).front().problem.toStdString();
 }
 
 // Partindo de diagonais tão fracas que a estrutura flamba antes da carga, a escolha de perfis precisa chegar a uma que passa.
@@ -198,6 +259,7 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     s.dialog->findChild<QSpinBox*>("roofBays")->setValue(2);
     s.dialog->findChild<QComboBox*>("roofUnder")->setCurrentIndex(1);
     s.type("roofSoil", "180");
+    s.dialog->findChild<QCheckBox*>("roofCladding")->setChecked(false);
     ASSERT_TRUE(s.make()->isEnabled()) << s.status().toStdString();
     bool created = false;
     QObject::connect(s.dialog, &RoofDialog::created, [&] { created = true; });

@@ -5147,6 +5147,85 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "COB-004",
+      "name": "Fechamento lateral e portão na cobertura",
+      "description": "No montador: longarinas nas quatro paredes por fora dos pilares de concreto, correntes no meio delas, portão no meio do oitão com pilares próprios e verga.",
+      "category": "Barras de aço",
+      "introducedIn": "0.61.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-004-01",
+        "T-COB-004-02",
+        "T-COB-004-03",
+        "T-COB-004-04",
+        "T-COB-004-05",
+        "T-COB-004-06"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VEN-061",
+      "name": "Vento nas longarinas e no portão",
+      "description": "Longarinas dos lados e dos oitões recebem a parede; com portão, a parte dele vai para os pilares dos dois lados.",
+      "category": "Vento",
+      "introducedIn": "0.61.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VEN-061-01",
+        "T-VEN-061-02",
+        "T-VEN-061-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-061",
+      "name": "Suporte de longarina em pilar de concreto",
+      "description": "Chapa chumbada na face do pilar, com chapinha parafusada na longarina: parafusos, chapa fina, solda, chapas, chumbadores e cone de concreto.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.61.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-061-01",
+        "T-LIG-061-02",
+        "T-LIG-061-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-050",
+      "name": "Conferência manual da 0.61.0",
+      "description": "Roteiro para o usuário conferir o fechamento, o portão e o suporte de longarina.",
+      "category": "Validação",
+      "introducedIn": "0.61.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-050-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-061",
+      "name": "Índice de nomes e de barras por nó",
+      "description": "O modelo guarda o nome de cada barra e quem chega a cada nó, em vez de recontar a cada pergunta.",
+      "category": "Desempenho",
+      "introducedIn": "0.61.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-061-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

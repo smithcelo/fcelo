@@ -131,6 +131,8 @@ bool inTruss(const model::StructuralModel& m, int bar);  // banzo em U de uma tr
 // A terça acaba neste nó, com a folga até a outra; falso: ela passa direto, ou não há suporte de terça ali.
 inline constexpr double kPurlinGap = 0.010;
 bool purlinEnds(const model::StructuralModel& m, int node, int bar);
+int hungBy(const model::StructuralModel& m, int bar);     // corrente: barra em pé, só à tração, presa numa longarina; devolve a longarina, ou 0
+bool isGirt(const model::StructuralModel& m, int bar);    // longarina: deitada, com a alma na horizontal e a telha da parede nela
 bool isPurlin(const model::StructuralModel& m, int bar);  // apoiada por cima de uma viga ou banzo, numa das pontas
 
 // Placa de base pelo diagrama retangular (Fisher e Kloiber), numa direção. n > 0 comprime.

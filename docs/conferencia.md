@@ -284,3 +284,10 @@ Contas à mão em `tests/unit/roof_shapes_test.cpp`: a força para cima e a de l
 a de um telhado de duas águas com beirais de 0,80 e 0,60 m, por fora e por baixo, com os cantos; a faixa de parede de cada um dos três pilares de oitão (3 m, e 1,5 m nos cantos); a
 mesma soma com e sem eles. O pico das bordas não muda a força nem o momento que chegam às tesouras, e nenhuma parcela de volta cai no meio da terça. Num galpão sem beiral e sem
 terça cortada, as 268 cargas de vento são idênticas às da 0.59.0.
+
+## Fechamento lateral e portão (0.61.0)
+
+Contas à mão em `tests/unit/cladding_test.cpp`: longarinas em 0,77, 2,31 e 3,85 m levam 1,54 m de parede cada uma (a de cima, 0,92 m até o pé da tesoura); a soma no oitão é a
+parede de 12 × 4 m; com e sem longarinas, a força total nos quatro sentidos é a mesma; com portão, os pilares dele recebem os 6 × 3,20 m e nada se perde. No suporte, a tração e o corte
+nos chumbadores conferem com as forças das duas longarinas, e 1500 combinações de medidas ao acaso não quebram nenhuma regra. O pilar partido pelas longarinas tem o mesmo comprimento de
+flambagem do inteiro.

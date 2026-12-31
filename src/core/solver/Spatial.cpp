@@ -1052,8 +1052,8 @@ std::array<std::optional<GammaZ>, 2> gammaZ(const StructuralModel& m, const Mesh
     std::array<std::optional<GammaZ>, 2> out;
     for (int axis = 0; axis < 2; ++axis) {
         // Sem força horizontal resultante nesta direção, não há o que comparar. Só cargas verticais deixam um resto
-        // de arredondamento, que também não conta.
-        if (!(horizontal[axis] > 1e-9 * vertical) || !(std::abs(overturning[axis]) > 1e-3 * horizontal[axis] * top)) continue;
+        // de arredondamento, e a sucção igual em duas paredes opostas, um resto de menos de 1%: não contam.
+        if (!(horizontal[axis] > 1e-9 * vertical) || !(std::abs(overturning[axis]) > 1e-2 * horizontal[axis] * top)) continue;
         GammaZ g;
         g.moment = gammaF * std::abs(overturning[axis]);
         g.increment = gammaF * gammaF * increment[axis] * (overturning[axis] < 0 ? -1 : 1);

@@ -334,6 +334,7 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
     for (NodeId id : nodes)
         for (ElementId e : elementsOf(id)) gone.insert(e);
     for (ElementId id : gone) elements_.erase(id);
+    index_.drop();
     // Sem uma das barras, o detalhamento daquela viga deixa de valer.
     std::erase_if(details_, [&](const auto& item) {
         return std::any_of(item.second.elements.begin(), item.second.elements.end(),
@@ -354,6 +355,7 @@ void StructuralModel::remove(const std::vector<NodeId>& nodes, const std::vector
     std::erase_if(works_, [&](const auto& item) { return item.second.node && std::count(nodes.begin(), nodes.end(), item.second.node) > 0; });
     for (NodeId id : nodes) {
         nodes_.erase(id);
+        index_.drop();
         supports_.erase(id);
         std::erase_if(footings_, [&](const auto& item) { return item.second.node == id; });
         facings_.erase(id);

@@ -390,7 +390,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         std::string prefix;
         std::vector<int> bars;
     };
-    std::vector<Kind> kinds{{"TE", {}}, {"MF", {}}, {"CV", {}}, {"BR", {}}};
+    std::vector<Kind> kinds{{"TE", {}}, {"MF", {}}, {"CV", {}}, {"BR", {}}, {"LO", {}}, {"CR", {}}};
     int skipped = 0;
     for (const auto& [id, p] : w.profiles) {
         if (used.count(id)) continue;
@@ -407,6 +407,10 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         const auto truss = [&](int o) { return used.count(o) > 0; };
         const auto purlin = [&](int o) { return !used.count(o) && joints::isPurlin(m, o); };
         const bool knee = p.family == Family::Angle && !e.steel.tie && ((touches(e.start, truss) && touches(e.end, purlin) && !touches(e.end, truss)) || (touches(e.end, truss) && touches(e.start, purlin) && !touches(e.start, truss)));
+        if (joints::isGirt(m, id) || joints::hungBy(m, id)) {
+            kinds[joints::isGirt(m, id) ? 4 : 5].bars.push_back(id);
+            continue;
+        }
         kinds[joints::isPurlin(m, id) || (e.steel.sheeted && sections::isFolded(w.section(id).shape)) ? 0 : knee ? 1 : e.steel.tie ? 2 : 3].bars.push_back(id);
     }
     if (skipped) out.notes.push_back(std::to_string(skipped) + (skipped == 1 ? " barra solta que não passa ficou de fora." : " barras soltas que não passam ficaram de fora."));
@@ -415,7 +419,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         std::vector<ShopPiece> made;
         // Vigas e pilares comuns param em cada nó: o que as une é uma ligação.
         std::vector<Chain> chains;
-        if (k == 3)
+        if (k == 3 || k == 5)
             for (int id : kinds[k].bars) chains.push_back({{id}, {m.elements().at(id).start, m.elements().at(id).end}});
         else chains = chainsOf(w, kinds[k].bars);
         for (const auto& c : chains) {
@@ -423,7 +427,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
             Point3 a = m.point3d(c.nodes.front()), b = m.point3d(c.nodes.back());
             if (k == 1) a = sum(a, joints::landing(m, first, c.nodes.front())), b = sum(b, joints::landing(m, last, c.nodes.back()));
             double length = norm(minus(b, a));
-            if (k == 0) length -= joints::kPurlinGap / 2 * (joints::purlinEnds(m, c.nodes.front(), first) + joints::purlinEnds(m, c.nodes.back(), last));
+            if (k == 0 || k == 4) length -= joints::kPurlinGap / 2 * (joints::purlinEnds(m, c.nodes.front(), first) + joints::purlinEnds(m, c.nodes.back(), last));
             else between = true;
             ShopPiece p;
             p.profile = w.section(first).name, p.material = w.material(first), p.length = millimetres(length);
@@ -435,7 +439,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         std::stable_sort(made.begin(), made.end(), [](const auto& a, const auto& b) { return a.profile != b.profile ? a.profile < b.profile : a.length > b.length; });
         for (std::size_t i = 0; i < made.size(); ++i) made[i].mark = kinds[k].prefix + std::to_string(i + 1), made[i].total = made[i].each, out.loose.push_back(std::move(made[i]));
     }
-    if (between) out.notes.push_back("Mãos-francesas, contraventos e barras comuns: o comprimento é de nó a nó. Desconte o recuo da ligação de cada ponta.");
+    if (between) out.notes.push_back("Mãos-francesas, contraventos, correntes e barras comuns: o comprimento é de nó a nó. Desconte o recuo da ligação de cada ponta.");
 
     // Quanto comprar: por perfil e aço.
     const int common = millimetres(stock), longer = std::max(common, millimetres(kLongStock));

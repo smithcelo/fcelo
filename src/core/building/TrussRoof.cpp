@@ -21,6 +21,7 @@ using Under = TrussRoofPlan::Under;
 
 constexpr double kKneeSpacing = 3.0;    // do banzo de baixo travado de lado
 constexpr double kBracedBays = 20.0;    // entre vãos com contravento
+constexpr double kHung = 4.0;           // longarina maior que isso leva uma corrente no meio
 
 double lowerAt(const TrussRoofPlan& p, double x) { return p.shape == Shape::Parallel ? p.slope * std::min(x, p.span - x) : 0; }
 // Vale também no beiral, fora do vão.
@@ -65,8 +66,34 @@ bool falls(const TrussRoofPlan& p, int i) { return (i < p.panels / 2) == (p.web 
 }
 
 int usualGablePosts(double span) { return std::max(0, static_cast<int>(std::ceil(span / 6 - 1e-9)) - 1); }
-std::vector<int> TrussRoofPlan::gableNodes() const {
+std::array<int, 2> TrussRoofPlan::gateNodes() const {
+    const int mid = panels / 2;
+    int half = 1;
+    while (half < mid && 2 * half * panel() - columnB < gateWidth - 1e-9) ++half;
+    return {mid - half, mid + half};
+}
+std::vector<double> TrussRoofPlan::girtRows() const {
+    std::vector<double> out;
+    if (!cladding || under != Under::Concrete) return out;
+    const double top = level - 0.15;  // logo abaixo da chapa do apoio da tesoura
+    // A de baixo a meia distância do chão: assim todas levam faixas iguais de parede.
+    const int n = std::max(1, static_cast<int>(std::ceil(top / girtGap + 0.5 - 1e-9)));
+    for (int i = 1; i <= n; ++i) out.push_back(std::round(top * (i - 0.5) / (n - 0.5) * 100) / 100);
+    return out;
+}
+std::vector<int> TrussRoofPlan::gableNodes(int end) const {
     std::vector<int> out;
+    if (gated(end)) {
+        // De cada lado do portão, faixas como as do oitão sem ele.
+        const auto [a, b] = gateNodes();
+        const double strip = span / (gablePosts + 1);
+        const int more = std::max(0, static_cast<int>(std::ceil(a * panel() / strip - 1e-9)) - 1);
+        for (int k = 1; k <= more; ++k) out.push_back(static_cast<int>(std::lround(double(a) * k / (more + 1))));
+        for (std::size_t i = out.size(); i-- > 0;) out.push_back(panels - out[i]);
+        out.insert(out.begin() + more, {a, b});
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        return out;
+    }
     if (under == Under::Concrete)
         for (int k = 1; k <= gablePosts; ++k) out.push_back(static_cast<int>(std::lround(double(panels) * k / (gablePosts + 1))));
     return out;
@@ -87,6 +114,16 @@ std::vector<std::string> trussRoofProblems(const TrussRoofPlan& p) {
     if (p.eave != 0 && !(p.eave >= 0.20 && p.eave <= 2)) out.push_back("O beiral além dos pilares precisa ficar entre 0,20 e 2 m, ou ser zero.");
     if (p.verge != 0 && !(p.verge >= 0.20 && p.verge <= std::min(1.5, 0.3 * p.bay) + 1e-9)) out.push_back("O beiral além das tesouras das pontas é o balanço das terças: até 1,5 m e até 30% da distância entre tesouras, ou zero.");
     if (p.under == Under::Concrete && !(p.gablePosts >= 0 && p.gablePosts <= p.panels / 2 - 1)) out.push_back("Pilares de oitão demais: cada um fica sob um nó da tesoura, com pelo menos um nó livre entre eles.");
+    if (p.under == Under::Concrete && p.cladding) {
+        if (!(p.girtGap >= 0.6 && p.girtGap <= 3)) out.push_back("A distância entre longarinas precisa ficar entre 0,60 e 3 m.");
+        if (!(p.wall >= 0 && p.wall <= 1000)) out.push_back("Confira o peso do fechamento: até 1 kN/m².");
+        if (p.level < 1.5) out.push_back("Parede baixa demais para longarinas: o apoio precisa estar a pelo menos 1,50 m do chão.");
+    }
+    if (p.under == Under::Concrete && p.gates != TrussRoofPlan::Gates::None) {
+        if (!(p.gateWidth >= 0.8 && p.gateHeight >= 1.8)) out.push_back("O portão precisa ter pelo menos 0,80 m de largura e 1,80 m de altura.");
+        else if (p.gateHeight > p.level - 0.30 + 1e-9) out.push_back("O portão precisa acabar pelo menos 30 cm abaixo do apoio da tesoura.");
+        else if (p.panels > 0 && p.gateNodes()[0] < 1) out.push_back("O portão é largo demais para este oitão: os pilares dele ficam sob os nós da tesoura, sem encostar nos dos cantos.");
+    }
     if (!out.empty()) return out;
     if (p.eave > 0) {
         for (double side : {-1.0, 1.0}) {
@@ -136,8 +173,12 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
         note("Perfil \"" + name + "\" não está no catálogo.");
         return 0;
     };
+    const auto rows = p.girtRows();
+    const int girts = rows.empty() ? 0 : section(p.girt);
     const int steel = material("A36");
     const int chords = section(p.chord), purlins = section(p.purlin), knees = section(p.knee), ties = section(p.tie);
+    const int rods = rows.empty() ? ties : section("L 38,1 x 4,8");  // a escolha dos perfis trata as correntes à parte
+    const int edging = rows.empty() ? purlins : section(p.edge);
     if (!error.empty()) return error;
     const auto& chordSize = m.sections().at(chords).dimensions;
     if (m.sections().at(chords).shape != "ud") return "O banzo precisa ser um U simples de chapa dobrada: as diagonais entram nele.";
@@ -189,6 +230,22 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const int mid = p.panels / 2;
     std::vector<std::vector<int>> up, down;
     std::vector<std::array<int, 2>> edges;  // pontas do beiral, por tesoura
+    // Cotas em que há longarina num pilar do oitão que tem portão, além das comuns: a verga.
+    const auto lintel = [&](int end) { return p.gated(end) && !rows.empty() ? p.gateHeight : 0.0; };
+    std::map<std::array<long, 3>, int> stations;  // nós dos pilares, em mm
+    const auto stationAt = [&](double x, double y, double z) { return stations[{std::lround(x * 1000), std::lround(y * 1000), std::lround(z * 1000)}]; };
+    // Pilar de concreto do chão ao nó de cima, com um nó em cada altura de longarina.
+    const auto pillar = [&](double x, double y, int head, int concrete, int size, const std::vector<double>& heights, unsigned top, double roll, std::vector<model::ElementId>& to) {
+        int below = node(x, y, 0);
+        if (!error.empty()) return;
+        note(m.setSupport(below, model::kFixed3d));
+        for (double z : heights) {
+            const int here = node(x, y, z);
+            stations[{std::lround(x * 1000), std::lround(y * 1000), std::lround(z * 1000)}] = here;
+            to.push_back(bar(below, here, concrete, size, 0, 0, roll)), below = here;
+        }
+        to.push_back(bar(below, head, concrete, size, 0, top, roll));
+    };
     for (int k = 0; k <= p.bays; ++k) {
         const double y = k * p.bay;
         up.emplace_back(), down.emplace_back();
@@ -218,8 +275,8 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
         }
         std::vector<std::pair<int, double>> standing;  // pilares: nó de cima e x
         if (columns)
-            for (int i : p.gableNodes())
-                if (k == 0 || k == p.bays) standing.push_back({d[static_cast<std::size_t>(i)], i * w});
+            for (int i : k == 0 || k == p.bays ? p.gableNodes(k ? 1 : 0) : std::vector<int>{})
+                standing.push_back({d[static_cast<std::size_t>(i)], i * w});
         for (int side : {0, 1}) {
             const int seat = side ? d.back() : d.front();
             if (!columns) {
@@ -229,8 +286,6 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
                 note(m.setSupport(seat, s));
                 continue;
             }
-            const int foot = node(side ? p.span : 0, y, 0);
-            if (!error.empty()) return error;
             const int concrete = material("C25");
             char text[64];
             const auto cm = [](double v) {
@@ -242,14 +297,16 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
             };
             std::snprintf(text, sizeof text, "Retangular %sx%s cm", cm(p.columnB).c_str(), cm(p.columnH).c_str());
             const int size = put({0, text, 0, 0, "cm2", "cm4", "rectangle", {p.columnB, p.columnH}, "cm"});
-            out.columns.push_back(bar(foot, seat, concrete, size, 0, 0));
-            note(m.setSupport(foot, model::kFixed3d));
+            pillar(side ? p.span : 0, y, seat, concrete, size, rows, 0, 0, out.columns);
             // De oitão: a altura da seção na direção do vento que ele recebe, atravessada à tesoura.
             for (; side == 1 && !standing.empty(); standing.pop_back()) {
-                const int base = node(standing.back().second, y, 0);
-                if (!error.empty()) return error;
-                out.gables.push_back(bar(base, standing.back().first, concrete, size, 0, kPin, 90));
-                note(m.setSupport(base, model::kFixed3d));
+                auto heights = rows;
+                const double x = standing.back().second, over = lintel(k ? 1 : 0), jambs[2] = {p.gateNodes()[0] * w, p.gateNodes()[1] * w};
+                if (over > 0 && (std::abs(x - jambs[0]) < 1e-6 || std::abs(x - jambs[1]) < 1e-6)) {
+                    if (std::none_of(heights.begin(), heights.end(), [&](double z) { return std::abs(z - over) < 0.005; })) heights.push_back(over);
+                    std::sort(heights.begin(), heights.end());
+                }
+                pillar(x, y, standing.back().first, concrete, size, heights, kPin, 90, out.gables);
             }
         }
         if (!error.empty()) return error;
@@ -265,10 +322,11 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const int first = p.eave > 0 ? -1 : 0, last = p.eave > 0 ? p.panels + 1 : p.panels;
     const auto placeOf = [&](int i) { return i < 0 ? -p.eave : i > p.panels ? p.span + p.eave : i * w; };
     const auto topOf = [&](int k, int i) { return i < 0 ? edges[static_cast<std::size_t>(k)][0] : i > p.panels ? edges[static_cast<std::size_t>(k)][1] : up[static_cast<std::size_t>(k)][static_cast<std::size_t>(i)]; };
-    const auto lay = [&](int a, int b, double width, bool freeA, bool freeB) {
-        const int id = bar(a, b, steel, purlins, freeA ? kPin : 0u, freeB ? kPin : 0u);
+    const auto lay = [&](int a, int b, double width, bool freeA, bool freeB, int size) {
+        const int id = bar(a, b, steel, size, freeA ? kPin : 0u, freeB ? kPin : 0u);
         if (!error.empty()) return;
         out.purlins.push_back(id);
+        if (size != purlins) out.edging.push_back(id);
         auto rules = m.elements().at(id).steel;
         rules.sheeted = true;
         m.setSteelRules(id, rules);
@@ -283,10 +341,12 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
         for (int i = first; i <= last; ++i) {
             const double x = placeOf(i), z = p.level + upperAt(p, x);
             const double width = ((i > first ? x - placeOf(i - 1) : 0) + (i < last ? placeOf(i + 1) - x : 0)) / 2;
+            const int size = i == 0 || i == p.panels ? edging : purlins;
             std::vector<int> line{topOf(k, i)};
             const bool crossing = std::find(braced.begin(), braced.end(), k) != braced.end() && std::any_of(exes.begin(), exes.end(), [i](const auto& e) { return e[1] - e[0] == 2 && e[0] + 1 == i; });
+            const bool hanging = !rows.empty() && p.bay > kHung && (i == 0 || i == p.panels);  // a corrente das longarinas desce dali
             const auto middle = [&] {
-                if (crossing) line.push_back(middles[{k, i}] = node(x, (k + 0.5) * p.bay, z));
+                if (crossing || hanging) line.push_back(middles[{k, i}] = node(x, (k + 0.5) * p.bay, z));
             };
             if (std::find(arms.begin(), arms.end(), i) != arms.end()) {
                 const double reach = reachAt(p, i);
@@ -297,11 +357,74 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
             line.push_back(topOf(k + 1, i));
             // Com beiral no oitão, a terça passa inteira pela tesoura da ponta.
             const bool before = p.verge > 0 && k == 0, after = p.verge > 0 && k + 1 == p.bays;
-            if (before) lay(node(x, -p.verge, z), line.front(), width, false, false);
-            for (std::size_t n = 0; n + 1 < line.size(); ++n) lay(line[n], line[n + 1], width, n == 0 && !before, n + 2 == line.size() && !after);
-            if (after) lay(line.back(), node(x, p.bays * p.bay + p.verge, z), width, false, false);
+            if (before) lay(node(x, -p.verge, z), line.front(), width, false, false, size);
+            for (std::size_t n = 0; n + 1 < line.size(); ++n) lay(line[n], line[n + 1], width, n == 0 && !before, n + 2 == line.size() && !after, size);
+            if (after) lay(line.back(), node(x, p.bays * p.bay + p.verge, z), width, false, false, size);
             if (!error.empty()) return error;
         }
+    // Longarinas, de pilar a pilar por fora, com a altura do perfil contra o vento e a telha na mesa de fora.
+    const auto piece = [&](int a, int b, const Point3& outward, double height, unsigned ra, unsigned rb) {
+        const int id = bar(a, b, steel, girts, ra, rb);
+        if (!error.empty()) return;
+        for (double degrees : {90.0, -90.0}) {
+            note(m.setRoll(id, degrees * std::numbers::pi / 180));
+            const auto y = solver::localAxes(m, id).y;
+            if (y.x * outward.x + y.y * outward.y > 0) break;
+        }
+        auto rules = m.elements().at(id).steel;
+        rules.sheeted = true;
+        m.setSteelRules(id, rules);
+        out.girts.push_back(id);
+        if (!(p.wall > 0)) return;
+        model::Load l;
+        l.type = model::LoadType::Distributed, l.value = -p.wall * height, l.action = model::Action::Permanent;
+        note(m.addLoadOnElement(l, id, 0, m.length(id)));
+    };
+    // Correntes: no meio de cada longarina comprida, de uma a outra e daí à terça da linha dos pilares ou a um nó da tesoura.
+    std::map<std::array<long, 2>, std::vector<std::pair<double, int>>> lines;  // por posição em planta: cotas e nós
+    const auto girt = [&](double x0, double y0, double x1, double y1, double z, double at, const Point3& outward, double height) {
+        const int a = stationAt(x0, y0, z), b = stationAt(x1, y1, z);
+        if (std::hypot(x1 - x0, y1 - y0) <= kHung || at <= 0 || at >= 1) return piece(a, b, outward, height, kPin, kPin);
+        const double x = x0 + (x1 - x0) * at, y = y0 + (y1 - y0) * at;
+        const int middle = node(x, y, z);
+        lines[{std::lround(x * 1000), std::lround(y * 1000)}].push_back({z, middle});
+        piece(a, middle, outward, height, kPin, 0), piece(middle, b, outward, height, 0, kPin);
+    };
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        // O peso da telha fica nas longarinas: cada uma com a faixa até o meio das vizinhas; a de cima, com a parede até o telhado.
+        const double z = rows[r], from = r ? (rows[r - 1] + z) / 2 : 0;
+        const auto to = [&](double x) { return r + 1 < rows.size() ? (z + rows[r + 1]) / 2 : p.level + (x < 0 ? (upperAt(p, p.span / 4) + upperAt(p, 3 * p.span / 4)) / 2 : upperAt(p, x)); };
+        for (int k = 0; k < p.bays; ++k)
+            for (int side : {0, 1}) girt(side ? p.span : 0, k * p.bay, side ? p.span : 0, (k + 1) * p.bay, z, 0.5, {side ? 1.0 : -1.0, 0, 0}, to(side ? p.span : 0) - from);
+        for (int end : {0, 1}) {
+            const double y = end * p.bays * p.bay, over = lintel(end);
+            std::vector<int> at{0};
+            for (int i : p.gableNodes(end)) at.push_back(i);
+            at.push_back(p.panels);
+            // A corrente do oitão sobe a um nó da tesoura: o mais perto do meio.
+            const auto split = [&](int a, int b) { return double((a + b) / 2 - a) / (b - a); };
+            for (std::size_t i = 0; i + 1 < at.size(); ++i) {
+                if (over > 0 && at[i] == p.gateNodes()[0] && z < over + 0.30) continue;  // no portão, ou tão perto da verga que ela serve
+                girt(at[i] * w, y, at[i + 1] * w, y, z, split(at[i], at[i + 1]), {0, end ? 1.0 : -1.0, 0}, to(-1) - from);
+            }
+            if (over > 0 && r + 1 == rows.size()) girt(p.gateNodes()[0] * w, y, p.gateNodes()[1] * w, y, over, 0.5, {0, end ? 1.0 : -1.0, 0}, std::max(0.5, (z - over) / 2));
+            if (!error.empty()) return error;
+        }
+    }
+    for (auto& [at, list] : lines) {
+        std::sort(list.begin(), list.end());
+        const double x = at[0] / 1000.0, y = at[1] / 1000.0;
+        const bool wall = at[0] == 0 || at[0] == std::lround(p.span * 1000);  // de lado, sobe à terça; no oitão, ao banzo de baixo
+        list.push_back({0, wall ? middles.at({static_cast<int>(y / p.bay), at[0] ? p.panels : 0}) : down[y > 1e-6 ? static_cast<std::size_t>(p.bays) : 0][static_cast<std::size_t>(std::lround(x / w))]});
+        for (std::size_t i = 0; i + 1 < list.size(); ++i) {
+            const int id = bar(list[i].second, list[i + 1].second, steel, rods, kPin, kPin);
+            if (!error.empty()) return error;
+            auto rules = m.elements().at(id).steel;
+            rules.tie = true;
+            m.setSteelRules(id, rules);
+            out.hangers.push_back(id);
+        }
+    }
     for (const auto& [where, at] : tips) out.knees.push_back(bar(down[where.first][where.second], at, steel, knees, kPin, kPin));
     // Contraventos em X, só à tração, presos um no outro no cruzamento: no telhado e, em pé, na linha dos apoios.
     const auto tie = [&](int a, int b, int middle = 0) {
@@ -347,7 +470,14 @@ TrussRoofSketch trussRoofSketch(const TrussRoofPlan& p) {
     for (int i = 0; i <= p.panels; ++i) out.truss.push_back({Ink::Web, i * w, low(i), i * w, high(i)});
     if (p.under == Under::Concrete) {
         for (double x : {0.0, p.span}) out.truss.push_back({Ink::Column, x, 0, x, p.level});
-        for (int i : p.gableNodes()) out.truss.push_back({Ink::Gable, i * w, 0, i * w, low(i)});
+        const int shown = !p.gated(0) && p.gated(1) ? 1 : 0;
+        for (int i : p.gableNodes(shown)) out.truss.push_back({Ink::Gable, i * w, 0, i * w, low(i)});
+        const double a = p.gateNodes()[0] * w, b = p.gateNodes()[1] * w;
+        for (double z : p.girtRows()) {
+            if (!p.gated(shown) || z >= p.gateHeight + 0.30) out.truss.push_back({Ink::Girt, 0, z, p.span, z});
+            else out.truss.push_back({Ink::Girt, 0, z, a, z}), out.truss.push_back({Ink::Girt, b, z, p.span, z});
+        }
+        if (p.gated(shown)) out.truss.push_back({Ink::Gate, a, 0, a, p.gateHeight}), out.truss.push_back({Ink::Gate, a, p.gateHeight, b, p.gateHeight}), out.truss.push_back({Ink::Gate, b, p.gateHeight, b, 0});
     }
     if (p.eave > 0)
         for (const auto& [foot, tip] : {std::pair{0.0, -p.eave}, std::pair{p.span, p.span + p.eave}}) {
@@ -359,8 +489,8 @@ TrussRoofSketch trussRoofSketch(const TrussRoofPlan& p) {
     for (int i = 0; i <= p.panels; ++i) out.plan.push_back({Ink::Purlin, i * w, -p.verge, i * w, length + p.verge});
     if (p.eave > 0)
         for (double x : {-p.eave, p.span + p.eave}) out.plan.push_back({Ink::Purlin, x, -p.verge, x, length + p.verge});
-    for (int i : p.gableNodes())
-        for (double y : {0.0, length}) out.plan.push_back({Ink::Gable, i * w - 0.15, y, i * w + 0.15, y});
+    for (int end : {0, 1})
+        for (int i : p.gableNodes(end)) out.plan.push_back({Ink::Gable, i * w - 0.15, end * length, i * w + 0.15, end * length});
     for (int i : kneed(p))
         for (int k = 0; k <= p.bays; ++k) out.plan.push_back({Ink::Knee, i * w, k * p.bay, i * w, k * p.bay + (k < p.bays ? 1 : -1) * reachAt(p, i)});
     for (int k : bracedBays(p))

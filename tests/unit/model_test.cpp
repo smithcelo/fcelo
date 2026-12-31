@@ -180,3 +180,54 @@ TEST(Model, GroupsFollowSplitCopyAndTheFile) {
     EXPECT_TRUE(viga::persistence::load(file).model == m);
     std::filesystem::remove(file);
 }
+
+// Os nomes e as barras de cada nó saem de um índice guardado. Depois de qualquer mudança, ele diz o mesmo que a conta refeita do zero.
+TEST(ModelIndex, AlwaysMatchesTheSlowCount) {
+    using namespace viga::model;
+    unsigned seed = 5;
+    const auto random = [&seed](int below) {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<int>((seed >> 8) % static_cast<unsigned>(below));
+    };
+    const auto agree = [](const StructuralModel& m) {
+        std::map<int, std::vector<int>> at;
+        int count[3] = {0, 0, 0};
+        for (const auto& [id, e] : m.elements()) {
+            const int kind = m.vertical(id) ? 0 : m.level(id) ? 1 : 2;
+            EXPECT_EQ(m.elementName(id), "PVE"[kind] + std::to_string(++count[kind]));
+            at[e.start].push_back(id), at[e.end].push_back(id);
+        }
+        for (const auto& [id, n] : m.nodes()) EXPECT_EQ(m.elementsOf(id), at[id]) << id;
+    };
+    StructuralModel m, kept;
+    for (int step = 0; step < 400; ++step) {
+        std::vector<int> nodes, bars;
+        for (const auto& [id, n] : m.nodes()) nodes.push_back(id);
+        for (const auto& [id, e] : m.elements()) bars.push_back(id);
+        const auto any = [&](const std::vector<int>& list) { return list[static_cast<std::size_t>(random(static_cast<int>(list.size())))]; };
+        const Point3 p{double(random(5)), double(random(4)), double(random(4))};
+        switch (random(6)) {
+        case 0:
+        case 1: m.addNode3d(p, true); break;
+        case 2:
+        case 3:
+            if (nodes.size() > 1) m.addElement(any(nodes), any(nodes));
+            break;
+        case 4:
+            if (!nodes.empty()) m.moveNode3d(any(nodes), p);
+            break;
+        default:
+            if (!bars.empty() && random(3) == 0) m.remove(random(2) ? std::vector<int>{any(nodes)} : std::vector<int>{}, {any(bars)}, {});
+        }
+        agree(m);
+        if (random(10) == 0) kept = m;
+        if (random(25) == 0) std::swap(m, kept), agree(m);
+        agree(kept);
+    }
+    EXPECT_GT(m.elements().size(), 3u);
+    StructuralModel moved = std::move(m);
+    agree(moved);
+    m = StructuralModel{};
+    agree(m);
+    EXPECT_TRUE(moved == StructuralModel(moved)) << "o índice não entra na igualdade";
+}

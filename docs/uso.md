@@ -1,4 +1,4 @@
-SIGMA 0.60.0
+SIGMA 0.61.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -740,8 +740,8 @@ VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e n
   - Cada sentido vira dois casos quando há duas pressões internas. O segundo aparece com o número 2 pequeno (W+X₂).
     Dois ventos nunca entram juntos numa combinação.
   - No telhado, quem recebe a carga são as terças, se elas cobrem a água inteira; se não, as vigas dos pórticos. Nas
-    laterais, as longarinas, se houver; se não, os pilares. No oitão, os pilares dele; o triângulo de cima vai para o
-    topo deles.
+    laterais e nos oitões, as longarinas, se cobrirem a parede inteira; se não, os pilares. O triângulo do oitão vai para o
+    topo dos pilares ou, com tesoura na ponta, para os montantes dela.
   - "Terças das bordas com a sucção de pico": perto dos oitões, dos beirais e da cumeeira a sucção é bem maior. A
     terça leva essa carga, e o pórtico não.
   - Pórtico plano: informe a faixa que descarrega nele e o comprimento do galpão, em "Largura total da fachada".
@@ -1144,12 +1144,21 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   contraventos, cargas, vento, perfis e ligações. Tudo fica editável depois, e um Ctrl+Z desfaz a montagem inteira.
   - FORMA: duas águas com o banzo de baixo reto, duas águas com os banzos paralelos, plana, ou uma água com o banzo de baixo reto.
     Na uma água, o lado baixo fica em −X (para o outro lado, espelhe, apague a original e refaça o vento). O montante do lado alto leva sozinho o vento da parede na
-    altura da tesoura: com 10% de inclinação, ela serve bem até uns 14 m de vão. Acima disso o programa diz o que não passa.
+    altura da tesoura, se a parede não tiver longarinas: aí, com 10% de inclinação, ela serve até uns 14 m de vão. Com o fechamento em
+    longarinas ele fica livre desse vento.
   - BEIRAL ALÉM DOS PILARES: o banzo de cima segue até a ponta, com uma escora que desce ao pé da tesoura, e uma terça na ponta.
   - BEIRAL ALÉM DOS OITÕES: as terças seguem em balanço além da última tesoura, até 1,5 m e até 30% da distância entre tesouras.
   - PILARES DE OITÃO: com pilares de concreto, quantos ficam sob a tesoura de cada ponta. Usam a mesma seção, girada para o vento do
     oitão, e cada um leva a faixa de parede ao lado dele. A última tesoura apoia neles, e a conta inclui isso. O programa sugere o
-    número para faixas de até 6 m. Se houver portão no lugar de um, mude o número.
+    número para faixas de até 6 m.
+  - PORTÃO NO OITÃO: numa ponta ou nas duas, no meio da parede. Os pilares dos dois lados vão para os nós da tesoura mais próximos que
+    deixam a largura pedida, e uma longarina serve de verga. Com ele fechado, o vento no portão vai meio a meio para esses pilares. Se
+    ele puder ficar aberto num vendaval, escolha também "Portão grande" em Aberturas: a pressão por dentro sobe muito.
+  - FECHAMENTO: longarinas nas quatro paredes, por fora dos pilares de concreto, com a altura do perfil contra o vento. A distância
+    entre elas é o vão da telha da parede (veja o catálogo dela); embaixo, a telha se prende ao piso ou a uma mureta. Longarina com mais
+    de 4 m leva uma corrente no meio, que a pendura na de cima, até a terça da linha dos pilares ou a tesoura. Essa terça também leva o
+    vento do alto da parede, e por isso pode sair com perfil diferente das outras.
+  - A longarina não trava o pilar: ele continua sendo calculado com a altura toda.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), ou pilares de concreto
     engastados embaixo, que já saem armados se o projeto estava vazio.
@@ -1158,10 +1167,12 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     couber, ele diz quantas faltaram. Desmarque a caixa para tratar as fundações à parte.
   - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
   - PERFIS: o programa tenta alturas de banzo da usual para o vão em diante e fica com a mais leve que passa. Em geral leva de
-    segundos a um ou dois minutos, conforme o tamanho e o computador; "Parar" não muda nada no projeto.
+    segundos a um ou dois minutos; num galpão grande e fechado pode passar disso; "Parar" não muda nada no projeto.
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
-  - Não entram: lanternim, arco, platibanda, pilares de aço e tesoura que acaba em ponta no apoio.
+  - O exemplo exemplos/galpao_fechado_com_portao.viga saiu dali: 12 × 15 m, com longarinas, portão de 4 m e sapatas.
+  - Não entram: lanternim, arco, platibanda, pilares de aço, contravento nas paredes e tesoura que acaba em ponta no apoio. As telhas, os
+    parafusos delas e a folha do portão são do fabricante.
 
 FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço e na planilha de materiais)
   Depois de calcular, as barras de aço que passam vão para a serralheria. Vale para as tesouras do montador e para as que você
@@ -1171,7 +1182,7 @@ FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço 
     só ("TS1 (4×)"). Uma solda diferente já dá outra marca.
   - COMPRIMENTOS: os das tesouras são os de corte. As diagonais são cortadas no esquadro, já com o recuo dentro do banzo; o banzo
     passa do último nó o suficiente para receber a barra; na cumeeira, o corte é na bissetriz, com o ângulo na tabela. As terças
-    descontam os 10 mm entre as pontas. Mãos-francesas, contraventos e barras comuns vão de nó a nó: desconte a ligação.
+    e as longarinas descontam os 10 mm entre as pontas. Mãos-francesas, contraventos, correntes e barras comuns vão de nó a nó: desconte a ligação.
   - AFASTAMENTO: no nó, as barras se afastam para caber a solda. O desenho da ligação traz a cota do nó ao meio de cada filete.
   - EMENDAS: o banzo maior que a barra comercial sai em pedaços, com a emenda fora dos nós e em divisões diferentes nos dois
     banzos. É solda de topo com penetração total em toda a seção; o programa não a calcula.
@@ -1265,6 +1276,12 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
     pelas mesas e o banzo entre uma barra e outra. Se as barras se cruzariam na borda do banzo, o programa afasta uma da outra, conta
     o momento desse afastamento e mostra quanto foi. Às vezes, virar a abertura de uma diagonal (giro mais 180°) resolve: a janela diz.
     Banzo que acaba no nó (cumeeira, apoio) pede solda de topo com o vizinho; ela não é calculada.
+  - Suporte de longarina em pilar de concreto: uma chapa chumbada na face de fora do pilar, com a chapinha em que a longarina é
+    parafusada. Os chumbadores ficam acima e abaixo dela, 2 ou 4. A folga de 30 mm deixa lugar para a porca; nos pilares mais rasos da
+    parede ela é maior, para as longarinas ficarem alinhadas por fora. São verificados os parafusos, a chapa fina, a solda, as duas
+    chapas, os chumbadores (tração, corte e os dois juntos) e o cone de concreto. A ruptura da borda do pilar pelo corte não é.
+  - Correntes: não têm ligação calculada, porque a força é só o peso da parede. O usual é um parafuso de 1/2" ou uma ponta
+    rosqueada na alma de cada longarina.
   - Apoio de tesoura, com chumbadores: chapa sob a ponta do banzo de baixo, soldada nele e chumbada no pilar de concreto. Os
     chumbadores vão dos dois lados do banzo ou, em pilar estreito, em linha com ele: um atrás da ponta e outro dentro do U.
     Confere o concreto, a chapa, a solda, os chumbadores, o arrancamento e a força horizontal. Se o concreto não segura o

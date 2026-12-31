@@ -17,6 +17,13 @@ struct ShedSettings {
     double ratio = 3;      // Dominant: área dela sobre a soma das outras aberturas
     std::array<double, 2> given{0.2, -0.3};  // Given: maior e menor cpi
     bool peaks = true;     // terças com o cpe médio nas faixas de borda
+    // Vão de portão numa parede: ali não há telha nem longarina, e o vento no portão fechado vai para os pilares dos dois lados.
+    struct Gate {
+        int wall = 2;      // −X, +X, −Y, +Y
+        double from = 0, to = 0, height = 0;  // coordenada ao longo da parede; do chão à verga
+        bool operator==(const Gate&) const = default;
+    };
+    std::vector<Gate> gates;
     double below = 0;      // m do chão até o ponto mais baixo do modelo, quando os pilares não foram desenhados
     bool operator==(const ShedSettings&) const = default;
 };

@@ -54,6 +54,8 @@ void RoofPreview::paintEvent(QPaintEvent*) {
         case Ink::Tie: return QPen(valid_ ? QColor(170, 60, 60) : grey, 1, Qt::DashLine);
         case Ink::Column: return QPen(QColor(150, 150, 150), 7, Qt::SolidLine, Qt::FlatCap);
         case Ink::Gable: return QPen(QColor(185, 185, 185), 5, Qt::SolidLine, Qt::FlatCap);
+        case Ink::Girt: return QPen(valid_ ? QColor(40, 130, 70) : grey, 1.3);
+        case Ink::Gate: return QPen(valid_ ? QColor(200, 110, 20) : grey, 2.2);
         }
         return QPen();
     };
@@ -63,7 +65,7 @@ void RoofPreview::paintEvent(QPaintEvent*) {
         for (const auto& l : lines) x0 = std::min({x0, l.x0, l.x1}), x1 = std::max({x1, l.x0, l.x1}), y0 = std::min({y0, l.y0, l.y1}), y1 = std::max({y1, l.y0, l.y1});
         const double scale = std::min(box.width() / std::max(x1 - x0, 0.1), box.height() / std::max(y1 - y0, 0.1));
         const auto at = [&](double x, double y) { return QPointF(box.center().x() + (x - (x0 + x1) / 2) * scale, box.center().y() + (up ? -1 : 1) * (y - (y0 + y1) / 2) * scale); };
-        for (const auto ink : {Ink::Gable, Ink::Column, Ink::Tie, Ink::Purlin, Ink::Web, Ink::Chord, Ink::Knee}) {
+        for (const auto ink : {Ink::Girt, Ink::Gable, Ink::Column, Ink::Gate, Ink::Tie, Ink::Purlin, Ink::Web, Ink::Chord, Ink::Knee}) {
             p.setPen(penOf(ink));
             for (const auto& l : lines)
                 if (l.ink == ink) p.drawLine(at(l.x0, l.y0), at(l.x1, l.y1));
@@ -81,7 +83,7 @@ void RoofPreview::paintEvent(QPaintEvent*) {
     // Legenda.
     double x = 8;
     const double y = height() - 0.5 * row;
-    for (const auto& [ink, text] : {std::pair{Ink::Chord, tr("banzos")}, std::pair{Ink::Web, tr("diagonais")}, std::pair{Ink::Purlin, tr("terças")}, std::pair{Ink::Knee, tr("mãos-francesas")}, std::pair{Ink::Tie, tr("X")}}) {
+    for (const auto& [ink, text] : {std::pair{Ink::Chord, tr("banzos")}, std::pair{Ink::Web, tr("diagonais")}, std::pair{Ink::Purlin, plan_.cladding ? tr("terças e longarinas") : tr("terças")}, std::pair{Ink::Knee, tr("mãos-francesas")}, std::pair{Ink::Tie, tr("X")}}) {
         p.setPen(penOf(ink));
         p.drawLine(QPointF(x, y - row / 3), QPointF(x + 18, y - row / 3));
         p.setPen(QColor(40, 40, 40));
@@ -167,6 +169,17 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     columnB_ = field("roofColumnB", tr("Pilar: largura, em Y (cm)"), usual.columnB * 100);
     columnH_ = field("roofColumnH", tr("Pilar: altura da seção, em X (cm)"), usual.columnH * 100);
     gables_ = count("roofGables", tr("Pilares de oitão em cada ponta"), 0, 12, 1, building::usualGablePosts(usual.span), tr("Com a mesma seção, girada para o vento do oitão. Levam a parede da ponta e apoiam a última tesoura."));
+    gate_ = choice("roofGate", tr("Portão no oitão"), {tr("Nenhum"), tr("Na ponta −Y"), tr("Na ponta +Y"), tr("Nas duas pontas")}, tr("No meio da parede da ponta, entre dois pilares que ficam sob os nós da tesoura."));
+    gateWidth_ = field("roofGateWidth", tr("Portão: largura livre (m)"), usual.gateWidth, tr("Os pilares vão para os nós mais próximos que deixam pelo menos esta largura."));
+    gateHeight_ = field("roofGateHeight", tr("Portão: altura (m)"), usual.gateHeight);
+    cladding_ = new QCheckBox(tr("fechar as paredes com telha em longarinas"));
+    cladding_->setObjectName("roofCladding");
+    cladding_->setChecked(true);
+    cladding_->setToolTip(tr("Perfis deitados por fora dos pilares, nas quatro paredes, com o suporte chumbado no concreto."));
+    form->addRow(QString(), cladding_);
+    connect(cladding_, &QCheckBox::toggled, this, [this] { refresh(); });
+    girtGap_ = field("roofGirtGap", tr("Distância entre longarinas, até (m)"), usual.girtGap, tr("É o vão da telha da parede: veja o catálogo dela."));
+    wall_ = field("roofWall", tr("Peso da telha da parede (kN/m²)"), usual.wall / 1000, tr("Telha simples: 0,05; com isolamento, 0,10 a 0,15."));
     footings_ = new QCheckBox(tr("criar as sapatas dos pilares"));
     footings_->setObjectName("roofFootings");
     footings_->setChecked(true);
@@ -188,7 +201,7 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     v0_ = field("roofV0", tr("Velocidade básica V0 (m/s)"), w.v0, tr("Do mapa da norma, para a sua cidade."));
     category_ = choice("roofCategory", tr("Terreno"), {tr("I: mar calmo, lagos"), tr("II: campo aberto"), tr("III: casas baixas e esparsas"), tr("IV: cidade pequena, subúrbio, indústria"), tr("V: centro de cidade grande")});
     category_->setCurrentIndex(std::clamp(w.category, 1, 5) - 1);
-    openings_ = choice("roofOpenings", tr("Aberturas nas paredes"), {tr("Nas quatro faces, parecidas"), tr("Só nas faces −X e +X"), tr("Só nas faces −Y e +Y"), tr("Portão grande no lado −X"), tr("Nenhuma: fechado")},
+    openings_ = choice("roofOpenings", tr("Aberturas nas paredes"), {tr("Nas quatro faces, parecidas"), tr("Só nas faces −X e +X"), tr("Só nas faces −Y e +Y"), tr("Portão grande no lado −X"), tr("Portão grande no oitão −Y"), tr("Portão grande no oitão +Y"), tr("Nenhuma: fechado")},
                        tr("Definem a pressão por dentro. Para outros casos, ajuste depois em Analisar > Vento."));
     heading(tr("Ligações"));
     joints_ = new QCheckBox(tr("criar todas as ligações"));
@@ -249,6 +262,10 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
     out.footings = p.under == Plan::Under::Concrete && footings_->isChecked();
     if (out.footings) number(soil_, out.soil, 1000), number(depth_, out.depth, 1);
     p.gablePosts = p.under == Plan::Under::Concrete ? gables_->value() : 0;
+    p.gates = p.under == Plan::Under::Concrete ? static_cast<Plan::Gates>(gate_->currentIndex()) : Plan::Gates::None;
+    if (p.gates != Plan::Gates::None) number(gateWidth_, p.gateWidth, 1), number(gateHeight_, p.gateHeight, 1);
+    p.cladding = p.under == Plan::Under::Concrete && cladding_->isChecked();
+    if (p.cladding) number(girtGap_, p.girtGap, 1), number(wall_, p.wall, 1000, true);
     p.bays = bays_->value(), p.panels = panels_->value(), p.knees = knees_->isChecked();
     out.wind = wind_->isChecked(), out.joints = joints_->isChecked();
     out.windSettings = document_->windSettings();
@@ -256,8 +273,9 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
         number(v0_, out.windSettings.v0, 1);
         out.windSettings.category = category_->currentIndex() + 1;
         using Openings = actions::ShedSettings::Openings;
-        constexpr Openings kinds[] = {Openings::AllFaces, Openings::TwoFacesX, Openings::TwoFacesY, Openings::Dominant, Openings::Sealed};
-        out.windSettings.shed.openings = kinds[openings_->currentIndex()], out.windSettings.shed.face = 0;
+        constexpr Openings kinds[] = {Openings::AllFaces, Openings::TwoFacesX, Openings::TwoFacesY, Openings::Dominant, Openings::Dominant, Openings::Dominant, Openings::Sealed};
+        const int at = openings_->currentIndex();
+        out.windSettings.shed.openings = kinds[at], out.windSettings.shed.face = at == 4 ? 2 : at == 5 ? 3 : 0;
         out.windSettings.directions = {true, true, true, true};
     }
     if (wrong.isEmpty())
@@ -271,6 +289,9 @@ void RoofDialog::refresh() {
     const bool flat = shape_->currentIndex() == static_cast<int>(Plan::Shape::Flat), concrete = under_->currentIndex() == static_cast<int>(Plan::Under::Concrete);
     form_->setRowVisible(slope_, !flat);
     form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, concrete), form_->setRowVisible(gables_, concrete);
+    form_->setRowVisible(gate_, concrete), form_->setRowVisible(cladding_, concrete);
+    for (QWidget* row : {gateWidth_, gateHeight_}) form_->setRowVisible(row, concrete && gate_->currentIndex() > 0);
+    for (QWidget* row : {girtGap_, wall_}) form_->setRowVisible(row, concrete && cladding_->isChecked());
     for (QWidget* row : {soil_, depth_}) form_->setRowVisible(row, concrete && footings_->isChecked());
     for (QWidget* row : std::initializer_list<QWidget*>{v0_, category_, openings_}) form_->setRowVisible(row, wind_->isChecked());
     QString problem;

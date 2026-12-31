@@ -3,6 +3,7 @@
 #include "core/sections/Shapes.h"
 
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <cmath>
 #include <set>
@@ -69,6 +70,7 @@ std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElemen
         left.springEnd = 0;
         piece.springStart = 0;
         elements_[right] = piece;
+        index_.drop();
         splitLoads(host, right, id, at);
         for (auto& [jointId, joint] : joints_)
             if (joint.bar == host && joint.node == piece.end) joint.bar = right;
@@ -209,6 +211,7 @@ std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, Eleme
     if (!(!sameX ? from.x < to.x : !sameY ? from.y < to.y : from.z < to.z)) std::swap(a, b);  // como em orient()
     const ElementId id = nextId(elements_);
     elements_[id] = {id, a, b};
+    index_.drop();
     if (created) *created = id;
     return std::nullopt;
 }
@@ -223,6 +226,7 @@ std::optional<std::string> StructuralModel::moveNode3d(NodeId id, Point3 p) {
     if (!validCoordinate(p.x) || !validCoordinate(p.y) || !validCoordinate(p.z)) return "Coordenada inválida.";
     StructuralModel copy = *this;
     copy.nodes_.at(id) = {id, p.x, p.z, p.y};
+    copy.index_.drop();
     copy.orient();
     const auto problems = copy.validate();
     if (!problems.empty()) return "Movimento recusado: " + problems.front();
@@ -293,8 +297,29 @@ bool StructuralModel::vertical(ElementId id) const {
     return std::abs(a.x - b.x) <= kCoincidence && std::abs(a.depth - b.depth) <= kCoincidence;
 }
 
+std::shared_ptr<const ModelIndex::Data> ModelIndex::of(const StructuralModel& m) const {
+    if (auto ready = data_.load()) return ready;
+    if (asked_.fetch_add(1) < 3) return nullptr;
+    auto made = std::make_shared<Data>();
+    made->names.reserve(m.elements().size()), made->meetings.reserve(2 * m.elements().size());
+    int count[3] = {0, 0, 0};
+    for (const auto& [id, e] : m.elements()) {
+        const int kind = !m.nodes().count(e.start) || !m.nodes().count(e.end) ? 2 : m.vertical(id) ? 0 : m.level(id) ? 1 : 2;
+        made->names.emplace_back(id, "PVE"[kind] + std::to_string(++count[kind]));
+        made->meetings.emplace_back(e.start, id);
+        if (e.end != e.start) made->meetings.emplace_back(e.end, id);
+    }
+    std::sort(made->meetings.begin(), made->meetings.end());
+    data_.store(made);
+    return made;
+}
+
 std::string StructuralModel::elementName(ElementId id) const {
     if (!elements_.count(id)) return "E" + std::to_string(id);
+    if (const auto ready = index_.of(*this)) {
+        const auto found = std::lower_bound(ready->names.begin(), ready->names.end(), id, [](const auto& item, ElementId at) { return item.first < at; });
+        return found->second;
+    }
     const auto kind = [this](ElementId e) {
         const Element& x = elements_.at(e);
         if (!nodes_.count(x.start) || !nodes_.count(x.end)) return 'E';
@@ -310,6 +335,25 @@ std::string StructuralModel::elementName(ElementId id) const {
 }
 
 std::string StructuralModel::elementNames(const std::vector<ElementId>& ids) const {
+    // Pilar partido só pelas longarinas da parede: "P10 a P13", com um nome por ponta, e não um por trecho.
+    if (ids.size() > 2) {
+        auto sorted = ids;
+        std::sort(sorted.begin(), sorted.end());
+        const auto number = [&](ElementId id) {
+            const auto name = elementName(id);
+            const auto at = name.find_first_of("0123456789");
+            return at == std::string::npos || name.find_first_not_of("0123456789", at) != std::string::npos ? -1 : std::stoi(name.substr(at));
+        };
+        // Primeiro se há longarina, que é barato; o número do nome percorre o modelo.
+        bool run = true, girts = false;
+        for (std::size_t i = 0; run && i < sorted.size(); ++i) {
+            run = elements_.count(sorted[i]) && vertical(sorted[i]) && (i == 0 || elements_.at(sorted[i]).start == elements_.at(sorted[i - 1]).end);
+            if (!run) break;
+            for (ElementId other : elementsOf(elements_.at(sorted[i]).end)) girts = girts || elements_.at(other).steel.sheeted;
+        }
+        for (std::size_t i = 1; run && girts && i < sorted.size(); ++i) run = number(sorted[i - 1]) >= 0 && number(sorted[i]) == number(sorted[i - 1]) + 1;
+        if (run && girts) return elementName(sorted.front()) + " a " + elementName(sorted.back());
+    }
     std::string out;
     for (ElementId id : ids) out += (out.empty() ? "" : ", ") + elementName(id);
     return out;
@@ -342,6 +386,10 @@ std::optional<std::string> StructuralModel::setRoll(ElementId id, double radians
 
 std::vector<ElementId> StructuralModel::elementsOf(NodeId node) const {
     std::vector<ElementId> out;
+    if (const auto ready = index_.of(*this)) {
+        for (auto at = std::lower_bound(ready->meetings.begin(), ready->meetings.end(), std::pair{node, ElementId{std::numeric_limits<ElementId>::min()}}); at != ready->meetings.end() && at->first == node; ++at) out.push_back(at->second);
+        return out;
+    }
     for (const auto& [id, e] : elements_)
         if (e.start == node || e.end == node) out.push_back(id);
     return out;
@@ -370,10 +418,14 @@ bool StructuralModel::horizontal() const {
     return true;
 }
 
-bool StructuralModel::insertNode(const Node& n) { return n.id > 0 && nodes_.emplace(n.id, n).second; }
+bool StructuralModel::insertNode(const Node& n) {
+    index_.drop();
+    return n.id > 0 && nodes_.emplace(n.id, n).second;
+}
 
 bool StructuralModel::insertElement(const Element& e) {
     if (e.id <= 0 || !nodes_.count(e.start) || !nodes_.count(e.end)) return false;
+    index_.drop();
     return elements_.emplace(e.id, e).second;
 }
 
@@ -864,6 +916,7 @@ void StructuralModel::orient() {
         const bool sameX = std::abs(a.x - b.x) <= kCoincidence, sameY = std::abs(a.y - b.y) <= kCoincidence;
         const bool ordered = !sameX ? a.x < b.x : !sameY ? a.y < b.y : a.z < b.z;
         if (ordered) continue;
+        index_.drop();
         std::swap(e.start, e.end);
         std::swap(e.releaseStart, e.releaseEnd);
         std::swap(e.springStart, e.springEnd);

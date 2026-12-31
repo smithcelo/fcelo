@@ -68,6 +68,10 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         if (request.wind) {
             auto settings = request.windSettings;
             settings.shed.on = true;
+            settings.shed.gates.clear();
+            if (const auto jambs = plan.gateNodes(); plan.under == building::TrussRoofPlan::Under::Concrete)
+                for (int end : {0, 1})
+                    if (plan.gated(end)) settings.shed.gates.push_back({2 + end, plan.x + jambs[0] * plan.panel(), plan.x + jambs[1] * plan.panel(), plan.gateHeight});
             settings.shed.below = plan.under == building::TrussRoofPlan::Under::Supports ? plan.level : 0;
             const auto wind = actions::computeShedWind(project.model, settings);
             if (!wind.errors.empty()) {
@@ -114,13 +118,13 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             a.settled = resize(setOf({&a.bars.top, &a.bars.bottom}));
             if (!a.error.empty()) return;
             // Montantes e diagonais voltam à altura de dentro do banzo escolhido.
-            a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.knees, &a.bars.ties})) && a.settled;
+            a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties})) && a.settled;
             if (!a.error.empty()) return;
             // Diagonais que mudaram muito mudam a força nos banzos: mais uma volta, se algum não passou.
             if (!a.settled) {
                 const bool chords = resize(setOf({&a.bars.top, &a.bars.bottom}));
                 if (!a.error.empty()) return;
-                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.knees, &a.bars.ties})) && chords;
+                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties})) && chords;
                 if (!a.error.empty()) return;
             }
             widen();
@@ -187,7 +191,10 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             if (!a.error.empty()) return out.error = a.error, out;
             count(a);
             const auto& chosen = a.document->model();
-            for (const auto& [name, list] : {std::pair{&plan.purlin, &a.bars.purlins}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}})
+            std::vector<int> common;  // as terças que não são da linha dos pilares
+            for (int id : a.bars.purlins)
+                if (!std::count(a.bars.edging.begin(), a.bars.edging.end(), id)) common.push_back(id);
+            for (const auto& [name, list] : {std::pair{&plan.purlin, &common}, std::pair{&plan.edge, &a.bars.edging}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}, std::pair{&plan.girt, &a.bars.girts}})
                 if (!list->empty()) *name = chosen.sections().at(chosen.elements().at(list->front()).section).name;
             const bool better = !best || a.failing < best->failing || (a.failing == best->failing && a.mass < best->mass);
             const bool done = best && best->failing == 0 && !better;
@@ -237,7 +244,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     webs.insert(webs.end(), b.posts.begin(), b.posts.end());
     webs.insert(webs.end(), b.struts.begin(), b.struts.end());
     using Named = std::pair<const char*, const std::vector<int>*>;
-    for (const auto& [name, list] : {Named{"Banzos", &chords}, Named{b.struts.empty() ? "Diagonais e montantes" : "Diagonais, montantes e escoras do beiral", &webs}, Named{"Terças", &b.purlins}, Named{"Mãos-francesas", &b.knees}, Named{"Contraventos", &b.ties}, Named{"Pilares", &b.columns}, Named{"Pilares de oitão", &b.gables}})
+    for (const auto& [name, list] : {Named{"Banzos", &chords}, Named{b.struts.empty() ? "Diagonais e montantes" : "Diagonais, montantes e escoras do beiral", &webs}, Named{"Terças", &b.purlins}, Named{"Longarinas", &b.girts}, Named{"Mãos-francesas", &b.knees}, Named{"Contraventos", &b.ties}, Named{"Correntes das longarinas", &b.hangers}, Named{"Pilares", &b.columns}, Named{"Pilares de oitão", &b.gables}})
         if (!list->empty()) out.sections.push_back({name, sectionOf(m, *list)});
     if (best->seats && !b.columns.empty()) {
         const auto& chord = m.sections().at(m.elements().at(b.bottom.front()).section);
@@ -252,10 +259,13 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     else if (wanted) out.notes.push_back("Faltaram " + std::to_string(wanted - out.footings) + " sapata(s): resolva em Dimensionar > Fundações, com solo melhor, base mais funda ou estacas.");
     else if (!b.columns.empty()) out.notes.push_back("Faltam as fundações dos pilares: Dimensionar > Fundações.");
     if (!b.columns.empty() && b.gables.empty()) out.notes.push_back("Sem pilares de oitão, a parede da ponta abaixo da tesoura foi toda para os pilares dos cantos.");
-    if (!b.gables.empty()) out.notes.push_back("A tesoura da ponta apoia nos pilares de oitão, e o cálculo já conta com isso. Se houver portão no lugar de um deles, mude o número de pilares.");
+    if (!b.gables.empty()) out.notes.push_back("A tesoura da ponta apoia nos pilares de oitão, e o cálculo já conta com isso. " + (request.plan.gates == building::TrussRoofPlan::Gates::None ? std::string("Se houver portão no lugar de um deles, escolha-o na janela.") : std::string("Os do portão ficam sob os nós da tesoura.")));
+    if (!b.girts.empty()) out.notes.push_back("Fechamento: a telha trabalha de longarina a longarina e embaixo se prende ao piso ou a uma mureta. Confira o vão dela no catálogo do fabricante.");
+    if (request.wind && request.plan.gates != building::TrussRoofPlan::Gates::None && request.plan.under == building::TrussRoofPlan::Under::Concrete && request.windSettings.shed.openings != actions::ShedSettings::Openings::Dominant)
+        out.notes.push_back("O portão pode ficar aberto num vendaval? Então escolha \"Portão grande\" em Aberturas: a pressão por dentro sobe muito.");
     if (out.failing && request.plan.eave > 0 && request.plan.web == building::TrussRoofPlan::Web::Howe) out.notes.push_back("Com beiral, três barras chegam ao nó do apoio quando as diagonais sobem para o meio. Tente as que descem para o meio (Pratt).");
-    if (const double high = request.plan.end + request.plan.slope * request.plan.span; out.failing && request.plan.shape == building::TrussRoofPlan::Shape::Single && high > 1.8)
-        out.notes.push_back("No lado alto a tesoura tem " + QString::number(high, 'f', 2).replace('.', ',').toStdString() + " m, e o montante da ponta leva sozinho o vento da parede nessa altura. Diminua a inclinação, a altura no apoio ou a distância entre tesouras, ou use duas águas.");
+    if (const double high = request.plan.end + request.plan.slope * request.plan.span; out.failing && b.girts.empty() && request.plan.shape == building::TrussRoofPlan::Shape::Single && high > 1.8)
+        out.notes.push_back("No lado alto a tesoura tem " + QString::number(high, 'f', 2).replace('.', ',').toStdString() + " m, e o montante da ponta leva sozinho o vento da parede nessa altura. Com o fechamento em longarinas ele fica livre desse vento; ou diminua a inclinação, a altura no apoio ou a distância entre tesouras.");
     if (out.failing) out.notes.push_back("Ainda há " + std::to_string(out.failing) + " item(ns) que não passam: veja \"O que falta\". Tesoura mais alta ou tesouras mais próximas costumam resolver.");
     return out;
 }

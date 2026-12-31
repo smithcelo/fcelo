@@ -433,3 +433,17 @@ Critérios do programa:
   com a menor.
 - Pico das bordas: o que não vai para os pórticos volta só nos nós em que a terça pousa numa viga ou tesoura. Até a 0.59.0 voltava também nos nós do meio da terça,
   onde ela é cortada por mão-francesa ou contravento, e tirava parte da flexão dela.
+
+## Fechamento lateral, portão e suporte de longarina (0.61.0)
+
+- Suporte de longarina: a parte de aço usa as mesmas regras do suporte de terça (0.55.0), e os chumbadores, as da base de pilar e do apoio de tesoura (NBR 8800 e, no cone de concreto,
+  ACI 318). São critérios do programa: o vento puxa todos os chumbadores por igual; o peso, no braço da alma da longarina à face do pilar, e a força ao longo dela puxam
+  os de um lado, com braço de 0,9 da distância até a outra borda da chapa; folga de 1,5 diâmetro para a porca.
+- Flecha da longarina: vão/180, o mesmo limite das terças, por critério do programa. A norma tem limites próprios para travessas de fechamento, que não foram consultados.
+- Longarinas a partir de meia distância do chão, para levarem faixas iguais; corrente no meio das que passam de 4 m; parede inteira nelas, mesmo a parte junto ao piso: critérios do
+  programa, a favor da segurança.
+- Portão fechado: o vento vai para os pilares dos dois lados. Numa folha de correr, metade iria para a verga e a guia do piso. Os pilares saem a favor da segurança; a verga não.
+- A longarina não conta como travamento do pilar de concreto (NBR 6118): ela não o segura na direção do vento que recebe.
+- γz: sem valor quando o momento de tombamento é menor que 1% da soma das forças horizontais vezes a altura. É o caso da sucção igual em duas paredes opostas: o que sobra é
+  arredondamento, e a razão não diz nada sobre a estabilidade. Antes o limite era 0,1%.
+- Desempenho: o nome das barras e as que chegam a cada nó ficam num índice, refeito depois de cada mudança do modelo. Nos dois museus, o cálculo caiu cerca de um quinto.

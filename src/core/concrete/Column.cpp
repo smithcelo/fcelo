@@ -603,11 +603,12 @@ ColumnDesign designFrom(const StructuralModel& m, const std::vector<LoadCase<R>>
     }
     out.cover = p.cover;
 
-    // Lances: separados onde há viga, outra barra ou apoio, ou a seção muda.
+    // Lances: separados onde há viga, outra barra ou apoio, ou a seção muda. A longarina (barra com telha presa) não segura o pilar:
+    // ela só leva o vento da parede até ele.
     const auto held = [&](NodeId node, ElementId below, ElementId above) {
         if (m.supports().count(node)) return true;
         const auto around = m.elementsOf(node);
-        return std::any_of(around.begin(), around.end(), [&](ElementId id) { return id != below && id != above; }) || slabs::touchesSlab(m, node);
+        return std::any_of(around.begin(), around.end(), [&](ElementId id) { return id != below && id != above && !m.elements().at(id).steel.sheeted; }) || slabs::touchesSlab(m, node);
     };
     const auto topNode = [&](ElementId id) {
         const auto& e = m.elements().at(id);

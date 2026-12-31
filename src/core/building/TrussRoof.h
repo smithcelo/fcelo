@@ -27,11 +27,23 @@ struct TrussRoofPlan {
     double eave = 0;              // beiral além dos pilares, em planta: o banzo de cima segue, com uma escora até a ponta
     double verge = 0;             // beiral além das tesouras das pontas: as terças seguem em balanço
     int gablePosts = 0;           // pilares de oitão em cada ponta, sob a tesoura; só com pilares de concreto
+    // Fechamento com telhas nas quatro paredes, em longarinas por fora dos pilares de concreto.
+    bool cladding = false;
+    double girtGap = 1.60;        // maior distância entre elas, na altura
+    double wall = 100;            // N/m² de parede: telha, longarinas à parte
+    std::string girt = "Ue 150 x 60 x 20 x 2,00";
+    std::string edge = "Ue 200 x 75 x 25 x 2,00";  // com fechamento, a terça da linha dos pilares, que também leva o vento do alto da parede
+    // Portão no meio do oitão: ponta de y = 0, a outra, ou as duas. Os pilares dos dois lados ficam sob nós da tesoura.
+    enum class Gates { None, First, Last, Both } gates = Gates::None;
+    double gateWidth = 4, gateHeight = 3.5;
     double dead = 150, live = 250;  // N/m² de telhado, em projeção: telhas e forro; sobrecarga
     bool knees = true;            // mãos-francesas do banzo de baixo às terças
     std::string chord = "U dobrado 100 x 50 x 3,00", purlin = "Ue 150 x 60 x 20 x 2,00", knee = "L 38,1 x 3,2", tie = "L 50,8 x 4,8";
     double middle() const { return shape == Shape::Gable || shape == Shape::Single ? end + slope * span / 2 : end; }  // altura da tesoura no meio
-    std::vector<int> gableNodes() const;  // nós do banzo de baixo com pilar de oitão
+    bool gated(int end) const { return under == Under::Concrete && (gates == Gates::Both || gates == (end ? Gates::Last : Gates::First)); }
+    std::array<int, 2> gateNodes() const;             // os nós dos pilares do portão; o vão livre é a distância menos um pilar
+    std::vector<int> gableNodes(int end = 0) const;   // nós do banzo de baixo com pilar de oitão, na ponta de y = 0 ou na outra
+    std::vector<double> girtRows() const;             // cotas das longarinas, do chão para cima
     double covered() const { return (span + 2 * eave) * (bays * bay + 2 * verge); }  // área do telhado em projeção
     double panel() const { return panels > 0 ? span / panels : 0; }
     bool operator==(const TrussRoofPlan&) const = default;
@@ -45,7 +57,8 @@ int usualGablePosts(double span);
 
 // O que foi criado, por função.
 struct TrussRoofBars {
-    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables;  // struts: as escoras do beiral; gables: os pilares de oitão, fora de columns
+    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables, girts, hangers, edging;
+    // struts: as escoras do beiral; gables: os pilares de oitão, fora de columns; hangers: as correntes, que penduram as longarinas pelo meio; edging: das purlins, as da linha dos pilares, com fechamento
 };
 // Acrescenta a cobertura ao modelo, com as cargas permanente e acidental (o vento é à parte). Devolve o motivo se não der;
 // aí o modelo não muda.
@@ -53,12 +66,12 @@ std::string buildTrussRoof(model::StructuralModel& m, const TrussRoofPlan& p, Tr
 
 // Linhas para o desenho da prévia: a tesoura vista de frente e o telhado visto de cima, em metros.
 struct TrussRoofSketch {
-    enum class Ink { Chord, Web, Purlin, Knee, Tie, Column, Gable };
+    enum class Ink { Chord, Web, Purlin, Knee, Tie, Column, Gable, Girt, Gate };
     struct Line {
         Ink ink;
         double x0, y0, x1, y1;
     };
-    std::vector<Line> truss, plan;
+    std::vector<Line> truss, plan;  // truss: a tesoura da ponta, com o oitão que tem portão, se houver
 };
 TrussRoofSketch trussRoofSketch(const TrussRoofPlan& p);
 }

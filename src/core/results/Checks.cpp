@@ -1,6 +1,7 @@
 #include "core/results/Checks.h"
 
 #include "core/actions/ShedWind.h"
+#include "core/joints/JointDesign.h"
 #include "core/sections/Shapes.h"
 #include "core/solver/Spatial.h"
 
@@ -265,6 +266,7 @@ void checkDeflection3d(const StructuralModel& m, const Options& options, Results
     for (const auto& p : r.pieces) own[p.element].push_back(&p);
     // Terça de aço: vão/180 (NBR 8800, anexo C), se o limite do projeto é o de fábrica.
     const auto purlins = options.deflectionRatio == Options{}.deflectionRatio ? actions::purlinsOf(m) : std::set<ElementId>{};
+    const auto cladded = [&](ElementId id) { return purlins.count(id) || (options.deflectionRatio == Options{}.deflectionRatio && joints::isGirt(m, id)); };  // longarina: o mesmo vão/180
     for (const Span& span : spans3d(m)) {
         const bool heldFirst = held3d(m, span.first, span.elements.front());
         const bool heldLast = held3d(m, span.last, span.elements.back());
@@ -326,7 +328,7 @@ void checkDeflection3d(const StructuralModel& m, const Options& options, Results
         }
         ++r.spansChecked;
         const double reference = cantilever && options.cantileverDouble ? 2 * length : length;
-        const bool purlin = std::all_of(span.elements.begin(), span.elements.end(), [&](ElementId id) { return purlins.count(id); });
+        const bool purlin = std::all_of(span.elements.begin(), span.elements.end(), [&](ElementId id) { return cladded(id); });
         const double limit = reference / (purlin ? 180 : options.deflectionRatio);
         r.spans.push_back({span.elements, largest, limit, length, cantilever});
         if (largest > limit * kMargin) r.deflectionWarnings.push_back(r.spans.back());

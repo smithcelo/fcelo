@@ -215,7 +215,7 @@ std::vector<Drawing> shopTables(const metal::Shop& shop) {
         std::vector<std::vector<std::string>> rows;
         double mass = 0;
         for (const auto& p : shop.loose) {
-            const std::string kind = p.mark.substr(0, 2) == "TE" ? "terça" : p.mark.substr(0, 2) == "MF" ? "mão-francesa" : p.mark.substr(0, 2) == "CV" ? "contraventamento" : "barra";
+            const std::string kind = p.mark.substr(0, 2) == "TE" ? "terça" : p.mark.substr(0, 2) == "MF" ? "mão-francesa" : p.mark.substr(0, 2) == "CV" ? "contraventamento" : p.mark.substr(0, 2) == "LO" ? "longarina" : p.mark.substr(0, 2) == "CR" ? "corrente" : "barra";
             rows.push_back({p.mark, kind, p.profile, std::to_string(p.length), std::to_string(p.total), decimal(p.mass, 2), decimal(p.mass * p.total, 1)});
             mass += p.mass * p.total;
         }

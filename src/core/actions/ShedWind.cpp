@@ -1,5 +1,6 @@
 #include "core/actions/ShedWind.h"
 
+#include "core/joints/JointDesign.h"
 #include "core/materials/Material.h"
 
 #include <algorithm>
@@ -371,11 +372,25 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         std::vector<Bars::Post> posts;
         std::vector<Bars::Beam> girts;  // at: cota
         bool byGirts = false;
+        double top = 0;  // até onde vão as longarinas; acima, no oitão, a parede é dos montantes
+        std::vector<ShedSettings::Gate> gates;
+        // Parte do retângulo ocupada por portão.
+        double open(double a, double b, double z0, double z1, double floor) const {
+            double out = 0;
+            for (const auto& q : gates) out += std::max(0.0, std::min(b, q.to) - std::max(a, q.from)) * std::max(0.0, std::min(z1, floor + q.height) - z0);
+            return out;
+        }
     } walls[4];  // c0, c1, u0, u1
+    if (!g.plane)
+        for (const auto& q : s.shed.gates) {
+            const int w = (q.wall < 2) == cx ? q.wall % 2 : 2 + q.wall % 2;
+            if (q.to > q.from && q.height > 0) walls[w].gates.push_back(q);
+        }
     for (const auto& [id, e] : m.elements()) {
         const auto p = m.point3d(e.start), q = m.point3d(e.end);
         const double pc = along(p, cx), qc = along(q, cx), pu = along(p, !cx), qu = along(q, !cx), size = m.length(id);
         if (m.vertical(id)) {
+            if (e.steel.tie) continue;  // corrente entre longarinas: não é pilar
             const Bars::Post post{id, 0, std::min(p.z, q.z), std::max(p.z, q.z), p.z < q.z};
             const double limits[4] = {g.c0, g.c1, g.u0, g.u1};
             for (int w = 0; w < (g.plane ? 2 : 4); ++w)
@@ -403,6 +418,10 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
             for (int w = 0; w < 2; ++w)
                 if (const double at = w ? g.c1 : g.c0; std::abs(pc - at) < kNear && std::abs(qc - at) < kNear)
                     walls[w].girts.push_back({id, std::min(pu, qu), std::max(pu, qu), p.z, pu < qu, size});
+            // No oitão, o banzo da tesoura não é longarina.
+            for (int w = 2; w < 4; ++w)
+                if (const double at = w == 3 ? g.u1 : g.u0; std::abs(pu - at) < kNear && std::abs(qu - at) < kNear && joints::trussRole(m, {id}) != 1)
+                    walls[w].girts.push_back({id, std::min(pc, qc), std::max(pc, qc), p.z, pc < qc, size});
         }
     }
     // A terça pode estar cortada entre as vigas (mão-francesa, contravento): quem a segura são só as vigas.
@@ -449,12 +468,28 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     for (int w = 0; w < (g.plane ? 2 : 4); ++w) {
         auto& wall = walls[w];
         if (wall.posts.empty()) return out.errors.push_back("Falta pilar numa das quatro paredes do galpão."), out;
-        if (w > 1) continue;
-        // Longarinas: pelo menos uma abaixo do beiral, cobrindo a parede toda, menos o trecho junto ao chão.
-        const double top = roofAt(w ? g.c1 : g.c0), whole = (top - g.ground) * g.length();
+        // Longarinas: pelo menos uma abaixo do beiral, cobrindo a parede toda, do chão ao beiral. No oitão, até a tesoura da ponta,
+        // se há uma, ou até o beiral: o triângulo é dos montantes ou do topo dos pilares.
+        double top = w < 2 ? roofAt(w ? g.c1 : g.c0) : std::min(roofAt(g.c0), roofAt(g.c1));
+        if (w > 1) {
+            std::map<long, double> feet;
+            for (const auto& p : wall.posts) {
+                const auto [foot, fresh] = feet.try_emplace(std::lround(p.at / kNear), p.low);
+                if (!fresh) foot->second = std::min(foot->second, p.low);
+            }
+            for (const auto& [at, low] : feet)
+                if (low > bottom + kNear) top = std::min(top, low);
+        }
+        wall.top = top;
+        const double from = w < 2 ? g.u0 : g.c0, to = w < 2 ? g.u1 : g.c1, whole = (top - g.ground) * (to - from) - wall.open(from, to, g.ground, top, g.ground);
         const bool any = std::any_of(wall.girts.begin(), wall.girts.end(), [&](const auto& b) { return b.at < top - 0.3; });
         if (!any) continue;
-        const double area = covered(wall.girts, g.ground, top);
+        double area = 0;
+        for (const auto& b : wall.girts) {
+            const auto [z0, z1] = tributary(wall.girts, b, g.ground, top);
+            const double x0 = std::max(b.from, from), x1 = std::min(b.to, to);  // a terça da linha dos pilares pode seguir pelo beiral
+            if (x1 > x0) area += (z1 - z0) * (x1 - x0) - wall.open(x0, x1, z0, z1, g.ground);
+        }
         wall.byGirts = std::abs(area - whole) < 0.02 * whole, girts = girts || wall.byGirts;
     }
     out.wallBars = girts ? "longarinas e pilares" : "pilares";
@@ -542,7 +577,13 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 for (const auto& p : wall.posts) {
                     // Força para fora, por metro de altura. Com longarinas, a parede inteira descarrega nelas.
                     std::vector<double> cuts{p.low, p.high};
-                    if (!wall.byGirts && !g.plane)
+                    if (wall.byGirts) {
+                        for (double z : {wall.top})
+                            if (z > p.low + kNear && z < p.high - kNear) cuts.push_back(z);
+                        for (const auto& gate : wall.gates)
+                            if (const double z = g.ground + gate.height; z > p.low + 1e-6 && z < p.high - 1e-6) cuts.push_back(z);
+                    }
+                    if (!g.plane)
                         for (const auto& [key, line] : lines)
                             if (line.second > p.low + kNear && line.second < p.high - kNear) cuts.push_back(line.second);
                     std::sort(cuts.begin(), cuts.end());
@@ -550,8 +591,14 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                     for (std::size_t i = 1; i < cuts.size(); ++i) {
                         if (cuts[i] - cuts[i - 1] < 1e-6) continue;
                         strip = g.plane ? std::array{low, high} : share(standing((cuts[i - 1] + cuts[i]) / 2), p.at, low, high);
-                        if (wall.byGirts) continue;
-                        const double line = -(integral(ce, strip[0], strip[1]) - ci * (strip[1] - strip[0])) * q * outward;
+                        double line = 0;
+                        const double z = (cuts[i - 1] + cuts[i]) / 2;
+                        if (wall.byGirts && z < wall.top) {  // só o portão, fechado
+                            for (const auto& gate : wall.gates) {
+                                const double x0 = std::max(strip[0], gate.from), x1 = std::min(strip[1], gate.to);
+                                if (x1 > x0 && z < g.ground + gate.height) line += -(integral(ce, x0, x1) - ci * (x1 - x0)) * q * outward;
+                            }
+                        } else line = -(integral(ce, strip[0], strip[1]) - ci * (strip[1] - strip[0])) * q * outward;
                         loads.spread(w, action, p.id, cuts[i - 1] - p.low, cuts[i] - p.low, p.high - p.low, p.upward, push, line);
                         add(push, line * (cuts[i] - cuts[i - 1]));
                     }
@@ -570,16 +617,19 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 }
                 if (!wall.byGirts) continue;
                 for (const auto& b : wall.girts) {
-                    const auto [z0, z1] = tributary(wall.girts, b, g.ground, top);
+                    const auto [z0, z1] = tributary(wall.girts, b, g.ground, wall.top);
                     std::vector<double> cuts{b.from, b.to};
-                    for (const auto& z : ce)
-                        for (double x : {z.from, z.to})
-                            if (x > b.from + 1e-6 && x < b.to - 1e-6) cuts.push_back(x);
+                    const auto cut = [&](double x) {
+                        if (x > b.from + 1e-6 && x < b.to - 1e-6) cuts.push_back(x);
+                    };
+                    for (const auto& z : ce) cut(z.from), cut(z.to);
+                    cut(low), cut(high);
+                    for (const auto& gate : wall.gates) cut(gate.from), cut(gate.to);
                     std::sort(cuts.begin(), cuts.end());
                     for (std::size_t i = 1; i < cuts.size(); ++i) {
                         const double x0 = cuts[i - 1], x1 = cuts[i];
-                        if (x1 - x0 < 1e-6) continue;
-                        const double line = -(integral(ce, x0, x1) / (x1 - x0) - ci) * q * outward * (z1 - z0);
+                        if (x1 - x0 < 1e-6 || x1 < low + 1e-6 || x0 > high - 1e-6) continue;
+                        const double line = -(integral(ce, x0, x1) / (x1 - x0) - ci) * q * outward * (z1 - z0 - wall.open(x0, x1, z0, z1, g.ground) / (x1 - x0));
                         loads.spread(w, action, b.id, x0 - b.from, x1 - b.from, b.length, b.forward, push, line);
                         add(push, line * (x1 - x0));
                     }
@@ -723,6 +773,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     if (g.single && g.degrees() < 5 - 1e-9) out.notes.push_back("A tabela de uma água começa em 5°: valeram os coeficientes dessa linha.");
     if (s.shed.peaks && !g.plane)
         out.notes.push_back(roofs.front().byPurlins ? "Terças nas faixas de borda com o pior cpe médio da tabela; ele não passa para os pórticos." : "Sem terças no modelo, o cpe médio das bordas não foi usado: confira com ele as terças e as telhas.");
+    if (std::any_of(std::begin(walls), std::end(walls), [](const Wall& w) { return !w.gates.empty(); })) out.notes.push_back("Portão: fechado, o vento nele vai para os pilares dos dois lados, meio a meio, e nada para a verga. Aberto, conta pela pressão interna (abertura dominante).");
     if (g.plane) out.notes.push_back("Pórtico isolado: no vento paralelo à cumeeira entrou o trecho de maior sucção. A soma no comprimento do galpão não é feita.");
     out.notes.push_back("O texto da norma não foi consultado: as tabelas vieram de trabalhos que as reproduzem. Não entram: atrito do vento ao longo do galpão, lanternim, platibanda, marquise, galpões geminados e efeito de vizinhança.");
     return out;

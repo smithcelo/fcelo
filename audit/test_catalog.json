@@ -10000,6 +10000,146 @@
       "gtest": null,
       "criterion": "Cobertura > Uma água, vão 12, beirais de 0,8, pilares de concreto de 30 x 40 e 1 pilar de oitão: tudo passa, e a prancha Fabricação das tesouras mostra o beiral",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-COB-004-01",
+      "name": "Longarinas e correntes",
+      "objective": "Longarinas e correntes",
+      "type": "unitario",
+      "featureId": "COB-004",
+      "gtest": "Cladding.RowsHangersAndLoads",
+      "criterion": "Alturas, quantidades, giro com a telha por fora e peso da parede toda",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-004-02",
+      "name": "Lista de cortes",
+      "objective": "Lista de cortes",
+      "type": "unitario",
+      "featureId": "COB-004",
+      "gtest": "Cladding.ShopListsGirtsAndHangers",
+      "criterion": "Longarinas inteiras de 5990 e 4990 mm e correntes, com marcas próprias",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-004-03",
+      "name": "Pilar com longarinas",
+      "objective": "Pilar com longarinas",
+      "type": "unitario",
+      "featureId": "COB-004",
+      "gtest": "Cladding.GirtsDoNotBraceTheColumn",
+      "criterion": "Mesmo comprimento de flambagem e uma armadura só, como o pilar inteiro",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-004-04",
+      "name": "Medidas do portão e das longarinas",
+      "objective": "Medidas do portão e das longarinas",
+      "type": "unitario",
+      "featureId": "COB-004",
+      "gtest": "Gate.WrongMeasuresAreRefused",
+      "criterion": "Largo, alto ou baixo demais dizem o motivo",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-004-05",
+      "name": "Janela até a estrutura pronta",
+      "objective": "Janela até a estrutura pronta",
+      "type": "interface",
+      "featureId": "COB-004",
+      "gtest": "RoofUi.CladdingAndGate",
+      "criterion": "Campos, prévia, portão no vento e todas as ligações passando",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-004-06",
+      "name": "Exemplo que vai com o programa",
+      "objective": "Exemplo que vai com o programa",
+      "type": "interface",
+      "featureId": "COB-004",
+      "gtest": "RoofUi.ShippedClosedShedPasses",
+      "criterion": "Abre, calcula e não deixa nada pendente",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-VEN-061-01",
+      "name": "Faixa de cada longarina",
+      "objective": "Faixa de cada longarina",
+      "type": "unitario",
+      "featureId": "VEN-061",
+      "gtest": "Cladding.EachGirtTakesItsStripOfWind",
+      "criterion": "1,54 m por longarina, total igual com e sem elas, e montante da ponta sem vento de lado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-VEN-061-02",
+      "name": "Com beirais",
+      "objective": "Com beirais",
+      "type": "unitario",
+      "featureId": "VEN-061",
+      "gtest": "Cladding.WithEavesTheWallIsStillTheWall",
+      "criterion": "A terça que passa pelo beiral não leva parede a mais",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-VEN-061-03",
+      "name": "Portão fechado",
+      "objective": "Portão fechado",
+      "type": "unitario",
+      "featureId": "VEN-061",
+      "gtest": "Gate.JambsTakeTheClosedGateAndNothingElseIsLost",
+      "criterion": "6 m × 3,20 m nos dois pilares, nada atravessa o vão, a soma fecha e o arquivo guarda o portão",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-LIG-061-01",
+      "name": "Chumbadores à mão",
+      "objective": "Chumbadores à mão",
+      "type": "unitario",
+      "featureId": "LIG-061",
+      "gtest": "GirtJoint.AnchorsAndPlateByHand",
+      "criterion": "Tração e corte com as forças das duas longarinas; medidas que não servem são recusadas",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-LIG-061-02",
+      "name": "Medidas ao acaso",
+      "objective": "Medidas ao acaso",
+      "type": "unitario",
+      "featureId": "LIG-061",
+      "gtest": "GirtJoint.RandomMeasuresNeverBreakTheRules",
+      "criterion": "1500 combinações: conta rápida igual à completa e nunca mais folgada com o dobro do esforço",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-LIG-061-03",
+      "name": "Alinhamento por fora",
+      "objective": "Alinhamento por fora",
+      "type": "unitario",
+      "featureId": "LIG-061",
+      "gtest": "GirtJoint.FacesAreFlushOutside",
+      "criterion": "Pilares de 30 e 40 cm na mesma parede: a folga compensa a diferença",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-VAL-050-01",
+      "name": "Montar um galpão fechado com portão no computador do usuário",
+      "objective": "Montar um galpão fechado com portão no computador do usuário",
+      "type": "unitario",
+      "featureId": "VAL-050",
+      "gtest": null,
+      "criterion": "Cobertura com pilares de concreto de 30 x 40, portão na ponta −Y de 4 x 3,2 m e fechamento: tudo passa, o 3D mostra as longarinas por fora e a prancha de ligações traz o suporte chumbado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-PER-061-01",
+      "name": "Índice contra a conta do zero",
+      "objective": "Índice contra a conta do zero",
+      "type": "unitario",
+      "featureId": "PER-061",
+      "gtest": "ModelIndex.AlwaysMatchesTheSlowCount",
+      "criterion": "400 mudanças ao acaso, com cópias e trocas: nomes e vizinhos sempre iguais aos recontados",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
     }
   ]
 }

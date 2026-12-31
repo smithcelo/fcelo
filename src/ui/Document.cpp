@@ -581,7 +581,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
         return std::string(shape == "i" || shape == "h" ? "w" : shape);
     };
     // Banzo e diagonal de treliça em U não trocam de papel: cada um tem a sua lista.
-    const auto roleOf = [&](const std::vector<int>& member) { return familyOf(member) + (sections::isFolded(familyOf(member)) ? std::to_string(joints::trussRole(out.to, member)) : std::string()); };
+    const auto roleOf = [&](const std::vector<int>& member) { return familyOf(member) + (sections::isFolded(familyOf(member)) ? std::to_string(joints::trussRole(out.to, member)) + (joints::isGirt(out.to, member.front()) ? "g" : "") : std::string()); };
     auto members = wholeMembers(project_.model, bars);
     std::erase_if(members, [&](const auto& member) { return !metal::profileOf(out.to.sections().at(out.to.elements().at(member.front()).section)); });
     if (members.empty()) {
@@ -763,6 +763,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             const auto with = [&](std::size_t i) {
                 auto j = wanted[candidate];
                 j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
+                if (j.kind == model::JointKind::Girt) j.offset = wanted[i].offset;  // a folga alinha a parede
                 return j;
             };
             if (!std::all_of(group.begin(), group.end(), [&](std::size_t i) { return !found[i] || joints::designJoint(m, with(i), jointEnds(), true).ok(); })) continue;
@@ -773,13 +774,14 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
         }
     }
     // Suportes de terça: um só para o mesmo perfil no telhado todo, se algum dos escolhidos servir em todas. Assim as tesouras saem iguais.
-    std::map<int, std::vector<std::size_t>> seats;
+    std::map<std::pair<int, int>, std::vector<std::size_t>> seats;  // tipo e perfil
     for (std::size_t i = 0; i < wanted.size(); ++i)
-        if (wanted[i].kind == model::JointKind::Purlin && found[i]) seats[m.elements().at(wanted[i].bar).section].push_back(i);
-    for (const auto& [section, group] : seats) {
+        if ((wanted[i].kind == model::JointKind::Purlin || wanted[i].kind == model::JointKind::Girt) && found[i]) seats[{static_cast<int>(wanted[i].kind), m.elements().at(wanted[i].bar).section}].push_back(i);
+    for (const auto& [key, group] : seats) {
         const auto moved = [&](const model::Joint& to, std::size_t i) {
             auto j = to;
             j.id = wanted[i].id, j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
+            if (j.kind == model::JointKind::Girt) j.offset = wanted[i].offset;  // a folga alinha a parede
             return j;
         };
         std::vector<std::pair<double, model::Joint>> kinds;
@@ -788,6 +790,12 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
                 const auto d = tryJoint(wanted[i]);
                 kinds.push_back({d.mass + d.bolts, wanted[i]});
             }
+        // E uma com as chapas e a solda mais grossas de todas, para quando nenhuma delas serve sozinha.
+        if (kinds.size() > 1) {
+            auto stout = std::max_element(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; })->second;
+            for (const auto& [mass, kind] : kinds) stout.plate = std::max(stout.plate, kind.plate), stout.webPlate = std::max(stout.webPlate, kind.webPlate), stout.weld = std::max(stout.weld, kind.weld);
+            kinds.push_back({1e30, stout});
+        }
         std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         for (const auto& [mass, kind] : kinds) {
             if (!std::all_of(group.begin(), group.end(), [&](std::size_t i) { return joints::designJoint(m, moved(kind, i), jointEnds(), true).ok(); })) continue;

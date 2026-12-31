@@ -13,7 +13,9 @@
 #include "core/sections/Section.h"
 #include "core/supports/Support.h"
 #include <array>
+#include <atomic>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -76,6 +78,32 @@ struct FloorType {
     std::vector<double> levels;  // cotas, de baixo para cima
     bool sameSteel = true;       // vigas iguais com a mesma armadura, a do pior piso
     bool operator==(const FloorType&) const = default;
+};
+
+class StructuralModel;
+// Nome de cada barra e quem chega a cada nó, já prontos: sem isso, cada pergunta percorre o modelo inteiro. Montado na quarta pergunta
+// depois de uma mudança, porque em quem está montando um modelo as mudanças vêm uma atrás da outra. Não faz parte da igualdade.
+class ModelIndex {
+public:
+    struct Data {
+        std::vector<std::pair<ElementId, std::string>> names;     // na ordem dos ids
+        std::vector<std::pair<NodeId, ElementId>> meetings;       // na ordem dos nós e, em cada um, das barras
+    };
+    ModelIndex() = default;
+    ModelIndex(const ModelIndex& other) : data_(other.data_.load()) {}
+    ModelIndex(ModelIndex&& other) noexcept : data_(other.data_.load()) { other.drop(); }
+    ModelIndex& operator=(const ModelIndex& other) { return data_.store(other.data_.load()), asked_ = 0, *this; }
+    ModelIndex& operator=(ModelIndex&& other) noexcept {
+        if (this != &other) data_.store(other.data_.load()), asked_ = 0, other.drop();
+        return *this;
+    }
+    bool operator==(const ModelIndex&) const { return true; }
+    void drop() { data_.store(nullptr), asked_ = 0; }
+    std::shared_ptr<const Data> of(const StructuralModel& m) const;  // vazio: ainda não vale a pena
+
+private:
+    mutable std::atomic<std::shared_ptr<const Data>> data_{};
+    mutable std::atomic<int> asked_{0};
 };
 
 // Cada operação é atômica: se for recusada, devolve o motivo e nada muda.
@@ -278,6 +306,7 @@ private:
 
     std::map<NodeId, Node> nodes_;
     std::map<ElementId, Element> elements_;
+    ModelIndex index_;  // quem mexe nas pontas das barras, em quais existem ou no lugar dos nós chama index_.drop()
     std::map<int, Material> materials_;
     std::map<int, Section> sections_;
     std::map<NodeId, Support> supports_;

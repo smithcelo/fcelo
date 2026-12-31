@@ -206,7 +206,11 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
         for (const auto& loop : shape.loops)
             for (const Point& p : loop) top = std::max(top, axes.z.z * p.first + axes.y.z * p.second);
         const double drop = concrete::beamDrop(m, id) - (sections::isFolded(m.sections().at(e.section).shape) ? joints::purlinLift(m, id) : 0);
-        a.z -= top + drop, b.z -= top + drop;
+        if (joints::isGirt(m, id)) {
+            // Longarina: por fora da face do pilar, na altura do nó.
+            const double lift = joints::purlinLift(m, id), reach = lift > 0 ? lift - shape.top() : 0;
+            a = a + axes.y * reach, b = b + axes.y * reach;
+        } else a.z -= top + drop, b.z -= top + drop;
     } else {
         a = a + shiftOf(m, id) + joints::landing(m, id, e.start), b = b + shiftOf(m, id) + joints::landing(m, id, e.end);
         if (m.vertical(id)) {
