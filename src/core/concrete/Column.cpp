@@ -1,4 +1,5 @@
 #include "core/concrete/Column.h"
+#include "core/materials/Material.h"
 
 #include "core/concrete/Formulas.h"
 #include "core/concrete/Supports.h"
@@ -405,8 +406,12 @@ void anchorTop(const StructuralModel& m, const Params& p, ColumnDesign& out) {
     const NodeId node = upward(m, last) ? m.elements().at(last).end : m.elements().at(last).start;
     TopAnchor& a = out.top;
     double low = 1e9;  // o topo mais baixo entre as vigas: a dobra fica dentro dele
+    const auto steel = [&](ElementId id) {  // a viga ou a tesoura de aço só pousa no topo: nenhuma barra entra nela
+        const auto found = m.materials().find(m.elements().at(id).material);
+        return found != m.materials().end() && model::looksSteel(found->second);
+    };
     for (ElementId id : m.elementsOf(node))
-        if (m.level(id))
+        if (m.level(id) && !steel(id))
             if (const double depth = beamDepth(m, id); depth > a.depth) a.depth = depth, low = std::max(0.0, beamDrop(m, id));
     if (!(a.depth > 0))
         if (slabs::touchesSlab(m, node))

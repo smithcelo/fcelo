@@ -1,0 +1,115 @@
+// Janela "Montar cobertura com tesouras": campos, prévia, montagem num passo só e o que fica dito.
+#include "ui/Canvas3D.h"
+#include "ui/MainWindow.h"
+#include "ui/Pending.h"
+#include "ui/RoofDialog.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTest>
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+using namespace viga::ui;
+namespace model = viga::model;
+
+namespace {
+void shot(QWidget* widget, const char* name) {
+    QApplication::processEvents();
+    if (const char* folder = std::getenv("VIGA_SHOTS")) widget->grab().save(QString("%1/%2.png").arg(folder, name));
+}
+struct Screen {
+    MainWindow w{"inexistente"};
+    RoofDialog* dialog = nullptr;
+    Screen() {
+        w.confirmDiscard = [] { return true; };
+        w.document()->confirm = [](const QString&) { return true; };
+        w.resize(1366, 768);
+        w.show();
+        EXPECT_TRUE(QTest::qWaitForWindowExposed(&w));
+        w.findChild<QAction*>("actionRoof")->trigger();
+        QTest::qWait(20);
+        dialog = w.findChild<RoofDialog*>();
+    }
+    void type(const char* name, const QString& text) {
+        auto* edit = dialog->findChild<QLineEdit*>(name);
+        ASSERT_TRUE(edit) << name;
+        edit->setText(text);
+        emit edit->textEdited(text);
+    }
+    QString status() const { return dialog->findChild<QLabel*>("roofStatus")->text(); }
+    QPushButton* make() const { return dialog->findChild<QPushButton*>("roofMake"); }
+};
+}
+
+TEST(RoofUi, FieldsGuideAndTellWhatIsWrong) {
+    Screen s;
+    ASSERT_TRUE(s.dialog);
+    EXPECT_TRUE(s.make()->isEnabled());
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofColumnB")->isVisible());
+    shot(s.dialog, "57_montar_cobertura");
+    // As divisões acompanham o vão até o usuário mexer nelas.
+    s.type("roofSpan", "20");
+    EXPECT_EQ(s.dialog->findChild<QSpinBox*>("roofPanels")->value(), viga::building::usualPanels(20));
+    s.dialog->findChild<QSpinBox*>("roofPanels")->setValue(12);
+    s.type("roofSpan", "18");
+    EXPECT_EQ(s.dialog->findChild<QSpinBox*>("roofPanels")->value(), 12);
+    // Medida que não serve: o motivo aparece, e o botão apaga.
+    s.type("roofEnd", "0,1");
+    EXPECT_FALSE(s.make()->isEnabled());
+    EXPECT_TRUE(s.status().contains("altura")) << s.status().toStdString();
+    s.type("roofEnd", "abc");
+    EXPECT_TRUE(s.status().contains("Altura no apoio")) << s.status().toStdString();
+    s.type("roofEnd", "1");
+    EXPECT_TRUE(s.make()->isEnabled()) << s.status().toStdString();
+    s.dialog->findChild<QComboBox*>("roofShape")->setCurrentIndex(2);
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofSlope")->isVisible());
+    s.dialog->findChild<QCheckBox*>("roofWind")->setChecked(false);
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofV0")->isVisible());
+    const auto r = s.dialog->read();
+    ASSERT_TRUE(r);
+    EXPECT_EQ(r->plan.shape, viga::building::TrussRoofPlan::Shape::Flat);
+    EXPECT_NEAR(r->plan.dead, 150, 1e-9);
+    EXPECT_FALSE(r->wind);
+}
+
+TEST(RoofUi, BuildsEverythingInOneUndoStep) {
+    Screen s;
+    ASSERT_TRUE(s.dialog);
+    s.type("roofSpan", "6");
+    s.dialog->findChild<QSpinBox*>("roofBays")->setValue(2);
+    s.dialog->findChild<QComboBox*>("roofUnder")->setCurrentIndex(1);
+    ASSERT_TRUE(s.make()->isEnabled()) << s.status().toStdString();
+    bool created = false;
+    QObject::connect(s.dialog, &RoofDialog::created, [&] { created = true; });
+    s.make()->click();
+    ASSERT_TRUE(created) << s.status().toStdString();
+    const auto& o = *s.dialog->outcome();
+    EXPECT_EQ(o.failing, 0) << s.status().toStdString();
+    EXPECT_TRUE(s.status().contains("Pronta"));
+    EXPECT_TRUE(s.status().contains("Banzos: U dobrado"));
+    EXPECT_TRUE(s.status().contains("fundações"));
+    auto& doc = *s.w.document();
+    EXPECT_TRUE(doc.solved());
+    EXPECT_TRUE(doc.windSettings().shed.on);
+    EXPECT_EQ(doc.columnDesigns().size(), 6u) << "os seis pilares saem armados";
+    for (const auto& d : doc.steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    for (const auto& d : doc.jointDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << d.place;
+    for (const auto& item : pendingItems(doc)) EXPECT_NE(static_cast<int>(item.level), static_cast<int>(Pending::Level::Fails)) << item.piece.toStdString() << ": " << item.problem.toStdString();
+    shot(s.dialog, "57_cobertura_montada");
+    s.dialog->close();
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
+    shot(&s.w, "57_cobertura_na_tela");
+    s.w.findChild<QAction*>("actionUndo")->trigger();
+    EXPECT_TRUE(doc.model().elements().empty()) << "um Ctrl+Z só";
+    EXPECT_TRUE(doc.model().joints().empty());
+}

@@ -61,6 +61,7 @@ private:
     QComboBox *category_, *s3_;
     QComboBox *building_, *openings_, *face_;  // galpão: tipo, aberturas e a face da dominante
     QLineEdit *ratio_, *insideHigh_, *insideLow_;
+    QLineEdit* below_;
     QCheckBox* peaks_;
     QFormLayout* form_;
     std::array<QCheckBox*, 4> directions_{};

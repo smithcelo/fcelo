@@ -38,6 +38,7 @@ struct SpatialSettings {
     double plumb = 0, bow = 0;           // imperfeições, só na P-Delta
     int plumbAxis = 0;                   // 0 = X, 1 = Y
     bool checkStability = true;          // procura flambagem abaixo das cargas atuais
+    double lean = 0;                     // e a do conjunto abaixo deste fator, em Results3d::lean; 0 = não procura
     double gammaF = 1.4;                 // coeficiente das cargas no γz
     bool gammaZ = true;
     // Nós que se movem como um corpo rígido no plano horizontal (lajes).

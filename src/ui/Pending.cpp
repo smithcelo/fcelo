@@ -216,7 +216,10 @@ std::vector<Pending> pendingItems(const Document& document) {
             ready.insert(j.node);
             if (j.kind == model::JointKind::Purlin) loose.insert(j.bar);
         }
-        // Onde a barra segue reta e sem rótula não há ligação; no apoio, a chapa de base fica por calcular.
+        std::set<int> seated;
+        for (const auto& [id, j] : m.joints())
+            if (j.kind == model::JointKind::Seat) seated.insert(j.node);
+        // Onde a barra segue reta e sem rótula não há ligação; no apoio, falta a chapa com chumbadores.
         std::map<int, std::vector<int>> meeting;
         for (int bar : thin) {
             const auto& e = m.elements().at(bar);
@@ -237,7 +240,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         };
         for (int bar : QSet<int>(thin)) {
             const auto& e = m.elements().at(bar);
-            const auto solved = [&](int node) { return !m.supports().count(node) && (ready.count(node) || runs(bar, node)); };
+            const auto solved = [&](int node) { return (!m.supports().count(node) || seated.count(node)) && (ready.count(node) || runs(bar, node)); };
             if (solved(e.start) && solved(e.end)) thin.remove(bar);
         }
     }
@@ -249,7 +252,7 @@ std::vector<Pending> pendingItems(const Document& document) {
             "Apague-as em Ligações metálicas e clique em Criar as que faltam.", Target::Joints, folded);
     if (!thin.isEmpty())
         add(Level::Attention, barNames(thin), QString("Chapa dobrada (%1): a ligação das pontas não é calculada pelo programa.").arg(thin.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(thin.size())),
-            "O programa calcula o suporte de terça, a chapa gusset e o nó de treliça soldado. As outras, como o apoio na base, calcule à parte.", Target::Bars, thin);
+            "O programa calcula o suporte de terça, a chapa gusset, o nó de treliça soldado e o apoio de tesoura. As outras, calcule à parte.", Target::Bars, thin);
     for (const auto& d : document.jointDesigns())
         if (folded.contains(d.id)) continue;
         else for (const auto* list : {&d.errors, &d.failures})

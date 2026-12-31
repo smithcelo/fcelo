@@ -773,6 +773,10 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
     auto next = m;
     int made = 0;
     for (const auto& j : wanted) made += !next.putJoint(j);
+    // Com os nós soldados no lugar, o chumbador de dentro do banzo pode bater numa diagonal: escolhe o apoio de novo.
+    for (const auto& [id, j] : std::map<int, model::Joint>(next.joints()))
+        if (j.kind == model::JointKind::Seat && !m.joints().count(id) && !joints::designJoint(next, j, jointEnds(), true).ok())
+            if (auto again = j; joints::suggestJoint(next, again, jointEnds())) next.putJoint(again);
     return commit(next, tr("Criar ligações")) ? made : 0;
 }
 
@@ -2256,6 +2260,12 @@ void Document::adopt(const persistence::Project& project) {
 bool Document::applyStudy(const model::StructuralModel& from, const model::StructuralModel& to) {
     if (!(from == project_.model)) return refuse("O projeto mudou depois do estudo: rode o estudo de novo.");
     return commit(to, tr("Aplicar otimização do prédio"), true) && analyze();
+}
+
+bool Document::adoptRoof(const persistence::Project& made) {
+    if (made.wind != project_.wind) project_.wind = made.wind, settingsModified_ = true;
+    if (!(made.analysis == project_.analysis)) setAnalysisOptions(made.analysis);
+    return commit(made.model, tr("Montar cobertura"), true) && analyze();
 }
 
 bool Document::commit(const model::StructuralModel& given, const QString& text, bool solution) {

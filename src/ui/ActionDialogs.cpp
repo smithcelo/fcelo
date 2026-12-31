@@ -361,6 +361,8 @@ WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), d
     ratio_->setToolTip(tr("6 ou mais dá a maior pressão interna. O caso com o portão fechado também entra."));
     insideHigh_ = field("windInsideHigh", tr("cpi maior"), plain(w.shed.given[0]), {});
     insideLow_ = field("windInsideLow", tr("cpi menor"), plain(w.shed.given[1]), {});
+    below_ = field("windBelow", tr("Parede abaixo do desenho (m)"), plain(w.shed.below), {});
+    below_->setToolTip(tr("Se os pilares não foram desenhados: do chão até o ponto mais baixo do modelo. Conta na altura do galpão, e essa parte da parede não descarrega aqui."));
     peaks_ = new QCheckBox(tr("terças das bordas com a sucção de pico"));
     peaks_->setObjectName("windPeaks");
     peaks_->setChecked(w.shed.peaks);
@@ -450,6 +452,12 @@ std::optional<actions::WindSettings> WindDialog::read(QString* problem) const {
         }
         out.shed.given = {*high, *low};
     }
+    const auto below = parse(below_);
+    if (!below || !(*below >= 0)) {
+        if (problem) *problem = tr("Valor inválido em \"%1\".").arg(tr("Parede abaixo do desenho"));
+        return std::nullopt;
+    }
+    out.shed.below = *below;
     return out;
 }
 
@@ -459,7 +467,7 @@ void WindDialog::refresh() {
     const bool shed = building_->currentIndex() == 1, flat = !document_->model().spatial() && document_->model().planar();
     const auto openings = static_cast<Openings>(openings_->currentIndex());
     form_->setRowVisible(dragX_, !shed), form_->setRowVisible(dragY_, !shed && !flat);
-    form_->setRowVisible(openings_, shed), form_->setRowVisible(peaks_, shed && !flat);
+    form_->setRowVisible(openings_, shed), form_->setRowVisible(peaks_, shed && !flat), form_->setRowVisible(below_, shed && !flat);
     form_->setRowVisible(face_, shed && openings == Openings::Dominant), form_->setRowVisible(ratio_, shed && openings == Openings::Dominant);
     form_->setRowVisible(insideHigh_, shed && openings == Openings::Given), form_->setRowVisible(insideLow_, shed && openings == Openings::Given);
     for (int i = 0; i < 4; ++i) directions_[static_cast<std::size_t>(i)]->setVisible(i < 2 || !flat || (shed && i == 2));

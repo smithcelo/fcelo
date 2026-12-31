@@ -31,6 +31,7 @@
 #include "ui/PropertiesPanel.h"
 #include "ui/Report.h"
 #include "ui/ResultsText.h"
+#include "ui/RoofDialog.h"
 #include "ui/SlabDialog.h"
 #include "ui/StairDialog.h"
 #include "ui/JointDialog.h"
@@ -636,6 +637,15 @@ void MainWindow::buildActions() {
     analyzeMenu->addAction(stairs);
     analyzeMenu->addAction(action(tr("Barras de aço (NBR 8800)..."), "actionSteel", {QKeySequence(Qt::CTRL | Qt::Key_B)}, [this] { openSteel(); }));
     analyzeMenu->addAction(action(tr("Ligações metálicas (NBR 8800)..."), "actionJointsSteel", {QKeySequence(Qt::CTRL | Qt::Key_L)}, [this] { openSteelJoints(); }));
+    analyzeMenu->addAction(action(tr("Montar cobertura com tesouras..."), "actionRoof", {}, [this] {
+        auto* dialog = new RoofDialog(document_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &RoofDialog::created, this, [this] {
+            setSpatialView(true);
+            view3d_->canvas()->reset();
+        });
+        dialog->open();
+    }));
     analyzeMenu->addAction(action(tr("Muros de arrimo, reservatórios e consolos..."), "actionWorks", {QKeySequence(Qt::CTRL | Qt::Key_U)}, [this] { openWorks(); }));
     analyzeMenu->addAction(action(tr("Pilares do térreo ao topo..."), "actionColumnLines", {}, [this] { showColumnLines(); }));
     analyzeMenu->addAction(action(tr("Pavimento-tipo..."), "actionFloorType", {}, [this] { showFloorTypes(); }));
@@ -812,7 +822,7 @@ void MainWindow::buildActions() {
         {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
-        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionSteel", tr("Barras de aço")}, {"actionJointsSteel", tr("Ligações de aço")}, {"actionUnderlay", tr("Planta")},
+        {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionRoof", tr("Cobertura")}, {"actionSteel", tr("Barras de aço")}, {"actionJointsSteel", tr("Ligações de aço")}, {"actionUnderlay", tr("Planta")},
         {"actionColumnLines", tr("Pilares")}, {"actionFloorType", tr("Pavimento-tipo")},
         {"actionConsiderations", tr("Considerações")}, {"actionVibration", tr("Frequências")},
         {"actionJoints", tr("Ligações")}, {"actionReduceTorsion", tr("Torção")},
@@ -870,7 +880,7 @@ void MainWindow::buildActions() {
     };
     fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
                         "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
-                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs", "actionWorks",
+                        "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs", "actionWorks", "actionRoof",
                         "actionColumnLines", "actionFloorType", "actionUnderlay"});
     fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
     fill(Stage::Calculate, {"actionConsiderations", "actionAnalyze"});

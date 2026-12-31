@@ -1,6 +1,6 @@
 {
   "format": "analise-de-vigas",
-  "detailingRules": 40,
+  "detailingRules": 53,
   "formatVersion": "22.0",
   "settings": {
     "snapEnabled": true,
@@ -165,23 +165,6 @@
         0.012
       ],
       "dimensionUnit": "mm"
-    },
-    {
-      "id": 5,
-      "name": "W 310 x 44,5",
-      "area": 0.005722200734641021,
-      "inertia": 9.996451852317052e-05,
-      "areaUnit": "cm2",
-      "inertiaUnit": "cm4",
-      "shape": "w",
-      "dimensions": [
-        0.313,
-        0.166,
-        0.0066,
-        0.0112,
-        0.01
-      ],
-      "dimensionUnit": "mm"
     }
   ],
   "nodes": [
@@ -267,7 +250,7 @@
         2
       ],
       "material": 1,
-      "section": 5,
+      "section": 1,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -281,7 +264,7 @@
         4
       ],
       "material": 1,
-      "section": 5,
+      "section": 1,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -295,7 +278,7 @@
         6
       ],
       "material": 1,
-      "section": 5,
+      "section": 1,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -309,7 +292,7 @@
         8
       ],
       "material": 1,
-      "section": 5,
+      "section": 1,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -600,17 +583,18 @@
         "middle": 0,
         "webRows": 3,
         "pitch": 0.07,
-        "gauge": 0.1,
+        "gauge": 0.155,
         "offset": 0.035,
         "edge": 0.035,
         "steel": 0,
-        "plate": 0.0315,
+        "plate": 0.05,
         "leg": 0.0762,
-        "width": 0.21,
-        "height": 0.46,
+        "width": 0.5,
+        "height": 0.59,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -623,10 +607,10 @@
         "fck": 25000000.0,
         "blockX": 0.6,
         "blockY": 0.6,
-        "blockSteel": true,
+        "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -643,17 +627,18 @@
         "middle": 0,
         "webRows": 3,
         "pitch": 0.07,
-        "gauge": 0.1,
+        "gauge": 0.155,
         "offset": 0.035,
         "edge": 0.035,
         "steel": 0,
-        "plate": 0.0315,
+        "plate": 0.05,
         "leg": 0.0762,
-        "width": 0.21,
-        "height": 0.46,
+        "width": 0.5,
+        "height": 0.59,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -666,10 +651,10 @@
         "fck": 25000000.0,
         "blockX": 0.6,
         "blockY": 0.6,
-        "blockSteel": true,
+        "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -686,17 +671,18 @@
         "middle": 0,
         "webRows": 3,
         "pitch": 0.07,
-        "gauge": 0.1,
+        "gauge": 0.155,
         "offset": 0.035,
         "edge": 0.035,
         "steel": 0,
-        "plate": 0.0315,
+        "plate": 0.05,
         "leg": 0.0762,
-        "width": 0.21,
-        "height": 0.46,
+        "width": 0.5,
+        "height": 0.59,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -709,10 +695,10 @@
         "fck": 25000000.0,
         "blockX": 0.6,
         "blockY": 0.6,
-        "blockSteel": true,
+        "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -729,17 +715,18 @@
         "middle": 0,
         "webRows": 3,
         "pitch": 0.07,
-        "gauge": 0.1,
+        "gauge": 0.155,
         "offset": 0.035,
         "edge": 0.035,
         "steel": 0,
-        "plate": 0.0315,
+        "plate": 0.05,
         "leg": 0.0762,
-        "width": 0.21,
-        "height": 0.46,
+        "width": 0.5,
+        "height": 0.59,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -752,10 +739,10 @@
         "fck": 25000000.0,
         "blockX": 0.6,
         "blockY": 0.6,
-        "blockSteel": true,
+        "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -765,27 +752,28 @@
       "bar": 5,
       "data": {
         "grade": 0,
-        "size": 1,
+        "size": 3,
         "rows": 3,
         "columns": 1,
         "extended": true,
         "middle": 0,
         "webRows": 3,
-        "pitch": 0.05,
+        "pitch": 0.07,
         "gauge": 0.085,
-        "offset": 0.03,
-        "edge": 0.025,
+        "offset": 0.035,
+        "edge": 0.035,
         "steel": 0,
-        "plate": 0.016,
+        "plate": 0.0125,
         "leg": 0.0762,
         "width": 0.0,
         "height": 0.0,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.01,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
-        "stiffener": 0.0063,
+        "stiffener": 0.0,
         "doubler": 0.0,
         "outside": true,
         "anchors": 4,
@@ -798,7 +786,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -808,27 +796,28 @@
       "bar": 7,
       "data": {
         "grade": 0,
-        "size": 1,
+        "size": 3,
         "rows": 3,
         "columns": 1,
         "extended": true,
         "middle": 0,
         "webRows": 3,
-        "pitch": 0.05,
+        "pitch": 0.07,
         "gauge": 0.085,
-        "offset": 0.03,
-        "edge": 0.025,
+        "offset": 0.035,
+        "edge": 0.035,
         "steel": 0,
-        "plate": 0.016,
+        "plate": 0.0125,
         "leg": 0.0762,
         "width": 0.0,
         "height": 0.0,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.01,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
-        "stiffener": 0.0063,
+        "stiffener": 0.0,
         "doubler": 0.0,
         "outside": true,
         "anchors": 4,
@@ -841,7 +830,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -851,27 +840,28 @@
       "bar": 8,
       "data": {
         "grade": 0,
-        "size": 1,
+        "size": 3,
         "rows": 3,
         "columns": 1,
         "extended": true,
         "middle": 0,
         "webRows": 3,
-        "pitch": 0.05,
+        "pitch": 0.07,
         "gauge": 0.085,
-        "offset": 0.03,
-        "edge": 0.025,
+        "offset": 0.035,
+        "edge": 0.035,
         "steel": 0,
-        "plate": 0.016,
+        "plate": 0.0125,
         "leg": 0.0762,
         "width": 0.0,
         "height": 0.0,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.01,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
-        "stiffener": 0.0063,
+        "stiffener": 0.0,
         "doubler": 0.0,
         "outside": true,
         "anchors": 4,
@@ -884,7 +874,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -894,27 +884,28 @@
       "bar": 10,
       "data": {
         "grade": 0,
-        "size": 1,
+        "size": 3,
         "rows": 3,
         "columns": 1,
         "extended": true,
         "middle": 0,
         "webRows": 3,
-        "pitch": 0.05,
+        "pitch": 0.07,
         "gauge": 0.085,
-        "offset": 0.03,
-        "edge": 0.025,
+        "offset": 0.035,
+        "edge": 0.035,
         "steel": 0,
-        "plate": 0.016,
+        "plate": 0.0125,
         "leg": 0.0762,
         "width": 0.0,
         "height": 0.0,
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.01,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
-        "stiffener": 0.0063,
+        "stiffener": 0.0,
         "doubler": 0.0,
         "outside": true,
         "anchors": 4,
@@ -927,7 +918,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -955,6 +946,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.004,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -970,7 +962,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -998,6 +990,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.004,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1013,7 +1006,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1041,6 +1034,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1056,7 +1050,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1084,6 +1078,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1099,7 +1094,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1127,6 +1122,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1142,7 +1138,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1170,6 +1166,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.005,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1185,7 +1182,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1213,6 +1210,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.004,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1228,7 +1226,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     },
     {
@@ -1256,6 +1254,7 @@
         "webPlate": 0.0063,
         "electrode": 1,
         "weld": 0.004,
+        "minimum": true,
         "webWeld": 0.005,
         "groove": false,
         "stiffener": 0.0,
@@ -1271,7 +1270,7 @@
         "blockSteel": false,
         "lug": 0.0,
         "anchorShear": false,
-        "minimum": true
+        "seat": false
       }
     }
   ]

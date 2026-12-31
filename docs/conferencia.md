@@ -246,6 +246,12 @@ não achei exemplo publicado de nó com todos os dados.
 A leitura nova da distorção muda pouco o que já existia: das 684 resistências à compressão do catálogo (Ue, Ze e U simples, de 0,5 a 5 m), 11 diminuem, no máximo 3,4%, em barras
 curtas de alma alta. A flexão não muda.
 
+## Montador, apoio de tesoura e flambagem do conjunto (0.57.0)
+
+Sem exemplo publicado. Conferidos com soluções fechadas e à mão: pilar em balanço (a flambagem do conjunto dá π²EI/(2L)², até 1%, e a verificação da barra
+passa a usar 2 L); força do vento no oitão e no telhado, igual à pressão vezes a área; chapa, chumbadores e concreto do apoio (`WholeBuckling.*`,
+`TrussRoofWind.*`, `TrussSeat.*`).
+
 ## Já conferidos em versões anteriores
 
 Sapata isolada, de divisa e associada, blocos de 2, 3 e 4 estacas, momentos de pilares de borda e de canto, seção circular, punção, vento, muro de

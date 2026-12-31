@@ -407,3 +407,14 @@ Critérios do programa:
 - Barra presa só pelas mesas: a área das duas mesas ou, com filete ao longo dela, Ct = 1 − 0,36 x/L (de 0,5 a 0,9) da área toda. Vale o maior.
 - Banzo entre as barras: a componente atravessada no corte das duas mesas, e o momento do afastamento somado à normal, até 1.
 - Mão-francesa: a chapa vai na mesa do montante, que fica no plano dela. No desenho, a barra segue reta até a terça levantada pelo suporte.
+
+## Montador de coberturas, apoio de tesoura e flambagem do conjunto (0.57.0)
+
+- Apoio: as mesmas regras da base de pilar (NBR 8800 e, no cone de concreto, ACI 318), com a solda em chapa fina de P1. São critérios do programa: o banzo cobre
+  metade do comprimento da chapa; a chapa em balanço do banzo ao chumbador, numa largura de duas vezes o balanço; o binário da força horizontal até embaixo da
+  chapa vai para os chumbadores; com o arrancamento na armadura do pilar, borda de 40 mm mais meio chumbador, ou 3 diâmetros.
+- Flambagem do conjunto: autovalores da rigidez geométrica com os esforços de cada combinação última, só em estruturas 3D com aço. Abaixo de fator 3, a barra que mais
+  trabalha no modo é verificada com o comprimento equivalente π √(EI/Ncr) nas curvas de resistência da norma. O limite de 3 é critério do programa: acima dele, a
+  resistência quase não muda. A torção dos perfis de chapa dobrada abertos fica fora daqui, porque o pórtico não tem empenamento; ela é da verificação de cada barra.
+- Montador, critérios de projeto: terças a cerca de 1,5 m; mãos-francesas a cada 3 m; contraventos em X nos vãos das pontas e a cada 20 m; cantoneira
+  de pelo menos 44,5 mm, para caber o parafuso; 1,5 nas cargas acidentais em projeto que estava vazio (NBR 8800).

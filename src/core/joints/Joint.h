@@ -6,10 +6,10 @@
 // Ligações de barras de aço. Unidades SI.
 namespace viga::model {
 
-enum class JointKind { Cleats, Tab, EndPlate, Base, Splice, Gusset, Purlin, Truss };
-inline constexpr int kJointKinds = 8;
+enum class JointKind { Cleats, Tab, EndPlate, Base, Splice, Gusset, Purlin, Truss, Seat };
+inline constexpr int kJointKinds = 9;
 
-// Uma ligação num nó. bar: a barra que chega (a viga, o pilar na base, um dos lados da emenda); no nó de treliça, 0.
+// Uma ligação num nó. bar: a barra que chega (a viga, o pilar na base, um dos lados da emenda); no nó de treliça e no apoio de tesoura, 0.
 // Cada tipo usa parte dos campos (core/joints/Fields).
 struct Joint {
     int id = 0;

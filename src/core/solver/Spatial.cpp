@@ -6,6 +6,7 @@
 #include "core/works/Building.h"
 
 #include "core/results/Results.h"
+#include "core/sections/Folded.h"
 #include "core/sections/Shapes.h"
 #include "core/solver/Internal.h"
 #include "core/solver/Joints.h"
@@ -51,6 +52,7 @@ struct Member {
     double mass = 0;    // kg por metro, só o peso das barras
     double strain = 0;  // alongamento livre
     double polar = 0;   // (Iy + Iz) / A, m²
+    bool warps = false; // chapa dobrada aberta: quem a segura contra girar é o empenamento, que esta rigidez não tem
     bool torsional = true;
     std::array<unsigned, 2> release{};
     std::array<double, 2> spring{};
@@ -142,6 +144,7 @@ Stiffnesses buildMembers(const StructuralModel& m, const SpatialSettings& settin
         member.mass = material.unitWeight * section.area / kGravity;
         member.strain = model::looksConcrete(material) ? settings.strain.concrete : settings.strain.other;
         member.polar = (section.inertia + weak) / section.area;
+        member.warps = sections::isFolded(section.shape) && section.shape != "tf";
         member.release = {e.releaseStart, e.releaseEnd};
         member.spring = {e.springStart, e.springEnd};
         for (int side = 0; side < 2; ++side)
@@ -386,7 +389,8 @@ Matrix12 geometric(const Member& e, double n) {
                                         3 * L * c, -L * L * c,    -3 * L * c,  4 * L * L * c};
     bendingBlock(k, values, kPlaneY, 1);
     bendingBlock(k, values, kPlaneZ, -1);
-    if (e.torsion()) pairTerm(k, 3, 9, n * e.polar / L, -n * e.polar / L);
+    // A flambagem por torção dessas barras é da verificação de cada uma (cold::compression), com o empenamento.
+    if (e.torsion() && !e.warps) pairTerm(k, 3, 9, n * e.polar / L, -n * e.polar / L);
     return k;
 }
 
@@ -633,8 +637,12 @@ struct Frame {
         if (out.d && swells) *out.d += tie.swell * floor;
         return out;
     }
-    std::optional<std::vector<detail::Eigenmode>> modes(const Sparse& b, int count) const {
-        auto out = detail::largestModes(tie.reduce(k), tie.reduce(b), free, count);
+    // Fatorada só quando alguém pergunta pelos modos, e uma vez para todas as cargas.
+    mutable std::once_flag asked;
+    mutable std::unique_ptr<const detail::ModeSolver> solver;
+    std::optional<std::vector<detail::Eigenmode>> modes(const Sparse& b, int count, double close = 0) const {
+        std::call_once(asked, [&] { solver = std::make_unique<const detail::ModeSolver>(tie.reduce(k), free); });
+        auto out = solver->largest(tie.reduce(b), count, close);
         if (out)
             for (auto& mode : *out) mode.shape = tie.expand(mode.shape);
         return out;
@@ -939,16 +947,19 @@ struct Buckled {
 };
 
 std::optional<Buckled> buckle(const StructuralModel& m, const Mesh& mesh, const std::map<NodeId, NodeLoad>& nodal,
-                              const SpatialSettings& settings, double scale, int count) {
+                              const SpatialSettings& settings, double scale, int count, const std::shared_ptr<const Frame>& frame = {}, double close = 0) {
     Buckled out;
-    if (!build(m, mesh, nodal, settings, scale, out.system)) return std::nullopt;
+    if (!build(m, mesh, nodal, settings, scale, out.system, frame)) return std::nullopt;
     const auto solution = out.system.solve();
     if (!solution.d || !solution.positive) return std::nullopt;
     out.axial = axialForces(mesh, *solution.d, 1e-9 * scale);
+    // O contravento comprimido só afrouxa: não derruba a estrutura.
+    for (std::size_t i = 0; i < mesh.parts.size(); ++i)
+        if (const auto e = m.elements().find(mesh.parts[i].id); e != m.elements().end() && e->second.steel.tie) out.axial[i] = std::max(out.axial[i], 0.0);
     if (std::none_of(out.axial.begin(), out.axial.end(), [](double n) { return n < 0; })) return out;
     const Sparse g = assemble(mesh, [&](std::size_t n) { return Matrix12(-geometric(mesh.parts[n], out.axial[n])); },
                               false);
-    auto modes = out.system.frame->modes(g, count);
+    auto modes = out.system.frame->modes(g, count, close);
     if (!modes) return std::nullopt;
     out.modes = std::move(*modes);
     return out;
@@ -964,8 +975,9 @@ std::map<ElementId, double> compressionOf(const Mesh& mesh, const std::vector<do
     return out;
 }
 
-std::optional<Stability> overloadOf(const Mesh& mesh, const Buckled& b, double zero) {
-    constexpr double kLimit = 1 + 1e-9;
+// limit: até que fator; share: que parte do trabalho da barra que mais trabalha no modo uma outra precisa ter para entrar.
+std::optional<Stability> overloadOf(const Mesh& mesh, const Buckled& b, double zero, double limit = 1, double share = 0.1) {
+    const double kLimit = limit + 1e-9;
     if (b.modes.empty() || 1 / b.modes.front().mu > kLimit) return std::nullopt;
     auto compression = compressionOf(mesh, b.axial);
     std::map<ElementId, double> flagged;  // barra -> menor fator em que participa
@@ -980,7 +992,7 @@ std::optional<Stability> overloadOf(const Mesh& mesh, const Buckled& b, double z
         double largest = 0;
         for (const auto& [id, w] : work) largest = std::max(largest, w);
         for (const auto& [id, w] : work)
-            if (w > 0.1 * largest && compression[id] > zero) flagged.emplace(id, factor);
+            if (w > share * largest && compression[id] > zero) flagged.emplace(id, factor);
     }
     Stability out{1 / b.modes.front().mu, {}};
     for (const auto& [id, factor] : flagged) out.bars.push_back({id, compression[id], factor * compression[id]});
@@ -1138,6 +1150,15 @@ std::shared_ptr<const Frame> commonFrame(const StructuralModel& m, const Mesh& m
     if (!settings.shared) return {};
     const std::lock_guard hold(settings.shared->lock);
     auto& place = settings.shared->frames[(coupled ? 4 : 0) + (settings.planar ? 2 : 0) + (settings.physicalNonlinearity ? 1 : 0)];
+    if (!place) place = frameOf(m, mesh, settings);
+    return place;
+}
+
+// O mesmo com as barras divididas, para a flambagem.
+std::shared_ptr<const Frame> finerFrame(const StructuralModel& m, const Mesh& mesh, const SpatialSettings& settings) {
+    if (!settings.shared || !(settings.lean > 0) || settings.frames || settings.planar) return {};
+    const std::lock_guard hold(settings.shared->lock);
+    auto& place = settings.shared->frames[16 + (settings.physicalNonlinearity ? 1 : 0)];
     if (!place) place = frameOf(m, mesh, settings);
     return place;
 }
@@ -1377,11 +1398,14 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
     Mesh fine;
     const bool wanted = settings.type != AnalysisType::Linear || settings.checkStability;
     if (wanted) fine = buildMesh(m, p.members, divisions, settings.beds, p.frames);
-    if (settings.checkStability || settings.type == AnalysisType::Buckling || settings.bow != 0) {
+    if (settings.checkStability || settings.type == AnalysisType::Buckling || settings.bow != 0 || settings.lean > 0) {
         if (!wanted) fine = buildMesh(m, p.members, divisions, settings.beds, p.frames);
-        check = buckle(m, fine, p.nodal, settings, scale, 4);
-        if (check) out.overload = overloadOf(fine, *check, zero);
-        else linear.notes.push_back("Não foi possível verificar se as cargas passam da crítica de flambagem.");
+        // Nas combinações basta o fator com 0,3%: o motivo é achar quem está perto.
+        const bool quick = settings.lean > 0 && !settings.checkStability && settings.type != AnalysisType::Buckling && settings.bow == 0;
+        check = buckle(m, fine, p.nodal, settings, scale, quick ? 2 : 4, finerFrame(m, fine, settings), quick ? 0.003 : 0);
+        if (check && (settings.checkStability || settings.type == AnalysisType::Buckling || settings.bow != 0)) out.overload = overloadOf(fine, *check, zero);
+        if (check && settings.lean > 0) linear.lean = overloadOf(fine, *check, zero, settings.lean, 0.5);
+        if (!check) linear.notes.push_back("Não foi possível verificar se as cargas passam da crítica de flambagem.");
     }
 
     Results3d r;
@@ -1469,7 +1493,7 @@ SpatialAnalysis analyzeSpatial(const StructuralModel& m, const SpatialSettings& 
         const Sparse g = assemble(mesh, [&](std::size_t n) { return geometric(mesh.parts[n], used[n]); }, false);
         const Sparse total = system.frame->plain + g;
         complete(r, m, mesh, total, system.f, d, &used, scale);
-        r.gammaZ = linear.gammaZ, r.pulls = linear.pulls;
+        r.gammaZ = linear.gammaZ, r.pulls = linear.pulls, r.lean = linear.lean;
         r.swings = swingsOf(p, mesh, d);
         r.storeys = storeys(m, mesh, d);
         r.firstOrder = Results::FirstOrder{largestMoment(linear.pieces), lateral(p.whole, *solution.d)};

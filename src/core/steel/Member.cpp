@@ -430,6 +430,22 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
             if (joined > both.ratio) both.demand = both.ratio = joined, both.where = where();
         }
     }
+    // Flambagem do conjunto: se a estrutura inteira flamba antes do que os comprimentos supõem, vale a carga crítica dela,
+    // como se a barra tivesse o comprimento solto equivalente.
+    Check whole{"Flambagem do conjunto", 0, 0, Check::Unit::Force, 0, {}, {}, {}};
+    if constexpr (std::is_same_v<R, solver::Results3d>)
+        for (const auto& c : cases) {
+            if (!c.results->lean || rules.tie || c.factor != 1) continue;
+            for (const auto& b : c.results->lean->bars) {
+                if (std::find(line.elements.begin(), line.elements.end(), b.element) == line.elements.end() || b.axial < 0.02 * p.area * steel.fy) continue;
+                const double critical = b.critical / stretch, inertia = p.family == Family::Angle || p.zed ? p.imin : std::min(p.ix, p.iy);
+                const double loose = std::acos(-1.0) * std::sqrt(kModulus * inertia / critical), at = loose < line.length ? loose : line.length;
+                const bool flat = inertia == p.iy || p.family == Family::Angle || p.zed;
+                const auto r = compression(p, steel, flat ? std::min(at, lxAt(0)) : loose, flat ? loose : std::min(at, lyAt(0)), std::min(at, lyAt(0)), p.family == Family::Angle && !rules.centred);
+                take(whole, b.axial, r, [&] { return c.name; });
+                if (whole.demand == b.axial && whole.where == c.name) whole.mode = "fator " + decimal(b.critical / b.axial, 2) + (loose < line.length ? ": como se o comprimento solto fosse " + decimal(loose, 1) + " m" : " da estrutura inteira");
+            }
+        }
     // Só interessa quando há mesmo mais de um esforço.
     const double alone = std::max({pull.ratio, push.ratio, bendX.ratio, bendY.ratio});
     if (both.ratio > alone * 1.001 && both.ratio > 1e-6) both.mode = "normal com flexão";
@@ -437,7 +453,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     const double tau = torque > 0 ? twist.ratio : 0;
     if (!closed && tau <= 0.05) twist.ratio = 0;  // o giro que a laje ou a ligação já segura
     if (cutBent.ratio <= std::max(cutY.ratio, wholeM > 0 ? peak / wholeM : 0) * 1.001) cutBent.ratio = 0;
-    for (auto* check : {&pull, &push, &bendX, &bendY, &cutY, &cutX, &cutBent, &twist, &both})
+    for (auto* check : {&pull, &push, &whole, &bendX, &bendY, &cutY, &cutX, &cutBent, &twist, &both})
         if (check->ratio > 5e-4) out.checks.push_back(std::move(*check));
     if (worstSlender > 0) {
         const double most = rules.tie ? 300 : 200;
@@ -490,6 +506,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         const std::string over = check.name == "Esbeltez L/r" ? decimal(check.demand, 0) + ", acima de " + decimal(check.capacity, 0) : check.name == "Flecha" ? decimal(check.demand * 1000, 1) + " mm, acima de " + decimal(check.capacity * 1000, 1) + " mm" : check.ratio > 100 ? "muito acima do limite" : "usa " + decimal(check.ratio * 100, 0) + "% do que resiste";
         const char* advice = check.name == "Fase de obra, só o aço" ? "Escore a viga até o concreto curar, trave a mesa de cima durante a obra ou use um perfil maior."
                              : check.name == "Laje, corte ao longo da viga" ? "Aumente a espessura da laje ou o fck."
+                             : check.name == "Flambagem do conjunto" ? "Os nós não estão tão travados quanto a conta da barra supõe: ligue-os a um contravento em X (no telhado, em todas as terças) ou aumente o perfil."
                              : check.name == "Tensão em serviço na mesa de baixo" ? "Escore a viga ou use um perfil maior."
                              : check.name == "Flecha" && out.composite ? "Peça contraflecha, escore ou use um perfil mais alto."
                              : check.name == "Flecha" ? "Use um perfil mais alto." : check.name == "Esbeltez L/r" || check.name == "Compressão" ? "Trave a barra em mais pontos ou use um perfil mais largo."

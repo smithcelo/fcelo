@@ -361,11 +361,8 @@ TEST(TrussRoofUi, ShippedRoofPassesAndShowsTheNode) {
     EXPECT_EQ(kinds[model::JointKind::Purlin], 36);
     EXPECT_EQ(kinds[model::JointKind::Gusset], 24);
     for (const auto& d : s.doc().steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
-    // Sobra um aviso só, das pontas nos apoios: a placa de base de chapa dobrada não é calculada.
-    const auto left = pendingItems(s.doc());
-    ASSERT_EQ(left.size(), 1u) << left[1].problem.toStdString();
-    EXPECT_EQ(left.front().level, Pending::Level::Attention);
-    EXPECT_TRUE(left.front().problem.contains("16 barras")) << left.front().problem.toStdString();
+    EXPECT_EQ(kinds[model::JointKind::Seat], 8);
+    EXPECT_TRUE(pendingItems(s.doc()).empty()) << pendingItems(s.doc()).front().problem.toStdString();
     s.w.setSpatialView(true);
     auto* canvas = s.w.findChild<Canvas3D*>();
     canvas->setSolids(Canvas3D::AllSolids);
@@ -391,13 +388,15 @@ TEST(TrussRoofUi, SizingKeepsWhatFitsInsideTheChord) {
             else if (role == 1) chords << id;
     ASSERT_EQ(webs.size(), 68);
     ASSERT_EQ(chords.size(), 64);
+    const auto& chord = s.doc().model().sections().at(s.doc().model().elements().at(*chords.begin()).section).dimensions;
+    const double inside = chord[0] - 2 * chord[2];
     const auto sized = s.doc().sizeSteel(webs, Document::Grouping::Alike);
     ASSERT_TRUE(sized.error.empty()) << sized.error;
     s.doc().restore(sized.to);
     for (int id : webs) {
         const auto& section = s.doc().model().sections().at(s.doc().model().elements().at(id).section);
         EXPECT_EQ(section.shape, "ud");
-        EXPECT_TRUE(section.dimensions[0] < 0.0937 && section.dimensions[0] > 0.0854) << section.name;
+        EXPECT_TRUE(section.dimensions[0] < inside + 0.0012 && section.dimensions[0] > inside - 0.0071) << section.name;
     }
     ASSERT_TRUE(s.doc().analyze());
     for (int id : webs) EXPECT_TRUE(s.doc().steelAt(id)->ok());

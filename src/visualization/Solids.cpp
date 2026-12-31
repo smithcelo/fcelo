@@ -209,6 +209,10 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
         a.z -= top + drop, b.z -= top + drop;
     } else {
         a = a + shiftOf(m, id) + joints::landing(m, id, e.start), b = b + shiftOf(m, id) + joints::landing(m, id, e.end);
+        if (m.vertical(id)) {
+            auto& top = a.z > b.z ? a : b;
+            top.z -= joints::seatDrop(m, a.z > b.z ? e.start : e.end);
+        }
     }
     extrude(out, shape, a, b, axes.y, axes.z);
     return out;

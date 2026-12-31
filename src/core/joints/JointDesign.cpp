@@ -691,6 +691,21 @@ void designEndPlate(const StructuralModel& m, const Joint& j, const Ends& ends, 
     }
 }
 
+// Cone de concreto de uma fileira tracionada ou das duas (ACI 318), com as bordas do bloco. across: chumbadores na
+// fileira, espalhados em spread; arm: da fileira ao centro.
+double coneOf(const Joint& j, double spread, int across, double arm, bool both) {
+    const double side = std::max(j.blockX / 2 - spread / 2, 0.0), front = std::max(j.blockY / 2 - arm, 0.0), back = both ? front : j.blockY / 2 + arm;
+    double h = j.embedment;
+    // Com três ou mais bordas perto, o cone não cresce mais com a profundidade: vale a que alcança a mais longe.
+    if (2 * (side < 1.5 * h) + (front < 1.5 * h) + (back < 1.5 * h) >= 3) h = std::min(h, std::max({side, front, back < 1.5 * h ? back : 0.0, spread / 2}) / 1.5);
+    const double r = 1.5 * h;
+    const double wide = 2 * std::min(r, side) + std::min(spread, (across - 1) * 2 * r);
+    const double deep = both ? 2 * std::min(r, front) + std::min(2 * arm, 2 * r) : std::min(r, front) + std::min(r, j.blockY / 2 + arm);
+    const double single = h * 1000 < 280 ? 10 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 1.5) : 3.9 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 5.0 / 3);
+    const double near = std::min({side, front, r});
+    return wide * deep / (9 * h * h) * (0.7 + 0.3 * near / r) * single / kConcrete;
+}
+
 // ------------------------------------------------------------------ base de pilar
 void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     Bar bar;
@@ -725,19 +740,7 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
 
     const double m1 = (length - 0.95 * p.d) / 2, n1 = (width - (p.family == Family::Box ? 0.95 : 0.80) * p.bf) / 2, inner = std::sqrt(p.d * p.bf) / 4;
     const double fw = electrode(j.electrode);
-    // Cone de concreto de uma fileira tracionada (ACI 318), com as bordas do bloco.
-    const auto cone = [&](bool both) {
-        const double side = std::max(j.blockX / 2 - spread / 2, 0.0), front = std::max(j.blockY / 2 - arm, 0.0), back = both ? front : j.blockY / 2 + arm;
-        double h = j.embedment;
-        // Com três ou mais bordas perto, o cone não cresce mais com a profundidade: vale a que alcança a mais longe.
-        if (2 * (side < 1.5 * h) + (front < 1.5 * h) + (back < 1.5 * h) >= 3) h = std::min(h, std::max({side, front, back < 1.5 * h ? back : 0.0, spread / 2}) / 1.5);
-        const double r = 1.5 * h;
-        const double wide = 2 * std::min(r, side) + std::min(spread, (across - 1) * 2 * r);
-        const double deep = both ? 2 * std::min(r, front) + std::min(2 * arm, 2 * r) : std::min(r, front) + std::min(r, j.blockY / 2 + arm);
-        const double single = h * 1000 < 280 ? 10 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 1.5) : 3.9 * std::sqrt(j.fck / 1e6) * std::pow(h * 1000, 5.0 / 3);
-        const double near = std::min({side, front, r});
-        return wide * deep / (9 * h * h) * (0.7 + 0.3 * near / r) * single / kConcrete;
-    };
+    const auto cone = [&](bool both) { return coneOf(j, spread, across, arm, both); };
     double weak = 0, tensionMost = 0, slip = 0;
     for (const auto& e : ends.at(bar.id, j.node)) {
         const auto& where = e.name;
@@ -1462,20 +1465,21 @@ TrussNode trussNode(const StructuralModel& m, int node) {
     TrussNode out;
     std::vector<Bar> all;
     for (int id : steelAt(m, node))
-        if (Bar b; anyBar(m, id, node, b) && openU(b.p)) all.push_back(b);
+        if (Bar b; anyBar(m, id, node, b) && openU(b.p) && !(b.p.lip > 0)) all.push_back(b);  // com enrijecedor na borda, nada entra no U
     // O banzo: o U mais alto que tem outra barra no plano das mesas dele.
     const auto inPlane = [](const Bar& chord, const Bar& b) { return std::abs(dot(b.out, chord.axes.y)) < 0.02; };
     int best = -1;
     double most = 0;
     for (std::size_t i = 0; i < all.size(); ++i) {
         int inside = 0, beyond = 0;
+        bool fits = false;  // há alguma com a altura atravessada, como a de uma diagonal; a terça deitada por cima não conta
         for (const auto& b : all) {
             if (b.id == all[i].id || !inPlane(all[i], b)) continue;
             if (dot(b.out, all[i].out) < -0.999) ++beyond;
-            else inside += b.p.d < all[i].p.d - 1e-6;
+            else if (b.p.d < all[i].p.d - 1e-6) ++inside, fits = fits || std::abs(dot(b.axes.y, all[i].axes.y)) > 0.98;
         }
         if (!inside) continue;
-        if (const double rank = all[i].p.d + (beyond ? 1e-3 : 0); rank > most) most = rank, best = static_cast<int>(i);
+        if (const double rank = all[i].p.d + (beyond ? 1e-3 : 0) + (fits ? 10 : 0); rank > most) most = rank, best = static_cast<int>(i);
     }
     if (best < 0) return out.error = "Não há banzo em U com diagonais mais estreitas, no plano das mesas dele, neste nó.", out;
     out.chord = all[static_cast<std::size_t>(best)];
@@ -1675,10 +1679,193 @@ void designTruss(const StructuralModel& m, const Joint& j, const Ends& ends, Joi
     cutView.sizes.push_back({{-chord.p.d / 2, -centre - 0.02}, {chord.p.d / 2, -centre - 0.02}, millimetres(chord.p.d), -1});
     out.views.push_back(cutView);
 }
+
+// ------------------------------------------------------------------ apoio de tesoura
+
+// O pilar de concreto que acaba embaixo do nó; 0 se não há.
+int columnUnder(const StructuralModel& m, int node) {
+    for (int id : m.elementsOf(node)) {
+        const auto& e = m.elements().at(id);
+        const auto section = m.sections().find(e.section);
+        if (section == m.sections().end() || metal::isSteel(m, id) || !m.vertical(id)) continue;
+        if (m.point3d(e.start == node ? e.end : e.start).z < m.point3d(node).z) return id;
+    }
+    return 0;
+}
+
+// Chapa sob a ponta do banzo de baixo, soldada nele e chumbada no pilar de concreto. x ao longo do banzo, y atravessado.
+void designSeat(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
+    const auto node = trussNode(m, j.node);
+    if (!node.error.empty()) return out.errors.push_back("O apoio de tesoura vai na ponta de um banzo em U com barras dentro dele. " + node.error), void();
+    const Bar& chord = node.chord;
+    const int column = columnUnder(m, j.node);
+    if (!m.supports().count(j.node) && !column) return out.errors.push_back("Não há apoio nem pilar de concreto embaixo deste nó."), void();
+    if (chord.axes.z.z < 0.7) return out.errors.push_back("O banzo precisa estar deitado, com a abertura para cima: a alma dele é que assenta na chapa."), void();
+    out.place = chord.name + (column ? " em " + m.elementName(column) : " no apoio");
+    const auto& p = chord.p;
+    const auto plate = plateSteels()[static_cast<std::size_t>(j.steel)];
+    const auto steel = anchorSteels()[static_cast<std::size_t>(j.anchorSteel)];
+    const auto& size = anchorSizes()[static_cast<std::size_t>(j.anchorSize)];
+    const double d = size.diameter, centre = chordCentre(p);
+    if (j.outside ? j.anchors != 2 && j.anchors != 4 : j.anchors != 2) return out.errors.push_back(j.outside ? "Use 2 ou 4 chumbadores." : "Em linha com o banzo cabem 2 chumbadores."), void();
+    // De cada lado do banzo, ou em linha com ele: um atrás da ponta e outro dentro do U.
+    std::vector<Spot> spots;
+    const double aside = j.outside ? p.d / 2 + j.offset : 0, along = j.outside && j.anchors == 2 ? 0 : j.gauge / 2;
+    if (!j.outside) spots = {{-along, 0}, {along, 0}};
+    else
+        for (double x : along > 0 ? std::vector<double>{-along, along} : std::vector<double>{0})
+            for (double y : {-aside, aside}) spots.push_back({x, y});
+    const double width = j.width > 0 ? j.width : std::ceil(std::max(p.d + 0.040, 2 * aside + (j.outside ? 2 * j.edge : 0)) * 200) / 200;
+    const double length = j.height > 0 ? j.height : std::ceil(std::max(0.150, 2 * along + 2 * j.edge) * 200) / 200;
+    const double limit = concreteLimit(j.fck, 1, std::min(j.blockX / width, j.blockY / length));
+    const double pull = std::min(tensionYield(area(d), steel.fy), 0.75 * area(d) * steel.fu / kGammaRupture), shear = 0.8 * 0.4 * area(d) * steel.fu / kGammaRupture;
+    if (j.blockX < width || j.blockY < length) out.failures.push_back("O topo do pilar (" + mm(j.blockX) + " × " + mm(j.blockY) + ") é menor que a chapa (" + mm(width) + " × " + mm(length) + ").");
+    sheet.size("Largura da chapa, atravessada ao banzo", width, p.d + 2 * j.weld, true), sheet.size("Comprimento da chapa, ao longo do banzo", length, 0.100, true);
+    sheet.size("Distância do chumbador à borda da chapa", std::min(width / 2 - aside, length / 2 - along), 1.25 * d, true);
+    if (along > 0) sheet.size("Distância entre chumbadores", 2 * along, 4 * d, true);
+    if (j.outside) sheet.size("Distância do chumbador à mesa do banzo", j.offset, d + 0.010, true);
+    sheet.size("Comprimento embutido do chumbador", j.embedment, (steel.fy < 300e6 ? 12 : 17) * d, true);
+    // Com o arrancamento na armadura do pilar, a borda só precisa do cobrimento (ACI 318: sem torque, vale o do pilar).
+    sheet.size("Do chumbador à borda do pilar", std::min(j.blockX / 2 - aside, j.blockY / 2 - along), j.blockSteel ? std::max(0.040 + d / 2, 3 * d) : std::max(5 * d, 0.100), true);
+    // O chumbador de dentro do U precisa caber entre as barras que entram nele, com a porca e a chave.
+    if (!j.outside) {
+        double gap = 0.010;
+        for (const auto& [id, other] : m.joints())
+            if (other.kind == JointKind::Truss && other.node == j.node) gap = other.offset;
+        std::vector<InChord> placed;
+        for (const auto& b : node.braces)
+            if (dot(b.out, chord.axes.z) >= 0.17) placed.push_back(inChord(chord, b));
+        spread(placed, gap);
+        const double inward = dot(chord.out, chord.axes.x) > 0 ? 1 : -1, wrench = 0.9 * d + 0.008, depth = p.bf - p.tw;
+        for (const auto& q : placed) {
+            // Do fundo do U à borda dele, a barra ocupa este trecho.
+            const double top = q.middle(), low = top - depth * q.c / q.s, from = std::min(top, low) - q.line / 2, to = std::max(top, low) + q.line / 2;
+            if (inward * along > from - wrench && inward * along < to + wrench)
+                out.failures.push_back("O chumbador de dentro do banzo bate em " + q.bar->name + ": aumente a distância entre os dois ou ponha-os dos dois lados do banzo.");
+        }
+    }
+    welds(sheet, "do banzo na chapa", j.weld, std::min(p.tw, j.plate), 1);
+    sheet.size("Solda do banzo, perna", j.weld, std::max(p.tw, 0.003), false);
+
+    const double fw = electrode(j.electrode), bearing = std::min(length, p.bf * 2 + length / 2);
+    const double line = thinFillet(std::min(p.tw, j.plate), length / 2, chord.fu, j.weld, fw);  // de um lado; o banzo cobre metade da chapa
+    const double overhang = std::max((width - 0.95 * p.d) / 2, 0.0), lever = j.outside ? j.offset : along, band = std::min(j.outside ? length : width, 2 * lever * (j.outside && j.anchors == 4 ? 2 : 1));
+    const int count = static_cast<int>(spots.size());
+    double lifted = 0, pressed = 0, pushed = 0, tensionMost = 0;
+    // Tudo o que chega ao nó, menos o pilar.
+    std::vector<std::pair<Bar, const std::vector<End>*>> arriving;
+    std::size_t cases = 0;
+    for (int id : m.elementsOf(j.node)) {
+        if (id == column) continue;
+        Bar b;
+        if (!anyBar(m, id, j.node, b)) {
+            out.failures.push_back(m.elementName(id) + " também chega aqui e não é uma barra de aço que o programa saiba medir.");
+            continue;
+        }
+        out.bars.push_back(id);
+        arriving.push_back({b, &ends.at(id, j.node)}), cases = std::max(cases, arriving.back().second->size());
+    }
+    for (std::size_t i = 0; i < cases; ++i) {
+        Point3 total{};
+        std::string where;
+        for (const auto& [b, list] : arriving) {
+            if (i >= list->size()) continue;
+            const auto& e = (*list)[i];
+            const double sign = m.elements().at(b.id).start == j.node ? 1 : -1;
+            total = plus(total, times(plus(times(b.axes.x, e.n), plus(times(b.axes.y, -e.vy), times(b.axes.z, -e.vz))), sign));
+            where = e.name;
+        }
+        const double down = -total.z, sideways = std::hypot(total.x, total.y), up = std::max(-down, 0.0);
+        lifted = std::max(lifted, up), pressed = std::max(pressed, down), pushed = std::max(pushed, sideways);
+        // A força horizontal passa no eixo do banzo: o binário até a chapa vai para os chumbadores ou para o concreto.
+        const double tip = sideways * (centre + j.plate);
+        if (down > 0) {
+            const double share = std::max(1 - 2 * tip / std::max(down, 1.0) / length, 0.25);  // área comprimida, com a força fora do centro
+            sheet.check("Concreto sob a chapa", down, limit * width * length * share, where);
+            const double pressure = down / (width * length * share);
+            sheet.check("Chapa, espessura pela compressão", std::sqrt(4 * pressure * overhang * overhang / 2 * kGammaYield / plate.fy), j.plate, where, Check::Unit::Length);
+            sheet.check("Mesas do banzo, compressão no apoio", down, 2 * p.tf * bearing * chord.fy / 1.20, where);
+        }
+        const double each = up / count + (tip > 0 && down < 2 * tip / length ? tip / std::max(length - j.edge, 0.05) / std::max(count / 2, 1) : 0);
+        tensionMost = std::max(tensionMost, each);
+        if (each > 0) {
+            sheet.check("Chumbadores, tração", each, pull, where);
+            sheet.check("Chapa, espessura pela tração dos chumbadores", std::sqrt(4 * each * (j.outside && j.anchors == 4 ? 2 : 1) * lever * kGammaYield / (plate.fy * band)), j.plate, where, Check::Unit::Length);
+            sheet.check("Chumbadores, placa da ponta no concreto", each, 8 * (9 * d * d - area(d)) * j.fck / kConcrete, where);
+            if (!j.blockSteel) sheet.check("Concreto do pilar, arrancamento do cone", each * count, coneOf(j, 2 * aside, j.outside ? 2 : 1, along, true), where);
+        }
+        sheet.check("Solda do banzo na chapa", std::hypot(up, sideways), 2 * line, where);
+        if (j.anchorShear) {
+            const double one = sideways / count;
+            sheet.check("Chumbadores, corte", one, shear, where);
+            sheet.check("Chumbadores, corte com tração", std::pow(one / shear, 2) + std::pow(each / pull, 2), 1, where, Check::Unit::Plain);
+        } else sheet.check("Atrito sob a chapa contra o deslizamento", sideways, kFriction * std::max(down, 0.0), where);
+    }
+    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na chapa, com furo justo, e estribos no topo do pilar. A ruptura da borda do concreto não é verificada.");
+    if (j.blockSteel && tensionMost > 0) out.notes.push_back("A armadura do pilar leva o arrancamento: pelo menos " + decimal(tensionMost * count / (500e6 / 1.15) * 1e4, 2) + " cm² de CA-50 vertical ao lado dos chumbadores, ancorada além do cone. As barras longitudinais do pilar já servem, se chegarem ao topo.");
+    if (!j.outside) out.notes.push_back("Um chumbador atrás da ponta do banzo e outro dentro do U, com a porca apertando a alma dele na chapa.");
+    if (m.supports().count(j.node) && (!m.supports().at(j.node).ux || !m.supports().at(j.node).ud)) out.notes.push_back("Este apoio desliza numa direção: use furos alongados nela e porca sem aperto total.");
+    out.notes.push_back("Chapa com " + mm(kGrout) + " de argamassa embaixo e fck de " + decimal(j.fck / 1e6, 0) + " MPa no pilar. O banzo cobre metade do comprimento da chapa, e só essa parte da solda conta.");
+
+    const double rod = std::ceil((j.embedment + kGrout + j.plate + 2.5 * d) * 200 - 1e-6) / 200;
+    out.bolts = count;
+    out.parts.push_back({Part::Kind::Anchor, "Chumbador " + size.name + " × " + mm(rod), steel.name, double(count), count * (7850 * area(d) * rod + 7850 * (3 * d * 3 * d * 0.0125 + 3 * 1.2 * area(d) * d)), 1});
+    out.parts.push_back({Part::Kind::Plate, plateName(width, length, j.plate), plate.name, 1, plateMass(width, length, j.plate), 2});
+    out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", length, 7850 * length * j.weld * j.weld / 2, 3});
+    sheet.fact("Maior força para baixo", kn(pressed)), sheet.fact("Maior arrancamento", kn(lifted)), sheet.fact("Maior força horizontal", kn(pushed));
+    sheet.fact("Chapa", mm(width) + " × " + mm(length) + " × " + mm(j.plate));
+    if (out.quick) return;
+
+    using Ink = View::Ink;
+    const double inward = dot(chord.out, chord.axes.x) > 0 ? 1 : -1;
+    View top{"CHAPA, VISTA DE CIMA", {}, {}, {}, {}}, side{"ELEVAÇÃO", {}, {}, {}, {}};
+    top.lines.push_back(rectangle(Ink::Hidden, -j.blockY / 2, j.blockY / 2, -j.blockX / 2, j.blockX / 2));
+    top.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, -width / 2, width / 2));
+    const double far = j.blockY / 2 + 0.12;
+    for (double y : {-p.d / 2, -p.d / 2 + p.tf, p.d / 2 - p.tf, p.d / 2}) top.lines.push_back(stroke(Ink::Profile, {0, y}, {far, y}));
+    top.lines.push_back(stroke(Ink::Profile, {0, -p.d / 2}, {0, p.d / 2}));
+    for (double y : {-1.0, 1.0}) top.lines.push_back(stroke(Ink::Weld, {0, y * (p.d / 2 + 0.001)}, {length / 2, y * (p.d / 2 + 0.001)}));
+    for (const auto& q : spots) top.dots.push_back({q, d, true});
+    top.sizes.push_back({{-length / 2, -j.blockX / 2 - 0.03}, {length / 2, -j.blockX / 2 - 0.03}, millimetres(length), -1});
+    top.sizes.push_back({{-j.blockY / 2 - 0.03, -width / 2}, {-j.blockY / 2 - 0.03, width / 2}, millimetres(width), 1});
+    if (along > 0) top.sizes.push_back({{-along, j.blockX / 2 + 0.02}, {along, j.blockX / 2 + 0.02}, millimetres(2 * along), 1});
+    if (aside > 0) top.sizes.push_back({{far + 0.03, -aside}, {far + 0.03, aside}, millimetres(2 * aside), -1});
+    top.labels.push_back({spots.front(), {-j.blockY / 2 - 0.02, j.blockX / 2 + 0.07}, "1: " + std::to_string(count) + " chumb. " + size.name});
+    top.labels.push_back({{-length / 2 + 0.01, -width / 2 + 0.01}, {-j.blockY / 2 - 0.02, -j.blockX / 2 - 0.08}, "2: chapa " + millimetres(j.plate)});
+    top.labels.push_back({{length / 4, p.d / 2}, {far + 0.02, j.blockX / 2 + 0.07}, "3: filete " + millimetres(j.weld) + ", dos 2 lados"});
+    const double low = -j.plate - kGrout, deep = low - j.embedment;
+    side.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, -j.plate, 0));
+    side.lines.push_back({Ink::Hidden, {{-j.blockY / 2, deep - 0.08}, {-j.blockY / 2, low}, {j.blockY / 2, low}, {j.blockY / 2, deep - 0.08}}, false});
+    side.lines.push_back({Ink::Profile, {{far, 0}, {0, 0}, {0, p.bf}, {far, p.bf}}, false});
+    side.lines.push_back(stroke(Ink::Profile, {0, p.tw}, {far, p.tw}));
+    for (const auto& q : spots) {
+        if (q.y < 0) continue;
+        const double seat = !j.outside && q.x > 0 ? p.tw : 0;
+        side.lines.push_back(rectangle(Ink::Plate, q.x - d / 2, q.x + d / 2, deep, seat + 2.5 * d));
+        side.lines.push_back(rectangle(Ink::Plate, q.x - 1.5 * d, q.x + 1.5 * d, deep, deep + 0.0125));
+        side.lines.push_back(rectangle(Ink::Plate, q.x - 0.9 * d, q.x + 0.9 * d, seat, seat + d));
+    }
+    side.sizes.push_back({{-j.blockY / 2 - 0.03, deep}, {-j.blockY / 2 - 0.03, low}, millimetres(j.embedment), 1});
+    side.labels.push_back({{far - 0.02, p.bf / 2}, {far + 0.03, p.bf + 0.04}, chord.name + ": " + chord.section});
+    out.views.push_back(top), out.views.push_back(side);
+
+    // No 3D: x do nó para dentro do vão, y para cima.
+    const Point3 across = chord.axes.y, inside = times(chord.axes.x, inward);
+    const Point3 flat = [&] {
+        Point3 v{inside.x, inside.y, 0};
+        return times(v, 1 / std::sqrt(dot(v, v)));
+    }();
+    const Frame at{plus(m.point3d(j.node), {0, 0, -centre}), flat, {0, 0, 1}, across};
+    at.box(out.blocks, -length / 2, length / 2, -j.plate, 0, -width / 2, width / 2);
+    for (const auto& q : spots) {
+        const double seat = !j.outside && q.x > 0 ? p.tw : 0;
+        at.bolt(out.blocks, q.x, 0, q.y, 0.6 * d, 1, deep, seat + 2.5 * d), at.bolt(out.blocks, q.x, 0, q.y, d, 1, seat, seat + d);
+    }
+}
 }
 
 const char* kindName(JointKind kind) {
-    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça", "Nó de treliça soldado, em banzo U"};
+    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça", "Nó de treliça soldado, em banzo U", "Apoio de tesoura, com chumbadores"};
     return names[static_cast<int>(kind)];
 }
 
@@ -1758,6 +1945,7 @@ JointDesign designJoint(const StructuralModel& m, const Joint& j, const Ends& en
     case JointKind::Gusset: designGusset(m, j, ends, out, sheet); break;
     case JointKind::Purlin: designPurlin(m, j, ends, out, sheet); break;
     case JointKind::Truss: designTruss(m, j, ends, out, sheet); break;
+    case JointKind::Seat: designSeat(m, j, ends, out, sheet); break;
     }
     if (out.errors.empty() && out.checks.empty()) out.notes.push_back("Sem esforços nesta ligação.");
     sheet.close();
@@ -1823,6 +2011,8 @@ StructuralModel around(const StructuralModel& m, int node) {
     }
     if (m.supports().count(node)) out.insertSupport(node, m.supports().at(node));
     if (m.hinges().count(node)) out.insertHinge(node);
+    for (const auto& [id, j] : m.joints())  // o apoio da tesoura olha onde o nó soldado pôs as barras
+        if (j.node == node && j.kind == JointKind::Truss) out.insertJoint(j);
     return out;
 }
 }
@@ -1830,7 +2020,7 @@ StructuralModel around(const StructuralModel& m, int node) {
 bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, bool keepBolt) {
     const auto m = around(whole, joint.node);
     Bar bar;
-    if (joint.kind != JointKind::Gusset && joint.kind != JointKind::Truss && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin)) return false;
+    if (joint.kind != JointKind::Gusset && joint.kind != JointKind::Truss && joint.kind != JointKind::Seat && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin)) return false;
     Best best;
     const auto fit = [&](Joint& j, double d) { j.pitch = upTo(3 * d, 0.005), j.edge = upTo(std::max(minimumEdge(d), 1.5 * d), 0.005); };
     if (joint.kind == JointKind::Cleats || joint.kind == JointKind::Tab) {
@@ -1985,6 +2175,43 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                 j.width = side, j.offset = gap;
                 found = best.take(j, designJoint(m, j, ends, true));
             }
+    } else if (joint.kind == JointKind::Seat) {
+        const auto node = trussNode(m, joint.node);
+        if (!node.error.empty()) return false;
+        // Primeiro como o usuário deixou; depois, o que caber no pilar.
+        struct Layout {
+            bool outside;
+            int anchors;
+        };
+        for (const bool steel : {joint.blockSteel, true})
+            for (const Layout& way : {Layout{true, 2}, Layout{true, 4}, Layout{false, 2}})
+                for (int size : {0, 1, 2, 3, 4, 5}) {
+                    if (best.joint && steel && !joint.blockSteel) break;  // só se o concreto não segura sozinho
+                    Joint j = joint;
+                    j.blockSteel = steel, j.outside = way.outside, j.anchors = way.anchors, j.anchorSize = size, j.width = j.height = 0;
+                    const double d = anchorSizes()[static_cast<std::size_t>(size)].diameter;
+                    j.edge = upTo(std::max(1.5 * d, 0.025), 0.005), j.offset = upTo(d + 0.012, 0.005);
+                    j.weld = std::max(std::floor(node.chord.p.tw * 2000 + 1e-6) / 2000, 0.003);
+                    bool found = false;
+                    for (double gauge : {0.100, 0.120, 0.140, 0.160, 0.200, 0.240, 0.280, 0.320, 0.360, 0.420}) {
+                        if (found || (way.outside && way.anchors == 2 && gauge > 0.1001)) break;
+                        j.gauge = std::max(gauge, upTo(4 * d, 0.005));
+                        for (double depth : {0.20, 0.30, 0.40, 0.50, 0.60}) {
+                            if (found) break;
+                            j.embedment = std::max(depth, upTo((j.anchorSteel ? 17 : 12) * d, 0.05));
+                            for (double longer : {0.0, 0.200, 0.300, 0.400}) {
+                                if (found) break;
+                                j.height = longer;
+                                // Com a chapa mais grossa se vê se o resto serve; só então vale procurar a mais fina.
+                                j.plate = plateSizes().back(), j.anchorShear = joint.anchorShear;
+                                auto thick = designJoint(m, j, ends, true);
+                                if (!thick.ok() && !joint.anchorShear) j.anchorShear = true, thick = designJoint(m, j, ends, true);
+                                if (!best.take(j, thick)) continue;
+                                found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, designJoint(m, j, ends, true)); });
+                            }
+                        }
+                    }
+                }
     } else if (joint.kind == JointKind::Purlin) {
         for (int size : sizesFor(joint, keepBolt, {0, 1, 2}))
             for (int columns : {1, 2})
@@ -2038,16 +2265,42 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
     return best.joint.has_value();
 }
 
+namespace {
+// Apoio de tesoura para este nó, com o topo do pilar que está embaixo; vazio se não é a ponta de um banzo de baixo.
+std::optional<Joint> seatFor(const StructuralModel& m, int node) {
+    const int column = columnUnder(m, node);
+    if (!column && !m.supports().count(node)) return std::nullopt;
+    const auto truss = trussNode(m, node);
+    if (!truss.error.empty() || truss.chord.axes.z.z < 0.7) return std::nullopt;
+    Joint j;
+    j.kind = JointKind::Seat, j.node = node, j.outside = true, j.anchors = 2, j.anchorSize = 0, j.plate = 0.0095, j.offset = 0.025, j.edge = 0.025, j.gauge = 0.100, j.weld = 0.003, j.embedment = 0.20, j.blockX = std::max(0.20, std::ceil((truss.chord.p.d + 0.05) * 20 - 1e-6) / 20), j.blockY = 0.40;  // sem pilar no modelo, um em que a chapa cabe
+    if (column) {
+        const auto& section = m.sections().at(m.elements().at(column).section);
+        const auto& d = section.dimensions;
+        double wide = 0, tall = 0;
+        if (section.shape == "rectangle" && d.size() > 1) wide = d[0], tall = d[1];
+        else if ((section.shape == "square" || section.shape == "circle") && !d.empty()) wide = tall = d[0];
+        if (wide > 0) {
+            const bool straight = std::abs(dot(solver::localAxes(m, column).y, truss.chord.axes.x)) > 0.7;
+            j.blockX = straight ? wide : tall, j.blockY = straight ? tall : wide;
+        }
+        if (const double fck = m.materials().at(m.elements().at(column).material).strengthCompression; fck >= 15e6 && fck <= 90e6) j.fck = fck;
+    }
+    return j;
+}
+}
+
 std::vector<Joint> proposeJoints(const StructuralModel& m) {
     std::vector<Joint> out;
     std::set<std::pair<int, int>> taken;  // (nó, barra)
-    std::set<int> gussets, pairs, trusses;
+    std::set<int> gussets, pairs, trusses, seats;
     for (const auto& [id, j] : m.joints()) {
         taken.insert({j.node, j.bar});
         if (j.kind == JointKind::Gusset && !j.bar) gussets.insert(j.node);
         if (j.kind == JointKind::Gusset && j.bar)
             for (int bar : designJoint(m, j, Ends(m, std::vector<concrete::LoadCase<solver::Results>>{})).bars) taken.insert({j.node, bar});
         if (j.kind == JointKind::EndPlate || j.kind == JointKind::Splice) pairs.insert(j.node);
+        if (j.kind == JointKind::Seat) seats.insert(j.node);
         if (j.kind == JointKind::Truss) {
             const auto truss = trussNode(m, j.node);
             trusses.insert(j.node);
@@ -2146,6 +2399,10 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
             out.push_back(j);
         }
     }
+    // Ponta do banzo de baixo sobre um pilar de concreto ou um apoio: a chapa com chumbadores.
+    for (int node : trusses)
+        if (!seats.count(node))
+            if (const auto seat = seatFor(m, node)) out.push_back(*seat);
     return out;
 }
 
@@ -2216,6 +2473,12 @@ double purlinLift(const StructuralModel& m, int bar) {
         out = std::max(out, seat.top + (j.seat ? 0 : j.offset) + seat.ends.front().p.d);
     }
     return out;
+}
+double seatDrop(const StructuralModel& m, int node) {
+    for (const auto& [id, j] : m.joints())
+        if (j.kind == JointKind::Seat && j.node == node)
+            if (const auto truss = trussNode(m, node); truss.error.empty()) return chordCentre(truss.chord.p) + j.plate + kGrout;
+    return 0;
 }
 Point3 landing(const StructuralModel& m, int bar, int node) {
     // Dentro do banzo em U: afastada das vizinhas como na ligação e cortada antes da alma dele.

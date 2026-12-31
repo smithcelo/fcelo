@@ -38,6 +38,7 @@ struct SolveScope {
     bool stability = true;  // procurar flambagem abaixo das cargas atuais
     bool limits = true;     // avisos de tensão e flecha
     bool gammaZ = true;
+    double lean = 0;        // guarda a flambagem do conjunto se o fator crítico ficar abaixo deste; 0 = não procura
     Strain strain;          // temperatura e retração desta combinação
     std::shared_ptr<SpatialShared> shared;  // rigidez reaproveitada entre combinações
 };

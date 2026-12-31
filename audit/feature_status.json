@@ -4870,6 +4870,85 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "COB-001",
+      "name": "Montar cobertura com tesouras",
+      "description": "Das medidas gerais à cobertura calculada: tesouras, terças, travamentos, cargas, vento, perfis e ligações, num passo só de desfazer.",
+      "category": "Barras de aço",
+      "introducedIn": "0.57.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-001-01",
+        "T-COB-001-02",
+        "T-COB-001-03",
+        "T-COB-001-04",
+        "T-COB-001-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VEN-057",
+      "name": "Vento em cobertura com tesouras",
+      "description": "Reconhece a cumeeira com vão maior que o comprimento, terças cortadas, montantes no oitão e pilares fora do desenho.",
+      "category": "Vento",
+      "introducedIn": "0.57.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VEN-057-01",
+        "T-VEN-057-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-006",
+      "name": "Apoio de tesoura com chumbadores",
+      "description": "Chapa sob o banzo, solda, chumbadores, concreto do pilar e força horizontal, com sugestão, desenho e 3D.",
+      "category": "Barras de aço",
+      "introducedIn": "0.57.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-006-01",
+        "T-LIG-006-02",
+        "T-LIG-006-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "EST-057",
+      "name": "Flambagem do conjunto nas combinações últimas",
+      "description": "Em estruturas de aço 3D, procura o fator crítico de cada combinação e verifica as barras que mandam com o comprimento equivalente.",
+      "category": "Barras de aço",
+      "introducedIn": "0.57.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-EST-057-01",
+        "T-EST-057-02",
+        "T-EST-057-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-046",
+      "name": "Montador de coberturas conferido pelo usuário",
+      "description": "Uso da janela Montar cobertura com tesouras.",
+      "category": "Validação",
+      "introducedIn": "0.57.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-046-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

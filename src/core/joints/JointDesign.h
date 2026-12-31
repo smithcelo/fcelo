@@ -123,6 +123,8 @@ std::vector<model::Section> trussSections(const model::StructuralModel& m, const
 // Quanto a terça sobe no desenho 3D, da mesa de cima no nó até sentar no suporte; 0 se não tem suporte.
 double purlinLift(const model::StructuralModel& m, int bar);
 // Quanto a ponta de uma barra anda no desenho para alcançar a terça levantada em que ela é presa (mão-francesa).
+// Quanto o topo do pilar de concreto fica abaixo do nó, por causa da chapa do apoio de tesoura; 0 se não há.
+double seatDrop(const model::StructuralModel& m, int node);
 model::Point3 landing(const model::StructuralModel& m, int bar, int node);
 bool inTruss(const model::StructuralModel& m, int bar);  // banzo em U de uma treliça soldada, ou barra que entra nele
 

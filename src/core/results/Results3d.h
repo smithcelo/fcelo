@@ -108,5 +108,7 @@ struct Results3d {
     std::vector<FloorPull> pulls;        // só com temperatura e retração
     std::optional<Results::FirstOrder> firstOrder;  // nas análises de 2ª ordem
     std::array<std::optional<GammaZ>, 2> gammaZ;
+    // Flambagem do conjunto com estas cargas, se o fator crítico fica perto (SpatialSettings::lean); só as barras que mandam.
+    std::optional<Stability> lean;
 };
 }

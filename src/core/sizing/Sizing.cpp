@@ -150,6 +150,13 @@ std::vector<concrete::BeamDetail> toDetail(const StructuralModel& m, std::vector
     for (const bool column : {true, false})
         for (const auto& [id, e] : m.elements()) {
             if (taken.count(id) || !(column ? m.vertical(id) : m.level(id))) continue;
+            // A barra de aço em cima do pilar de concreto fica de fora sozinha, sem levar o pilar junto.
+            if (const auto other = unfit(m, id); !other.empty()) {
+                taken.insert(id);
+                if (skipped) skipped->push_back(id);
+                if (why && why->empty()) *why = other;
+                continue;
+            }
             concrete::BeamDetail detail;
             detail.column = column;
             detail.elements = column ? concrete::columnThrough(m, id) : line(m, id, taken);

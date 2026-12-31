@@ -514,6 +514,13 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
     // A rigidez não depende das cargas: é fatorada uma vez para todas.
     const auto shared = sharedSpatial();
 
+    // Estrutura de aço: os comprimentos de flambagem das barras supõem nós travados. A flambagem do conjunto diz se estão.
+    constexpr double kLean = 3;
+    const bool metallic = std::any_of(original.elements().begin(), original.elements().end(), [&](const auto& item) {
+        const auto found = original.materials().find(item.second.material);
+        return found != original.materials().end() && model::looksSteel(found->second);
+    });
+
     // Permanente + acidental; se só houver vento, o primeiro sentido.
     out.base.state = LimitState::Characteristic;
     if (present[at(Action::Permanent)] || present[at(Action::Live)]) {
@@ -540,6 +547,7 @@ Combined analyzeCombinations(const StructuralModel& original, const Options& opt
             scope.stability = false;
             if (o.type == AnalysisType::Buckling) o.type = AnalysisType::Linear;
             if (c.state == LimitState::Ultimate) {
+                if (metallic) scope.lean = kLean;
                 scope.limits = false;
                 if (c.imposed()) scope.gammaZ = false;  // o piso que encurta não é efeito de vento
                 o.gammaF = 1;  // as cargas já são as de cálculo

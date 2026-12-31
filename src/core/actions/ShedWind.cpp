@@ -170,8 +170,9 @@ ShedShape shedOf(const StructuralModel& m) {
         s.u0 = wallLow[u], s.u1 = wallHigh[u], s.c0 = wallLow[c], s.c1 = wallHigh[c];
         s.roofU0 = low[u], s.roofU1 = high[u], s.roofC0 = low[c], s.roofC1 = high[c];
         s.eaves = top - slope * (s.c1 - s.c0) / 2;
-        // Telhado plano serve nas duas direções: a cumeeira fica no lado maior.
-        if (best && !(s.length() > best.length() && slope < 1e-3)) continue;
+        // Telhado plano serve nas duas direções: a cumeeira fica no lado maior. O de duas águas, visto de lado, parece plano:
+        // com inclinação numa das direções, vale ela.
+        if (best && (best.slope() >= 1e-3 ? true : slope < 1e-3 && !(s.length() > best.length()))) continue;
         best = s;
     }
     return best;
@@ -285,6 +286,9 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     out.shape = shedOf(m);
     if (!out.shape) out.errors.push_back(out.shape.reason);
     if (!out.errors.empty()) return out;
+    if (!(s.shed.below >= 0 && s.shed.below <= 60)) return out.errors.push_back("A altura do chão até o apoio deve estar entre 0 e 60 m."), out;
+    const double bottom = out.shape.ground;  // onde o modelo começa
+    out.shape.ground -= s.shed.below;
     const auto& g = out.shape;
     const double h = g.height();
     // Um pórtico só: o comprimento do galpão é informado.
@@ -337,7 +341,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 }
         }
         if (level && !g.plane) {
-            if (p.z < g.ground + kNear) continue;
+            if (p.z < bottom + kNear) continue;
             for (int w = 0; w < 2; ++w)
                 if (const double at = w ? g.c1 : g.c0; std::abs(pc - at) < kNear && std::abs(qc - at) < kNear)
                     walls[w].girts.push_back({id, std::min(pu, qu), std::max(pu, qu), p.z, pu < qu, size});
@@ -348,7 +352,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         std::vector<double> at;
         const double middle = (one.from + one.to) / 2;
         for (const auto& other : all)
-            if (other.from < middle && other.to > middle) at.push_back(other.at);
+            if (other.from < middle + 1e-6 && other.to > middle - 1e-6) at.push_back(other.at);  // o corte da vizinha pode cair bem no meio desta
         return share(at, one.at, low, high);
     };
     const auto covered = [&](const std::vector<Bars::Beam>& all, double low, double high) {
@@ -438,21 +442,39 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 if (facing) ce = {{low, high, (w % 2 == 0) == positive ? c.walls.front : c.walls.back}};
                 else if (g.plane) ce = {{low, high, c.walls.side1}};
                 else ce = zones(low, high, low, high, c.walls.length1, c.walls.length2, c.walls.side1, c.walls.side2, c.walls.side3);
-                std::vector<double> at;
-                for (const auto& p : wall.posts)
-                    if (std::none_of(at.begin(), at.end(), [&](double x) { return std::abs(x - p.at) < kNear; })) at.push_back(p.at);
+                // Uma linha de pilares por posição, desde a cota em que ela começa: o montante de uma tesoura só recebe a
+                // parede ao lado dele, e o que fica abaixo é dos pilares que descem até o chão.
+                std::map<long, std::pair<double, double>> lines;  // posição e cota de baixo
+                for (const auto& p : wall.posts) {
+                    const auto [line, fresh] = lines.try_emplace(std::lround(p.at / kNear), p.at, p.low);
+                    if (!fresh) line->second.second = std::min(line->second.second, p.low);
+                }
+                const auto standing = [&](double z) {
+                    std::vector<double> at;
+                    for (const auto& [key, line] : lines)
+                        if (line.second < z + kNear) at.push_back(line.first);
+                    return at;
+                };
                 const double q = c.wallPressure;
                 std::map<long, double> tops;  // o topo de cada linha de pilares
                 for (const auto& p : wall.posts) tops[std::lround(p.at * 100)] = std::max(tops[std::lround(p.at * 100)], p.high);
                 for (const auto& p : wall.posts) {
-                    const auto [a, b] = g.plane ? std::array{low, high} : share(at, p.at, low, high);
-                    // Força para fora, por metro de altura.
-                    const double line = -(integral(ce, a, b) - ci * (b - a)) * q * outward;
-                    // Com longarinas, a parede inteira descarrega nelas.
-                    if (!wall.byGirts) {
-                        loads.spread(w, action, p.id, 0, p.high - p.low, p.high - p.low, p.upward, push, line);
-                        add(push, line * (p.high - p.low));
+                    // Força para fora, por metro de altura. Com longarinas, a parede inteira descarrega nelas.
+                    std::vector<double> cuts{p.low, p.high};
+                    if (!wall.byGirts && !g.plane)
+                        for (const auto& [key, line] : lines)
+                            if (line.second > p.low + kNear && line.second < p.high - kNear) cuts.push_back(line.second);
+                    std::sort(cuts.begin(), cuts.end());
+                    std::array<double, 2> strip{low, high};
+                    for (std::size_t i = 1; i < cuts.size(); ++i) {
+                        if (cuts[i] - cuts[i - 1] < 1e-6) continue;
+                        strip = g.plane ? std::array{low, high} : share(standing((cuts[i - 1] + cuts[i]) / 2), p.at, low, high);
+                        if (wall.byGirts) continue;
+                        const double line = -(integral(ce, strip[0], strip[1]) - ci * (strip[1] - strip[0])) * q * outward;
+                        loads.spread(w, action, p.id, cuts[i - 1] - p.low, cuts[i] - p.low, p.high - p.low, p.upward, push, line);
+                        add(push, line * (cuts[i] - cuts[i - 1]));
                     }
+                    const auto [a, b] = strip;  // no topo
                     // O que sobra acima do pilar (o triângulo do oitão) vai para o topo dele.
                     if ((sideWall && wall.byGirts) || p.high < tops.at(std::lround(p.at * 100)) - 1e-6) continue;
                     const int steps = 40;

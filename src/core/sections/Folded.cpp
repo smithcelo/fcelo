@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 
 namespace viga::sections {
@@ -101,7 +102,7 @@ std::vector<std::vector<Point>> drawn(const Folded& f, int arc) {
     return out;
 }
 
-FoldedProperties propertiesOf(const Folded& f) {
+static FoldedProperties integrate(const Folded& f) {
     FoldedProperties out;
     if (!possible(f)) return out;
     const auto line = middleLine(f, 24);
@@ -170,5 +171,13 @@ FoldedProperties propertiesOf(const Folded& f) {
     }
     out.wyWeb = out.iy / out.centre, out.wyLip = out.iy / (f.b - out.centre);
     return out;
+}
+// As ligações perguntam milhares de vezes pelo mesmo perfil: a conta sai uma vez por medida.
+FoldedProperties propertiesOf(const Folded& f) {
+    thread_local std::map<std::array<double, 5>, FoldedProperties> known;
+    const std::array<double, 5> key{f.h, f.b, f.lip, f.t, double(f.zed) + 2 * f.hat + 4 * f.tube};
+    if (const auto found = known.find(key); found != known.end()) return found->second;
+    if (known.size() > 2000) known.clear();
+    return known.emplace(key, integrate(f)).first->second;
 }
 }

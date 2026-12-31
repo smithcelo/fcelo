@@ -431,6 +431,8 @@ public:
     const persistence::Project& project() const { return project_; }
     // A solução de um estudo que partiu de "from", num passo só de desfazer.
     bool applyStudy(const model::StructuralModel& from, const model::StructuralModel& to);
+    // A cobertura montada a partir deste projeto (RoofMaker), com o vento e as combinações dela, num passo só de desfazer.
+    bool adoptRoof(const persistence::Project& made);
     // Dimensiona com outra seção e os esforços do último cálculo; stretch corrige a flecha
     // elástica (inércia de agora / a nova).
     concrete::Design tryBeam(const model::StructuralModel& m, const concrete::BeamDetail& detail, double stretch) const {

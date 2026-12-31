@@ -84,8 +84,9 @@ Suporte de terça com parafusos em chapa fina e esmagamento da alma, e perfil Z 
 
 Tesouras de chapa dobrada: cartola e tubo, nó soldado dentro do banzo em U, gusset da mão-francesa e exemplo de cobertura (0.56.0).
 
-Próxima etapa sugerida: montar tesouras e treliças por uma janela (vão, inclinação, painéis, espaçamento), com terças, travamentos, vento e a
-placa de apoio de chapa dobrada (0.57.0). Quando o usuário mandar:
+Montador de coberturas com tesouras, apoio de tesoura com chumbadores e flambagem do conjunto (0.57.0).
+
+Próxima etapa sugerida: pranchas de fabricação das tesouras, com lista de cortes, e a fundação dos pilares no montador (0.58.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

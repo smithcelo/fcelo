@@ -1,4 +1,4 @@
-SIGMA 0.56.0
+SIGMA 0.57.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -687,6 +687,9 @@ VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e n
     aço está sem vento no telhado.
   - CONTRAVENTO DO TELHADO: o galpão precisa de X também na cobertura, de um beiral ao outro. Só com o das paredes, as vigas
     dos pórticos tombam juntas de lado, porque as terças apenas ligam uma na outra; o programa acusa carga crítica menor que 1.
+  - Pilares fora do desenho: em "Parede abaixo do desenho", digite a altura do chão até o ponto mais baixo do modelo. Ela conta na
+    pressão do vento; essa parte da parede não descarrega na estrutura.
+  - Oitão com tesoura: cada montante leva a faixa ao lado dele, e a parede abaixo da tesoura vai para os pilares que chegam ao chão.
   - Terça de aço: flecha até vão/180 (NBR 8800), se o limite do projeto for o de fábrica (vão/250). Digitou outro
     limite, vale o seu.
   Não entram: telhado de uma água, águas desiguais, arco e shed, galpões geminados, lanternim, platibanda, marquise,
@@ -1063,8 +1066,26 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
   FATORES: a NBR 8800 usa 1,5 nas cargas acidentais; as Combinações (F7) vêm com 1,4, do concreto. Se houver
   barra de aço, "O que falta" lembra. Sem combinações, todas as cargas são multiplicadas por 1,5.
   Na vista 3D, as barras de aço levam a cor do uso, como as de concreto detalhadas.
+  FLAMBAGEM DO CONJUNTO: a conta de cada barra supõe os nós travados. Com as combinações ligadas, o programa também procura a carga
+  em que a estrutura inteira flamba, em cada combinação última. Se ela está a menos de 3 vezes a carga de cálculo, as barras que
+  mandam são verificadas de novo com essa carga, e o resultado diz a quanto equivale o comprimento solto. Contravento que só trabalha à
+  tração não conta quando comprimido. Só em 3D.
   NÃO ENTRAM: vigas de alma esbelta, empenamento na
   torção de perfis abertos, fogo e fadiga.
+
+MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
+  Você dá as medidas gerais e o programa entrega a cobertura calculada: tesouras de chapa dobrada, terças, mãos-francesas,
+  contraventos, cargas, vento, perfis e ligações. Tudo fica editável depois, e um Ctrl+Z desfaz a montagem inteira.
+  - FORMA: duas águas com o banzo de baixo reto, duas águas com os banzos paralelos, ou plana.
+  - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
+  - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), ou pilares de concreto
+    engastados embaixo, que já saem armados se o projeto estava vazio. As fundações ficam para você, em Dimensionar.
+  - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
+  - PERFIS: o programa tenta alturas de banzo da usual para o vão em diante e fica com a mais leve que passa. Em geral leva de
+    segundos a um ou dois minutos, conforme o tamanho e o computador; "Parar" não muda nada no projeto.
+  - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
+    prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
+  - Não entram: beiral em balanço, uma água só, lanternim, arco e tesoura que acaba em ponta no apoio.
 
 CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze", U simples, cartola "Cr" e tubo, NBR 14762)
   O perfil usual das terças e das tesouras leves. Estão no fim da lista de seções ("Ue 200 x 75 x 20 x 2,65", "Ze 200 x 75 x 20 x
@@ -1090,9 +1111,9 @@ CHAPA DOBRADA (U enrijecido "Ue", Z enrijecido "Ze", U simples, cartola "Cr" e t
     diagonais e montantes em U com rótula nas pontas, giro 90° ou −90°. As diagonais entram no banzo: a altura delas é a de dentro
     dele, com até 7 mm de folga (U de 100 x 3,75: diagonais de 86 a 92). "Sugerir" só oferece o que entra.
     O banzo de baixo fica comprimido com o vento para cima: trave-o de lado, por exemplo com mãos-francesas até as terças.
-    O exemplo cobertura_com_tesouras.viga tem tudo isso montado: 4 tesouras de 12 m, terças, mãos-francesas, contraventos e ligações.
+    "Montar cobertura com tesouras" faz tudo isso sozinho. O exemplo cobertura_com_tesouras.viga saiu dali: 4 tesouras de 12 m.
   - NÃO ENTRAM: furos na alma fora do suporte, o trespasse das terças (uma encaixada na outra no apoio), a torção da carga fora do
-    centro de cisalhamento, a placa de base de chapa dobrada, e ligação soldada em tubo ou em cartola.
+    centro de cisalhamento, a base de pilar em chapa dobrada, e ligação soldada em tubo ou em cartola.
 
 VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
   A laje de concreto, presa ao aço por conectores, trabalha junto com a viga. Vale para perfil I ou W na horizontal, com
@@ -1121,7 +1142,7 @@ VIGA MISTA (Ctrl+B, quadro "Viga mista: a laje ajuda o aço")
 LIGAÇÕES METÁLICAS (Ctrl+L)
   Parafusos, soldas, chapas e chumbadores nas pontas das barras de aço, pela NBR 8800:2024, com os esforços de
   todas as combinações últimas. O exemplo exemplos/galpao_de_aco.viga já vem com as 86 ligações dele, e o
-  exemplos/galpao_tercas_dobradas.viga, com os suportes das terças. O exemplos/cobertura_com_tesouras.viga tem 132.
+  exemplos/galpao_tercas_dobradas.viga, com os suportes das terças. O exemplos/cobertura_com_tesouras.viga tem 140.
   - "Criar as que faltam" põe uma ligação em cada ponta de barra de aço que ainda não tem, escolhe o tipo pelo
     modelo e procura as medidas mais leves que atendem. Pontas iguais recebem a mesma ligação. Ctrl+Z desfaz.
   - Uma de cada vez: escolha o tipo, o nó e a barra, "Sugerir medidas" e "Criar nova". O que você digita aparece
@@ -1152,6 +1173,10 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
     pelas mesas e o banzo entre uma barra e outra. Se as barras se cruzariam na borda do banzo, o programa afasta uma da outra, conta
     o momento desse afastamento e mostra quanto foi. Às vezes, virar a abertura de uma diagonal (giro mais 180°) resolve: a janela diz.
     Banzo que acaba no nó (cumeeira, apoio) pede solda de topo com o vizinho; ela não é calculada.
+  - Apoio de tesoura, com chumbadores: chapa sob a ponta do banzo de baixo, soldada nele e chumbada no pilar de concreto. Os
+    chumbadores vão dos dois lados do banzo ou, em pilar estreito, em linha com ele: um atrás da ponta e outro dentro do U.
+    Confere o concreto, a chapa, a solda, os chumbadores, o arrancamento e a força horizontal. Se o concreto não segura o
+    arrancamento sozinho, a armadura do pilar leva, e o programa diz quanto aço é preciso. No 3D, o pilar acaba embaixo da chapa.
   PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
   FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos, e metade da resistência da
   barra nos nós de treliça soldados. Nas terças

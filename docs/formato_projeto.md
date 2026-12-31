@@ -1,4 +1,4 @@
-# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas), 23.0 (laje como mesa das vigas), 24.0 (chapa dobrada), 25.0 (perfil Z e suporte de terça) e 26.0 (cartola, tubo dobrado e nó de treliça)
+# Formato de projeto (.viga), versões 3.2 (plano), 4.0 e 5.0 (3D), 6.0 (lajes e pilares), 7.0 (ações), 8.0 (escadas e elevadores), 9.0 (lajes de contorno livre e malha), 10.0 (treliçadas e nervuradas), 11.0 (mais de 12 barras por face de pilar), 12.0 (fundações de divisa, associadas e blocos), 13.0 (ligações viga-pilar), 19.0 (barras de aço), 20.0 (ligações metálicas), 21.0 (vento em galpão), 22.0 (vigas mistas), 23.0 (laje como mesa das vigas), 24.0 (chapa dobrada), 25.0 (perfil Z e suporte de terça), 26.0 (cartola, tubo dobrado e nó de treliça) e 27.0 (apoio de tesoura)
 
 JSON em UTF-8. Valores em SI (m, Pa, m², m⁴).
 
@@ -292,3 +292,11 @@ Só passa a 26.0 o projeto com um desses perfis ou com nó de treliça soldado.
 - `sections[].shape`: `cr` (altura, mesa, aba e espessura) ou `tf` (altura, largura e espessura), em metros e por fora.
 - `connections[].kind`: `truss`, uma por nó, com `bar` = 0. Em `data`, `weld` é a perna do filete, `width` o comprimento dele ao longo de cada borda
   da barra, `offset` a folga mínima entre as barras na borda do banzo, e `minimum` = true exige metade da resistência da barra.
+
+## Apoio de tesoura (27.0)
+
+Só passa a 27.0 o projeto com apoio de tesoura ou com a altura da parede abaixo do modelo.
+
+- `connections[].kind`: `bearing`, no mesmo nó do `truss`, com `bar` = 0. Usa os campos da base de pilar: `anchors`, `anchorSteel`, `anchorSize`, `offset` (à mesa
+  do banzo), `gauge` (entre chumbadores, ao longo do banzo), `outside` = false para os dois em linha com o banzo, `blockX` (topo do pilar, atravessado) e `blockY` (ao longo).
+- `settings.wind.shed.below`: do chão ao ponto mais baixo do modelo, em metros.

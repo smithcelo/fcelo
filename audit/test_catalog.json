@@ -9440,6 +9440,146 @@
       "gtest": null,
       "criterion": "A posição das barras, do banzo e da solda faz sentido para o usuário",
       "reference": "Pedido do usuário de 30/12/2026 (versão 0.56.0)"
+    },
+    {
+      "id": "T-COB-001-01",
+      "name": "Geometria e cargas",
+      "objective": "Geometria e cargas",
+      "type": "unitario",
+      "featureId": "COB-001",
+      "gtest": "TrussRoof.GeometryAndLoads",
+      "criterion": "3 formas, 2 diagonais e 2 apoios: número de barras, alturas, soma das cargas, terças presas aos contraventos",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-COB-001-02",
+      "name": "Medidas que não servem",
+      "objective": "Medidas que não servem",
+      "type": "unitario",
+      "featureId": "COB-001",
+      "gtest": "TrussRoof.WrongMeasuresSayWhatToDoAndChangeNothing",
+      "criterion": "Dizem o motivo e não mudam o modelo",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-COB-001-03",
+      "name": "Pilar de concreto sob a tesoura",
+      "objective": "Pilar de concreto sob a tesoura",
+      "type": "unitario",
+      "featureId": "COB-001",
+      "gtest": "TrussRoof.ConcreteColumnUnderSteelIsDetailed",
+      "criterion": "É detalhado, sem o montante de aço em cima dele",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-COB-001-04",
+      "name": "Campos da janela",
+      "objective": "Campos da janela",
+      "type": "interface",
+      "featureId": "COB-001",
+      "gtest": "RoofUi.FieldsGuideAndTellWhatIsWrong",
+      "criterion": "Divisões acompanham o vão; valor errado apaga o botão e diz por quê",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-COB-001-05",
+      "name": "Montar pela janela",
+      "objective": "Montar pela janela",
+      "type": "interface",
+      "featureId": "COB-001",
+      "gtest": "RoofUi.BuildsEverythingInOneUndoStep",
+      "criterion": "Tudo atende, pilares armados, e um Ctrl+Z desfaz",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-VEN-057-01",
+      "name": "Cumeeira e terças",
+      "objective": "Cumeeira e terças",
+      "type": "validacao_estrutural",
+      "featureId": "VEN-057",
+      "gtest": "TrussRoofWind.RidgeAndPurlinsAreRecognised",
+      "criterion": "Vãos de 8 a 30 m; força para cima igual à área vezes a pressão",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-VEN-057-02",
+      "name": "Oitão com tesoura",
+      "objective": "Oitão com tesoura",
+      "type": "validacao_estrutural",
+      "featureId": "VEN-057",
+      "gtest": "TrussRoofWind.GableWallBelowTheTrussGoesToTheColumns",
+      "criterion": "Soma igual à pressão vezes a área, com e sem pilares no modelo",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-LIG-006-01",
+      "name": "Chapa, chumbadores e concreto",
+      "objective": "Chapa, chumbadores e concreto",
+      "type": "validacao_estrutural",
+      "featureId": "LIG-006",
+      "gtest": "TrussSeat.PlateAnchorsAndConcreteByHand",
+      "criterion": "Forças e resistências à mão, para cima e para baixo",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-LIG-006-02",
+      "name": "Criar e sugerir",
+      "objective": "Criar e sugerir",
+      "type": "unitario",
+      "featureId": "LIG-006",
+      "gtest": "TrussSeat.ProposedOnTheColumnItFindsAndSuggested",
+      "criterion": "Lê o pilar de baixo, convive com o nó soldado, arquivo 27.0",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-LIG-006-03",
+      "name": "1.000 medidas sorteadas",
+      "objective": "1.000 medidas sorteadas",
+      "type": "unitario",
+      "featureId": "LIG-006",
+      "gtest": "TrussSeat.RandomMeasuresNeverBreakTheRules",
+      "criterion": "Nenhum número inválido; mais força nunca folga",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-EST-057-01",
+      "name": "Pilar em balanço",
+      "objective": "Pilar em balanço",
+      "type": "validacao_estrutural",
+      "featureId": "EST-057",
+      "gtest": "WholeBuckling.CantileverColumnGetsTwiceItsHeight",
+      "criterion": "Carga crítica de Euler com 2 L, até 1%; pouca carga não muda nada",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-EST-057-02",
+      "name": "Contravento frouxo",
+      "objective": "Contravento frouxo",
+      "type": "validacao_estrutural",
+      "featureId": "EST-057",
+      "gtest": "WholeBuckling.SlackTiesDoNotCount",
+      "criterion": "Tirante comprimido não entra na flambagem",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-EST-057-03",
+      "name": "Autovalor rápido",
+      "objective": "Autovalor rápido",
+      "type": "validacao_estrutural",
+      "featureId": "EST-057",
+      "gtest": "WholeBuckling.QuickModesMatchTheFullOnes",
+      "criterion": "Igual ao completo até 0,5%",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-VAL-046-01",
+      "name": "Montar uma cobertura com medidas de um caso real e conferir a geometria, os perfis e o apoio no 3D",
+      "objective": "Montar uma cobertura com medidas de um caso real e conferir a geometria, os perfis e o apoio no 3D",
+      "type": "manual",
+      "featureId": "VAL-046",
+      "gtest": null,
+      "criterion": "O resultado faz sentido para o usuário, e o tempo de montagem é aceitável",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
     }
   ]
 }

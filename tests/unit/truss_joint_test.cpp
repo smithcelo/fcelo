@@ -154,6 +154,7 @@ TEST(TrussJoint, ProposedAtEveryNodeAndSuggestedWithinTheRules) {
     for (const auto& j : proposed) ++kinds[j.kind];
     EXPECT_EQ(kinds[JointKind::Truss], 4 * 2 * 9);
     EXPECT_EQ(kinds[JointKind::Purlin], 4 * 9);
+    EXPECT_EQ(kinds[JointKind::Seat], 8) << "as duas pontas de cada tesoura";
     EXPECT_EQ(kinds[JointKind::Gusset], 24) << "12 na terça e no montante das mãos-francesas, e as dos contraventos";
     for (auto j : proposed) {
         ASSERT_TRUE(suggestJoint(s.m, j, *s.ends)) << kindName(j.kind) << " no nó " << j.node;
@@ -175,7 +176,7 @@ TEST(TrussJoint, ProposedAtEveryNodeAndSuggestedWithinTheRules) {
     persistence::Project p;
     p.model = s.m;
     const auto json = persistence::toJson(p);
-    EXPECT_NE(json.find("\"26.0\""), std::string::npos);
+    EXPECT_NE(json.find("\"27.0\""), std::string::npos) << "com o apoio de tesoura, 27.0";
     EXPECT_NE(json.find("\"truss\""), std::string::npos);
     EXPECT_TRUE(persistence::fromJson(json).model == p.model);
 }

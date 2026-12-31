@@ -921,7 +921,7 @@ Analysis solveExpanded(const Expanded& expanded, const Options& options, const S
     if (m.spatial()) {
         Analysis out;
         SpatialSettings settings = spatialSettings(options);
-        settings.checkStability = scope.stability;
+        settings.checkStability = scope.stability, settings.lean = scope.lean;
         settings.gammaZ = scope.gammaZ;
         settings.diaphragms = expanded.diaphragms;
         settings.shared = scope.shared, settings.beds = expanded.beds, settings.strain = scope.strain, settings.frames = expanded.frames;

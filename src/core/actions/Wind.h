@@ -17,6 +17,7 @@ struct ShedSettings {
     double ratio = 3;      // Dominant: área dela sobre a soma das outras aberturas
     std::array<double, 2> given{0.2, -0.3};  // Given: maior e menor cpi
     bool peaks = true;     // terças com o cpe médio nas faixas de borda
+    double below = 0;      // m do chão até o ponto mais baixo do modelo, quando os pilares não foram desenhados
     bool operator==(const ShedSettings&) const = default;
 };
 

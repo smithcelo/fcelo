@@ -594,13 +594,14 @@ bool StructuralModel::insertElevator(const Elevator& e) {
 std::optional<std::string> StructuralModel::putJoint(Joint j, int* created) {
     if (!nodes_.count(j.node)) return "O nó da ligação não existe.";
     // Sem barra, o gusset junta todas as diagonais do nó; com ela, só as do plano dela.
-    if (j.kind == JointKind::Truss) j.bar = 0;
-    if ((j.kind == JointKind::Gusset || j.kind == JointKind::Truss) && !j.bar) {
+    if (j.kind == JointKind::Truss || j.kind == JointKind::Seat) j.bar = 0;
+    if ((j.kind == JointKind::Gusset || j.kind == JointKind::Truss || j.kind == JointKind::Seat) && !j.bar) {
     } else if (const auto e = elements_.find(j.bar); e == elements_.end() || (e->second.start != j.node && e->second.end != j.node)) return "A barra da ligação não chega a este nó.";
     if (auto error = jointError(j); !error.empty()) return error;
     if (j.id && !joints_.count(j.id)) return "Ligação inexistente.";
     for (const auto& [id, other] : joints_)
-        if (id != j.id && other.node == j.node && other.bar == j.bar) return "Esta ponta já tem a ligação " + jointName(other) + ".";
+        // O apoio da tesoura e o nó soldado dela ficam no mesmo nó.
+        if (id != j.id && other.node == j.node && other.bar == j.bar && (j.bar || (other.kind == JointKind::Seat) == (j.kind == JointKind::Seat))) return "Esta ponta já tem a ligação " + jointName(other) + ".";
     store(joints_, j, created);
     return std::nullopt;
 }
