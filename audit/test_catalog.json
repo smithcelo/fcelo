@@ -9880,6 +9880,16 @@
       "gtest": null,
       "criterion": "Medidas claras, nada falta para cortar, montar e soldar",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-COB-002-01",
+      "name": "Solo informado",
+      "objective": "Solo informado",
+      "type": "interface",
+      "featureId": "COB-002",
+      "gtest": "RoofUi.FootingsFollowTheSoilGiven",
+      "criterion": "4 sapatas para 60 e 300 kPa: a do solo pior é maior; desligado, nenhuma, e a janela avisa",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
     }
   ]
 }

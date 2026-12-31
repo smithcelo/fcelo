@@ -5063,7 +5063,9 @@
       "category": "Fundações",
       "introducedIn": "0.59.0",
       "status": "NOT_TESTED",
-      "testIds": [],
+      "testIds": [
+        "T-COB-002-01"
+      ],
       "lastRun": null,
       "testedCommit": null,
       "notes": ""

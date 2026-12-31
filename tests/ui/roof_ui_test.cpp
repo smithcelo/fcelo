@@ -19,7 +19,10 @@
 #include <QTextBrowser>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <string>
 
 using namespace viga::ui;
 namespace model = viga::model;
@@ -82,6 +85,33 @@ TEST(RoofUi, FieldsGuideAndTellWhatIsWrong) {
     EXPECT_EQ(r->plan.shape, viga::building::TrussRoofPlan::Shape::Flat);
     EXPECT_NEAR(r->plan.dead, 150, 1e-9);
     EXPECT_FALSE(r->wind);
+}
+
+TEST(RoofUi, FootingsFollowTheSoilGiven) {
+    RoofRequest r;
+    r.plan.span = 6, r.plan.panels = 4, r.plan.bays = 1, r.plan.under = viga::building::TrussRoofPlan::Under::Concrete;
+    r.size = false, r.joints = false, r.wind = false;  // aqui só interessam as sapatas
+    std::map<double, double> area;
+    for (const double soil : {60e3, 300e3}) {
+        r.soil = soil, r.depth = 1.5;
+        const auto o = makeRoof({}, r);
+        ASSERT_EQ(o.error, "");
+        ASSERT_EQ(o.footings, 4);
+        ASSERT_EQ(o.project.model.footings().size(), 4u);
+        for (const auto& [id, f] : o.project.model.footings()) {
+            EXPECT_DOUBLE_EQ(f.soil, soil);
+            EXPECT_DOUBLE_EQ(f.depth, 1.5);
+            EXPECT_TRUE(o.project.model.supports().count(f.node));
+            area[soil] = std::max(area[soil], f.a * f.b);
+        }
+        const std::string said = std::to_string(static_cast<int>(soil / 1000)) + " kPa";
+        EXPECT_TRUE(std::any_of(o.notes.begin(), o.notes.end(), [&](const std::string& n) { return n.find(said) != std::string::npos; }));
+    }
+    EXPECT_GT(area[60e3], area[300e3]) << "solo pior, sapata maior";
+    r.footings = false;
+    const auto none = makeRoof({}, r);
+    EXPECT_TRUE(none.project.model.footings().empty());
+    EXPECT_TRUE(std::any_of(none.notes.begin(), none.notes.end(), [](const std::string& n) { return n.find("Faltam as fundações") != std::string::npos; }));
 }
 
 TEST(RoofUi, BuildsEverythingInOneUndoStep) {
