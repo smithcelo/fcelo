@@ -1,3 +1,4 @@
+#include "core/building/Carry.h"
 #include "core/sections/Folded.h"
 #include "core/steel/Catalog.h"
 #include "core/foundations/Starters.h"
@@ -21,6 +22,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -2315,6 +2317,7 @@ bool Document::refuse(const std::string& reason) {
 }
 
 bool Document::addNode(double x, double y) {
+    if (project_.model.elementsAt({x, 0, y}).size() > 1) return addNode3d({x, 0, y});
     auto next = project_.model;
     bool split = false;
     if (const auto host = next.elementContaining(x, y)) {
@@ -2334,6 +2337,14 @@ bool Document::addElement(int a, int b) {
 bool Document::addNode3d(model::Point3 at) {
     auto next = project_.model;
     bool split = false;
+    if (const auto crossed = next.elementsAt(at); crossed.size() > 1) {
+        // Clicar na interseção é pedir o nó que une as barras: não há o que perguntar.
+        if (const auto error = next.addNode3d(at, true)) return refuse(*error);
+        const QString names = QString::fromStdString(project_.model.elementNames(crossed));
+        if (!commit(next, tr("Inserir nó"))) return false;
+        emit message(tr("Nó criado no cruzamento de %1: agora elas estão unidas ali.").arg(names));
+        return true;
+    }
     if (const auto host = next.element3d(at)) {
         split = confirm(tr("O ponto está sobre o elemento %1. Dividir o elemento?").arg(QString::fromStdString(next.elementName(*host))));
         if (!split) return false;
@@ -2351,8 +2362,8 @@ bool Document::addBar(model::Point3 a, model::Point3 b) {
             ends[i] = *node;
             continue;
         }
-        bool split = false;
-        if (const auto host = next.element3d(points[i])) {
+        bool split = next.elementsAt(points[i]).size() > 1;  // na interseção, o nó une as barras
+        if (const auto host = split ? std::nullopt : next.element3d(points[i])) {
             split = confirm(tr("O ponto está sobre o elemento %1. Dividir o elemento?").arg(QString::fromStdString(next.elementName(*host))));
             if (!split) return false;
         }
@@ -2427,6 +2438,91 @@ model::Point3 Pasting::offset() const {
     return {d.x * k, d.y * k, d.z * k};
 }
 
+bool Pasting::wantsPoint() const { return mode != Mode::Move && (!pivot || (mode == Mode::Mirror && axis == Axis::Free)); }
+
+int Pasting::turnAxis() const {
+    if (axis == Axis::X || axis == Axis::Y || axis == Axis::Z) return static_cast<int>(axis) - 1;
+    return std::abs(away.z) > 0.5 ? 2 : std::abs(away.x) > 0.5 ? 0 : 1;
+}
+
+double Pasting::angle() const {
+    if (distance) return *distance;
+    const int around = turnAxis();
+    const double u = around == 0 ? pointed.y : pointed.x, v = around == 2 ? pointed.y : pointed.z;
+    if (std::hypot(u, v) <= model::kCoincidence) return 0;
+    const double degrees = std::atan2(v, u) * 180 / std::numbers::pi;
+    return exact || !(step > 0) ? degrees : std::round(degrees / step) * step;
+}
+
+std::optional<model::Motion> Pasting::motion() const {
+    if (mode == Mode::Turn) {
+        const double degrees = angle();
+        if (!pivot || std::abs(std::remainder(degrees, 360)) < 1e-9) return {};
+        return model::Motion::turn(*pivot, turnAxis(), degrees * std::numbers::pi / 180);
+    }
+    if (mode != Mode::Mirror) return {};
+    model::Point3 normal = axis == Axis::X ? model::Point3{1, 0, 0} : axis == Axis::Y ? model::Point3{0, 1, 0}
+                           : axis == Axis::Z ? model::Point3{0, 0, 1} : pointed;
+    if (axis == Axis::Free) normal = {pointed.y * away.z - pointed.z * away.y, pointed.z * away.x - pointed.x * away.z, pointed.x * away.y - pointed.y * away.x};
+    if (std::hypot(normal.x, normal.y, normal.z) <= model::kCoincidence) return {};
+    if (!pivot && !distance) return {};
+    model::Point3 at = pivot.value_or(model::Point3{});
+    // Posição digitada: vale nos eixos da tela, onde é uma coordenada só.
+    if (distance && axis != Axis::Free) {
+        if (std::abs(normal.x) > model::kCoincidence) at.x = *distance;
+        else if (std::abs(normal.y) > model::kCoincidence) at.y = *distance;
+        else at.z = *distance;
+    }
+    return model::Motion::mirror(at, normal);
+}
+
+const model::Fragment* Document::pasted() const {
+    if (!pasting_) return nullptr;
+    return pasting_->mode == Pasting::Mode::Move ? clipboard() : &carried_;
+}
+
+bool Document::startMotion(Pasting::Mode mode) {
+    model::Selection chosen;
+    chosen.nodes.insert(nodes_.begin(), nodes_.end());
+    chosen.elements.insert(elements_.begin(), elements_.end());
+    chosen.loads.insert(loads_.begin(), loads_.end());
+    chosen.supports.insert(supports_.begin(), supports_.end());
+    auto fragment = model::copyFragment(project_.model, chosen);
+    const bool mirror = mode == Pasting::Mode::Mirror;
+    if (fragment.empty())
+        return refuse(mirror ? "Selecione primeiro os nós e as barras que quer espelhar." : "Selecione primeiro os nós e as barras que quer girar.");
+    carried_ = std::move(fragment);
+    pasting_ = Pasting{};
+    pasting_->mode = mode;
+    emit message(mirror ? tr("Espelhar: clique no ponto por onde passa o eixo do espelho (Esc cancela).")
+                        : tr("Girar cópia: clique no ponto em torno do qual girar (Esc cancela)."));
+    emit pasteChanged();
+    return true;
+}
+
+bool Document::startMirror() { return startMotion(Pasting::Mode::Mirror); }
+bool Document::startTurn() { return startMotion(Pasting::Mode::Turn); }
+
+bool Document::clickPaste() {
+    if (!pasting_) return false;
+    // Posição do eixo digitada e direção escolhida: o ponto não faz falta.
+    if (pasting_->mode != Pasting::Mode::Move && !pasting_->pivot && !pasting_->motion()) {
+        pasting_->pivot = pasting_->candidate, pasting_->pointed = {};
+        emit message(pasting_->mode == Pasting::Mode::Turn ? tr("Gire com o mouse ou digite o ângulo, e clique para confirmar.")
+                     : pasting_->axis == Pasting::Axis::Free ? tr("Clique no segundo ponto do eixo.")
+                                                             : tr("Leve o mouse para o lado em que quer a cópia e clique para confirmar."));
+        emit pasteChanged();
+        return false;
+    }
+    return confirmPaste();
+}
+
+void Document::setSnapChoice(const view::SnapChoice& choice) {
+    if (choice == snapChoice_) return;
+    snapChoice_ = choice;
+    emit snapChanged();
+}
+
 bool Document::copySelection() {
     model::Selection chosen;
     chosen.nodes.insert(nodes_.begin(), nodes_.end());
@@ -2468,31 +2564,54 @@ void Document::editPaste(const std::function<void(Pasting&)>& change) {
 }
 
 bool Document::confirmPaste() {
-    if (!pasting_ || !clipboard_) return false;
+    if (!pasting_ || !pasted()) return false;
+    if (pasting_->mode != Pasting::Mode::Move) {
+        const bool mirror = pasting_->mode == Pasting::Mode::Mirror;
+        const auto motion = pasting_->motion();
+        if (!motion)
+            return refuse(!pasting_->pivot ? (mirror ? "Clique no ponto do eixo do espelho, ou escolha a direção e digite a posição do eixo."
+                                                     : "Clique no ponto em torno do qual girar.")
+                                           : (mirror ? "Afaste o mouse do ponto, para o lado em que quer a cópia." : "Escolha um ângulo diferente de zero."));
+        const int copies = mirror ? 1 : pasting_->copies;
+        for (int k = 1; k <= copies; ++k)
+            if (const auto why = building::obstacle(project_.model, carried_, motion->power(k))) return refuse(*why);
+        auto next = project_.model;
+        const auto report = building::paste(next, carried_, *motion, copies, pasting_->options);
+        return finishPaste(std::move(next), report, mirror ? tr("Espelhar") : tr("Girar cópia"));
+    }
     const model::Point3 offset = pasting_->offset();
     if (std::hypot(offset.x, offset.y, offset.z) <= model::kCoincidence)
         return refuse("Afaste a prévia do original (mova o mouse ou digite a distância).");
     auto next = project_.model;
     const auto report = model::paste(next, *clipboard_, offset, pasting_->copies, pasting_->options);
+    return finishPaste(std::move(next), report, tr("Colar"));
+}
+
+bool Document::finishPaste(model::StructuralModel next, const model::PasteReport& report, const QString& name) {
+    const bool moved = pasting_->mode == Pasting::Mode::Move;
     QStringList notes;
     if (report.mergedNodes) notes << tr("%1 nó(s) unidos a nós existentes").arg(report.mergedNodes);
     if (report.skippedBars) notes << tr("%1 barra(s) não coladas (já existiam ou se sobrepunham)").arg(report.skippedBars);
     if (report.skippedSupports) notes << tr("%1 apoio(s) não colados").arg(report.skippedSupports);
     if (report.skippedLoads) notes << tr("%1 carga(s) não repetidas").arg(report.skippedLoads);
-    for (const auto& p : report.problems) notes << QString::fromStdString(p);
+    for (const auto& p : report.problems) {
+        QString text = QString::fromStdString(p);
+        if (text.endsWith('.')) text.chop(1);
+        notes << text;
+    }
     if (!report.changed()) {
-        emit message(tr("Nada foi colado: %1").arg(notes.isEmpty() ? tr("tudo já existe ali.") : notes.join("; ")));
+        emit message((moved ? tr("Nada foi colado: %1") : tr("Nada foi criado: %1")).arg(notes.isEmpty() ? tr("tudo já existe ali.") : notes.join("; ")));
         return false;
     }
     pasting_.reset();
-    commit(next, tr("Colar"));
+    commit(next, name);
     // O que foi criado fica selecionado, pronto para copiar de novo ou apagar.
     QSet<int> nodes, elements;
     for (int id : report.nodes) nodes.insert(id);
     for (int id : report.elements) elements.insert(id);
     select(nodes, elements);
     emit pasteChanged();
-    QString text = tr("Colado: %1 barra(s), %2 nó(s) novo(s), %3 apoio(s), %4 carga(s).")
+    QString text = (moved ? tr("Colado") : name) + tr(": %1 barra(s), %2 nó(s) novo(s), %3 apoio(s), %4 carga(s).")
                        .arg(report.elements.size())
                        .arg(report.nodes.size())
                        .arg(report.supports)
@@ -2500,6 +2619,8 @@ bool Document::confirmPaste() {
     if (report.slabs) text += tr(" %1 laje(s).").arg(report.slabs);
     if (report.stairs) text += tr(" %1 escada(s).").arg(report.stairs);
     if (report.elevators) text += tr(" %1 elevador(es).").arg(report.elevators);
+    if (report.joints) text += tr(" %1 ligação(ões) de aço.").arg(report.joints);
+    if (report.footings) text += tr(" %1 fundação(ões).").arg(report.footings);
     if (!notes.isEmpty()) text += " " + notes.join("; ") + ".";
     emit message(text);
     return true;

@@ -89,14 +89,6 @@ View3D::View3D(Document* document, QWidget* parent) : QWidget(parent), document_
     loads->setChecked(true);
     connect(loads, &QCheckBox::toggled, this, [this](bool on) { canvas_->setShowLoads(on); });
     drawn->addWidget(loads, 0, 0);
-    auto* snap = new QCheckBox(tr("Snap em objetos (F3)"));
-    snap->setObjectName("view3dObjectSnap");
-    snap->setFocusPolicy(Qt::NoFocus);
-    snap->setChecked(true);
-    snap->setShortcut(Qt::Key_F3);
-    snap->setToolTip(tr("Apontar para um nó ou barra vale mais que a cota Z. As outras travas continuam valendo."));
-    connect(snap, &QCheckBox::toggled, this, [this](bool on) { canvas_->setObjectSnap(on); });
-    drawn->addWidget(snap, 1, 0, 1, 2);
     auto* deformed = deformed_ = new QCheckBox(tr("Deformada"));
     deformed->setObjectName("view3dDeformed");
     deformed->setFocusPolicy(Qt::NoFocus);

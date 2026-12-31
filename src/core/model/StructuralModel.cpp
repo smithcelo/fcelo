@@ -51,13 +51,14 @@ std::optional<std::string> StructuralModel::addNodeAt(double x, double y, bool s
 std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElement, NodeId* created) {
     if (!validCoordinate(p.x) || !validCoordinate(p.y) || !validCoordinate(p.z)) return "Coordenada inválida.";
     if (nodeAtPoint(p)) return "Já existe um nó nesta posição.";
-    const auto host = element3d(p);
-    if (host && !splitElement) return "O ponto está sobre um elemento.";
+    // No cruzamento de barras, todas são divididas: nenhuma pode passar por cima de um nó.
+    const auto hosts = elementsAt(p);
+    if (!hosts.empty() && !splitElement) return "O ponto está sobre um elemento.";
     const NodeId id = nextId(nodes_);
     nodes_[id] = {id, p.x, p.z, p.y};
-    if (host) {
+    for (const ElementId host : hosts) {
         const ElementId right = nextId(elements_);
-        Element& left = elements_.at(*host);
+        Element& left = elements_.at(host);
         const double at = norm(minus(p, point3d(left.start)));
         Element piece = left;  // as propriedades são preservadas
         piece.id = right;
@@ -68,12 +69,12 @@ std::optional<std::string> StructuralModel::addNode3d(Point3 p, bool splitElemen
         left.springEnd = 0;
         piece.springStart = 0;
         elements_[right] = piece;
-        splitLoads(*host, right, id, at);
+        splitLoads(host, right, id, at);
         for (auto& [jointId, joint] : joints_)
-            if (joint.bar == *host && joint.node == piece.end) joint.bar = right;
+            if (joint.bar == host && joint.node == piece.end) joint.bar = right;
         // A barra nova continua fazendo parte da viga detalhada.
         for (auto& [detailId, detail] : details_)
-            if (std::count(detail.elements.begin(), detail.elements.end(), *host)) detail.elements.push_back(right);
+            if (std::count(detail.elements.begin(), detail.elements.end(), host)) detail.elements.push_back(right);
     }
     if (created) *created = id;
     return std::nullopt;
@@ -193,12 +194,21 @@ bool StructuralModel::insertFloorType(int id, FloorType type) {
 std::optional<std::string> StructuralModel::addElement(NodeId a, NodeId b, ElementId* created) {
     if (!nodes_.count(a) || !nodes_.count(b)) return "Nó inexistente.";
     if (a == b) return "Um elemento precisa de dois nós diferentes.";
-    StructuralModel copy = *this;
+    // Só a barra nova pode trazer problema: conferir o modelo inteiro a cada uma levaria minutos ao colar um prédio.
+    const char* clash = "O elemento se sobrepõe a outro ou passa por cima de um nó.";
+    const Point3 from = point3d(a), to = point3d(b);
+    const double L = norm(minus(to, from));
+    if (L <= kCoincidence) return clash;
+    for (const auto& [id, e] : elements_)
+        if ((e.start == a && e.end == b) || (e.start == b && e.end == a)) return clash;
+    for (const auto& [id, n] : nodes_) {
+        const auto [along, off] = alongAndOff(point3d(id), from, to);
+        if (off <= kCoincidence && along > kCoincidence && along < L - kCoincidence) return clash;
+    }
+    const bool sameX = std::abs(from.x - to.x) <= kCoincidence, sameY = std::abs(from.y - to.y) <= kCoincidence;
+    if (!(!sameX ? from.x < to.x : !sameY ? from.y < to.y : from.z < to.z)) std::swap(a, b);  // como em orient()
     const ElementId id = nextId(elements_);
-    copy.elements_[id] = {id, a, b};
-    copy.orient();
-    if (!copy.validate().empty()) return "O elemento se sobrepõe a outro ou passa por cima de um nó.";
-    *this = std::move(copy);
+    elements_[id] = {id, a, b};
     if (created) *created = id;
     return std::nullopt;
 }
@@ -252,6 +262,15 @@ std::optional<ElementId> StructuralModel::element3d(Point3 p) const {
         if (off <= kCoincidence && s > kCoincidence && s < length(id) - kCoincidence) return id;
     }
     return std::nullopt;
+}
+
+std::vector<ElementId> StructuralModel::elementsAt(Point3 p) const {
+    std::vector<ElementId> out;
+    for (const auto& [id, e] : elements_) {
+        const auto [s, off] = alongAndOff(p, point3d(e.start), point3d(e.end));
+        if (off <= kCoincidence && s > kCoincidence && s < length(id) - kCoincidence) out.push_back(id);
+    }
+    return out;
 }
 
 std::optional<NodeId> StructuralModel::nodeAtPoint(Point3 p) const {

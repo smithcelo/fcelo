@@ -4949,6 +4949,80 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "SNP-001",
+      "name": "Snaps escolhidos um a um",
+      "description": "Nó, meio da barra, interseção, centro, perpendicular, alinhado, sobre a barra e ponta da planta, com ligar tudo, desligar tudo e F3, no 2D e no 3D.",
+      "category": "Edição",
+      "introducedIn": "0.58.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-SNP-001-01",
+        "T-SNP-001-02",
+        "T-SNP-001-03",
+        "T-SNP-001-04",
+        "T-SNP-001-05",
+        "T-SNP-001-06",
+        "T-SNP-001-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "ESP-001",
+      "name": "Espelhar e girar cópia",
+      "description": "Copia a seleção para o outro lado de um eixo ou girando em torno de um ponto, sem apagar o original, com prévia e um só desfazer.",
+      "category": "Edição",
+      "introducedIn": "0.58.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-ESP-001-01",
+        "T-ESP-001-02",
+        "T-ESP-001-03",
+        "T-ESP-001-04",
+        "T-ESP-001-05",
+        "T-ESP-001-06",
+        "T-ESP-001-07",
+        "T-ESP-001-08",
+        "T-ESP-001-09",
+        "T-ESP-001-10",
+        "T-ESP-001-11",
+        "T-ESP-001-12",
+        "T-ESP-001-13"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "DES-058",
+      "name": "Colar em projeto grande",
+      "description": "Copiar um prédio inteiro não confere mais o modelo todo a cada barra.",
+      "category": "Desempenho",
+      "introducedIn": "0.58.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-DES-058-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-047",
+      "name": "Snap e espelhar no uso real",
+      "description": "Conferência manual: escolher os snaps na lista, desenhar com eles e espelhar uma estrutura de verdade.",
+      "category": "Validação",
+      "introducedIn": "0.58.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-047-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

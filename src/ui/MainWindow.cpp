@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "ui/PasteBar.h"
+#include "ui/SnapButton.h"
 
 #include "BuildInfo.h"
 #include "core/units/Number.h"
@@ -319,6 +320,7 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     buildActions();
     connect(pasteBar_, &PasteBar::done, this, [this] { focusDrawing(); });
     connect(view3d_->canvas(), &Canvas3D::pasteTyped, pasteBar_, &PasteBar::type);
+    connect(canvas_, &Canvas::pasteTyped, pasteBar_, &PasteBar::type);
 
     auto* position = new QLabel;
     position->setObjectName("cursorPosition");
@@ -346,6 +348,13 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
     });
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
+}
+
+void MainWindow::startMotion(bool mirror) {
+    // A ferramenta de seleção cancela o que estiver em andamento, sem perder o que foi selecionado.
+    findChild<QAction*>("toolSelect")->trigger();
+    if (!spatialView()) showPlot(Plot::Structure);
+    if (mirror ? document_->startMirror() : document_->startTurn()) focusDrawing();
 }
 
 void MainWindow::startPaste() {
@@ -440,7 +449,11 @@ void MainWindow::buildActions() {
     copy->setIconText(tr("Copiar (Ctrl+C)"));
     auto* paste = action(tr("Colar"), "actionPaste", {QKeySequence(Qt::CTRL | Qt::Key_V)}, [this] { startPaste(); });
     paste->setIconText(tr("Colar (Ctrl+V)"));
-    edit->addActions({copy, paste});
+    auto* mirror = action(tr("Espelhar"), "actionMirror", {QKeySequence(Qt::CTRL | Qt::Key_E)}, [this] { startMotion(true); });
+    mirror->setToolTip(tr("Copia o que está selecionado para o outro lado de um eixo, sem apagar o original."));
+    auto* spin = action(tr("Girar cópia"), "actionTurn", {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E)}, [this] { startMotion(false); });
+    spin->setToolTip(tr("Copia o que está selecionado girando em torno de um ponto, sem apagar o original."));
+    edit->addActions({copy, paste, mirror, spin});
     edit->addSeparator();
     edit->addAction(action(tr("Selecionar tudo"), "actionSelectAll", {QKeySequence(Qt::CTRL | Qt::Key_A)},
                            [this] {
@@ -821,6 +834,7 @@ void MainWindow::buildActions() {
         {"toolSlab", tr("Laje livre")}, {"toolSupport", tr("Apoio")}, {"toolHinge", tr("Rótula")},
         {"toolForce", tr("Força")}, {"toolMoment", tr("Momento")}, {"toolDistributed", tr("Distribuída")},
         {"actionRotateSupport", tr("Girar apoio")}, {"actionCopy", tr("Copiar")}, {"actionPaste", tr("Colar")},
+        {"actionMirror", tr("Espelhar")}, {"actionTurn", tr("Girar cópia")},
         {"actionLibraryMaterials", tr("Materiais")}, {"actionSections", tr("Seções")},
         {"actionGroups", tr("Grupos")}, {"actionSlabs", tr("Lajes")}, {"actionStairs", tr("Escadas")}, {"actionWorks", tr("Muros e outros")}, {"actionRoof", tr("Cobertura")}, {"actionSteel", tr("Barras de aço")}, {"actionJointsSteel", tr("Ligações de aço")}, {"actionUnderlay", tr("Planta")},
         {"actionColumnLines", tr("Pilares")}, {"actionFloorType", tr("Pavimento-tipo")},
@@ -879,7 +893,7 @@ void MainWindow::buildActions() {
             else to->addSeparator();
     };
     fill(Stage::Model, {"toolSelect", "toolNode", "toolElement", "toolSlab", nullptr, "toolSupport", "toolHinge",
-                        "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", nullptr,
+                        "actionRotateSupport", nullptr, "actionDelete", "actionCopy", "actionPaste", "actionMirror", nullptr,
                         "actionLibraryMaterials", "actionSections", "actionGroups", "actionSlabs", "actionStairs", "actionWorks", "actionRoof",
                         "actionColumnLines", "actionFloorType", "actionUnderlay"});
     fill(Stage::Loads, {"toolSelect", "toolForce", "toolMoment", "toolDistributed", nullptr, "actionDelete", nullptr});
@@ -916,15 +930,16 @@ void MainWindow::buildActions() {
                             "actionAnalysisOptions"});
 
     // O encaixe e a grade valem em qualquer etapa: ficam no rodapé.
-    snapBox_ = new QCheckBox(tr("Snap"));
+    statusBar()->addPermanentWidget(new SnapButton(document_));
+    snapBox_ = new QCheckBox(tr("Grade (m):"));
     snapBox_->setObjectName("snapEnabled");
+    snapBox_->setToolTip(tr("Longe de tudo, o cursor anda de passo em passo."));
     spacingBox_ = new QComboBox;
     spacingBox_->setObjectName("gridSpacing");
     spacingBox_->setEditable(true);
     spacingBox_->setInsertPolicy(QComboBox::NoInsert);
     spacingBox_->addItems({"1", "0,5", "0,25", "0,1"});
     statusBar()->addPermanentWidget(snapBox_);
-    statusBar()->addPermanentWidget(new QLabel(tr("Grade (m):")));
     statusBar()->addPermanentWidget(spacingBox_);
 
     // Terceira barra, só quando há o que mostrar: a carga que se está lançando, o modo ou a escala.
@@ -1126,6 +1141,10 @@ void MainWindow::enableSession(const QString& dir) {
         restoreState(state, kLayout);
     showStage(static_cast<Stage>(std::clamp(saved.value("window/stage", 0).toInt(), 0, 5)));
     syncContext();
+    view::SnapChoice snaps;
+    snaps.on = saved.value("drawing/snap", snaps.on).toBool();
+    snaps.kinds = saved.value("drawing/snapKinds", snaps.kinds).toUInt() & view::SnapChoice{}.kinds;
+    document_->setSnapChoice(snaps);
     recentMenu_->setEnabled(!session_->recent().isEmpty());
     QTimer::singleShot(0, this, [this] { offerRecovery(); });
 }
@@ -2313,6 +2332,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         saved.setValue("window/geometry", saveGeometry());
         saved.setValue("window/state", saveState(kLayout));
         saved.setValue("window/stage", static_cast<int>(stage()));
+        saved.setValue("drawing/snap", document_->snapChoice().on);
+        saved.setValue("drawing/snapKinds", document_->snapChoice().kinds);
         saved.sync();
         session_->drop();  // fechou como devia: a cópia de recuperação não é mais necessária
     }

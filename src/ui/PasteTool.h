@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/Document.h"
+#include "visualization/Coordinates.h"
 
 #include <QPainter>
 #include <QRectF>
@@ -15,7 +16,10 @@ using ScreenMap = std::function<QPointF(model::Point3)>;
 // `loose` é o destino quando a direção é livre; spacing 0 desliga a grade.
 model::Point3 pointedOffset(const Pasting& pasting, model::Point3 base, QPointF cursor, const ScreenMap& screen,
                             const std::optional<model::Point3>& node, const std::optional<model::Point3>& loose,
-                            double spacing);
+                            double spacing, bool upright = false);  // upright: o automático não escolhe a vertical
+
+// Espelhar e girar: leva ao documento o que o mouse aponta, o ponto fixo ou a direção a partir dele.
+void aim(Document& document, const view::Placed& at, QPointF cursor, const ScreenMap& screen, model::Point3 away);
 
 void drawGhost(QPainter& p, const Document& document, const ScreenMap& screen);
 

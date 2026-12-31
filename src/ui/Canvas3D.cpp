@@ -2,6 +2,7 @@
 
 #include "ui/DetailViews.h"
 #include "ui/PasteTool.h"
+#include "ui/SnapMark.h"
 
 #include <QScopeGuard>
 
@@ -26,6 +27,7 @@
 namespace viga::ui {
 namespace {
 constexpr double kElementPx = 7;
+constexpr double kAlignPx = 6;  // folga para alinhar com um nó
 using model::Point3;
 using view::Camera3D;
 using draw::arrow;
@@ -46,6 +48,10 @@ Canvas3D::Canvas3D(Document* document, QWidget* parent) : QWidget(parent), docum
     locks_[Z] = 0;
     connect(document_, &Document::selectionChanged, this, [this] { relooked(); });
     connect(document_, &Document::pasteChanged, this, [this] { update(); });
+    connect(document_, &Document::snapChanged, this, [this] {
+        update();
+        emit stateChanged();
+    });
     connect(document_, &Document::resultsChanged, this, [this] { redraw(); });
     connect(document_, &Document::visibilityChanged, this, [this] { redraw(); });
     connect(document_, &Document::changed, this, [this] {
@@ -187,19 +193,37 @@ model::Point3 Canvas3D::through() const {
     return p;
 }
 
-std::optional<view::Placed> Canvas3D::onBar(QPointF screen, const view::Locks& locks) const {
+view::SnapView Canvas3D::snapView() const {
+    return {[this](Point3 p) { return camera_.toScreen(p); }, [this](int id) { return visibleElement(id); },
+            [this](int id) { return visibleNode(id); }, {}};
+}
+
+std::optional<view::Placed> Canvas3D::onBar(QPointF screen, const view::Locks& locks, bool anywhere) const {
     const auto& m = document_->model();
     const std::optional<Point3> ref = start_;
     const auto& snap = document_->snap();
+    const auto& choice = document_->snapChoice();
+    // Os pontos exatos primeiro: meio, interseção, perpendicular.
+    auto look = snapView();
+    look.accepts = [&](Point3 p) { return view::satisfies(p, locks, ref); };
+    if (const auto on = view::snapOnBars(m, look, screen, kNodePx, choice, ref)) {
+        view::Placed out;
+        out.point = on->point, out.element = on->bar, out.other = on->other, out.snap = on->kind;
+        return out;
+    }
     std::optional<view::Placed> best;
     double radius = kElementPx;
-    // Na planta, o quadrado do pilar que atravessa a cota também captura.
-    for (const auto& [id, at] : columnMarks()) {
-        const QPointF off = camera_.toScreen(at) - screen;
-        const double distance = std::hypot(off.x(), off.y());
-        if (distance <= std::max(radius, kNodePx) && view::satisfies(at, locks, ref))
-            best = view::Placed{at, true, {}, 0, id}, radius = distance;
-    }
+    // Na planta, o centro do pilar que atravessa a cota também captura.
+    if (choice.has(view::Snap::Centre))
+        for (const auto& [id, at] : columnMarks()) {
+            const QPointF off = camera_.toScreen(at) - screen;
+            const double distance = std::hypot(off.x(), off.y());
+            if (distance <= std::max(radius, kNodePx) && view::satisfies(at, locks, ref)) {
+                best = view::Placed{at, true, {}, 0, id}, radius = distance;
+                best->snap = view::Snap::Centre;
+            }
+        }
+    if (best || (!anywhere && !choice.has(view::Snap::OnBar))) return best;
     for (const auto& [id, e] : m.elements()) {
         if (!visibleElement(id)) continue;
         const Point3 a = m.point3d(e.start), b = m.point3d(e.end), d = b - a;
@@ -234,31 +258,23 @@ std::optional<view::Placed> Canvas3D::onBar(QPointF screen, const view::Locks& l
         // A captura é pela distância até a barra, não até o ponto da grade.
         const QPointF off = camera_.toScreen(a + d * near) - screen;
         const double distance = std::hypot(off.x(), off.y());
-        if (distance <= radius) best = view::Placed{p, true, {}, 0, id}, radius = distance;
+        if (distance <= radius) {
+            best = view::Placed{p, true, {}, 0, id}, radius = distance;
+            best->snap = view::Snap::OnBar;
+        }
     }
     return best;
 }
 
-view::Placed Canvas3D::placeAt(QPointF screen) const {
-    const auto& m = document_->model();
-    const auto locks = absoluteLocks();
-    const std::optional<Point3> ref = start_;
-    const view::Ray ray = camera_.ray(screen);
-    view::Placed out = view::place(ray, locks, ref, through());
-
-    // Com o snap em objetos, a cota Z não impede de pegar um nó ou uma barra de
-    // outra altura; as demais travas continuam valendo.
-    view::Locks loose = locks;
-    if (objectSnap_) loose.z.reset();
-    // Primeiro o que está na cota de trabalho, depois o que está fora dela.
-    for (const view::Locks* rule : {&locks, static_cast<const view::Locks*>(&loose)}) {
-        // 1. Nó sob o mouse.
+std::optional<view::Placed> Canvas3D::onObject(QPointF screen, const view::Locks& rule) const {
+    if (document_->snapChoice().has(view::Snap::Node)) {
+        const auto& m = document_->model();
         view::Placed best;
         bool found = false;
         double bestScore = 0;
         for (const auto& [id, n] : m.nodes()) {
             const Point3 p = m.point3d(id);
-            if (!visibleNode(id) || !view::satisfies(p, *rule, ref)) continue;
+            if (!visibleNode(id) || !view::satisfies(p, rule, start_)) continue;
             const QPointF d = camera_.toScreen(p) - screen;
             const double distance = std::hypot(d.x(), d.y());
             // Nós sobrepostos na tela: vale o mais próximo do observador.
@@ -266,25 +282,64 @@ view::Placed Canvas3D::placeAt(QPointF screen) const {
             if (distance <= kNodePx && (!found || score < bestScore))
                 best = {p, true, {}, id, 0}, found = true, bestScore = score;
         }
+        best.snap = view::Snap::Node;
         if (found) return best;
-        // 2. Ponto de uma barra.
-        if (const auto on = onBar(screen, *rule)) return *on;
-        if (!objectSnap_) break;
     }
+    return onBar(screen, rule);
+}
 
-    // 3. Planta de fundo: pontas, cruzamentos e centros, na cota de trabalho.
-    if (objectSnap_ && out.ok)
-        if (const auto on = onPlan(screen, locks.z.value_or(through().z)); on && view::satisfies(on->point, locks, ref)) return *on;
+// Coordenadas livres: iguais às de um nó, quando quase coincidem; as outras, na grade.
+void Canvas3D::settle(view::Placed& out, const view::Locks& locks) const {
+    const auto& snap = document_->snap();
+    const double grid[3] = {snap.apply(out.point.x), snap.apply(out.point.y), snap.apply(out.point.z)};
+    const std::optional<double> fixed[3] = {locks.x, locks.y, locks.z};
+    double at[3] = {out.point.x, out.point.y, out.point.z};
+    if (document_->snapChoice().has(view::Snap::Aligned)) {
+        const Point3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        const QPointF origin = camera_.toScreen(out.point);
+        std::array<double, 3> limit{};
+        for (int i = 0; i < 3; ++i) {
+            const QPointF unit = camera_.toScreen(out.point + axes[i]) - origin;
+            const double pixels = std::hypot(unit.x(), unit.y());
+            if (fixed[i] || pixels < 0.1 * camera_.scale()) limit[i] = -1;
+            else limit[i] = snap.enabled ? std::min(kAlignPx / pixels, std::abs(grid[i] - at[i]) + 1e-9) : kAlignPx / pixels;
+        }
+        const auto found = view::aligned(document_->model(), snapView(), out.point, limit, start_);
+        if (found.any()) out.with = found.with, out.snap = view::Snap::Aligned;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (fixed[i]) continue;
+        if (const auto& p = out.with[static_cast<std::size_t>(i)]) at[i] = i == 0 ? p->x : i == 1 ? p->y : p->z;
+        else at[i] = grid[i];
+    }
+    out.point = {at[0], at[1], at[2]};
+}
+
+view::Placed Canvas3D::placeAt(QPointF screen) const {
+    const auto locks = absoluteLocks();
+    const std::optional<Point3> ref = start_;
+    const view::Ray ray = camera_.ray(screen);
+    view::Placed out = view::place(ray, locks, ref, through());
+    const auto& choice = document_->snapChoice();
+    if (choice.on) {
+        // A cota Z não impede de pegar um nó ou uma barra de outra altura; as demais travas continuam
+        // valendo. Primeiro o que está na cota de trabalho, depois o que está fora dela.
+        view::Locks loose = locks;
+        loose.z.reset();
+        for (const view::Locks* rule : {&locks, static_cast<const view::Locks*>(&loose)})
+            if (const auto on = onObject(screen, *rule)) return *on;
+        // Planta de fundo: pontas, cruzamentos e centros, na cota de trabalho.
+        if (out.ok)
+            if (const auto on = onPlan(screen, locks.z.value_or(through().z)); on && view::satisfies(on->point, locks, ref)) return *on;
+    }
 
     const auto& snap = document_->snap();
-    // 4. Grade, sem desrespeitar as travas.
-    if (!snap.enabled || !out.ok) return out;
+    if (!out.ok) return out;
     if (!ref || !locks.polar()) {
-        if (!locks.x) out.point.x = snap.apply(out.point.x);
-        if (!locks.y) out.point.y = snap.apply(out.point.y);
-        if (!locks.z) out.point.z = snap.apply(out.point.z);
+        settle(out, locks);
         return out;
     }
+    if (!snap.enabled) return out;
     const Point3 v = out.point - *ref;
     view::Locks rounded = locks;
     if (!locks.azimuth && !locks.inclination) {
@@ -297,6 +352,23 @@ view::Placed Canvas3D::placeAt(QPointF screen) const {
     }
     const view::Placed snapped = view::place(ray, rounded, ref, through());
     return snapped.ok && view::satisfies(snapped.point, locks, ref) ? snapped : out;
+}
+
+// Ponto do eixo ao espelhar e girar: um objeto, em qualquer altura, ou o plano de trabalho.
+view::Placed Canvas3D::aimAt(QPointF screen) const {
+    if (document_->snapChoice().on) {
+        if (const auto on = onObject(screen, {})) return *on;
+        if (const auto on = onPlan(screen, through().z)) return *on;
+    }
+    const auto& pasting = document_->pasting();
+    const view::Ray ray = camera_.ray(screen);
+    const Point3 forward = camera_.forward(), base = pasting && pasting->pivot ? *pasting->pivot : document_->pasted()->base();
+    const Point3 normal = std::abs(forward.z) > 0.2 ? Point3{0, 0, 1} : forward;
+    view::Placed out;
+    const double slant = view::dot(ray.direction, normal);
+    out.point = std::abs(slant) > 1e-9 ? ray.origin + ray.direction * (view::dot(base - ray.origin, normal) / slant) : base;
+    settle(out, {});
+    return out;
 }
 
 std::optional<view::Placed> Canvas3D::current() const {
@@ -559,6 +631,7 @@ std::optional<view::Placed> Canvas3D::onPlan(QPointF screen, double level) const
     if (!hit) return {};
     using Kind = drawing::PlanSnap::Kind;
     view::Placed out;
+    out.snap = hit->kind == Kind::Centre ? view::Snap::Centre : hit->kind == Kind::Crossing ? view::Snap::Crossing : view::Snap::PlanEnd;
     out.point = {hit->x, hit->y, level};
     out.plan = hit->kind == Kind::Centre ? "centro" : hit->kind == Kind::Crossing ? "cruzamento" : "ponta";
     return out;
@@ -705,9 +778,12 @@ void Canvas3D::setPreset(view::Preset preset) {
     changed();
 }
 
+bool Canvas3D::objectSnap() const { return document_->snapChoice().on; }
+
 void Canvas3D::setObjectSnap(bool on) {
-    objectSnap_ = on;
-    changed();
+    auto choice = document_->snapChoice();
+    choice.on = on;
+    document_->setSnapChoice(choice);
 }
 
 void Canvas3D::leaveEvent(QEvent*) {
@@ -780,22 +856,27 @@ std::optional<int> Canvas3D::elementUnder(QPointF screen, double radius) const {
 }
 
 void Canvas3D::pointPaste(QPointF screen) {
-    const auto& m = document_->model();
-    const Point3 base = document_->clipboard()->base();
+    const auto map = [this](Point3 q) { return camera_.toScreen(q); };
+    const Point3 forward = camera_.forward();
+    const bool above = std::abs(forward.z) > 0.2;
+    if (document_->pasting()->mode != Pasting::Mode::Move) {
+        const Point3 away = above ? Point3{0, 0, 1} : std::abs(forward.x) > std::abs(forward.y) ? Point3{1, 0, 0} : Point3{0, 1, 0};
+        aim(*document_, aimAt(screen), screen, map, away);
+        return;
+    }
+    const Point3 base = document_->pasted()->base();
     std::optional<Point3> target;
-    if (const auto node = nodeUnder(screen, kNodePx)) target = m.point3d(*node);
+    if (const auto on = document_->snapChoice().on ? onObject(screen, {}) : std::nullopt; on && on->exact()) target = on->point;
     // Direção livre: o plano horizontal do ponto de pega; numa elevação, o plano
     // de frente para o observador.
     const view::Ray ray = camera_.ray(screen);
-    const Point3 forward = camera_.forward();
-    const Point3 normal = std::abs(forward.z) > 0.2 ? Point3{0, 0, 1} : forward;
+    const Point3 normal = above ? Point3{0, 0, 1} : forward;
     std::optional<Point3> loose;
     const double slant = view::dot(ray.direction, normal);
     if (std::abs(slant) > 1e-9)
         loose = ray.origin + ray.direction * (view::dot(base - ray.origin, normal) / slant);
     const double spacing = document_->snap().enabled ? document_->snap().spacing : 0;
-    const auto offset = pointedOffset(*document_->pasting(), base, screen,
-                                      [this](Point3 q) { return camera_.toScreen(q); }, target, loose, spacing);
+    const auto offset = pointedOffset(*document_->pasting(), base, screen, map, target, loose, spacing);
     document_->editPaste([&](Pasting& p) { p.pointed = offset; });
 }
 
@@ -929,7 +1010,7 @@ void Canvas3D::place(QPointF screen) {
     load.action = options_->loadAction;
     if (tool_ == Canvas::Tool::AddMoment) load.axis = options_->loadAxis;
     std::optional<view::Placed> bar;
-    if (!node) bar = onBar(screen, {});
+    if (!node) bar = onBar(screen, {}, true);
     if (!node && !bar) {
         emit document_->message(tr("Clique em um nó ou em uma barra."));
         return;
@@ -1044,7 +1125,7 @@ void Canvas3D::mousePressEvent(QMouseEvent* event) {
             done(at);
         } else if (document_->pasting()) {
             pointPaste(pressed_);
-            document_->confirmPaste();
+            document_->clickPaste();
         } else {
             windowFrom_.reset();
             click(pressed_, event->modifiers());
@@ -1949,7 +2030,7 @@ void Canvas3D::drawTarget(QPainter& p) const {
         text = tr("nó N%1").arg(*node);
     } else {
         if (!loadTool()) return;
-        const auto bar = onBar(*cursor_, {});
+        const auto bar = onBar(*cursor_, {}, true);
         if (!bar) return;
         c = camera_.toScreen(bar->point);
         const auto& e = m.elements().at(bar->element);
@@ -1963,12 +2044,12 @@ void Canvas3D::drawTarget(QPainter& p) const {
             text = target.size() > 1 ? tr("nas %1 barras selecionadas").arg(target.size())
                                      : tr("barra %1 inteira").arg(QString::fromStdString(m.elementName(bar->element)));
         } else {
-            p.drawPolygon(QPolygonF{c + QPointF(0, -9), c + QPointF(8, 6), c + QPointF(-8, 6)});
-            text = tr("%1 a %2 m").arg(QString::fromStdString(m.elementName(bar->element))).arg(decimal(view::norm(bar->point - m.point3d(e.start))));
+            drawSnapMark(p, c, bar->snap);
+            text = (bar->snap == view::Snap::OnBar ? QString() : snapText(m, *bar) + "\n") + tr("%1 a %2 m").arg(QString::fromStdString(m.elementName(bar->element))).arg(decimal(view::norm(bar->point - m.point3d(e.start))));
         }
     }
     p.setPen(kInk);
-    p.drawText(c + QPointF(14, 22), text);
+    p.drawText(QRectF(c + QPointF(14, 8), QSizeF(400, 60)), Qt::AlignLeft | Qt::AlignTop, text);
 }
 
 void Canvas3D::drawLoads(QPainter& p, view::Raster* quick) const {
@@ -2102,11 +2183,16 @@ void Canvas3D::setShowDeformed(bool on) {
 
 void Canvas3D::drawCursor(QPainter& p) const {
     if (pick_ && cursor_) {
-        if (const auto on = onPlan(*cursor_, pickLevel_)) {
-            p.setPen(QPen(kSnap, 2.5));
-            p.setBrush(Qt::NoBrush);
-            p.drawEllipse(camera_.toScreen(on->point), 9, 9);
-        }
+        if (const auto on = onPlan(*cursor_, pickLevel_)) drawSnapMark(p, camera_.toScreen(on->point), on->snap);
+        return;
+    }
+    const auto& pasting = document_->pasting();
+    if (pasting && pasting->mode != Pasting::Mode::Move && cursor_ && hovering_ && pasting->wantsPoint()) {
+        const auto at = aimAt(*cursor_);
+        const auto map = [this](Point3 q) { return camera_.toScreen(q); };
+        drawGuides(p, at, map);
+        drawSnapMark(p, map(at.point), at.snap);
+        drawSnapNote(p, map(at.point), snapText(document_->model(), at), size());
         return;
     }
     if (!drawing()) return;
@@ -2144,37 +2230,16 @@ void Canvas3D::drawCursor(QPainter& p) const {
         p.drawLine(camera_.toScreen(*start_), c);
     }
     QString text = QString("X %1  Y %2  Z %3").arg(decimal(at->point.x), decimal(at->point.y), decimal(at->point.z));
-    p.setBrush(Qt::NoBrush);
-    if (at->node) {  // quadrado no nó, como no AutoCAD
-        p.setPen(QPen(kSnap, 2.5));
-        p.drawRect(QRectF(c - QPointF(8, 8), QSizeF(16, 16)));
-        text = tr("nó N%1\n").arg(at->node) + text;
-    } else if (at->element) {  // triângulo sobre a barra
-        p.setPen(QPen(kSnap, 2.5));
-        p.drawPolygon(QPolygonF{c + QPointF(0, -10), c + QPointF(9, 7), c + QPointF(-9, 7)});
-        text = tr("sobre %1\n").arg(QString::fromStdString(document_->model().elementName(at->element))) + text;
-    } else if (at->plan) {  // círculo no ponto da planta de fundo
-        p.setPen(QPen(kSnap, 2.5));
-        p.drawEllipse(c, 9, 9);
-        text = tr("%1 da planta\n").arg(QString::fromUtf8(at->plan)) + text;
-    } else {
-        p.setPen(QPen(kAccent, 1.5));
-        p.drawLine(c - QPointF(9, 0), c + QPointF(9, 0));
-        p.drawLine(c - QPointF(0, 9), c + QPointF(0, 9));
-    }
+    drawGuides(p, *at, [this](Point3 q) { return camera_.toScreen(q); });
+    drawSnapMark(p, c, at->snap);
+    if (const QString what = snapText(document_->model(), *at); !what.isEmpty()) text = what + "\n" + text;
     if (start_) {
         const Point3 v = at->point - *start_;
         text += QString("\nL %1 m  ∠ %2°  incl. %3°")
                     .arg(decimal(view::norm(v)), decimal(degrees(std::atan2(v.y, v.x)), 1),
                          decimal(degrees(std::atan2(v.z, std::hypot(v.x, v.y))), 1));
     }
-    QRectF box = p.fontMetrics().boundingRect(QRect(0, 0, 400, 100), Qt::AlignLeft, text).adjusted(-4, -2, 4, 2);
-    box.moveTopLeft(c + QPointF(14, 14));
-    if (box.right() > width()) box.moveRight(c.x() - 14);
-    if (box.bottom() > height()) box.moveBottom(c.y() - 14);
-    p.fillRect(box, QColor(255, 255, 255, 225));
-    p.setPen(kInk);
-    p.drawText(box.adjusted(4, 2, -4, -2), Qt::AlignLeft, text);
+    drawSnapNote(p, c, text, size());
 }
 
 void Canvas3D::drawAxes(QPainter& p) const {

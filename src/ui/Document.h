@@ -7,6 +7,8 @@
 #include "core/concrete/Column.h"
 #include "core/concrete/Design.h"
 #include "core/model/Fragment.h"
+#include "core/model/Motion.h"
+#include "visualization/Snaps.h"
 #include "core/model/StructuralModel.h"
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Purchase.h"
@@ -33,12 +35,26 @@ namespace viga::ui {
 // quando confirmado. Os eixos são os da tela: Z é a cota.
 struct Pasting {
     enum class Axis { Auto, X, Y, Z, Free };
+    // Espelhar e girar usam a seleção, e não o que foi copiado com Ctrl+C. Os originais ficam.
+    enum class Mode { Move, Mirror, Turn };
+    Mode mode = Mode::Move;
     Axis axis = Axis::Auto;          // Auto: um eixo só, o que o mouse indicar
     std::optional<double> distance;  // digitada (m); vazia: a do mouse
     int copies = 1;
     model::PasteOptions options;
     model::Point3 pointed;           // deslocamento indicado pelo mouse
     model::Point3 offset() const;    // o que será aplicado
+    // Espelhar e girar. pointed é o que vai do ponto fixo ao mouse; distance, a posição do eixo do
+    // espelho (m) ou o ângulo (graus). Free, no espelho: eixo inclinado, por dois pontos.
+    std::optional<model::Point3> pivot;
+    model::Point3 candidate;         // onde o ponto fixo cairia agora
+    model::Point3 away{0, 1, 0};     // para onde a vista olha: gira em torno disto
+    bool exact = false;              // apontando para um objeto: o ângulo não é arredondado
+    double step = 15;                // graus; 0: livre
+    bool wantsPoint() const;         // falta clicar no ponto fixo ou, no eixo inclinado, no segundo
+    int turnAxis() const;            // 0 = X, 1 = Y, 2 = Z
+    double angle() const;            // graus
+    std::optional<model::Motion> motion() const;  // vazio: ainda falta informação
 };
 
 // Projeto aberto, seleção e histórico de desfazer. Toda edição passa por aqui.
@@ -61,6 +77,9 @@ public:
 
     const model::StructuralModel& model() const { return project_.model; }
     const view::SnapGrid& snap() const { return project_.snap; }
+    // Em que pontos o cursor gruda. É do programa, e não do projeto: vale para todos.
+    const view::SnapChoice& snapChoice() const { return snapChoice_; }
+    void setSnapChoice(const view::SnapChoice& choice);
     QUndoStack* undoStack() { return &undo_; }
     QString filePath() const { return path_; }
     bool isModified() const { return !undo_.isClean() || settingsModified_; }
@@ -146,6 +165,10 @@ public:
     bool hasClipboard() const { return clipboard_ && !clipboard_->empty(); }
     const model::Fragment* clipboard() const { return clipboard_ ? &*clipboard_ : nullptr; }
     bool startPaste();
+    bool startMirror();
+    bool startTurn();
+    const model::Fragment* pasted() const;  // o trecho em movimento
+    bool clickPaste();                      // clique: marca o ponto fixo ou confirma
     void cancelPaste();
     bool confirmPaste();
     const std::optional<Pasting>& pasting() const { return pasting_; }
@@ -466,6 +489,7 @@ signals:
     void resultsChanged();
     void analysisChanged();
     void pasteChanged();
+    void snapChanged();
     void message(const QString& text);
     void visibilityChanged();
     void underlaysChanged();
@@ -505,6 +529,10 @@ private:
     persistence::Project project_;
     std::optional<model::Fragment> clipboard_;
     std::optional<Pasting> pasting_;
+    bool startMotion(Pasting::Mode mode);
+    bool finishPaste(model::StructuralModel next, const model::PasteReport& report, const QString& name);
+    model::Fragment carried_;  // a seleção que está sendo espelhada ou girada
+    view::SnapChoice snapChoice_;
     std::optional<solver::Results> results_;
     std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;

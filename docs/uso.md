@@ -1,4 +1,4 @@
-SIGMA 0.57.0
+SIGMA 0.58.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -89,6 +89,30 @@ DESENHAR E EDITAR
   ponto decimal. Z é a cota; Y é a profundidade (0 no desenho 2D).
   Snap e espaçamento da grade ficam embaixo, à direita.
 
+SNAP (onde o cursor gruda)
+  Botão "Snap", no rodapé: o clique (ou F3) liga e desliga todos os pontos. A seta ao
+  lado abre a lista, com uma caixa para cada um, "Ligar tudo" e "Desligar tudo". Vale
+  no 2D e no 3D, para todos os projetos, e o programa lembra a escolha.
+  Cada um tem um símbolo, e o nome aparece ao lado do cursor:
+  - Nó (quadrado).
+  - Meio da barra (triângulo): entre os dois nós dela.
+  - Interseção (X): duas barras que se cruzam sem nó. Clicar ali cria o nó e une as
+    duas: cada uma é dividida, e elas passam a trabalhar juntas. Barras que só se
+    cruzam na tela, uma atrás da outra, não contam. Vale também para o cruzamento de
+    linhas da planta em DXF.
+  - Centro (círculo): do pilar, na planta de um piso; dos círculos e dos pilares
+    retangulares da planta em DXF.
+  - Perpendicular (canto reto): ao desenhar uma barra, o ponto da outra em que as duas
+    ficam a 90°.
+  - Alinhado com um nó (cruz com linha tracejada): a mesma coordenada X, Y ou Z de um
+    nó. Se a grade está mais perto do mouse, vale a grade.
+  - Sobre a barra (ampulheta): qualquer ponto dela, de passo em passo da grade.
+  - Ponta de linha da planta em DXF (losango).
+  - Grade: longe de tudo, o cursor anda de passo em passo. F3 não mexe nela; "Desligar
+    tudo", sim. Com tudo desligado, o ponto cai exatamente onde o mouse está.
+  No desenho 2D, uma barra pode começar ou terminar no meio, na interseção ou na
+  perpendicular de outra, e não só num nó.
+
 COPIAR E COLAR
   Selecione o que quer copiar e tecle Ctrl+C. Ctrl+V mostra a cópia em azul
   tracejado, ainda sem gravar nada: mova o mouse e confirme com o clique
@@ -108,6 +132,38 @@ COPIAR E COLAR
   Ctrl+Z desfaz a colagem inteira.
   Duplicar um pavimento: Topo ou janela para selecionar, Ctrl+C, Ctrl+V, eixo Z
   e a altura do andar em "Distância".
+
+ESPELHAR (Ctrl+E) E GIRAR CÓPIA (Ctrl+Shift+E)
+  Os dois copiam o que está selecionado; o original continua no lugar. Espelhar está na
+  aba Modelar e no menu Editar; Girar cópia, no menu Editar e na busca.
+  Espelhar:
+  1. Selecione os nós e as barras (janela, Shift ou Ctrl+A) e clique em Espelhar.
+  2. Clique no ponto por onde passa o eixo do espelho. Os snaps ajudam.
+  3. Leve o mouse para o lado em que quer a cópia: ela aparece tracejada. Clique ou
+     Enter confirma, Esc cancela.
+  - "Lado": deixe por conta do mouse, trave X, Y ou Z (também pelas teclas) ou escolha
+    "Eixo inclinado", que usa um segundo ponto.
+  - "Eixo em (m)": digite a coordenada do eixo em vez de clicar.
+  Girar cópia: clique no centro do giro e gire com o mouse (de 15 em 15 graus, com a
+  grade ligada) ou digite o ângulo; positivo é o anti-horário. "Cópias" repete o giro:
+  3 cópias de 90° fecham os quatro lados.
+  O que acontece com a cópia:
+  - Vão junto seções, materiais, rótulas, molas, cargas, apoios, lajes, escadas, poços,
+    detalhamento, ligações de aço (se todas as barras do nó foram copiadas) e sapatas e
+    blocos de um pilar só. Muros, reservatórios e fundações de vários pilares não vão.
+  - O que está em cima do eixo não se repete: nós, barras, apoios e cargas são os mesmos
+    para os dois lados.
+  - As cargas viram com a estrutura. A que fica inclinada em relação aos eixos é
+    dividida em componentes. Carga sua no caso "Vento +X" passa ao caso "Vento −X".
+  - O vento calculado pelo programa não vai: refaça-o para a estrutura inteira.
+  - Perfil U, T e cantoneira viram também. Cantoneira de abas diferentes pode virar uma
+    seção nova, com as abas trocadas. O perfil Z não tem versão invertida na lista: ele
+    fica com a aba para o mesmo lado, e o programa avisa.
+  - Lajes, escadas e poços só têm lados em X e Y: num eixo inclinado ficam de fora, com
+    aviso. O mesmo para apoio que trava só algumas direções.
+  - Se o eixo corta uma barra ao meio do caminho e a cópia cairia em cima dela, o
+    programa recusa e diz qual é a barra.
+  Ctrl+Z desfaz a cópia inteira. Colar passa a levar também ligações e sapatas.
 
 SELECIONAR EM GRUPO
   Ctrl+A            todas as barras, nós e apoios
@@ -158,13 +214,13 @@ VISTA 3D (botão "Vista 3D" ou tecla T)
     digitada e o que estiver marcado em "travar" ficam até você destravar.
   - Relativo (@): X, Y e Z passam a contar a partir do início da barra ou do
     último nó. "@3" num campo faz o mesmo.
-  Snap em objetos (caixa no alto da vista, ou F3)
+  Snap (botão no rodapé, ou F3; ver SNAP)
   - Com o mouse sobre um nó ou uma barra, o ponto é pego ali mesmo que a cota Z
-    travada seja outra: quadrado verde "nó N7", triângulo "sobre E3". Não é
+    travada seja outra: quadrado verde "nó N7", ampulheta "sobre E3". Não é
     preciso mexer no campo Z para ligar um pavimento a outro.
   - A cota travada continua valendo para o ponto seguinte no vazio. As travas
     de X, Y, L e ângulos continuam mandando.
-  - Desligado (F3), a cota travada vence: o mouse não pula para outra cota.
+  - Desligado (F3), a cota travada vence e o mouse segue só a grade.
 
   Apoios e rótulas
   - Apoio (A) e clique em um nó. No painel, seis travas: X, Y, Z e os giros em
@@ -384,7 +440,7 @@ PLANTA DO ARQUITETO NO FUNDO (Arquivo > Planta de fundo, ou "Planta" na aba Mode
   5. Camadas: desligue o que atrapalha (móveis, cotas, hachuras). As que estão desligadas
      no arquivo já entram desligadas.
   Ao desenhar nós, barras e lajes no piso da planta, o cursor gruda nas pontas, nos
-  cruzamentos e no centro dos pilares retangulares dela. Isso segue o botão "Snap".
+  cruzamentos e no centro dos pilares retangulares dela. Isso segue o botão "Snap" e a lista dele.
   Nós e barras da sua estrutura continuam valendo mais que a planta.
   - O projeto guarda o caminho do DXF, não uma cópia. Deixe os dois na mesma pasta e
     leve-os juntos. Se não achar o arquivo, o projeto abre normalmente e avisa;

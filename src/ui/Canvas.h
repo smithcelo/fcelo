@@ -3,6 +3,7 @@
 #include "visualization/Diagram.h"
 #include "ui/Document.h"
 #include "visualization/Camera.h"
+#include "visualization/Coordinates.h"
 
 #include <QWidget>
 #include <optional>
@@ -99,12 +100,18 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
     void wheelEvent(QWheelEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    bool event(QEvent* event) override;
 
 signals:
     void cursorMoved(double x, double y);
+    void pasteTyped(const QString& text);  // número digitado durante a colagem
 
 private:
     model::Point gridPoint(QPointF screen) const;  // posição livre, com snap
+    view::SnapView snapView() const;
+    // O que o cursor pega: nó, ponto exato de uma barra, ou a posição livre, alinhada ou na grade.
+    view::Placed snapped(QPointF screen, const std::optional<model::Point3>& from = {}) const;
+    void drawCursor(QPainter& p) const;
     model::Point placement(QPointF screen) const;  // nó próximo, sobre a barra ou na grade
     QRectF footingArea(const model::Footing& footing) const;
     QPointF nodeOnScreen(int node) const;
@@ -136,6 +143,7 @@ private:
     bool showValues_ = true, showAlerts_ = true;
     bool fitted_ = false;  // vista enquadrada e não mexida: acompanha o tamanho da área
     std::optional<int> firstNode_;      // criação de elemento
+    std::optional<model::Point3> firstPoint_;  // idem, começando num ponto de outra barra
     std::optional<QPointF> panFrom_;    // arraste da vista
     std::optional<QPointF> cursor_;
 };

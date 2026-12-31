@@ -262,3 +262,11 @@ arrimo, reservatório e consolo: em `referencias.md` e nos testes com "Published
 - Abertura de fissura: o único trabalho achado tem tensões no aço acima do escoamento. Fica a conta à mão dos testes.
 - Escada comum: conferida com as duas da creche (`referencias.md`) e por outro método, não com um exemplo de curso.
 - Sapata corrida e radier sob vários pilares: só contra soluções fechadas.
+
+## Espelhar e girar cópia (0.58.0)
+
+A cópia tem de se comportar no cálculo como a imagem do original. Uma estrutura 3D sem simetria nenhuma (seções
+retangular, W, T, U, L de abas diferentes e quadrada, giradas; rótula, mola, cargas locais, projetadas, excêntricas e
+momentos em X, Y e Z) é copiada por nove movimentos: espelhos em X, Y, Z e em dois eixos inclinados, e giros de 90°, 37°,
+25° e 140°. Em todos, os deslocamentos e as rotações dos nós da cópia são a imagem dos do original a menos de 1e-7 do
+maior deslocamento (`Carry.MirroredAndTurnedCopiesDeflectAsTheImageOfTheOriginal`).

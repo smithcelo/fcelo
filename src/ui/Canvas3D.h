@@ -114,7 +114,7 @@ public:
     QStringList shownLabels() const { return labels_; }  // valores escritos no último desenho
     QStringList readout() const { return readout_; }     // esforços no ponto sob o mouse
     QList<std::pair<int, QRectF>> loadAreas() const { return loadAreas_; }  // onde clicar em cada carga
-    bool objectSnap() const { return objectSnap_; }
+    bool objectSnap() const;  // F3, comum às duas vistas
     void setObjectSnap(bool on);
     // Seleção por janela entre dois pontos da tela (arraste com o botão esquerdo).
     void selectWindow(QPointF from, QPointF to, bool additive);
@@ -208,7 +208,12 @@ private:
     void prepareDiagrams() const;  // escalas e eixos usados por todos os diagramas
     void releaseTyped();
     void follow(model::Point3 at);
-    std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks) const;
+    view::SnapView snapView() const;
+    // Um ponto de barra. anywhere: em qualquer lugar dela, mesmo com esse encaixe desligado (cargas).
+    std::optional<view::Placed> onBar(QPointF screen, const view::Locks& locks, bool anywhere = false) const;
+    std::optional<view::Placed> onObject(QPointF screen, const view::Locks& locks) const;  // nó ou barra
+    void settle(view::Placed& at, const view::Locks& locks) const;  // alinhamento e grade
+    view::Placed aimAt(QPointF screen) const;
 
     void drawGrid(QPainter& p) const;
     void drawUnderlays(QPainter& p) const;
@@ -304,7 +309,6 @@ private:
     std::optional<QPointF> cursor_, pan_, orbit_;
     QPointF pressed_;
     bool fitted_ = true;
-    bool objectSnap_ = true;  // apontar para um nó ou barra vale mais que a cota Z
     bool hovering_ = false;
     bool showLoads_ = true;
     bool showReactions_ = true, showDeformed_ = false, skeleton_ = false;

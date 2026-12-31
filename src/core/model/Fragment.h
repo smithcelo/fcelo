@@ -2,6 +2,7 @@
 #include "core/model/StructuralModel.h"
 
 #include <set>
+#include <string>
 
 // Copiar e colar: o trecho copiado guarda posições e propriedades, não números de
 // nós e barras, e é recriado deslocado. Não depende da interface.
@@ -23,6 +24,8 @@ struct Fragment {
     struct Spread {
         Point3 a, b;
         double first = 0, last = 0;
+        int bar = -1;            // índice em bars; -1 se a barra dela não foi copiada ou a carga está num nó
+        Point3 up{0, 0, 1};      // o y local da barra em que ela estava
     };
     struct CopiedLoad {
         Load spec;
@@ -47,6 +50,17 @@ struct Fragment {
     };
     std::vector<Shaft> elevators;    // poços com os quatro cantos copiados
     std::vector<concrete::BeamDetail> details;  // elements: índices em bars
+    struct Link {
+        int vertex = 0, bar = -1;   // bar: índice em bars; -1 nas que juntam todas as barras do nó
+        Joint properties;
+    };
+    std::vector<Link> joints;        // ligações de aço dos nós em que todas as barras foram copiadas
+    struct Base {
+        int vertex = 0;
+        Footing properties;
+    };
+    std::vector<Base> footings;      // de um pilar só, junto com o apoio dele
+    std::vector<std::string> notes;  // o que mudou ou ficou para trás ao espelhar ou girar
 
     bool empty() const;
     // Ponto de pega: o nó mais baixo e, entre eles, o mais à esquerda e à frente.
@@ -74,9 +88,10 @@ struct PasteReport {
     std::set<NodeId> nodes;        // criados
     std::set<ElementId> elements;  // criados
     std::set<int> loads;           // criadas
-    int supports = 0, mergedNodes = 0, slabs = 0, stairs = 0, elevators = 0;
+    int supports = 0, mergedNodes = 0, slabs = 0, stairs = 0, elevators = 0, joints = 0, footings = 0;
     int skippedBars = 0, skippedSupports = 0, skippedLoads = 0;
     std::vector<std::string> problems;  // o que não pôde ser colado, e por quê
+    void add(const PasteReport& other);
     bool changed() const { return !nodes.empty() || !elements.empty() || !loads.empty() || supports > 0 || slabs > 0 || stairs > 0 || elevators > 0; }
 };
 

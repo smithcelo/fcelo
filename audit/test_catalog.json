@@ -9580,6 +9580,226 @@
       "gtest": null,
       "criterion": "O resultado faz sentido para o usuário, e o tempo de montagem é aceitável",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.57.0)"
+    },
+    {
+      "id": "T-SNP-001-01",
+      "name": "Pontos exatos",
+      "objective": "Pontos exatos",
+      "type": "unitario",
+      "featureId": "SNP-001",
+      "gtest": "Snaps.FindMiddleCrossingAndPerpendicular",
+      "criterion": "Meio, interseção de verdade (não só na tela), pé da perpendicular e alinhamento na coordenada certa",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-02",
+      "name": "Desenho 2D",
+      "objective": "Desenho 2D",
+      "type": "interface",
+      "featureId": "SNP-001",
+      "gtest": "SnapUi.MiddleAndCrossingInTheFlatDrawing",
+      "criterion": "Clicar na interseção cria o nó e une as duas barras, sem perguntar; barra que termina no meio de outra",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-03",
+      "name": "Vista 3D",
+      "objective": "Vista 3D",
+      "type": "interface",
+      "featureId": "SNP-001",
+      "gtest": "SnapUi.PerpendicularAlignedAndCentreIn3d",
+      "criterion": "Perpendicular, alinhado fora da grade e centro do pilar na planta",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-04",
+      "name": "Lista",
+      "objective": "Lista",
+      "type": "interface",
+      "featureId": "SNP-001",
+      "gtest": "SnapUi.ListTurnsEachOneEverythingAndNothing",
+      "criterion": "Cada caixa, ligar tudo, desligar tudo e F3, que devolve a mesma escolha",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-05",
+      "name": "Tudo desligado",
+      "objective": "Tudo desligado",
+      "type": "interface",
+      "featureId": "SNP-001",
+      "gtest": "SnapUi.WithEverythingOffTheCursorIsFree",
+      "criterion": "O nó cai exatamente onde está o mouse",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-06",
+      "name": "Escolha lembrada",
+      "objective": "Escolha lembrada",
+      "type": "interface",
+      "featureId": "SNP-001",
+      "gtest": "SnapUi.ChoiceIsRememberedByTheProgram",
+      "criterion": "Fechar e abrir o programa mantém a lista",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-SNP-001-07",
+      "name": "Nó no cruzamento",
+      "objective": "Nó no cruzamento",
+      "type": "unitario",
+      "featureId": "SNP-001",
+      "gtest": "Carry.NodeOnACrossingJoinsEveryBarThatPassesThere",
+      "criterion": "Todas as barras que passam ali são divididas; o modelo continua válido",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-01",
+      "name": "A cópia se comporta como a imagem",
+      "objective": "A cópia se comporta como a imagem",
+      "type": "validacao_estrutural",
+      "featureId": "ESP-001",
+      "gtest": "Carry.MirroredAndTurnedCopiesDeflectAsTheImageOfTheOriginal",
+      "criterion": "9 movimentos numa estrutura sem simetria: deslocamentos e rotações iguais aos do original, virados, a menos de 1e-7",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-02",
+      "name": "Eixos locais",
+      "objective": "Eixos locais",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.LocalAxesAreTheSolversOwn",
+      "criterion": "Os mesmos do cálculo",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-03",
+      "name": "Meio pórtico",
+      "objective": "Meio pórtico",
+      "type": "validacao_estrutural",
+      "featureId": "ESP-001",
+      "gtest": "Carry.HalfAFrameBecomesTheWholeWithoutDoublingWhatIsOnTheAxis",
+      "criterion": "O que está no eixo não se repete, o original não muda e o topo não anda de lado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-04",
+      "name": "Cópia em cima do original",
+      "objective": "Cópia em cima do original",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.RefusesAnAxisThatPutsTheCopyOnTopOfTheOriginal",
+      "criterion": "Recusa e diz qual barra",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-05",
+      "name": "Vento",
+      "objective": "Vento",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.WindChangesSideAndTheProgramsOwnWindStaysBehind",
+      "criterion": "Carga do usuário troca de sentido e de caso; a do programa não vai, com aviso",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-06",
+      "name": "Perfis sem simetria",
+      "objective": "Perfis sem simetria",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.AnglesSwapLegsAndZeesAreReported",
+      "criterion": "Cantoneira com as abas trocadas quando é preciso; perfil Z avisado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-07",
+      "name": "Pilar com face alinhada",
+      "objective": "Pilar com face alinhada",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.AlignedColumnFacesFollowTheMirror",
+      "criterion": "O deslocamento do eixo acompanha o espelho",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-08",
+      "name": "Lajes, escadas e sapatas",
+      "objective": "Lajes, escadas e sapatas",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.FloorsStairsAndFoundationsGoAlong",
+      "criterion": "Caem na imagem das originais; em eixo inclinado ficam de fora, com aviso",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-09",
+      "name": "Ligações de aço",
+      "objective": "Ligações de aço",
+      "type": "unitario",
+      "featureId": "ESP-001",
+      "gtest": "Carry.SteelJointsGoWithTheBarsOfTheirNode",
+      "criterion": "Vão junto só se todas as barras do nó foram copiadas",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-10",
+      "name": "Dois cliques no 2D",
+      "objective": "Dois cliques no 2D",
+      "type": "interface",
+      "featureId": "ESP-001",
+      "gtest": "MirrorUi.HalfFrameToTheOtherSideWithTwoClicks",
+      "criterion": "Ponto, lado do mouse, cópia selecionada e um Ctrl+Z",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-11",
+      "name": "Eixo digitado e inclinado",
+      "objective": "Eixo digitado e inclinado",
+      "type": "interface",
+      "featureId": "ESP-001",
+      "gtest": "MirrorUi.TypedAxisInclinedAxisAndCancel",
+      "criterion": "Posição digitada, eixo por dois pontos e Esc",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-12",
+      "name": "Girar no 3D",
+      "objective": "Girar no 3D",
+      "type": "interface",
+      "featureId": "ESP-001",
+      "gtest": "MirrorUi.TurnedCopiesIn3dAroundAPoint",
+      "criterion": "De 15 em 15 graus, 3 cópias de 90° e ângulo digitado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-ESP-001-13",
+      "name": "Prédio no 3D",
+      "objective": "Prédio no 3D",
+      "type": "interface",
+      "featureId": "ESP-001",
+      "gtest": "MirrorUi.Mirrors3dBuildingToTheSideOfTheMouse",
+      "criterion": "Espelha para o lado do mouse, e a estrutura calcula",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-DES-058-01",
+      "name": "Mais de 600 barras",
+      "objective": "Mais de 600 barras",
+      "type": "unitario",
+      "featureId": "DES-058",
+      "gtest": "Carry.AWholeBuildingIsCopiedWithoutWaiting",
+      "criterion": "Em menos de 20 s, com o modelo válido",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
+    },
+    {
+      "id": "T-VAL-047-01",
+      "name": "Uso real",
+      "objective": "Uso real",
+      "type": "unitario",
+      "featureId": "VAL-047",
+      "gtest": null,
+      "criterion": "Os símbolos ajudam, o espelhar faz o que se espera e nada fica fora do lugar",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.58.0)"
     }
   ]
 }

@@ -125,6 +125,7 @@ private:
     void showVibration(const solver::VibrationSettings& settings);
     Plot currentPlot() const;
     void startPaste();
+    void startMotion(bool mirror);
     void focusDrawing();
     // Projeto novo ou aberto, e modelo que ganhou ou perdeu a terceira dimensão.
     void adaptToModel(bool loaded);

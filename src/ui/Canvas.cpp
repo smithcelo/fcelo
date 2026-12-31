@@ -1,5 +1,6 @@
 #include "ui/Canvas.h"
 #include "ui/PasteTool.h"
+#include "ui/SnapMark.h"
 
 #include <QScopeGuard>
 #include "ui/DetailViews.h"
@@ -24,6 +25,7 @@ namespace {
 // Cores fixas: a área de desenho é clara mesmo com o Windows em modo escuro.
 const QColor kPaper(255, 255, 255), kGrid(232, 232, 236), kAxis(190, 190, 198),
     kInk(35, 40, 50), kSelected(214, 96, 0), kPreview(0, 110, 200), kLoad(20, 90, 170), kWrong(200, 30, 30);
+constexpr double kSnapPx = 10, kAlignPx = 6;
 }
 
 Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_(document) {
@@ -38,6 +40,7 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), document_
     connect(document_, &Document::resultsChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::visibilityChanged, this, QOverload<>::of(&QWidget::update));
     connect(document_, &Document::pasteChanged, this, QOverload<>::of(&QWidget::update));
+    connect(document_, &Document::snapChanged, this, QOverload<>::of(&QWidget::update));
 }
 
 namespace {
@@ -63,6 +66,7 @@ solver::Quantity quantityOf(Plot plot) {
 void Canvas::setTool(Tool tool) {
     tool_ = tool;
     firstNode_.reset();
+    firstPoint_.reset();
     first_.reset();
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     update();
@@ -72,6 +76,7 @@ void Canvas::setPlot(Plot plot) {
     if (plot != Plot::Structure) {
         document_->clearSelection();  // nada invisível pode ficar selecionado
         firstNode_.reset();
+        firstPoint_.reset();
         first_.reset();
     }
     plot_ = plot;
@@ -153,14 +158,49 @@ model::Point Canvas::gridPoint(QPointF screen) const {
     const auto& grid = document_->snap();
     const QPointF world = camera_.toWorld(screen);
     model::Point out{grid.apply(world.x()), grid.apply(world.y())};
-    if (grid.enabled) return out;
-    // Sem snap, ainda alinha com o eixo e com os nós: evita barras quase horizontais.
-    const double reach = view::kNodeRadiusPx / camera_.scale();
-    if (std::abs(out.y) <= reach) out.y = 0;
-    for (const auto& [id, n] : document_->model().nodes()) {
-        if (std::abs(world.y() - n.y) <= reach) out.y = n.y;
-        if (std::abs(world.x() - n.x) <= reach / 2) out.x = n.x;
+    return out;
+}
+
+view::SnapView Canvas::snapView() const {
+    return {[this](model::Point3 p) { return camera_.toScreen({p.x, p.z}); }, [this](int id) { return document_->elementShown(id); },
+            [this](int id) { return document_->nodeShown(id); }, {}};
+}
+
+view::Placed Canvas::snapped(QPointF screen, const std::optional<model::Point3>& from) const {
+    using view::Snap;
+    const auto& m = document_->model();
+    const auto& choice = document_->snapChoice();
+    view::Placed out;
+    if (const auto node = choice.has(Snap::Node) ? nodeUnder(screen) : std::nullopt) {
+        out.point = m.point3d(*node), out.node = *node, out.snap = Snap::Node;
+        return out;
     }
+    if (const auto on = view::snapOnBars(m, snapView(), screen, kSnapPx, choice, from)) {
+        out.point = on->point, out.element = on->bar, out.other = on->other, out.snap = on->kind;
+        return out;
+    }
+    if (choice.has(Snap::OnBar))
+        if (const auto bar = elementUnder(screen)) {
+            const model::Point at = placement(screen);
+            out.point = {at.x, 0, at.y}, out.element = *bar, out.snap = Snap::OnBar;
+            return out;
+        }
+    const auto& grid = document_->snap();
+    const QPointF world = camera_.toWorld(screen);
+    const model::Point free = gridPoint(screen);
+    out.point = {world.x(), 0, world.y()};
+    if (choice.has(Snap::Aligned)) {
+        const double reach = kAlignPx / camera_.scale();
+        const auto limit = [&](double raw, double on) { return grid.enabled ? std::min(reach, std::abs(raw - on) + 1e-9) : reach; };
+        const auto found = view::aligned(m, snapView(), out.point, {limit(world.x(), free.x), -1, limit(world.y(), free.y)}, from);
+        if (found.any()) out.with = found.with, out.snap = Snap::Aligned;
+        // O eixo Y = 0 também vale: evita barras quase horizontais.
+        if (!grid.enabled && !out.with[2] && std::abs(world.y()) <= reach) out.point.z = 0;
+        else out.point.z = out.with[2] ? out.with[2]->z : free.y;
+    } else {
+        out.point.z = free.y;
+    }
+    out.point.x = out.with[0] ? out.with[0]->x : free.x;
     return out;
 }
 
@@ -168,6 +208,8 @@ model::Point Canvas::placement(QPointF screen) const {
     const auto& m = document_->model();
     // Cargas "grudam" no nó com folga, para não ficarem um pouco fora dele.
     if (const auto node = nodeUnder(screen, 14)) return m.position(*node);
+    // O meio e a interseção valem também para as cargas.
+    if (const auto on = view::snapOnBars(m, snapView(), screen, kSnapPx, document_->snapChoice(), {})) return {on->point.x, on->point.z};
     const auto element = elementUnder(screen, 2 * view::kElementRadiusPx);
     if (!element) return gridPoint(screen);
     // Sobre a barra: o snap vale para X, para Y ou para a distância, conforme a direção.
@@ -432,13 +474,44 @@ void Canvas::paintScene(QPainter& p) {
         const QPointF at = camera_.toScreen({first_->x, first_->y});
         p.drawLine(at + QPointF(0, -30), at);
     }
-    if (cursor_ && tool_ != Tool::Select && tool_ != Tool::AddElement) {
-        const model::Point at = tool_ == Tool::AddNode ? gridPoint(*cursor_) : placement(*cursor_);
+    drawCursor(p);
+    drawAlerts(p);
+}
+
+void Canvas::drawCursor(QPainter& p) const {
+    if (!cursor_) return;
+    const auto map = [this](model::Point3 q) { return camera_.toScreen({q.x, q.z}); };
+    const auto& pasting = document_->pasting();
+    const bool aiming = pasting && pasting->mode != Pasting::Mode::Move && pasting->wantsPoint();
+    if (!aiming && (pasting || tool_ == Tool::Select)) return;
+    if (!aiming && tool_ != Tool::AddNode && tool_ != Tool::AddElement) {
+        const model::Point at = placement(*cursor_);
+        const QPointF c = camera_.toScreen({at.x, at.y});
+        const bool load = tool_ != Tool::AddSupport && tool_ != Tool::AddHinge;
+        if (const auto on = snapped(*cursor_); load && (on.snap == view::Snap::Middle || on.snap == view::Snap::Crossing)) {
+            drawSnapMark(p, c, on.snap);
+            drawSnapNote(p, c, snapText(document_->model(), on), size());
+            return;
+        }
         p.setPen(QPen(kPreview, 1.5));
         p.setBrush(Qt::NoBrush);
-        p.drawEllipse(camera_.toScreen({at.x, at.y}), 6, 6);
+        p.drawEllipse(c, 6, 6);
+        return;
     }
-    drawAlerts(p);
+    std::optional<model::Point3> from;
+    if (!aiming && tool_ == Tool::AddElement) from = firstNode_ ? std::optional(document_->model().point3d(*firstNode_)) : firstPoint_;
+    const auto at = snapped(*cursor_, from);
+    // A barra vai de um nó, ou de um ponto exato de outra barra, a outro.
+    if (!aiming && tool_ == Tool::AddElement) {
+        if (from) {
+            p.setPen(QPen(kPreview, 2, Qt::DashLine));
+            p.drawLine(map(*from), at.exact() ? map(at.point) : *cursor_);
+        }
+        if (!at.exact()) return;
+    }
+    drawGuides(p, at, map);
+    drawSnapMark(p, map(at.point), at.snap);
+    drawSnapNote(p, map(at.point), snapText(document_->model(), at), size());
 }
 
 namespace {
@@ -958,16 +1031,15 @@ void Canvas::resizeEvent(QResizeEvent*) {
 }
 
 void Canvas::pointPaste(QPointF screen) {
-    const auto& m = document_->model();
-    const auto& fragment = *document_->clipboard();
-    const auto node = nodeUnder(screen);
-    std::optional<model::Point3> target;
-    if (node) target = m.point3d(*node);
-    const model::Point grid = gridPoint(screen);
     const auto map = [this](model::Point3 q) { return camera_.toScreen({q.x, q.z}); };
+    const auto on = snapped(screen);
+    if (document_->pasting()->mode != Pasting::Mode::Move) return aim(*document_, on, screen, map, {0, 1, 0});
+    std::optional<model::Point3> target;
+    if (on.exact()) target = on.point;
+    const model::Point grid = gridPoint(screen);
     const double spacing = document_->snap().enabled ? document_->snap().spacing : 0;
     // O desenho 2D é o plano Y = 0: o ponto livre fica na profundidade do original.
-    const model::Point3 base = fragment.base();
+    const model::Point3 base = document_->pasted()->base();
     const auto offset = pointedOffset(*document_->pasting(), base, screen, map, target,
                                       model::Point3{grid.x, base.y, grid.y}, spacing);
     document_->editPaste([&](Pasting& p) { p.pointed = {offset.x, 0, offset.z}; });
@@ -1007,7 +1079,7 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
     if (document_->pasting() && event->button() == Qt::LeftButton) {
         pointPaste(pos);
-        document_->confirmPaste();
+        document_->clickPaste();
         update();
         return;
     }
@@ -1034,19 +1106,26 @@ void Canvas::mousePressEvent(QMouseEvent* event) {
     const auto& m = document_->model();
     const auto node = nodeUnder(pos);
 
-    const bool needsNode = tool_ == Tool::AddElement || tool_ == Tool::AddSupport || tool_ == Tool::AddHinge;
+    const bool needsNode = tool_ == Tool::AddSupport || tool_ == Tool::AddHinge;
     if (needsNode && !node) {
         emit document_->message(tr("Clique em um nó existente."));
     } else if (tool_ == Tool::AddNode) {
         // Perto de uma barra, o nó cai exatamente sobre ela (e a divide).
-        const model::Point at = elementUnder(pos) ? placement(pos) : gridPoint(pos);
-        document_->addNode(at.x, at.y);
+        const auto at = snapped(pos).point;
+        document_->addNode(at.x, at.z);
     } else if (tool_ == Tool::AddElement) {
-        if (!firstNode_) {
-            firstNode_ = node;
+        const auto from = firstNode_ ? std::optional(m.point3d(*firstNode_)) : firstPoint_;
+        const auto at = snapped(pos, from);
+        if (!node && !at.exact()) {
+            emit document_->message(tr("Clique em um nó existente, ou no meio, na interseção ou na perpendicular de uma barra."));
+        } else if (!from) {
+            if (node) firstNode_ = node;
+            else firstPoint_ = at.point;
         } else {
-            document_->addElement(*firstNode_, *node);
+            if (node && firstNode_) document_->addElement(*firstNode_, *node);
+            else document_->addBar(*from, node ? m.point3d(*node) : at.point);
             firstNode_.reset();
+            firstPoint_.reset();
         }
     } else if (tool_ == Tool::AddSupport) {
         document_->setSupport({*node}, supportType);
@@ -1127,8 +1206,9 @@ void Canvas::mouseMoveEvent(QMouseEvent* event) {
         windowing_ = true;
     if (document_->pasting()) pointPaste(pos);
     const QPointF world = camera_.toWorld(pos);
-    const model::Point at = tool_ == Tool::AddNode ? gridPoint(pos) : model::Point{world.x(), world.y()};
-    emit cursorMoved(at.x, at.y);
+    const bool aiming = document_->pasting() && document_->pasting()->wantsPoint();
+    const model::Point3 at = tool_ == Tool::AddNode || aiming ? snapped(pos).point : model::Point3{world.x(), 0, world.y()};
+    emit cursorMoved(at.x, at.z);
     update();
 }
 
@@ -1150,6 +1230,20 @@ void Canvas::wheelEvent(QWheelEvent* event) {
     event->accept();
 }
 
+bool Canvas::event(QEvent* event) {
+    // Durante a colagem, os números são da distância, e não os atalhos das vistas.
+    if (event->type() == QEvent::ShortcutOverride && document_->pasting()) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const int k = key->key();
+        const bool number = (k >= Qt::Key_0 && k <= Qt::Key_9) || k == Qt::Key_Minus || k == Qt::Key_Comma || k == Qt::Key_Period;
+        if (number && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
+            event->accept();
+            return true;
+        }
+    }
+    return QWidget::event(event);
+}
+
 void Canvas::keyPressEvent(QKeyEvent* event) {
     if (document_->pasting()) {
         const int key = event->key();
@@ -1160,6 +1254,9 @@ void Canvas::keyPressEvent(QKeyEvent* event) {
         };
         if (key == Qt::Key_Escape) document_->cancelPaste();
         else if (key == Qt::Key_Return || key == Qt::Key_Enter) document_->confirmPaste();
+        else if (const QString text = event->text(); !text.isEmpty() && (text.front().isDigit() || text == "-" || text == "," || text == "."))
+            emit pasteTyped(text);
+        else if (document_->pasting()->mode == Pasting::Mode::Turn) QWidget::keyPressEvent(event);  // só há um giro no plano
         else if (key == Qt::Key_X) toggle(Axis::X);
         else if (key == Qt::Key_Y || key == Qt::Key_Z) toggle(Axis::Z);  // no 2D, a vertical
         else QWidget::keyPressEvent(event);
@@ -1168,6 +1265,7 @@ void Canvas::keyPressEvent(QKeyEvent* event) {
     }
     if (event->key() == Qt::Key_Escape) {
         firstNode_.reset();
+        firstPoint_.reset();
         first_.reset();
         document_->clearSelection();
         update();

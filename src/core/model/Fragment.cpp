@@ -1,4 +1,5 @@
 #include "core/model/Fragment.h"
+#include "core/model/Axes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,17 @@ std::string number(int id) { return std::to_string(id); }
 bool Fragment::empty() const {
     return bars.empty() && loads.empty() && supportCount() == 0 &&
            std::none_of(vertices.begin(), vertices.end(), [](const Vertex& v) { return v.create; });
+}
+
+void PasteReport::add(const PasteReport& o) {
+    nodes.insert(o.nodes.begin(), o.nodes.end());
+    elements.insert(o.elements.begin(), o.elements.end());
+    loads.insert(o.loads.begin(), o.loads.end());
+    supports += o.supports, mergedNodes += o.mergedNodes, slabs += o.slabs, stairs += o.stairs, elevators += o.elevators;
+    joints += o.joints, footings += o.footings;
+    skippedBars += o.skippedBars, skippedSupports += o.skippedSupports, skippedLoads += o.skippedLoads;
+    for (const auto& p : o.problems)
+        if (std::find(problems.begin(), problems.end(), p) == problems.end()) problems.push_back(p);
 }
 
 int Fragment::supportCount() const {
@@ -133,7 +145,9 @@ Fragment copyFragment(const StructuralModel& m, const Selection& chosen) {
                         continue;
                     }
                 }
-                copy.parts.push_back({a, b, first, last});
+                const Element& host = m.elements().at(s.element);
+                copy.parts.push_back({a, b, first, last, barIndex.count(s.element) ? barIndex.at(s.element) : -1,
+                                      axesOf(m.point3d(host.start), m.point3d(host.end), host.roll).y});
             }
             if (copy.parts.empty()) continue;
         }
@@ -147,6 +161,21 @@ Fragment copyFragment(const StructuralModel& m, const Selection& chosen) {
         for (ElementId element : detail.elements)
             if (barIndex.count(element)) copy.elements.push_back(barIndex.at(element));
         if (copy.elements.size() == detail.elements.size()) out.details.push_back(std::move(copy));
+    }
+    // A ligação foi pensada para as barras que chegam ali: só vai se todas elas foram.
+    for (const auto& [id, joint] : m.joints()) {
+        const int v = taken(joint.node);
+        const auto at = m.elementsOf(joint.node);
+        if (v < 0 || !std::all_of(at.begin(), at.end(), [&](ElementId e) { return barIndex.count(e) > 0; })) continue;
+        Fragment::Link link{v, joint.bar ? barIndex.at(joint.bar) : -1, joint};
+        link.properties.id = 0, link.properties.node = 0, link.properties.bar = 0;
+        out.joints.push_back(link);
+    }
+    for (const auto& [id, footing] : m.footings()) {
+        const auto found = index.find(footing.node);
+        if (found == index.end() || !out.vertices[found->second].support) continue;
+        if (footing.kind != FootingKind::Isolated && footing.kind != FootingKind::PileCap) continue;
+        out.footings.push_back({found->second, footing});
     }
     return out;
 }
@@ -183,6 +212,7 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
         }
 
         std::vector<ElementId> element(f.bars.size(), 0);
+        std::set<int> held;  // vértices que receberam o apoio agora
         for (std::size_t i = 0; i < f.bars.size(); ++i) {
             const auto& bar = f.bars[i];
             const NodeId a = node[bar.a], b = node[bar.b];
@@ -246,6 +276,7 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             }
             if (v.facing && !m.chosenFacings().count(node[i])) m.insertFacing(node[i], *v.facing);
             ++report.supports;
+            held.insert(static_cast<int>(i));
         }
 
         if (options.loads) {
@@ -340,6 +371,22 @@ PasteReport paste(StructuralModel& m, const Fragment& f, Point3 offset, int copi
             for (int i : detail.elements)
                 if (element[i]) made.elements.push_back(element[i]);
             if (made.elements.size() == detail.elements.size()) m.setDetail(made);
+        }
+        // Num nó que já recebia outras barras, a ligação copiada não seria mais a mesma.
+        for (const auto& link : f.joints) {
+            Joint joint = link.properties;
+            joint.id = 0, joint.node = node[link.vertex];
+            if (!joint.node || occupied.count(joint.node) || (link.bar >= 0 && !element[link.bar])) continue;
+            joint.bar = link.bar >= 0 ? element[link.bar] : 0;
+            if (!m.putJoint(joint)) ++report.joints;
+        }
+        for (const auto& base : f.footings) {
+            Footing footing = base.properties;
+            footing.id = 0, footing.node = node[base.vertex];
+            if (!held.count(base.vertex) || m.footingUnder(footing.node) || !m.materials().count(footing.material)) continue;
+            for (int group : groupsOf(footing))
+                if (!m.groups().count(group)) leave(footing, group);
+            if (!m.putFooting(footing)) ++report.footings;
         }
     }
     return report;
