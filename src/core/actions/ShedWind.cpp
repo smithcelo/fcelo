@@ -33,6 +33,14 @@ const std::vector<Row> kRoof[3] = {
      {20, -0.7, -0.5, -0.8, -0.6, -1.5}, {30, -0.2, -0.5, -0.8, -0.8, -1.0}, {45, 0.2, -0.5, -0.8, -0.8, -1.0}, {60, 0.6, -0.5, -0.8, -0.8, -1.0}},
     {{0, -0.8, -0.6, -0.9, -0.7, -2.0}, {5, -0.8, -0.6, -0.8, -0.8, -2.0}, {10, -0.8, -0.6, -0.8, -0.8, -2.0}, {15, -0.8, -0.6, -0.8, -0.8, -1.8},
      {20, -0.8, -0.6, -0.8, -0.8, -1.5}, {30, -1.0, -0.5, -0.8, -0.7, -1.5}, {40, -0.2, -0.5, -0.8, -0.7, -1.0}, {50, 0.2, -0.5, -0.8, -0.7, -1.0}, {60, 0.5, -0.5, -0.8, -0.7, -1.0}}};
+// Telhado com uma água, h/b < 2. H é a metade alta e L, a baixa. Vento de frente para a parede alta, a 45° dela, paralelo às terças
+// (até b/2 da entrada e daí ao meio), a 45° da parede baixa e de frente para ela. O pior cpe médio é −2,0 em toda a tabela.
+struct Lean {
+    double degrees, high0, low0, high45, low45, near, far, high135, low135, high180, low180;
+};
+const std::vector<Lean> kLean = {{5, -1.0, -0.5, -1.0, -0.9, -1.0, -0.5, -0.9, -1.0, -0.5, -1.0},  {10, -1.0, -0.5, -1.0, -0.8, -1.0, -0.5, -0.8, -1.0, -0.4, -1.0},
+                                 {15, -0.9, -0.5, -1.0, -0.7, -1.0, -0.5, -0.6, -1.0, -0.3, -1.0}, {20, -0.8, -0.5, -1.0, -0.6, -0.9, -0.5, -0.5, -1.0, -0.2, -1.0},
+                                 {25, -0.7, -0.5, -1.0, -0.6, -0.8, -0.5, -0.3, -0.9, -0.1, -0.9}, {30, -0.5, -0.5, -1.0, -0.6, -0.8, -0.5, -0.1, -0.6, 0.0, -0.6}};
 int bandOf(double ratio) { return ratio <= 0.5 + 1e-9 ? 0 : ratio <= 1.5 + 1e-9 ? 1 : 2; }
 
 double mix(double a, double b, double t) { return a + (b - a) * t; }
@@ -53,6 +61,7 @@ struct Bars {
         double at;        // a outra coordenada
         bool forward;     // o nó inicial é o de from
         double length;
+        std::vector<std::pair<double, NodeId>> rests = {};  // terça: onde ela pousa numa viga do telhado
     };
 };
 
@@ -114,6 +123,7 @@ private:
 }
 
 double ShedShape::degrees() const { return std::atan(slope()) * 180 / std::numbers::pi; }
+double ShedShape::roofAt(double c) const { return ridge - slope() * (single ? (rising ? roofC1 - c : c - roofC0) : std::abs(c - (roofC0 + roofC1) / 2)); }
 
 ShedShape shedOf(const StructuralModel& m) {
     ShedShape best;
@@ -139,7 +149,7 @@ ShedShape shedOf(const StructuralModel& m) {
     if (!m.slabs().empty()) return best.reason = "Há lajes no projeto: use o vento de prédio, com as forças nos pisos.", best;
 
     const bool plane = high[1] - low[1] < kNear;
-    best.reason = "O telhado não é plano nem de duas águas iguais, com os beirais na mesma cota.";
+    best.reason = "O telhado não é plano, nem de uma água, nem de duas águas iguais com os beirais na mesma cota.";
     for (const bool ridgeAlongX : {false, true}) {
         const int c = ridgeAlongX ? 1 : 0, u = 1 - c;
         if (plane && ridgeAlongX) continue;
@@ -156,7 +166,25 @@ ShedShape shedOf(const StructuralModel& m) {
         }
         if (std::abs(edge[0] - edge[1]) > kNear || top < ceiling - kNear || std::abs(mid - (wallLow[c] + wallHigh[c]) / 2) > kNear) {
             // Sem nó no meio, só o telhado plano serve.
-            if (!(top < -1e29 && std::abs(edge[0] - edge[1]) <= kNear && ceiling - edge[0] < kNear)) continue;
+            if (!(top < -1e29 && std::abs(edge[0] - edge[1]) <= kNear && ceiling - edge[0] < kNear)) {
+                // Uma água: da borda baixa à alta, com alguma barra inclinada na reta entre elas e nada acima.
+                if (best && best.slope() >= 1e-3) continue;
+                if (std::min(edge[0], edge[1]) < -1e29 || std::abs(edge[0] - edge[1]) <= kNear || std::max(edge[0], edge[1]) < ceiling - kNear) continue;
+                ShedShape s;
+                s.ridgeAlongX = ridgeAlongX, s.plane = plane, s.ground = ground, s.single = true, s.rising = edge[1] > edge[0];
+                s.u0 = wallLow[u], s.u1 = wallHigh[u], s.c0 = wallLow[c], s.c1 = wallHigh[c];
+                s.roofU0 = low[u], s.roofU1 = high[u], s.roofC0 = low[c], s.roofC1 = high[c];
+                const double fall = std::abs(edge[1] - edge[0]) / (high[c] - low[c]);
+                s.ridge = std::max(edge[0], edge[1]), s.eaves = s.ridge - fall * (s.rising ? s.roofC1 - s.c0 : s.c1 - s.roofC0);
+                const auto on = [&](NodeId id) { return std::abs(m.point3d(id).z - s.roofAt(along(m.point3d(id), !ridgeAlongX))) < kNear; };
+                const bool under = std::all_of(used.begin(), used.end(), [&](NodeId id) { return m.point3d(id).z <= s.roofAt(along(m.point3d(id), !ridgeAlongX)) + kNear; });
+                const bool rafter = std::any_of(m.elements().begin(), m.elements().end(), [&](const auto& item) {
+                    const auto& e = item.second;
+                    return on(e.start) && on(e.end) && std::abs(along(m.point3d(e.start), !ridgeAlongX) - along(m.point3d(e.end), !ridgeAlongX)) > 0.3;
+                });
+                if (under && rafter) best = s;
+                continue;
+            }
             top = edge[0];
         }
         const double slope = (top - edge[0]) / ((high[c] - low[c]) / 2);
@@ -184,13 +212,12 @@ std::set<ElementId> purlinsOf(const StructuralModel& m) {
     if (!steel) return out;
     const auto g = shedOf(m);
     if (!g || g.plane) return out;
-    const double mid = (g.roofC0 + g.roofC1) / 2;
     for (const auto& [id, e] : m.elements()) {
         const auto material = m.materials().find(e.material);
         if (material == m.materials().end() || !model::looksSteel(material->second) || !m.level(id)) continue;
         const auto p = m.point3d(e.start), q = m.point3d(e.end);
         const double c = along(p, !g.ridgeAlongX);
-        if (std::abs(c - along(q, !g.ridgeAlongX)) > kNear || std::abs(p.z - (g.ridge - g.slope() * std::abs(c - mid))) > kNear) continue;
+        if (std::abs(c - along(q, !g.ridgeAlongX)) > kNear || std::abs(p.z - g.roofAt(c)) > kNear) continue;
         // A viga de beiral, na linha dos pilares, não é terça.
         if (std::abs(c - g.c0) > kNear && std::abs(c - g.c1) > kNear) out.insert(id);
     }
@@ -246,6 +273,25 @@ RoofCoefficients roofCoefficients(double span, double length, double h, double d
     return out;
 }
 
+RoofCoefficients monoslopeCoefficients(double span, double length, double h, double degrees, bool fromHigh) {
+    RoofCoefficients out;
+    const double b = std::min(span, length);
+    if (!(b > 0) || !(h > 0)) return out;
+    const double at = std::clamp(degrees, 5.0, 30.0);  // abaixo de 5°, a primeira linha
+    std::size_t i = 1;
+    while (i + 1 < kLean.size() && kLean[i].degrees < at) ++i;
+    const Lean &p = kLean[i - 1], &q = kLean[i];
+    const double t = std::clamp((at - p.degrees) / (q.degrees - p.degrees), 0.0, 1.0);
+    const auto of = [&](double Lean::* cell) { return mix(p.*cell, q.*cell, t); };
+    out.windward = of(fromHigh ? &Lean::high0 : &Lean::low180), out.leeward = of(fromHigh ? &Lean::low0 : &Lean::high180);
+    out.skewWindward = of(fromHigh ? &Lean::high45 : &Lean::low135), out.skewLeeward = of(fromHigh ? &Lean::low45 : &Lean::high135);
+    out.part1 = of(&Lean::near), out.part2 = of(&Lean::far);
+    out.part3 = mix(out.part2, -0.2, std::clamp(length / span - 1, 0.0, 1.0));
+    out.length1 = std::min(b / 2, length), out.length2 = std::max(length / 2 - out.length1, 0.0);
+    out.peak = -2.0, out.strip = std::min(0.15 * b, h);
+    return out;
+}
+
 std::vector<double> internalCoefficients(const ShedSettings& s, const ShedShape& shape, std::size_t direction) {
     using Openings = ShedSettings::Openings;
     const bool alongX = direction < 2;
@@ -297,18 +343,30 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     const double small = std::min(g.span(), length), large = std::max(g.span(), length);
     if (h < 0.5) out.errors.push_back("O telhado encosta no chão: não há parede para o vento.");
     else if (h / small > 6 + 1e-9) out.errors.push_back("O galpão é alto demais para as tabelas da norma (altura até 6 vezes o menor lado).");
+    if (g.single && h / small >= 2) out.errors.push_back("Numa água só, a tabela da norma vai até a altura de 2 vezes o menor lado.");
+    if (g.single && g.degrees() > 30 + 1e-9) out.errors.push_back("Numa água só, a tabela da norma vai até 30° de inclinação.");
     if (g.degrees() > 60 + 1e-9) out.errors.push_back("As tabelas da norma vão até 60° de inclinação.");
     if (!out.errors.empty()) return out;
 
     // ---- quem recebe a carga
     const bool cx = !g.ridgeAlongX;  // a direção perpendicular à cumeeira é X
     const double tangent = g.slope(), hypot = std::hypot(1.0, tangent), sine = tangent / hypot, cosine = 1 / hypot;
-    const double mid = (g.roofC0 + g.roofC1) / 2, rise = hypot * (g.roofC1 - g.roofC0) / 2;  // rise: comprimento da água
-    const auto roofAt = [&](double c) { return g.ridge - tangent * std::abs(c - mid); };
+    const double mid = (g.roofC0 + g.roofC1) / 2, rise = hypot * (g.roofC1 - g.roofC0) / (g.single ? 1 : 2);  // rise: comprimento da água
+    const auto roofAt = [&](double c) { return g.roofAt(c); };
+    // Uma água ou duas: de onde a onde vai, a borda baixa, e para que lado a normal se inclina.
+    struct Water {
+        double c0, c1, low, lean;
+        double s(double c, double hypot) const { return std::max(std::abs(c - low) * hypot, 0.0); }
+        double c(double s, double hypot) const { return low - lean * s / hypot; }
+    };
+    std::vector<Water> waters;
+    if (g.single) waters.push_back({g.roofC0, g.roofC1, g.rising ? g.roofC0 : g.roofC1, g.rising ? -1.0 : 1.0});
+    else waters = {{g.roofC0, mid, g.roofC0, -1}, {mid, g.roofC1, g.roofC1, 1}};
     struct Roof {
         std::vector<Bars::Beam> purlins, rafters;  // s sobe da borda para a cumeeira
         bool byPurlins = false;
-    } roofs[2];
+    };
+    std::vector<Roof> roofs(waters.size());
     struct Wall {
         std::vector<Bars::Post> posts;
         std::vector<Bars::Beam> girts;  // at: cota
@@ -330,13 +388,13 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         const bool onRoof = std::abs(p.z - roofAt(pc)) < kNear && std::abs(q.z - roofAt(qc)) < kNear;
         const bool level = m.level(id);
         if (onRoof && std::abs(pc - qc) < kNear && !g.plane) {
-            for (int k = 0; k < 2; ++k)
-                if (k ? pc > mid - kNear : pc < mid + kNear)
-                    roofs[k].purlins.push_back({id, std::min(pu, qu), std::max(pu, qu), std::max(rise - std::abs(pc - mid) * hypot, 0.0), pu < qu, size});
+            for (std::size_t k = 0; k < waters.size(); ++k)
+                if (pc > waters[k].c0 - kNear && pc < waters[k].c1 + kNear)
+                    roofs[k].purlins.push_back({id, std::min(pu, qu), std::max(pu, qu), waters[k].s(pc, hypot), pu < qu, size});
         } else if (onRoof && std::abs(pu - qu) < kNear) {
-            for (int k = 0; k < 2; ++k)
-                if (k ? std::min(pc, qc) > mid - kNear : std::max(pc, qc) < mid + kNear) {
-                    const double sp = rise - std::abs(pc - mid) * hypot, sq = rise - std::abs(qc - mid) * hypot;
+            for (std::size_t k = 0; k < waters.size(); ++k)
+                if (std::min(pc, qc) > waters[k].c0 - kNear && std::max(pc, qc) < waters[k].c1 + kNear) {
+                    const double sp = waters[k].s(pc, hypot), sq = waters[k].s(qc, hypot);
                     roofs[k].rafters.push_back({id, std::min(sp, sq), std::max(sp, sq), pu, sp < sq, size});
                 }
         }
@@ -347,6 +405,16 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                     walls[w].girts.push_back({id, std::min(pu, qu), std::max(pu, qu), p.z, pu < qu, size});
         }
     }
+    // A terça pode estar cortada entre as vigas (mão-francesa, contravento): quem a segura são só as vigas.
+    if (!g.plane)
+        for (std::size_t k = 0; k < waters.size(); ++k) {
+            std::map<std::pair<double, NodeId>, double> on;  // posição e nó de viga, com a distância à borda baixa
+            for (const auto& b : roofs[k].rafters)
+                for (NodeId n : {m.elements().at(b.id).start, m.elements().at(b.id).end}) on[{along(m.point3d(n), !cx), n}] = waters[k].s(along(m.point3d(n), cx), hypot);
+            for (auto& b : roofs[k].purlins)
+                for (const auto& [place, s] : on)
+                    if (std::abs(s - b.at) < kNear) b.rests.push_back(place);
+        }
     // Terças: valem se cobrem a água inteira; se não, as vigas do telhado.
     const auto tributary = [](const std::vector<Bars::Beam>& all, const Bars::Beam& one, double low, double high) {
         std::vector<double> at;
@@ -375,17 +443,19 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         else if (std::abs(covered(r.rafters, roofLow, roofHigh) - area) > 0.02 * area)
             return out.errors.push_back("Não achei terças nem vigas que cubram o telhado inteiro: confira se elas estão no plano do telhado, de ponta a ponta."), out;
     }
-    out.roofBars = roofs[0].byPurlins && roofs[1].byPurlins ? "terças" : roofs[0].byPurlins || roofs[1].byPurlins ? "terças e vigas do telhado" : "vigas do telhado";
+    const auto purlined = [](const Roof& r) { return r.byPurlins; };
+    out.roofBars = std::all_of(roofs.begin(), roofs.end(), purlined) ? "terças" : std::any_of(roofs.begin(), roofs.end(), purlined) ? "terças e vigas do telhado" : "vigas do telhado";
     bool girts = false;
     for (int w = 0; w < (g.plane ? 2 : 4); ++w) {
         auto& wall = walls[w];
         if (wall.posts.empty()) return out.errors.push_back("Falta pilar numa das quatro paredes do galpão."), out;
         if (w > 1) continue;
         // Longarinas: pelo menos uma abaixo do beiral, cobrindo a parede toda, menos o trecho junto ao chão.
-        const bool any = std::any_of(wall.girts.begin(), wall.girts.end(), [&](const auto& b) { return b.at < g.eaves - 0.3; });
+        const double top = roofAt(w ? g.c1 : g.c0), whole = (top - g.ground) * g.length();
+        const bool any = std::any_of(wall.girts.begin(), wall.girts.end(), [&](const auto& b) { return b.at < top - 0.3; });
         if (!any) continue;
-        double area = covered(wall.girts, g.ground, g.eaves);
-        wall.byGirts = std::abs(area - h * g.length()) < 0.02 * h * g.length(), girts = girts || wall.byGirts;
+        const double area = covered(wall.girts, g.ground, top);
+        wall.byGirts = std::abs(area - whole) < 0.02 * whole, girts = girts || wall.byGirts;
     }
     out.wallBars = girts ? "longarinas e pilares" : "pilares";
 
@@ -407,8 +477,14 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         c.wallPressure = pressure(c.s2Wall), c.roofPressure = pressure(c.s2Roof);
         c.localPressure = pressure(s2Factor(s.category, 'A', g.ridge - g.ground));
         c.walls = wallCoefficients(across, deep, h);
-        c.roof = roofCoefficients(g.span(), length, h, g.degrees());
+        c.roof = g.single ? monoslopeCoefficients(g.span(), length, h, g.degrees(), positive != g.rising) : roofCoefficients(g.span(), length, h, g.degrees());
         c.internal = internalCoefficients(s.shed, g, d);
+        c.skew.assign(c.internal.size(), false);
+        if (g.single && !c.alongRidge) {
+            // O vento a 45° suga mais: vai com a maior pressão interna. O de frente vai com a menor.
+            if (c.internal.size() == 1) c.internal.push_back(c.internal.front());
+            c.skew = {true, false};
+        }
         c.total.assign(c.internal.size(), {});
         // Trechos ao longo do vento, medidos da face que o recebe, na coordenada do prédio.
         const auto zones = [&](double low, double high, double wallLow, double wallHigh, double l1, double l2, double z1, double z2, double z3) {
@@ -418,6 +494,14 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
             if (positive) list = {{low, cut1, z1}, {cut1, cut2, z2}, {cut2, high, z3}};
             else list = {{cut1, high, z1}, {cut2, cut1, z2}, {low, cut2, z3}};
             return list;
+        };
+        // Coeficiente externo da parede w ao longo dela.
+        const auto wallZones = [&](int w) -> std::vector<Zone> {
+            const bool sideWall = w < 2;  // parede da linha dos beirais
+            const double low = g.plane ? -s.influence / 2 : sideWall ? g.u0 : g.c0, high = g.plane ? s.influence / 2 : sideWall ? g.u1 : g.c1;
+            if (sideWall ? !c.alongRidge : c.alongRidge) return {{low, high, (w % 2 == 0) == positive ? c.walls.front : c.walls.back}};  // perpendicular ao vento
+            if (g.plane) return {{low, high, c.walls.side1}};
+            return zones(low, high, low, high, c.walls.length1, c.walls.length2, c.walls.side1, c.walls.side2, c.walls.side3);
         };
         const auto actionOf = [&](std::size_t variant) { return static_cast<Action>(static_cast<std::size_t>(Action::WindXPlus) + d + 4 * variant); };
         // As faixas de pico entram uma vez só: o total na terça não depende do sentido.
@@ -437,11 +521,8 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 const double outward = w % 2 ? 1 : -1;
                 const double low = g.plane ? -s.influence / 2 : sideWall ? g.u0 : g.c0, high = g.plane ? s.influence / 2 : sideWall ? g.u1 : g.c1;
                 const LoadDirection push = sideWall ? crossDirection : alongDirection;
-                const bool facing = sideWall ? !c.alongRidge : c.alongRidge;  // perpendicular ao vento
-                std::vector<Zone> ce;
-                if (facing) ce = {{low, high, (w % 2 == 0) == positive ? c.walls.front : c.walls.back}};
-                else if (g.plane) ce = {{low, high, c.walls.side1}};
-                else ce = zones(low, high, low, high, c.walls.length1, c.walls.length2, c.walls.side1, c.walls.side2, c.walls.side3);
+                const double top = sideWall ? roofAt(w ? g.c1 : g.c0) : 0;
+                const std::vector<Zone> ce = wallZones(w);
                 // Uma linha de pilares por posição, desde a cota em que ela começa: o montante de uma tesoura só recebe a
                 // parede ao lado dele, e o que fica abaixo é dos pilares que descem até o chão.
                 std::map<long, std::pair<double, double>> lines;  // posição e cota de baixo
@@ -481,7 +562,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                     double force = 0;
                     for (int i = 0; i < steps; ++i) {
                         const double x = a + (b - a) * (i + 0.5) / steps, strip = (b - a) / steps;
-                        force += -(integral(ce, x - strip / 2, x + strip / 2) - ci * strip) * q * outward * std::max((sideWall ? g.eaves : roofAt(x)) - p.high, 0.0);
+                        force += -(integral(ce, x - strip / 2, x + strip / 2) - ci * strip) * q * outward * std::max((sideWall ? top : roofAt(x)) - p.high, 0.0);
                     }
                     const auto& e = m.elements().at(p.id);
                     loads.push(action, p.upward ? e.end : e.start, push, force);
@@ -489,7 +570,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 }
                 if (!wall.byGirts) continue;
                 for (const auto& b : wall.girts) {
-                    const auto [z0, z1] = tributary(wall.girts, b, g.ground, g.eaves);
+                    const auto [z0, z1] = tributary(wall.girts, b, g.ground, top);
                     std::vector<double> cuts{b.from, b.to};
                     for (const auto& z : ce)
                         for (double x : {z.from, z.to})
@@ -504,35 +585,99 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                     }
                 }
             }
-            // Telhado. A água 0 é a do lado c0; a normal para fora aponta para esse lado e para cima.
-            for (int k = 0; k < 2; ++k) {
+            // Telhado. A normal para fora aponta para cima e para o lado da borda baixa.
+            for (std::size_t k = 0; k < waters.size(); ++k) {
                 const auto& roof = roofs[k];
-                const double lean = (k ? 1 : -1) * sine;
+                const auto& water = waters[k];
+                const double lean = water.lean * sine;
+                const int surface = 4 + static_cast<int>(k);
+                // Por fora, o telhado; por baixo, a pressão interna ou, no beiral, a mesma da parede ao lado dele.
                 std::vector<Zone> ce;
-                if (!c.alongRidge) ce = {{roofLow, roofHigh, (k == 0) == positive ? c.roof.windward : c.roof.leeward}};
+                const double half = (g.c0 + g.c1) / 2;
+                const bool halves = g.single && !c.alongRidge;
+                if (halves) ce = {{roofLow, roofHigh, 0}};
+                else if (!c.alongRidge) ce = {{roofLow, roofHigh, (k == 0) == positive ? c.roof.windward : c.roof.leeward}};
                 else if (g.plane) ce = {{roofLow, roofHigh, std::min(c.roof.part1, c.roof.part2)}};
                 else ce = zones(roofLow, roofHigh, g.u0, g.u1, c.roof.length1, c.roof.length2, c.roof.part1, c.roof.part2, c.roof.part3);
+                const auto at = [](const std::vector<Zone>& list, double x) {  // os trechos vêm na ordem do vento, não na da coordenada
+                    for (const auto& z : list)
+                        if (x >= z.from && x < z.to) return z.ce;
+                    const auto near = std::min_element(list.begin(), list.end(), [x](const Zone& a, const Zone& b) { return std::min(std::abs(a.from - x), std::abs(a.to - x)) < std::min(std::abs(b.from - x), std::abs(b.to - x)); });
+                    return near->ce;  // no beiral, o trecho da ponta
+                };
+                const auto outside = [&](double u, double cc) { return halves ? ((cc < half) == positive ? (c.skew[v] ? c.roof.skewWindward : c.roof.windward) : (c.skew[v] ? c.roof.skewLeeward : c.roof.leeward)) : at(ce, u); };
+                const auto beneath = [&](double u, double cc) {
+                    double most = -1e30;
+                    if (cc < g.c0 || cc > g.c1) most = at(wallZones(cc < g.c0 ? 0 : 1), u);
+                    if (!g.plane && (u < g.u0 || u > g.u1)) most = std::max(most, at(wallZones(u < g.u0 ? 2 : 3), cc));
+                    return most < -1e29 ? ci : most;
+                };
+                // Onde algum dos dois muda.
+                const bool eaves = water.c0 < g.c0 - kNear || water.c1 > g.c1 + kNear, verges = !g.plane && (roofLow < g.u0 - kNear || roofHigh > g.u1 + kNear);
+                std::vector<double> uCuts{roofLow, roofHigh}, cCuts{water.c0, water.c1};
+                const auto mark = [](std::vector<double>& list, double x) {
+                    if (x > list[0] + 1e-6 && x < list[1] - 1e-6) list.push_back(x);
+                };
+                for (const auto& z : ce) mark(uCuts, z.from), mark(uCuts, z.to);
+                if (halves) mark(cCuts, half);
+                if (eaves) {
+                    mark(cCuts, g.c0), mark(cCuts, g.c1);
+                    for (int w : {0, 1})
+                        for (const auto& z : wallZones(w)) mark(uCuts, z.from), mark(uCuts, z.to);
+                }
+                if (verges) {
+                    mark(uCuts, g.u0), mark(uCuts, g.u1);
+                    for (int w : {2, 3})
+                        for (const auto& z : wallZones(w)) mark(cCuts, z.from), mark(cCuts, z.to);
+                }
+                std::sort(uCuts.begin(), uCuts.end()), std::sort(cCuts.begin(), cCuts.end());
+                // Médias num retângulo do telhado, em planta: coeficiente de fora e o de baixo.
+                const auto average = [&](double u0, double u1, double low, double high) {
+                    double above = 0, below = 0, area = 0;
+                    for (std::size_t i = 1; i < uCuts.size(); ++i)
+                        for (std::size_t n = 1; n < cCuts.size(); ++n) {
+                            const double wide = std::min(u1, uCuts[i]) - std::max(u0, uCuts[i - 1]), tall = std::min(high, cCuts[n]) - std::max(low, cCuts[n - 1]);
+                            if (wide <= 1e-9 || tall <= 1e-9) continue;
+                            const double u = (uCuts[i] + uCuts[i - 1]) / 2, cc = (cCuts[n] + cCuts[n - 1]) / 2;
+                            above += outside(u, cc) * wide * tall, below += beneath(u, cc) * wide * tall, area += wide * tall;
+                        }
+                    return area > 0 ? std::array{above / area, below / area} : std::array{0.0, 0.0};
+                };
                 const double q = c.roofPressure;
                 const auto put = [&](const Bars::Beam& b, double a0, double a1, double outwards) {  // N/m para fora
-                    loads.spread(4 + k, action, b.id, a0 - b.from, a1 - b.from, b.length, b.forward, crossDirection, outwards * lean);
-                    loads.spread(4 + k, action, b.id, a0 - b.from, a1 - b.from, b.length, b.forward, LoadDirection::Y, outwards * cosine);
+                    loads.spread(surface, action, b.id, a0 - b.from, a1 - b.from, b.length, b.forward, crossDirection, outwards * lean);
+                    loads.spread(surface, action, b.id, a0 - b.from, a1 - b.from, b.length, b.forward, LoadDirection::Y, outwards * cosine);
+                };
+                const auto strip = [&](double s0, double s1) {
+                    const double a = water.c(s0, hypot), b = water.c(s1, hypot);
+                    return std::array{std::min(a, b), std::max(a, b)};
                 };
                 if (!roof.byPurlins) {
                     for (const auto& b : roof.rafters) {
                         const auto [a, e] = g.plane ? std::array{roofLow, roofHigh} : tributary(roof.rafters, b, roofLow, roofHigh);
-                        const double line = -(integral(ce, a, e) - ci * (e - a)) * q;
-                        put(b, b.from, b.to, line);
-                        add(crossDirection, line * lean * b.length), add(LoadDirection::Y, line * cosine * b.length);
+                        std::vector<double> cuts{b.from, b.to};
+                        for (double cc : cCuts)
+                            if (const double at = water.s(cc, hypot); at > b.from + 1e-6 && at < b.to - 1e-6) cuts.push_back(at);
+                        std::sort(cuts.begin(), cuts.end());
+                        for (std::size_t i = 1; i < cuts.size(); ++i) {
+                            if (cuts[i] - cuts[i - 1] < 1e-6) continue;
+                            const auto [low, high] = strip(cuts[i - 1], cuts[i]);
+                            const auto [above, below] = average(a, e, low, high);
+                            const double line = -(above - below) * (e - a) * q, size = cuts[i] - cuts[i - 1];
+                            put(b, cuts[i - 1], cuts[i], line);
+                            add(crossDirection, line * lean * size), add(LoadDirection::Y, line * cosine * size);
+                        }
                     }
                     continue;
                 }
                 for (const auto& b : roof.purlins) {
                     const auto [s0, s1] = tributary(roof.purlins, b, 0, rise);
+                    const auto [low, high] = strip(s0, s1);
                     std::vector<double> cuts{b.from, b.to};
                     const auto cut = [&](double x) {
                         if (x > b.from + 1e-6 && x < b.to - 1e-6) cuts.push_back(x);
                     };
-                    for (const auto& z : ce) cut(z.from), cut(z.to);
+                    for (double x : uCuts) cut(x);
                     const double edge = c.roof.strip;
                     if (peaks && v == 0) cut(roofLow + edge), cut(roofHigh - edge);
                     std::sort(cuts.begin(), cuts.end());
@@ -540,7 +685,8 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                     for (std::size_t i = 1; i < cuts.size(); ++i) {
                         const double x0 = cuts[i - 1], x1 = cuts[i], size = x1 - x0;
                         if (size < 1e-6) continue;
-                        const double here = integral(ce, x0, x1) / size, line = -(here - ci) * q * (s1 - s0);
+                        const auto [here, below] = average(x0, x1, low, high);
+                        const double line = -(here - below) * q * (s1 - s0);
                         add(crossDirection, line * lean * size), add(LoadDirection::Y, line * cosine * size);
                         if (!peaks || v) {
                             put(b, x0, x1, line);
@@ -554,8 +700,14 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                         const double extra = std::max(-c.roof.peak * c.localPressure + here * q, 0.0) * part;
                         put(b, x0, x1, line + extra);
                         if (extra < 0.5) continue;
-                        const double far = extra * size * (centre - b.from) / b.length, near = extra * size - far;
-                        for (const auto& [node, force] : {std::pair{b.forward ? e.start : e.end, near}, std::pair{b.forward ? e.end : e.start, far}})
+                        std::pair<double, NodeId> before{b.from, b.forward ? e.start : e.end}, after{b.to, b.forward ? e.end : e.start};
+                        if (b.rests.size() > 1) {  // as duas vigas vizinhas; além da última, a conta segue com o sinal da alavanca
+                            std::size_t n = 1;
+                            while (n + 1 < b.rests.size() && b.rests[n].first < centre) ++n;
+                            before = b.rests[n - 1], after = b.rests[n];
+                        }
+                        const double far = extra * size * (centre - before.first) / (after.first - before.first), near = extra * size - far;
+                        for (const auto& [node, force] : {std::pair{before.second, near}, std::pair{after.second, far}})
                             loads.push(action, node, crossDirection, -force * lean, true), loads.push(action, node, LoadDirection::Y, -force * cosine, true);
                     }
                 }
@@ -566,9 +718,11 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     loads.finish();
     if (length < g.span() - 1e-6) out.notes.push_back("A cumeeira está no lado menor da planta. A tabela do telhado supõe o contrário; foram usados os valores dela com o menor lado em h/b.");
     if (large / small > 4 + 1e-9) out.notes.push_back("O galpão tem mais de 4 vezes a largura em comprimento: a tabela das paredes vai até 4, e valem os valores dessa faixa.");
-    if (g.roofC0 < g.c0 - 0.05 || g.roofU0 < g.u0 - 0.05) out.notes.push_back("Nos beirais entrou só o vento de cima; o de baixo, igual ao da parede, não.");
+    if (g.roofC0 < g.c0 - 0.05 || g.roofC1 > g.c1 + 0.05 || g.roofU0 < g.u0 - 0.05 || g.roofU1 > g.u1 + 0.05) out.notes.push_back("Nos beirais, por baixo age o mesmo vento da parede ao lado, somado ao de cima.");
+    if (g.single) out.notes.push_back("Uma água: no vento atravessado, o primeiro caso de cada sentido usa os coeficientes do vento a 45°, que sugam mais, com a maior pressão interna; o segundo, os do vento de frente, com a menor.");
+    if (g.single && g.degrees() < 5 - 1e-9) out.notes.push_back("A tabela de uma água começa em 5°: valeram os coeficientes dessa linha.");
     if (s.shed.peaks && !g.plane)
-        out.notes.push_back(roofs[0].byPurlins ? "Terças nas faixas de borda com o pior cpe médio da tabela; ele não passa para os pórticos." : "Sem terças no modelo, o cpe médio das bordas não foi usado: confira com ele as terças e as telhas.");
+        out.notes.push_back(roofs.front().byPurlins ? "Terças nas faixas de borda com o pior cpe médio da tabela; ele não passa para os pórticos." : "Sem terças no modelo, o cpe médio das bordas não foi usado: confira com ele as terças e as telhas.");
     if (g.plane) out.notes.push_back("Pórtico isolado: no vento paralelo à cumeeira entrou o trecho de maior sucção. A soma no comprimento do galpão não é feita.");
     out.notes.push_back("O texto da norma não foi consultado: as tabelas vieram de trabalhos que as reproduzem. Não entram: atrito do vento ao longo do galpão, lanternim, platibanda, marquise, galpões geminados e efeito de vizinhança.");
     return out;

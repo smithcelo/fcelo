@@ -418,3 +418,18 @@ Critérios do programa:
   resistência quase não muda. A torção dos perfis de chapa dobrada abertos fica fora daqui, porque o pórtico não tem empenamento; ela é da verificação de cada barra.
 - Montador, critérios de projeto: terças a cerca de 1,5 m; mãos-francesas a cada 3 m; contraventos em X nos vãos das pontas e a cada 20 m; cantoneira
   de pelo menos 44,5 mm, para caber o parafuso; 1,5 nas cargas acidentais em projeto que estava vazio (NBR 8800).
+
+## Beiral, uma água e pilares de oitão (0.60.0)
+
+- Tabela do telhado de uma água (h/b menor que 2, de 5° a 30°): o texto da norma não foi consultado. Duas fontes que se confirmam: a tabela de mesma origem
+  (CP3 britânica) no guia do IIT Kanpur para a norma indiana, <https://www.iitk.ac.in/nicee/IITK-GSDMA/W02.pdf>, tabela 7; e um exercício brasileiro de cobertura
+  com uma água que usa a da NBR 6123 e interpola em 11,3°: −0,974 e −0,5 de frente e −1,0 de lado (visto só no resumo da busca,
+  <https://www.docsity.com/pt/docs/projeto-cobertura-metalica-1-agua/5594441/>). Os dois cpe médios de −0,2 da tabela indiana, a 20° e 30°, são erro de impressão; ficou −2,0 em toda a borda.
+- Terceira parte, no vento paralelo às terças: do valor da segunda, na planta quadrada, a −0,2, na de 2 para 1 em diante. A nota da norma diz "mesmo valor das partes H e L" para a
+  planta quadrada, e a leitura como a segunda parte é do programa. Nessa planta, quem manda é o vento a 45°, que cobre o telhado inteiro.
+- Face de baixo do beiral: o coeficiente da parede correspondente (nota da tabela de duas águas, reproduzida em <https://organizacaotc.wordpress.com/wp-content/uploads/2014/04/telhados07.pdf>).
+  No canto, o pior das duas paredes. O guia indiano dá valores maiores a barlavento (0,75 a 1,25); não foram usados.
+- Critérios do programa: a altura das paredes na uma água é a do lado mais alto, nas duas; abaixo de 5° vale a linha de 5°; vento a 45° com a maior pressão interna, e o de frente
+  com a menor.
+- Pico das bordas: o que não vai para os pórticos volta só nos nós em que a terça pousa numa viga ou tesoura. Até a 0.59.0 voltava também nos nós do meio da terça,
+  onde ela é cortada por mão-francesa ou contravento, e tirava parte da flexão dela.

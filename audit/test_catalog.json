@@ -9890,6 +9890,116 @@
       "gtest": "RoofUi.FootingsFollowTheSoilGiven",
       "criterion": "4 sapatas para 60 e 300 kPa: a do solo pior é maior; desligado, nenhuma, e a janela avisa",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.59.0)"
+    },
+    {
+      "id": "T-COB-003-01",
+      "name": "Formas com beiral",
+      "objective": "Formas com beiral",
+      "type": "unitario",
+      "featureId": "COB-003",
+      "gtest": "RoofShapes.GeometryLoadsJointsAndShop",
+      "criterion": "4 formas e 2 diagonais: barras, cargas pela área toda, ligações calculáveis e tesouras na fabricação",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-COB-003-02",
+      "name": "Medidas que não servem",
+      "objective": "Medidas que não servem",
+      "type": "unitario",
+      "featureId": "COB-003",
+      "gtest": "RoofShapes.WrongMeasuresAreRefused",
+      "criterion": "Beiral, balanço e pilares fora do limite dizem o motivo; a prévia desenha o que é montado",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-COB-003-03",
+      "name": "Pilares de oitão",
+      "objective": "Pilares de oitão",
+      "type": "unitario",
+      "featureId": "COB-003",
+      "gtest": "GablePosts.EachTakesItsStripOfTheWall",
+      "criterion": "Cada um com a sua faixa de parede, o total igual com e sem eles, e chapa com chumbadores em todos",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-COB-003-04",
+      "name": "Janela até a estrutura pronta",
+      "objective": "Janela até a estrutura pronta",
+      "type": "interface",
+      "featureId": "COB-003",
+      "gtest": "RoofUi.SingleSlopeWithEavesAndGablePosts",
+      "criterion": "Uma água com beirais e oitão: tudo passa, 6 pilares armados, 6 sapatas e nada pendente nas pontas livres",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-COB-003-05",
+      "name": "Escolha de perfis saindo da flambagem",
+      "objective": "Escolha de perfis saindo da flambagem",
+      "type": "interface",
+      "featureId": "COB-003",
+      "gtest": "RoofUi.SizingLeavesABucklingStructure",
+      "criterion": "Parte de diagonais que flambam e chega a perfis que passam",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VEN-060-01",
+      "name": "Tabela de uma água",
+      "objective": "Tabela de uma água",
+      "type": "unitario",
+      "featureId": "VEN-060",
+      "gtest": "Monoslope.CoefficientsFollowTheTable",
+      "criterion": "Exercício publicado a 11,3°: −0,974 e −0,5; linhas da tabela e continuidade",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VEN-060-02",
+      "name": "Uma água à mão",
+      "objective": "Uma água à mão",
+      "type": "unitario",
+      "featureId": "VEN-060",
+      "gtest": "Monoslope.WindByHand",
+      "criterion": "Forças para cima e de lado nos quatro sentidos, com paredes de 4,60 e 5,80 m",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VEN-060-03",
+      "name": "Limites da tabela",
+      "objective": "Limites da tabela",
+      "type": "unitario",
+      "featureId": "VEN-060",
+      "gtest": "Monoslope.ErrorsAndOtherSide",
+      "criterion": "Recusa acima de 30° e de 2 vezes o menor lado; as outras formas continuam reconhecidas",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VEN-060-04",
+      "name": "Beiral à mão",
+      "objective": "Beiral à mão",
+      "type": "unitario",
+      "featureId": "VEN-060",
+      "gtest": "Eaves.WindFromBelowByHand",
+      "criterion": "Por fora, por baixo e nos cantos; sem beiral, a conta de antes",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VEN-060-05",
+      "name": "Pico na terça cortada",
+      "objective": "Pico na terça cortada",
+      "type": "unitario",
+      "featureId": "VEN-060",
+      "gtest": "Eaves.PeakSuctionStaysInTheCutPurlin",
+      "criterion": "A volta do pico só nos nós das tesouras; força e momento nelas não mudam",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
+    },
+    {
+      "id": "T-VAL-049-01",
+      "name": "Montar uma água com beirais e pilares de oitão no computador do usuário",
+      "objective": "Montar uma água com beirais e pilares de oitão no computador do usuário",
+      "type": "unitario",
+      "featureId": "VAL-049",
+      "gtest": null,
+      "criterion": "Cobertura > Uma água, vão 12, beirais de 0,8, pilares de concreto de 30 x 40 e 1 pilar de oitão: tudo passa, e a prancha Fabricação das tesouras mostra o beiral",
+      "reference": "Pedido do usuário de 31/12/2026 (versão 0.60.0)"
     }
   ]
 }

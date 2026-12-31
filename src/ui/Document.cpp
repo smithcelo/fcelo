@@ -772,6 +772,29 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             break;
         }
     }
+    // Suportes de terça: um só para o mesmo perfil no telhado todo, se algum dos escolhidos servir em todas. Assim as tesouras saem iguais.
+    std::map<int, std::vector<std::size_t>> seats;
+    for (std::size_t i = 0; i < wanted.size(); ++i)
+        if (wanted[i].kind == model::JointKind::Purlin && found[i]) seats[m.elements().at(wanted[i].bar).section].push_back(i);
+    for (const auto& [section, group] : seats) {
+        const auto moved = [&](const model::Joint& to, std::size_t i) {
+            auto j = to;
+            j.id = wanted[i].id, j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
+            return j;
+        };
+        std::vector<std::pair<double, model::Joint>> kinds;
+        for (std::size_t i : group)
+            if (std::none_of(kinds.begin(), kinds.end(), [&](const auto& k) { return moved(k.second, i) == wanted[i]; })) {
+                const auto d = tryJoint(wanted[i]);
+                kinds.push_back({d.mass + d.bolts, wanted[i]});
+            }
+        std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& [mass, kind] : kinds) {
+            if (!std::all_of(group.begin(), group.end(), [&](std::size_t i) { return joints::designJoint(m, moved(kind, i), jointEnds(), true).ok(); })) continue;
+            for (std::size_t i : group) wanted[i] = moved(kind, i);
+            break;
+        }
+    }
     auto next = m;
     int made = 0;
     for (const auto& j : wanted) made += !next.putJoint(j);

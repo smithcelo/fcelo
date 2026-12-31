@@ -5097,6 +5097,56 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "COB-003",
+      "name": "Cobertura com beiral, uma água e pilares de oitão",
+      "description": "No montador: beiral além dos pilares com escora, beiral além dos oitões com as terças em balanço, telhado de uma água e pilares de concreto sob a tesoura das pontas.",
+      "category": "Barras de aço",
+      "introducedIn": "0.60.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-003-01",
+        "T-COB-003-02",
+        "T-COB-003-03",
+        "T-COB-003-04",
+        "T-COB-003-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VEN-060",
+      "name": "Vento em uma água e por baixo do beiral",
+      "description": "Tabela do telhado de uma água da NBR 6123, com o vento a 45°, coeficiente da parede por baixo do beiral, paredes de alturas diferentes e pico das bordas inteiro nas terças cortadas.",
+      "category": "Vento",
+      "introducedIn": "0.60.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VEN-060-01",
+        "T-VEN-060-02",
+        "T-VEN-060-03",
+        "T-VEN-060-04",
+        "T-VEN-060-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-049",
+      "name": "Conferência manual da 0.60.0",
+      "description": "Roteiro para o usuário conferir a uma água, os beirais e os pilares de oitão.",
+      "category": "Validação",
+      "introducedIn": "0.60.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-049-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

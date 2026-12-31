@@ -1,5 +1,6 @@
 // Janela "Montar cobertura com tesouras": campos, prévia, montagem num passo só e o que fica dito.
 #include "ui/Canvas3D.h"
+#include "ui/Document.h"
 #include "ui/MainWindow.h"
 #include "ui/Pending.h"
 #include "ui/MaterialList.h"
@@ -112,6 +113,82 @@ TEST(RoofUi, FootingsFollowTheSoilGiven) {
     const auto none = makeRoof({}, r);
     EXPECT_TRUE(none.project.model.footings().empty());
     EXPECT_TRUE(std::any_of(none.notes.begin(), none.notes.end(), [](const std::string& n) { return n.find("Faltam as fundações") != std::string::npos; }));
+}
+
+// Uma água com beirais e pilares de oitão: os campos chegam ao plano, tudo passa e nada fica pendente nas pontas livres.
+TEST(RoofUi, SingleSlopeWithEavesAndGablePosts) {
+    Screen s;
+    ASSERT_TRUE(s.dialog);
+    s.dialog->findChild<QComboBox*>("roofShape")->setCurrentIndex(3);
+    EXPECT_FALSE(s.dialog->findChild<QSpinBox*>("roofGables")->isVisible()) << "só com pilares de concreto";
+    s.dialog->findChild<QComboBox*>("roofUnder")->setCurrentIndex(1);
+    EXPECT_TRUE(s.dialog->findChild<QSpinBox*>("roofGables")->isVisible());
+    EXPECT_EQ(s.dialog->findChild<QSpinBox*>("roofGables")->value(), 1) << "sugestão para 12 m";
+    s.type("roofSpan", "20");
+    EXPECT_EQ(s.dialog->findChild<QSpinBox*>("roofGables")->value(), 3);
+    s.type("roofSpan", "7");
+    s.type("roofEave", "0,1");
+    EXPECT_TRUE(s.status().contains("beiral")) << s.status().toStdString();
+    s.type("roofEave", "0,6");
+    s.type("roofVerge", "0,5");
+    s.type("roofBay", "4");
+    s.type("roofColumnB", "25");
+    s.dialog->findChild<QSpinBox*>("roofBays")->setValue(1);
+    QApplication::processEvents();
+    shot(s.dialog, "60_uma_agua");
+    const auto r = s.dialog->read();
+    ASSERT_TRUE(r) << s.status().toStdString();
+    EXPECT_EQ(r->plan.shape, viga::building::TrussRoofPlan::Shape::Single);
+    EXPECT_NEAR(r->plan.eave, 0.6, 1e-9);
+    EXPECT_NEAR(r->plan.verge, 0.5, 1e-9);
+    EXPECT_EQ(r->plan.gablePosts, 1);
+    const auto o = makeRoof({}, *r);
+    ASSERT_EQ(o.error, "");
+    EXPECT_EQ(o.failing, 0);
+    EXPECT_EQ(o.footings, 6) << "quatro cantos e dois de oitão";
+    EXPECT_TRUE(std::any_of(o.sections.begin(), o.sections.end(), [](const auto& item) { return item.first == "Pilares de oitão"; }));
+    auto& doc = *s.w.document();
+    ASSERT_TRUE(doc.adoptRoof(o.project));
+    ASSERT_TRUE(doc.analyze());
+    for (const auto& item : pendingItems(doc)) EXPECT_FALSE(item.problem.contains("ligação das pontas")) << item.piece.toStdString();
+    EXPECT_EQ(doc.columnDesigns().size(), 6u);
+    s.dialog->close();
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
+    shot(&s.w, "60_uma_agua_na_tela");
+}
+
+// Partindo de diagonais tão fracas que a estrutura flamba antes da carga, a escolha de perfis precisa chegar a uma que passa.
+TEST(RoofUi, SizingLeavesABucklingStructure) {
+    viga::building::TrussRoofPlan p;
+    p.span = 10, p.panels = 6, p.bays = 1, p.end = 1.4, p.live = 1500, p.purlin = "Ue 250 x 85 x 25 x 2,00";
+    viga::persistence::Project project;
+    viga::building::TrussRoofBars bars;
+    ASSERT_EQ(viga::building::buildTrussRoof(project.model, p, &bars), "");
+    const auto now = project.model.sections().at(project.model.elements().at(bars.braces.front()).section);
+    auto weak = now;
+    weak.id = 0, weak.dimensions = {now.dimensions[0], 0.025, 0.0015}, weak.name = "U dobrado fraco";
+    int id = 0;
+    ASSERT_FALSE(project.model.putSection(weak, &id));
+    QSet<int> webs;
+    for (const auto* list : {&bars.braces, &bars.posts})
+        for (int bar : *list) {
+            webs << bar;
+            ASSERT_FALSE(project.model.assign({bar}, std::nullopt, id));
+        }
+    project.analysis.combinations.enabled = true;
+    Document doc;
+    doc.confirm = [](const QString&) { return true; };
+    doc.adopt(project);
+    ASSERT_TRUE(doc.analyze());
+    ASSERT_TRUE(doc.overload()) << "o caso precisa começar flambando";
+    const auto sized = doc.sizeSteel(webs, Document::Grouping::Alike);
+    EXPECT_EQ(sized.error, "");
+    EXPECT_TRUE(sized.settled);
+    doc.restore(sized.to);
+    ASSERT_TRUE(doc.analyze());
+    EXPECT_FALSE(doc.overload());
 }
 
 TEST(RoofUi, BuildsEverythingInOneUndoStep) {

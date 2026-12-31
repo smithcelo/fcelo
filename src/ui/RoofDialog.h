@@ -50,13 +50,13 @@ private:
     Document* document_;
     QFormLayout* form_ = nullptr;
     QComboBox *shape_, *web_, *under_, *category_, *openings_;
-    QLineEdit *span_, *bay_, *slope_, *end_, *level_, *columnB_, *columnH_, *soil_, *depth_, *dead_, *live_, *v0_, *x_, *y_;
-    QSpinBox *bays_, *panels_;
+    QLineEdit *span_, *bay_, *slope_, *end_, *level_, *columnB_, *columnH_, *eave_, *verge_, *soil_, *depth_, *dead_, *live_, *v0_, *x_, *y_;
+    QSpinBox *bays_, *panels_, *gables_;
     QCheckBox *wind_, *knees_, *joints_, *footings_;
     RoofPreview* preview_;
     QLabel* status_;
     QPushButton* make_ = nullptr;
-    bool ownPanels_ = false;  // o usuário mexeu nas divisões
+    bool ownPanels_ = false, ownGables_ = false;  // o usuário mexeu nas divisões e nos pilares de oitão
     std::optional<RoofOutcome> outcome_;
 };
 }

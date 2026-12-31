@@ -277,3 +277,10 @@ Tesoura de 12 m, 0,60 m no apoio e 1,20 m no meio: banzo de cima √(6² + 0,6²
 90° − 5,71° na cumeeira; montante do meio de 1200 mm; 27 terças de 5000 − 10 = 4990 mm. Nas três formas e nos dois sentidos de
 diagonal, nenhuma ponta fura a alma do banzo, e todas entram pelo menos 15 mm nele. Foi essa conferência que achou a diagonal que passava
 5 mm da conta na cumeeira das tesouras Howe, corrigida também no desenho 3D. O plano de corte entrega exatamente as peças pedidas.
+
+## Beiral, uma água e pilares de oitão (0.60.0)
+
+Contas à mão em `tests/unit/roof_shapes_test.cpp`: a força para cima e a de lado nos quatro sentidos de um telhado de 12 × 15 m com uma água, com paredes de 4,60 e 5,80 m;
+a de um telhado de duas águas com beirais de 0,80 e 0,60 m, por fora e por baixo, com os cantos; a faixa de parede de cada um dos três pilares de oitão (3 m, e 1,5 m nos cantos); a
+mesma soma com e sem eles. O pico das bordas não muda a força nem o momento que chegam às tesouras, e nenhuma parcela de volta cai no meio da terça. Num galpão sem beiral e sem
+terça cortada, as 268 cargas de vento são idênticas às da 0.59.0.

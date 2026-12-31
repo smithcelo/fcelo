@@ -1831,8 +1831,9 @@ void designSeat(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     top.lines.push_back(rectangle(Ink::Hidden, -j.blockY / 2, j.blockY / 2, -j.blockX / 2, j.blockX / 2));
     top.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, -width / 2, width / 2));
     const double far = j.blockY / 2 + 0.12;
-    for (double y : {-p.d / 2, -p.d / 2 + p.tf, p.d / 2 - p.tf, p.d / 2}) top.lines.push_back(stroke(Ink::Profile, {0, y}, {far, y}));
-    top.lines.push_back(stroke(Ink::Profile, {0, -p.d / 2}, {0, p.d / 2}));
+    const double from = node.beyond ? -far : 0;  // sobre um pilar de oitão, o banzo passa direto
+    for (double y : {-p.d / 2, -p.d / 2 + p.tf, p.d / 2 - p.tf, p.d / 2}) top.lines.push_back(stroke(Ink::Profile, {from, y}, {far, y}));
+    if (!node.beyond) top.lines.push_back(stroke(Ink::Profile, {0, -p.d / 2}, {0, p.d / 2}));
     for (double y : {-1.0, 1.0}) top.lines.push_back(stroke(Ink::Weld, {0, y * (p.d / 2 + 0.001)}, {length / 2, y * (p.d / 2 + 0.001)}));
     for (const auto& q : spots) top.dots.push_back({q, d, true});
     top.sizes.push_back({{-length / 2, -j.blockX / 2 - 0.03}, {length / 2, -j.blockX / 2 - 0.03}, millimetres(length), -1});
@@ -1845,8 +1846,10 @@ void designSeat(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     const double low = -j.plate - kGrout, deep = low - j.embedment;
     side.lines.push_back(rectangle(Ink::Plate, -length / 2, length / 2, -j.plate, 0));
     side.lines.push_back({Ink::Hidden, {{-j.blockY / 2, deep - 0.08}, {-j.blockY / 2, low}, {j.blockY / 2, low}, {j.blockY / 2, deep - 0.08}}, false});
-    side.lines.push_back({Ink::Profile, {{far, 0}, {0, 0}, {0, p.bf}, {far, p.bf}}, false});
-    side.lines.push_back(stroke(Ink::Profile, {0, p.tw}, {far, p.tw}));
+    if (node.beyond)
+        for (double y : {0.0, p.bf}) side.lines.push_back(stroke(Ink::Profile, {from, y}, {far, y}));
+    else side.lines.push_back({Ink::Profile, {{far, 0}, {0, 0}, {0, p.bf}, {far, p.bf}}, false});
+    side.lines.push_back(stroke(Ink::Profile, {from, p.tw}, {far, p.tw}));
     for (const auto& q : spots) {
         if (q.y < 0) continue;
         const double seat = !j.outside && q.x > 0 ? p.tw : 0;

@@ -51,7 +51,10 @@ void section(QPainter& p, const QRectF& box, const actions::ShedShape& g, const 
     const double wide = g.span(), high = g.ridge - g.ground, scale = std::min((box.width() - 190) / wide, (box.height() - 95) / high);
     const double left = box.center().x() - wide * scale / 2, floor = box.bottom() - 18;
     const auto at = [&](double x, double z) { return QPointF(left + x * scale, floor - z * scale); };
-    const QPointF a = at(0, 0), b = at(0, g.height()), r = at(wide / 2, high), d = at(wide, g.height()), e = at(wide, 0);
+    // Numa água só, o telhado sobe ou desce com o vento, e a quebra do meio é onde muda o coeficiente.
+    const bool climbs = g.single && (c.direction % 2 == 0) == g.rising;
+    const double tall = g.height(), low = g.single ? g.eaves - g.ground : tall, first = climbs ? low : tall, second = g.single && !climbs ? low : tall;
+    const QPointF a = at(0, 0), b = at(0, first), r = g.single ? at(wide / 2, (first + second) / 2) : at(wide / 2, high), d = at(wide, second), e = at(wide, 0);
     p.setPen(QPen(kSoft, 1));
     p.drawLine(QPointF(box.left() + 20, floor), QPointF(box.right() - 20, floor));
     p.setPen(QPen(kLine, 2.2));
@@ -59,12 +62,14 @@ void section(QPainter& p, const QRectF& box, const actions::ShedShape& g, const 
     const double sine = std::sin(std::atan(g.slope())), cosine = std::cos(std::atan(g.slope()));
     const double unit = 22;
     press(p, a, b, {-1, 0}, c.walls.front, unit);
-    press(p, b, r, {-sine, -cosine}, c.roof.windward, unit);
-    press(p, r, d, {sine, -cosine}, c.roof.leeward, unit);
+    const double lean = g.single ? (climbs ? -sine : sine) : 0;
+    press(p, b, r, {g.single ? lean : -sine, -cosine}, c.roof.windward, unit);
+    press(p, r, d, {g.single ? lean : sine, -cosine}, c.roof.leeward, unit);
     press(p, d, e, {1, 0}, c.walls.back, unit);
     write(p, at(wide / 2, g.height() * 0.45), QString("cpi = %1").arg([&] {
         QStringList list;
         for (double ci : c.internal) list << signed2(ci);
+        list.removeDuplicates();
         return list.join(" ou ");
     }()));
 }
@@ -131,7 +136,7 @@ QImage shedWindImage(const actions::ShedWind& wind, int width) {
         if (!c) continue;
         p.setPen(kLine);
         font.setBold(true), p.setFont(font);
-        p.drawText(QPointF(12, y + 18), (c->alongRidge ? QString("Vento paralelo à cumeeira (%1)") : QString("Vento perpendicular à cumeeira (%1)")).arg(kNames[c->direction]));
+        p.drawText(QPointF(12, y + 18), (g.single ? (c->alongRidge ? QString("Vento paralelo às terças (%1)") : QString("Vento atravessado às terças (%1)")) : c->alongRidge ? QString("Vento paralelo à cumeeira (%1)") : QString("Vento perpendicular à cumeeira (%1)")).arg(kNames[c->direction]));
         font.setBold(false), p.setFont(font);
         // O pórtico isolado não tem planta desenhada: o comprimento dele é só um número.
         const bool half = !c->alongRidge && !g.plane;
@@ -159,10 +164,10 @@ QString shedWindHtml(const actions::ShedWind& wind, const actions::WindSettings&
     case Openings::Sealed: inside = "edificação estanque, com janelas fixas"; break;
     case Openings::Given: inside = "pressão interna digitada"; break;
     }
-    QString html = QString("<p>Galpão de %1 m de vão%2, %3 m até o beiral e %4 m até a cumeeira, telhado com %5°. Aberturas: %6. "
+    QString html = QString("<p>Galpão de %1 m de vão%2, %3 m até o beiral%9 e %4 m até " + QString(g.single ? "o ponto mais alto" : "a cumeeira") + ", telhado " + (g.single ? "de uma água " : "") + "com %5°. Aberturas: %6. "
                            "Quem recebe o vento: no telhado, %7; nas paredes, %8.</p>")
                        .arg(fixed(g.span(), 2), g.plane ? QString() : QString(" por %1 m").arg(fixed(g.length(), 2)), fixed(g.height(), 2), fixed(g.ridge - g.ground, 2), fixed(g.degrees(), 1), inside,
-                            QString::fromStdString(wind.roofBars), QString::fromStdString(wind.wallBars));
+                            QString::fromStdString(wind.roofBars), QString::fromStdString(wind.wallBars), g.single ? QString(" mais alto") : QString());
     const auto row = [&](const QStringList& cells, const char* tag = "td") {
         QString out = "<tr>";
         for (const auto& c : cells) out += QString("<%1 align='left'>").arg(tag) + c + QString("</%1>").arg(tag);
@@ -172,8 +177,10 @@ QString shedWindHtml(const actions::ShedWind& wind, const actions::WindSettings&
     for (const auto& c : wind.cases) {
         QStringList ci, sides{signed2(c.walls.side1), signed2(c.walls.side2)};
         for (double v : c.internal) ci << signed2(v);
+        ci.removeDuplicates();
         if (std::abs(c.walls.side3 - c.walls.side2) > 1e-9) sides << signed2(c.walls.side3);
         QStringList roof = c.alongRidge ? QStringList{signed2(c.roof.part1), signed2(c.roof.part2), signed2(c.roof.part3)} : QStringList{signed2(c.roof.windward), signed2(c.roof.leeward)};
+        if (g.single && !c.alongRidge) roof = QStringList{roof.join(" / ") + " (a 45°: " + signed2(c.roof.skewWindward) + " / " + signed2(c.roof.skewLeeward) + ")"};
         html += row({kNames[c.direction], QString(QChar(c.buildingClass)), fixed(c.wallPressure / 1000, 3), fixed(c.roofPressure / 1000, 3),
                      signed2(c.walls.front) + "; " + signed2(c.walls.back) + "; " + sides.join(" / "), roof.join(" / "), ci.join(" ou ")});
     }

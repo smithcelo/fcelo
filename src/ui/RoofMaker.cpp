@@ -114,8 +114,15 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             a.settled = resize(setOf({&a.bars.top, &a.bars.bottom}));
             if (!a.error.empty()) return;
             // Montantes e diagonais voltam à altura de dentro do banzo escolhido.
-            a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.purlins, &a.bars.knees, &a.bars.ties})) && a.settled;
+            a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.knees, &a.bars.ties})) && a.settled;
             if (!a.error.empty()) return;
+            // Diagonais que mudaram muito mudam a força nos banzos: mais uma volta, se algum não passou.
+            if (!a.settled) {
+                const bool chords = resize(setOf({&a.bars.top, &a.bars.bottom}));
+                if (!a.error.empty()) return;
+                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.knees, &a.bars.ties})) && chords;
+                if (!a.error.empty()) return;
+            }
             widen();
         }
         if (!d.analyze()) return a.error = "A estrutura montada não pôde ser calculada. Veja as Mensagens.", void();
@@ -147,7 +154,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
                 for (int id : all) m.assign({id}, std::nullopt, own);
                 d.restore(m);
                 if (!d.analyze()) break;
-                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts}));
+                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts}));
                 if (!a.error.empty()) return;
                 if (!d.analyze()) break;
                 make();
@@ -195,12 +202,14 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         if (!say("Armando os pilares")) return stopped();
         d.detailAll();
     }
+    auto standing = best->bars.columns;  // os do beiral e os de oitão
+    standing.insert(standing.end(), best->bars.gables.begin(), best->bars.gables.end());
     int wanted = 0;
-    if (request.footings && !best->bars.columns.empty()) {
+    if (request.footings && !standing.empty()) {
         if (!say("Dimensionando as sapatas")) return stopped();
         QSet<int> feet;
         const auto& now = d.model();
-        for (int id : best->bars.columns)
+        for (int id : standing)
             for (int node : {now.elements().at(id).start, now.elements().at(id).end})
                 if (now.supports().count(node)) feet << node;
         model::Footing data;
@@ -226,8 +235,9 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     chords.insert(chords.end(), b.bottom.begin(), b.bottom.end());
     auto webs = b.braces;
     webs.insert(webs.end(), b.posts.begin(), b.posts.end());
+    webs.insert(webs.end(), b.struts.begin(), b.struts.end());
     using Named = std::pair<const char*, const std::vector<int>*>;
-    for (const auto& [name, list] : {Named{"Banzos", &chords}, Named{"Diagonais e montantes", &webs}, Named{"Terças", &b.purlins}, Named{"Mãos-francesas", &b.knees}, Named{"Contraventos", &b.ties}, Named{"Pilares", &b.columns}})
+    for (const auto& [name, list] : {Named{"Banzos", &chords}, Named{b.struts.empty() ? "Diagonais e montantes" : "Diagonais, montantes e escoras do beiral", &webs}, Named{"Terças", &b.purlins}, Named{"Mãos-francesas", &b.knees}, Named{"Contraventos", &b.ties}, Named{"Pilares", &b.columns}, Named{"Pilares de oitão", &b.gables}})
         if (!list->empty()) out.sections.push_back({name, sectionOf(m, *list)});
     if (best->seats && !b.columns.empty()) {
         const auto& chord = m.sections().at(m.elements().at(b.bottom.front()).section);
@@ -241,7 +251,11 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     if (wanted && out.footings == wanted) out.notes.push_back("Sapatas para solo de " + std::to_string(static_cast<int>(std::lround(request.soil / 1000))) + " kPa, o valor que você informou: confirme com a sondagem.");
     else if (wanted) out.notes.push_back("Faltaram " + std::to_string(wanted - out.footings) + " sapata(s): resolva em Dimensionar > Fundações, com solo melhor, base mais funda ou estacas.");
     else if (!b.columns.empty()) out.notes.push_back("Faltam as fundações dos pilares: Dimensionar > Fundações.");
-    if (!b.columns.empty()) out.notes.push_back("No oitão, a parede abaixo da tesoura foi toda para os pilares dos cantos; se houver pilares no meio dela, desenhe-os e refaça o vento.");
+    if (!b.columns.empty() && b.gables.empty()) out.notes.push_back("Sem pilares de oitão, a parede da ponta abaixo da tesoura foi toda para os pilares dos cantos.");
+    if (!b.gables.empty()) out.notes.push_back("A tesoura da ponta apoia nos pilares de oitão, e o cálculo já conta com isso. Se houver portão no lugar de um deles, mude o número de pilares.");
+    if (out.failing && request.plan.eave > 0 && request.plan.web == building::TrussRoofPlan::Web::Howe) out.notes.push_back("Com beiral, três barras chegam ao nó do apoio quando as diagonais sobem para o meio. Tente as que descem para o meio (Pratt).");
+    if (const double high = request.plan.end + request.plan.slope * request.plan.span; out.failing && request.plan.shape == building::TrussRoofPlan::Shape::Single && high > 1.8)
+        out.notes.push_back("No lado alto a tesoura tem " + QString::number(high, 'f', 2).replace('.', ',').toStdString() + " m, e o montante da ponta leva sozinho o vento da parede nessa altura. Diminua a inclinação, a altura no apoio ou a distância entre tesouras, ou use duas águas.");
     if (out.failing) out.notes.push_back("Ainda há " + std::to_string(out.failing) + " item(ns) que não passam: veja \"O que falta\". Tesoura mais alta ou tesouras mais próximas costumam resolver.");
     return out;
 }

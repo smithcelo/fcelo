@@ -23,7 +23,8 @@ constexpr double kKneeSpacing = 3.0;    // do banzo de baixo travado de lado
 constexpr double kBracedBays = 20.0;    // entre vãos com contravento
 
 double lowerAt(const TrussRoofPlan& p, double x) { return p.shape == Shape::Parallel ? p.slope * std::min(x, p.span - x) : 0; }
-double upperAt(const TrussRoofPlan& p, double x) { return p.end + (p.shape == Shape::Flat ? 0 : p.slope * std::min(x, p.span - x)); }
+// Vale também no beiral, fora do vão.
+double upperAt(const TrussRoofPlan& p, double x) { return p.end + (p.shape == Shape::Flat ? 0 : p.slope * (p.shape == Shape::Single ? x : std::min(x, p.span - x))); }
 
 // Nós do banzo de baixo com mão-francesa, contados a partir do meio.
 std::vector<int> kneed(const TrussRoofPlan& p) {
@@ -63,6 +64,13 @@ std::vector<std::array<int, 2>> crosses(const TrussRoofPlan& p) {
 bool falls(const TrussRoofPlan& p, int i) { return (i < p.panels / 2) == (p.web == Web::Pratt); }  // o painel i tem a diagonal de cima à esquerda para baixo à direita
 }
 
+int usualGablePosts(double span) { return std::max(0, static_cast<int>(std::ceil(span / 6 - 1e-9)) - 1); }
+std::vector<int> TrussRoofPlan::gableNodes() const {
+    std::vector<int> out;
+    if (under == Under::Concrete)
+        for (int k = 1; k <= gablePosts; ++k) out.push_back(static_cast<int>(std::lround(double(panels) * k / (gablePosts + 1))));
+    return out;
+}
 int usualPanels(double span) { return std::max(4, 2 * static_cast<int>(std::lround(span / 3))); }
 
 std::vector<std::string> trussRoofProblems(const TrussRoofPlan& p) {
@@ -70,13 +78,23 @@ std::vector<std::string> trussRoofProblems(const TrussRoofPlan& p) {
     if (!(p.span >= 4 && p.span <= 40)) out.push_back("O vão da tesoura precisa ficar entre 4 e 40 m.");
     if (!(p.bay >= 2 && p.bay <= 12)) out.push_back("A distância entre tesouras precisa ficar entre 2 e 12 m.");
     if (p.bays < 1 || p.bays > 40) out.push_back("Use de 1 a 40 vãos entre tesouras.");
-    if (p.panels < 4 || p.panels > 40 || p.panels % 2) out.push_back("O número de divisões precisa ser par, de 4 a 40, para ter um nó na cumeeira.");
+    if (p.panels < 4 || p.panels > 40 || p.panels % 2) out.push_back("O número de divisões precisa ser par, de 4 a 40, para ter um nó no meio do vão.");
     if (p.shape != Shape::Flat && !(p.slope >= 0.03 && p.slope <= 0.60)) out.push_back("A inclinação precisa ficar entre 3% e 60%. Para menos, escolha a tesoura plana.");
     if (!(p.end >= 0.30 && p.end <= 4)) out.push_back("A altura da tesoura no apoio precisa ficar entre 0,30 e 4 m: os dois banzos não podem se encontrar no apoio.");
     if (!(p.level >= 1 && p.level <= 25)) out.push_back("A altura do apoio precisa ficar entre 1 e 25 m do chão.");
     if (!(p.dead >= 0 && p.dead <= 3000 && p.live >= 0 && p.live <= 5000)) out.push_back("Confira as cargas: a permanente até 3 kN/m² e a sobrecarga até 5 kN/m².");
     if (p.under == Under::Concrete && !(p.columnB >= 0.14 && p.columnH >= 0.19 && p.columnB <= 1.5 && p.columnH <= 1.5)) out.push_back("Pilar de concreto: lado de pelo menos 14 cm (o outro, 19 cm) e até 1,5 m.");
+    if (p.eave != 0 && !(p.eave >= 0.20 && p.eave <= 2)) out.push_back("O beiral além dos pilares precisa ficar entre 0,20 e 2 m, ou ser zero.");
+    if (p.verge != 0 && !(p.verge >= 0.20 && p.verge <= std::min(1.5, 0.3 * p.bay) + 1e-9)) out.push_back("O beiral além das tesouras das pontas é o balanço das terças: até 1,5 m e até 30% da distância entre tesouras, ou zero.");
+    if (p.under == Under::Concrete && !(p.gablePosts >= 0 && p.gablePosts <= p.panels / 2 - 1)) out.push_back("Pilares de oitão demais: cada um fica sob um nó da tesoura, com pelo menos um nó livre entre eles.");
     if (!out.empty()) return out;
+    if (p.eave > 0) {
+        for (double side : {-1.0, 1.0}) {
+            const double foot = side < 0 ? 0 : p.span, tip = side < 0 ? -p.eave : p.span + p.eave;
+            const double degrees = std::atan2(upperAt(p, tip) - lowerAt(p, foot), p.eave) * 180 / std::numbers::pi;
+            if (degrees < 15) return {"A escora do beiral ficaria deitada demais. Aumente a altura no apoio ou diminua o beiral."};
+        }
+    }
     // Diagonal deitada ou em pé demais não solda no banzo.
     const double w = p.panel();
     for (int i = 0; i < p.panels; ++i) {
@@ -124,10 +142,20 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const auto& chordSize = m.sections().at(chords).dimensions;
     if (m.sections().at(chords).shape != "ud") return "O banzo precisa ser um U simples de chapa dobrada: as diagonais entram nele.";
     // Diagonais na altura de dentro do banzo; a chapa certa sai da sugestão de perfis.
-    const double inside = std::floor((chordSize[0] - 2 * chordSize[2]) * 1000 - 0.5) / 1000, flange = 0.040, sheet = 0.00200;
-    char name[64];
-    std::snprintf(name, sizeof name, "U dobrado %d x %d x 2,00", static_cast<int>(inside * 1000 + 0.5), static_cast<int>(flange * 1000 + 0.5));
-    const int inner = put({0, name, 0, 0, "cm2", "cm4", "ud", {inside, flange, sheet}, "mm"});
+    const double inside = std::floor((chordSize[0] - 2 * chordSize[2]) * 1000 - 0.5) / 1000, sheet = 0.00200;
+    // Mesa de saída conforme o comprimento: barra comprida demais para a mesa flamba antes de a escolha dos perfis começar.
+    double longest = 0;
+    for (int i = 0; i <= p.panels; ++i) longest = std::max(longest, std::hypot(p.panel(), upperAt(p, i * p.panel()) - lowerAt(p, i * p.panel())));
+    double flange = 0.040;
+    for (double wide : {0.050, 0.060, 0.075})
+        if (flange < longest / 55) flange = wide;
+    const auto folded = [&](double wide) {
+        char name[64];
+        std::snprintf(name, sizeof name, "U dobrado %d x %d x 2,00", static_cast<int>(inside * 1000 + 0.5), static_cast<int>(wide * 1000 + 0.5));
+        return put({0, name, 0, 0, "cm2", "cm4", "ud", {inside, wide, sheet}, "mm"});
+    };
+    // Os montantes das pontas recebem o vento da parede: perfil próprio, para não engrossar as outras barras.
+    const int inner = folded(flange), outer = folded(flange > 0.055 ? 0.065 : flange + 0.010);
 
     const auto node = [&](double x, double y, double z) {
         int id = 0;
@@ -160,6 +188,7 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const double w = p.panel();
     const int mid = p.panels / 2;
     std::vector<std::vector<int>> up, down;
+    std::vector<std::array<int, 2>> edges;  // pontas do beiral, por tesoura
     for (int k = 0; k <= p.bays; ++k) {
         const double y = k * p.bay;
         up.emplace_back(), down.emplace_back();
@@ -175,9 +204,22 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
             // No pilar, a tesoura só pousa: não leva momento para ele.
             out.bottom.push_back(bar(d[i], d[i + 1], steel, chords, columns && i == 0 ? kPin : 0u, columns && i + 1 == p.panels ? kPin : 0u)), facing(out.bottom.back(), {0, 0, 1});
         }
-        for (int i = 0; i <= p.panels; ++i) out.posts.push_back(bar(d[i], u[i], steel, inner, kPin, kPin)), facing(out.posts.back(), {i <= mid ? 1.0 : -1.0, 0, 0});
+        for (int i = 0; i <= p.panels; ++i) out.posts.push_back(bar(d[i], u[i], steel, i == 0 || i == p.panels ? outer : inner, kPin, kPin)), facing(out.posts.back(), {i <= mid ? 1.0 : -1.0, 0, 0});
         // Diagonais com a abertura para cima: no nó, as mesas delas ficam mais longe das do montante.
         for (int i = 0; i < p.panels; ++i) out.braces.push_back(falls(p, i) ? bar(u[i], d[i + 1], steel, inner, kPin, kPin) : bar(d[i], u[i + 1], steel, inner, kPin, kPin)), facing(out.braces.back(), {0, 0, 1});
+        if (p.eave > 0) {
+            // O banzo de cima segue até a ponta, e a escora desce dela ao pé da tesoura, por dentro dos dois banzos.
+            const int left = node(-p.eave, y, p.level + upperAt(p, -p.eave)), right = node(p.span + p.eave, y, p.level + upperAt(p, p.span + p.eave));
+            edges.push_back({left, right});
+            if (!error.empty()) return error;
+            out.top.push_back(bar(left, u.front(), steel, chords, 0, 0)), facing(out.top.back(), {0, 0, -1});
+            out.top.push_back(bar(u.back(), right, steel, chords, 0, 0)), facing(out.top.back(), {0, 0, -1});
+            for (int side : {0, 1}) out.struts.push_back(bar(side ? d.back() : d.front(), edges.back()[static_cast<std::size_t>(side)], steel, inner, kPin, kPin)), facing(out.struts.back(), {0, 0, 1});
+        }
+        std::vector<std::pair<int, double>> standing;  // pilares: nó de cima e x
+        if (columns)
+            for (int i : p.gableNodes())
+                if (k == 0 || k == p.bays) standing.push_back({d[static_cast<std::size_t>(i)], i * w});
         for (int side : {0, 1}) {
             const int seat = side ? d.back() : d.front();
             if (!columns) {
@@ -199,8 +241,16 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
                 return s;
             };
             std::snprintf(text, sizeof text, "Retangular %sx%s cm", cm(p.columnB).c_str(), cm(p.columnH).c_str());
-            out.columns.push_back(bar(foot, seat, concrete, put({0, text, 0, 0, "cm2", "cm4", "rectangle", {p.columnB, p.columnH}, "cm"}), 0, 0));
+            const int size = put({0, text, 0, 0, "cm2", "cm4", "rectangle", {p.columnB, p.columnH}, "cm"});
+            out.columns.push_back(bar(foot, seat, concrete, size, 0, 0));
             note(m.setSupport(foot, model::kFixed3d));
+            // De oitão: a altura da seção na direção do vento que ele recebe, atravessada à tesoura.
+            for (; side == 1 && !standing.empty(); standing.pop_back()) {
+                const int base = node(standing.back().second, y, 0);
+                if (!error.empty()) return error;
+                out.gables.push_back(bar(base, standing.back().first, concrete, size, 0, kPin, 90));
+                note(m.setSupport(base, model::kFixed3d));
+            }
         }
         if (!error.empty()) return error;
     }
@@ -211,10 +261,29 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const auto braced = bracedBays(p);
     const auto exes = crosses(p);
     std::map<std::pair<int, int>, int> middles;  // cruzamento do X no meio da terça, por vão
+    // Linhas de terça: os nós de cima e, com beiral, as pontas dele (i = −1 e i = divisões + 1).
+    const int first = p.eave > 0 ? -1 : 0, last = p.eave > 0 ? p.panels + 1 : p.panels;
+    const auto placeOf = [&](int i) { return i < 0 ? -p.eave : i > p.panels ? p.span + p.eave : i * w; };
+    const auto topOf = [&](int k, int i) { return i < 0 ? edges[static_cast<std::size_t>(k)][0] : i > p.panels ? edges[static_cast<std::size_t>(k)][1] : up[static_cast<std::size_t>(k)][static_cast<std::size_t>(i)]; };
+    const auto lay = [&](int a, int b, double width, bool freeA, bool freeB) {
+        const int id = bar(a, b, steel, purlins, freeA ? kPin : 0u, freeB ? kPin : 0u);
+        if (!error.empty()) return;
+        out.purlins.push_back(id);
+        auto rules = m.elements().at(id).steel;
+        rules.sheeted = true;
+        m.setSteelRules(id, rules);
+        for (const auto& [value, action] : {std::pair{p.dead, model::Action::Permanent}, std::pair{p.live, model::Action::Live}}) {
+            if (!(value > 0)) continue;
+            model::Load l;
+            l.type = model::LoadType::Distributed, l.value = -value * width, l.action = action;
+            note(m.addLoadOnElement(l, id, 0, m.length(id)));
+        }
+    };
     for (int k = 0; k < p.bays; ++k)
-        for (int i = 0; i <= p.panels; ++i) {
-            const double x = i * w, z = p.level + upperAt(p, x);
-            std::vector<int> line{up[k][i]};
+        for (int i = first; i <= last; ++i) {
+            const double x = placeOf(i), z = p.level + upperAt(p, x);
+            const double width = ((i > first ? x - placeOf(i - 1) : 0) + (i < last ? placeOf(i + 1) - x : 0)) / 2;
+            std::vector<int> line{topOf(k, i)};
             const bool crossing = std::find(braced.begin(), braced.end(), k) != braced.end() && std::any_of(exes.begin(), exes.end(), [i](const auto& e) { return e[1] - e[0] == 2 && e[0] + 1 == i; });
             const auto middle = [&] {
                 if (crossing) line.push_back(middles[{k, i}] = node(x, (k + 0.5) * p.bay, z));
@@ -225,22 +294,13 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
                 middle();
                 if (k + 1 == p.bays) line.push_back(tips[{p.bays, i}] = node(x, (k + 1) * p.bay - reach, z));
             } else middle();
-            line.push_back(up[k + 1][i]);
-            const double width = w * (i == 0 || i == p.panels ? 0.5 : 1);
-            for (std::size_t n = 0; n + 1 < line.size(); ++n) {
-                const int id = bar(line[n], line[n + 1], steel, purlins, n == 0 ? kPin : 0u, n + 2 == line.size() ? kPin : 0u);
-                if (!error.empty()) return error;
-                out.purlins.push_back(id);
-                auto rules = m.elements().at(id).steel;
-                rules.sheeted = true;
-                m.setSteelRules(id, rules);
-                for (const auto& [value, action] : {std::pair{p.dead, model::Action::Permanent}, std::pair{p.live, model::Action::Live}}) {
-                    if (!(value > 0)) continue;
-                    model::Load l;
-                    l.type = model::LoadType::Distributed, l.value = -value * width, l.action = action;
-                    note(m.addLoadOnElement(l, id, 0, m.length(id)));
-                }
-            }
+            line.push_back(topOf(k + 1, i));
+            // Com beiral no oitão, a terça passa inteira pela tesoura da ponta.
+            const bool before = p.verge > 0 && k == 0, after = p.verge > 0 && k + 1 == p.bays;
+            if (before) lay(node(x, -p.verge, z), line.front(), width, false, false);
+            for (std::size_t n = 0; n + 1 < line.size(); ++n) lay(line[n], line[n + 1], width, n == 0 && !before, n + 2 == line.size() && !after);
+            if (after) lay(line.back(), node(x, p.bays * p.bay + p.verge, z), width, false, false);
+            if (!error.empty()) return error;
         }
     for (const auto& [where, at] : tips) out.knees.push_back(bar(down[where.first][where.second], at, steel, knees, kPin, kPin));
     // Contraventos em X, só à tração, presos um no outro no cruzamento: no telhado e, em pé, na linha dos apoios.
@@ -285,11 +345,22 @@ TrussRoofSketch trussRoofSketch(const TrussRoofPlan& p) {
         else out.truss.push_back({Ink::Web, i * w, low(i), (i + 1) * w, high(i + 1)});
     }
     for (int i = 0; i <= p.panels; ++i) out.truss.push_back({Ink::Web, i * w, low(i), i * w, high(i)});
-    if (p.under == Under::Concrete)
+    if (p.under == Under::Concrete) {
         for (double x : {0.0, p.span}) out.truss.push_back({Ink::Column, x, 0, x, p.level});
+        for (int i : p.gableNodes()) out.truss.push_back({Ink::Gable, i * w, 0, i * w, low(i)});
+    }
+    if (p.eave > 0)
+        for (const auto& [foot, tip] : {std::pair{0.0, -p.eave}, std::pair{p.span, p.span + p.eave}}) {
+            out.truss.push_back({Ink::Chord, foot, p.level + upperAt(p, foot), tip, p.level + upperAt(p, tip)});
+            out.truss.push_back({Ink::Web, foot, p.level + lowerAt(p, foot), tip, p.level + upperAt(p, tip)});
+        }
     const double length = p.bays * p.bay;
-    for (int k = 0; k <= p.bays; ++k) out.plan.push_back({Ink::Chord, 0, k * p.bay, p.span, k * p.bay});
-    for (int i = 0; i <= p.panels; ++i) out.plan.push_back({Ink::Purlin, i * w, 0, i * w, length});
+    for (int k = 0; k <= p.bays; ++k) out.plan.push_back({Ink::Chord, -p.eave, k * p.bay, p.span + p.eave, k * p.bay});
+    for (int i = 0; i <= p.panels; ++i) out.plan.push_back({Ink::Purlin, i * w, -p.verge, i * w, length + p.verge});
+    if (p.eave > 0)
+        for (double x : {-p.eave, p.span + p.eave}) out.plan.push_back({Ink::Purlin, x, -p.verge, x, length + p.verge});
+    for (int i : p.gableNodes())
+        for (double y : {0.0, length}) out.plan.push_back({Ink::Gable, i * w - 0.15, y, i * w + 0.15, y});
     for (int i : kneed(p))
         for (int k = 0; k <= p.bays; ++k) out.plan.push_back({Ink::Knee, i * w, k * p.bay, i * w, k * p.bay + (k < p.bays ? 1 : -1) * reachAt(p, i)});
     for (int k : bracedBays(p))

@@ -1,4 +1,4 @@
-SIGMA 0.59.0
+SIGMA 0.60.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -731,7 +731,7 @@ VENTO (Analisar > Vento, NBR 6123:2023)
   dinâmicos, platibanda e cobertura.
 
 VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e no telhado")
-  Para planta retangular com telhado plano ou de duas águas iguais, sem lajes. A janela já abre nesse modo quando
+  Para planta retangular com telhado plano, de duas águas iguais ou de uma água só, sem lajes. A janela já abre nesse modo quando
   o desenho tem cara de galpão. O exemplo exemplos/galpao_de_aco.viga já vem com ele.
   - O desenho mostra os coeficientes de cada parede e de cada trecho do telhado: vermelho puxa para fora, azul
     empurra para dentro. Embaixo, a força total de cada caso. "Para cima" positivo quer dizer que o vento levanta.
@@ -754,8 +754,12 @@ VENTO EM GALPÃO (mesma janela, Construção: "Galpão: pressão nas paredes e n
   - Oitão com tesoura: cada montante leva a faixa ao lado dele, e a parede abaixo da tesoura vai para os pilares que chegam ao chão.
   - Terça de aço: flecha até vão/180 (NBR 8800), se o limite do projeto for o de fábrica (vão/250). Digitou outro
     limite, vale o seu.
-  Não entram: telhado de uma água, águas desiguais, arco e shed, galpões geminados, lanternim, platibanda, marquise,
-  vento por baixo do beiral, atrito do vento ao longo do galpão, vizinhança, telhas e parafusos delas.
+  - BEIRAL: por baixo dele age o mesmo coeficiente da parede ao lado, somado ao de cima.
+  - UMA ÁGUA: a tabela vai até 30° e até altura de 2 vezes o menor lado. No vento atravessado, o primeiro caso de cada sentido usa os
+    coeficientes do vento a 45°, que sugam mais, com a maior pressão interna; o segundo, os do vento de frente, com a menor.
+  - Projeto de versão anterior à 0.60.0 com beiral, ou com terças cortadas por mão-francesa ou contravento: as cargas gravadas ficam como
+    estão, "O que falta" avisa que o cálculo de hoje dá outras, e aplicar o vento de novo atualiza.
+  Não entram: águas desiguais, arco e shed, galpões geminados, lanternim, platibanda, marquise, atrito do vento ao longo do galpão, vizinhança, telhas e parafusos delas.
 
 DIAFRAGMA RÍGIDO (Analisar > Lajes como diafragma rígido)
   Ligado, os nós de cada piso com lajes se movem juntos no plano horizontal, como
@@ -1138,7 +1142,14 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
 MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   Você dá as medidas gerais e o programa entrega a cobertura calculada: tesouras de chapa dobrada, terças, mãos-francesas,
   contraventos, cargas, vento, perfis e ligações. Tudo fica editável depois, e um Ctrl+Z desfaz a montagem inteira.
-  - FORMA: duas águas com o banzo de baixo reto, duas águas com os banzos paralelos, ou plana.
+  - FORMA: duas águas com o banzo de baixo reto, duas águas com os banzos paralelos, plana, ou uma água com o banzo de baixo reto.
+    Na uma água, o lado baixo fica em −X (para o outro lado, espelhe, apague a original e refaça o vento). O montante do lado alto leva sozinho o vento da parede na
+    altura da tesoura: com 10% de inclinação, ela serve bem até uns 14 m de vão. Acima disso o programa diz o que não passa.
+  - BEIRAL ALÉM DOS PILARES: o banzo de cima segue até a ponta, com uma escora que desce ao pé da tesoura, e uma terça na ponta.
+  - BEIRAL ALÉM DOS OITÕES: as terças seguem em balanço além da última tesoura, até 1,5 m e até 30% da distância entre tesouras.
+  - PILARES DE OITÃO: com pilares de concreto, quantos ficam sob a tesoura de cada ponta. Usam a mesma seção, girada para o vento do
+    oitão, e cada um leva a faixa de parede ao lado dele. A última tesoura apoia neles, e a conta inclui isso. O programa sugere o
+    número para faixas de até 6 m. Se houver portão no lugar de um, mude o número.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), ou pilares de concreto
     engastados embaixo, que já saem armados se o projeto estava vazio.
@@ -1150,7 +1161,7 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     segundos a um ou dois minutos, conforme o tamanho e o computador; "Parar" não muda nada no projeto.
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
-  - Não entram: beiral em balanço, uma água só, lanternim, arco e tesoura que acaba em ponta no apoio.
+  - Não entram: lanternim, arco, platibanda, pilares de aço e tesoura que acaba em ponta no apoio.
 
 FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço e na planilha de materiais)
   Depois de calcular, as barras de aço que passam vão para a serralheria. Vale para as tesouras do montador e para as que você

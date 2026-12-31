@@ -227,6 +227,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         }
         const auto runs = [&](int bar, int node) {
             const auto& e = m.elements().at(bar);
+            if (m.elementsOf(node).size() == 1 && !m.supports().count(node)) return true;  // ponta livre, como a da terça no beiral
             if ((e.start == node ? e.releaseStart : e.releaseEnd) != 0) return false;
             const auto here = m.point3d(node), far = m.point3d(e.start == node ? e.end : e.start);
             for (int other : meeting[node]) {
@@ -269,7 +270,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         const auto& m = document.model();
         if (document.windSettings().shed.on) {
             if (!actions::shedWindIsCurrent(m, document.windSettings()))
-                add(Level::Attention, "Vento no galpão", "A estrutura mudou depois que o vento foi aplicado: as cargas dele não são as da geometria atual.", "Abra Cargas > Vento e aplique de novo.");
+                add(Level::Attention, "Vento no galpão", "As cargas de vento não são as que o cálculo dá hoje: a estrutura mudou depois delas, ou vieram de uma versão anterior do programa.", "Abra Cargas > Vento e aplique de novo.");
         } else if (actions::looksShed(m) && std::none_of(m.loads().begin(), m.loads().end(), [](const auto& item) {
                        return model::isWind(item.second.action) && !item.second.node && item.second.direction != model::LoadDirection::X && item.second.direction != model::LoadDirection::Depth;
                    }))

@@ -53,6 +53,7 @@ void RoofPreview::paintEvent(QPaintEvent*) {
         case Ink::Knee: return QPen(valid_ ? QColor(200, 110, 20) : grey, 2.6);
         case Ink::Tie: return QPen(valid_ ? QColor(170, 60, 60) : grey, 1, Qt::DashLine);
         case Ink::Column: return QPen(QColor(150, 150, 150), 7, Qt::SolidLine, Qt::FlatCap);
+        case Ink::Gable: return QPen(QColor(185, 185, 185), 5, Qt::SolidLine, Qt::FlatCap);
         }
         return QPen();
     };
@@ -62,7 +63,7 @@ void RoofPreview::paintEvent(QPaintEvent*) {
         for (const auto& l : lines) x0 = std::min({x0, l.x0, l.x1}), x1 = std::max({x1, l.x0, l.x1}), y0 = std::min({y0, l.y0, l.y1}), y1 = std::max({y1, l.y0, l.y1});
         const double scale = std::min(box.width() / std::max(x1 - x0, 0.1), box.height() / std::max(y1 - y0, 0.1));
         const auto at = [&](double x, double y) { return QPointF(box.center().x() + (x - (x0 + x1) / 2) * scale, box.center().y() + (up ? -1 : 1) * (y - (y0 + y1) / 2) * scale); };
-        for (const auto ink : {Ink::Column, Ink::Tie, Ink::Purlin, Ink::Web, Ink::Chord, Ink::Knee}) {
+        for (const auto ink : {Ink::Gable, Ink::Column, Ink::Tie, Ink::Purlin, Ink::Web, Ink::Chord, Ink::Knee}) {
             p.setPen(penOf(ink));
             for (const auto& l : lines)
                 if (l.ink == ink) p.drawLine(at(l.x0, l.y0), at(l.x1, l.y1));
@@ -74,7 +75,8 @@ void RoofPreview::paintEvent(QPaintEvent*) {
     draw(sketch_.truss, QRectF(20, 2.6 * row, width() - 40, half - 3.4 * row), true);
     draw(sketch_.plan, QRectF(20, half + 1.8 * row, width() - 40, height() - half - 3.4 * row), true);
     p.setPen(QColor(40, 40, 40));
-    p.drawText(QPointF(8, row), tr("Tesoura: vão de %1 m, %2 m de altura no apoio e %3 m no meio").arg(fixed(plan_.span, 2), fixed(plan_.end, 2), fixed(plan_.middle(), 2)));
+    p.drawText(QPointF(8, row), (plan_.shape == Plan::Shape::Single ? tr("Tesoura: vão de %1 m, %2 m de altura no lado baixo e %3 m no alto").arg(fixed(plan_.span, 2), fixed(plan_.end, 2), fixed(plan_.end + plan_.slope * plan_.span, 2))
+                                                                     : tr("Tesoura: vão de %1 m, %2 m de altura no apoio e %3 m no meio").arg(fixed(plan_.span, 2), fixed(plan_.end, 2), fixed(plan_.middle(), 2))));
     p.drawText(QPointF(8, half + row), tr("Telhado visto de cima: %1 tesouras a cada %2 m, terças a cada %3 m").arg(plan_.bays + 1).arg(fixed(plan_.bay, 2), fixed(plan_.panel(), 2)));
     // Legenda.
     double x = 8;
@@ -142,15 +144,17 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
         return spin;
     };
     heading(tr("Tesoura"));
-    shape_ = choice("roofShape", tr("Forma"), {tr("Duas águas, banzo de baixo reto"), tr("Duas águas, banzos paralelos"), tr("Plana")});
+    shape_ = choice("roofShape", tr("Forma"), {tr("Duas águas, banzo de baixo reto"), tr("Duas águas, banzos paralelos"), tr("Plana"), tr("Uma água, banzo de baixo reto")});
     span_ = field("roofSpan", tr("Vão (m)"), usual.span, tr("De apoio a apoio, na direção X."));
     slope_ = field("roofSlope", tr("Inclinação do telhado (%)"), usual.slope * 100, tr("O usual com telha trapezoidal é 10%."));
-    end_ = field("roofEnd", tr("Altura no apoio (m)"), usual.end, tr("Entre os eixos dos dois banzos, na ponta. Tesoura mais alta usa perfis mais leves."));
+    end_ = field("roofEnd", tr("Altura no apoio (m)"), usual.end, tr("Entre os eixos dos dois banzos, na ponta; numa água só, no lado baixo, que fica em −X. Tesoura mais alta usa perfis mais leves."));
     panels_ = count("roofPanels", tr("Divisões do vão"), 4, 40, 2, building::usualPanels(usual.span), tr("Uma terça em cada nó de cima. Entre 1,2 e 1,8 m costuma servir para a telha."));
     web_ = choice("roofWeb", tr("Diagonais"), {tr("Descem para o meio (Pratt)"), tr("Sobem para o meio (Howe)")}, tr("Na Pratt, as diagonais ficam tracionadas com o peso do telhado."));
     heading(tr("Telhado"));
     bay_ = field("roofBay", tr("Distância entre tesouras (m)"), usual.bay);
     bays_ = count("roofBays", tr("Vãos entre tesouras"), 1, 40, 1, usual.bays, tr("O número de tesouras é um a mais."));
+    eave_ = field("roofEave", tr("Beiral além dos pilares (m)"), usual.eave, tr("Em planta, dos dois lados do vão. O banzo de cima segue até a ponta, com uma escora por baixo. Zero: sem beiral."));
+    verge_ = field("roofVerge", tr("Beiral além dos oitões (m)"), usual.verge, tr("Em planta, nas duas pontas. As terças seguem em balanço além da última tesoura. Zero: sem beiral."));
     knees_ = new QCheckBox(tr("mãos-francesas"));
     knees_->setObjectName("roofKnees");
     knees_->setChecked(true);
@@ -162,6 +166,7 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     level_ = field("roofLevel", tr("Altura do chão ao apoio (m)"), usual.level, tr("Conta na pressão do vento, mesmo sem os pilares."));
     columnB_ = field("roofColumnB", tr("Pilar: largura, em Y (cm)"), usual.columnB * 100);
     columnH_ = field("roofColumnH", tr("Pilar: altura da seção, em X (cm)"), usual.columnH * 100);
+    gables_ = count("roofGables", tr("Pilares de oitão em cada ponta"), 0, 12, 1, building::usualGablePosts(usual.span), tr("Com a mesma seção, girada para o vento do oitão. Levam a parede da ponta e apoiam a última tesoura."));
     footings_ = new QCheckBox(tr("criar as sapatas dos pilares"));
     footings_->setObjectName("roofFootings");
     footings_->setChecked(true);
@@ -208,11 +213,13 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     connect(bays_, &QSpinBox::valueChanged, this, [this] { refresh(); });
     connect(panels_, &QSpinBox::valueChanged, this, [this] { ownPanels_ = true, refresh(); });
+    connect(gables_, &QSpinBox::valueChanged, this, [this] { ownGables_ = true, refresh(); });
     connect(span_, &QLineEdit::textEdited, this, [this] {
         const auto span = units::parseDecimal(span_->text().trimmed().toStdString());
-        if (ownPanels_ || !span || !(*span > 0) || *span > 60) return;
-        const QSignalBlocker quiet(panels_);
-        panels_->setValue(building::usualPanels(*span));
+        if (!span || !(*span > 0) || *span > 60) return;
+        const QSignalBlocker quiet(panels_), silent(gables_);
+        if (!ownPanels_) panels_->setValue(building::usualPanels(*span));
+        if (!ownGables_) gables_->setValue(building::usualGablePosts(*span));
         refresh();
     });
     page->adjustSize();
@@ -238,9 +245,10 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
     number(span_, p.span, 1), number(bay_, p.bay, 1), number(end_, p.end, 1), number(level_, p.level, 1);
     if (p.shape != Plan::Shape::Flat) number(slope_, p.slope, 0.01);
     if (p.under == Plan::Under::Concrete) number(columnB_, p.columnB, 0.01), number(columnH_, p.columnH, 0.01);
-    number(dead_, p.dead, 1000, true), number(live_, p.live, 1000, true), number(x_, p.x, 1, true), number(y_, p.y, 1, true);
+    number(dead_, p.dead, 1000, true), number(live_, p.live, 1000, true), number(x_, p.x, 1, true), number(y_, p.y, 1, true), number(eave_, p.eave, 1, true), number(verge_, p.verge, 1, true);
     out.footings = p.under == Plan::Under::Concrete && footings_->isChecked();
     if (out.footings) number(soil_, out.soil, 1000), number(depth_, out.depth, 1);
+    p.gablePosts = p.under == Plan::Under::Concrete ? gables_->value() : 0;
     p.bays = bays_->value(), p.panels = panels_->value(), p.knees = knees_->isChecked();
     out.wind = wind_->isChecked(), out.joints = joints_->isChecked();
     out.windSettings = document_->windSettings();
@@ -262,7 +270,7 @@ void RoofDialog::refresh() {
     if (!make_) return;  // a janela ainda está sendo montada
     const bool flat = shape_->currentIndex() == static_cast<int>(Plan::Shape::Flat), concrete = under_->currentIndex() == static_cast<int>(Plan::Under::Concrete);
     form_->setRowVisible(slope_, !flat);
-    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, concrete);
+    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, concrete), form_->setRowVisible(gables_, concrete);
     for (QWidget* row : {soil_, depth_}) form_->setRowVisible(row, concrete && footings_->isChecked());
     for (QWidget* row : std::initializer_list<QWidget*>{v0_, category_, openings_}) form_->setRowVisible(row, wind_->isChecked());
     QString problem;
@@ -298,7 +306,7 @@ void RoofDialog::build() {
     if (!outcome_->error.empty()) return said(QString::fromStdString(outcome_->error), false);
     if (!document_->adoptRoof(outcome_->project)) return said(tr("Não foi possível pôr a cobertura no projeto: veja as Mensagens."), false);
     const auto& o = *outcome_;
-    const double area = request->plan.span * request->plan.bays * request->plan.bay;
+    const double area = request->plan.covered();
     QStringList lines{tr("Pronta: %1 barras de aço verificadas e %2 ligações, com %3 kg de aço (%4 kg/m² de telhado).").arg(o.steelBars).arg(o.joints).arg(fixed(o.steelMass + o.jointMass, 0), fixed((o.steelMass + o.jointMass) / area, 1))};
     QStringList names;
     for (const auto& [part, name] : o.sections) names << QString::fromStdString(part) + ": " + QString::fromStdString(name);

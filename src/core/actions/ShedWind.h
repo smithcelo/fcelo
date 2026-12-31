@@ -3,7 +3,7 @@
 
 #include <set>
 
-// Vento em galpões de planta retangular com telhado plano ou de duas águas iguais (NBR 6123): coeficientes
+// Vento em galpões de planta retangular com telhado plano, de duas águas iguais ou de uma água só (NBR 6123): coeficientes
 // das paredes, do telhado e de pressão interna, levados às terças, longarinas, vigas e pilares. Unidades SI.
 namespace viga::actions {
 
@@ -15,11 +15,17 @@ struct ShedShape {
     double roofU0 = 0, roofU1 = 0, roofC0 = 0, roofC1 = 0;  // telhado, com os beirais
     double ground = 0, eaves = 0, ridge = 0;  // cotas; eaves: o telhado na linha dos pilares
     bool plane = false;          // um pórtico só
+    // Uma água só: ridge é a borda alta do telhado e eaves, a cota dele na linha dos pilares baixos.
+    bool single = false, rising = false;  // rising: sobe de c0 para c1
     double length() const { return u1 - u0; }
     double span() const { return c1 - c0; }
-    double height() const { return eaves - ground; }
-    double slope() const { return span() > 0 ? (ridge - eaves) / (span() / 2) : 0; }  // tangente
+    double height() const { return (single ? eaves + slope() * span() : eaves) - ground; }  // da parede mais alta de beiral
+    double slope() const {  // tangente
+        const double run = single ? (rising ? roofC1 - c0 : c1 - roofC0) : span() / 2;
+        return run > 0 ? (ridge - eaves) / run : 0;
+    }
     double degrees() const;
+    double roofAt(double c) const;  // cota do telhado, fora dos pilares também
     explicit operator bool() const { return reason.empty(); }
 };
 ShedShape shedOf(const model::StructuralModel& m);
@@ -43,9 +49,13 @@ struct RoofCoefficients {
     double part1 = 0, part2 = 0, part3 = 0;  // vento paralelo a ela, por trechos
     double length1 = 0, length2 = 0;
     double peak = 0, strip = 0;             // o pior cpe médio da linha e a largura da faixa de borda
+    // Uma água só: windward e leeward são as metades do vão, e o vento a 45° do mesmo lado também conta.
+    double skewWindward = 0, skewLeeward = 0;
 };
 // span: perpendicular à cumeeira; length: paralelo; degrees: inclinação, até 60°.
 RoofCoefficients roofCoefficients(double span, double length, double height, double degrees);
+// Telhado de uma água, com altura de menos de 2 vezes o menor lado, até 30°. fromHigh: o vento bate na parede alta.
+RoofCoefficients monoslopeCoefficients(double span, double length, double height, double degrees, bool fromHigh);
 
 // Pressão interna para o vento num sentido (0 a 3: +X, −X, +Y, −Y): os casos a combinar, do maior ao menor.
 std::vector<double> internalCoefficients(const ShedSettings& s, const ShedShape& shape, std::size_t direction);
@@ -58,6 +68,7 @@ struct ShedCase {
     WallCoefficients walls;
     RoofCoefficients roof;
     std::vector<double> internal;
+    std::vector<bool> skew;        // por pressão interna: o telhado com os coeficientes do vento a 45° (uma água)
     std::vector<std::array<double, 3>> total;  // por pressão interna: forças em X, em Y e para cima (N)
 };
 
