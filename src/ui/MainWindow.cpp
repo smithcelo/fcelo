@@ -1140,11 +1140,11 @@ void MainWindow::fillExamples() {
     };
     static const Known kSheds[] = {
         {"cobertura_com_tesouras", QT_TR_NOOP("Cobertura com tesouras"), ""},
-        {"galpao_de_aco", QT_TR_NOOP("Galpão de aço em perfil W"), ""},
-        {"galpao_escoras_e_beiral", QT_TR_NOOP("Galpão de aço com escoras e beiral"), ""},
-        {"galpao_todo_em_aco", QT_TR_NOOP("Galpão todo em aço"), ""},
-        {"galpao_fechado_com_portao", QT_TR_NOOP("Galpão fechado, com portão"), ""},
         {"galpao_tercas_dobradas", QT_TR_NOOP("Galpão com terças dobradas"), ""},
+        {"galpao_escoras_e_beiral", QT_TR_NOOP("Galpão de aço com escoras e beiral"), ""},
+        {"galpao_de_aco", QT_TR_NOOP("Galpão de aço em perfil W"), ""},
+        {"galpao_fechado_com_portao", QT_TR_NOOP("Galpão fechado, com portão"), ""},
+        {"galpao_todo_em_aco", QT_TR_NOOP("Galpão todo em aço"), ""},
     };
     const QDir folder(examplesFolder_);
     auto files = folder.entryList({"*.viga"}, QDir::Files, QDir::Name | QDir::IgnoreCase);

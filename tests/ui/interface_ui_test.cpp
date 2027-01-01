@@ -367,7 +367,7 @@ TEST(InterfaceUi, ExamplesOpenAsCopies) {
     QTemporaryDir dir;
     const QDir from(QString(VIGA_TESTS_DIR "/integration"));
     for (const char* name : {"creche_cei_10_salas.viga", "museu_projeto_da_faculdade.viga", "museu_versao_do_claude.viga"}) ASSERT_TRUE(QFile::copy(from.filePath(name), dir.filePath(name)));
-    ASSERT_TRUE(QFile::copy(from.filePath("exemplo_galpao.viga"), dir.filePath("galpao_de_aco.viga")));
+    for (const char* name : {"cobertura_com_tesouras", "galpao_de_aco", "galpao_escoras_e_beiral", "galpao_todo_em_aco", "galpao_fechado_com_portao", "galpao_tercas_dobradas"}) ASSERT_TRUE(QFile::copy(from.filePath("exemplo_galpao.viga"), dir.filePath(QString(name) + ".viga")));
     ASSERT_TRUE(QFile::copy(QString(VIGA_TESTS_DIR "/beams/internal_hinge/internal_hinge.viga"), dir.filePath("internal_hinge.viga")));
     Window s;
     s.w->enableSession(dir.filePath("dados"));
@@ -382,15 +382,16 @@ TEST(InterfaceUi, ExamplesOpenAsCopies) {
     emit menu->aboutToShow();
     const auto item = [&](const char* name) { return menu->findChild<QAction*>(QString("example_") + name); };
     for (const char* name : {"creche_cei_10_salas", "museu_projeto_da_faculdade", "museu_versao_do_claude", "galpao_de_aco", "internal_hinge"}) ASSERT_TRUE(item(name)) << name;
-    // Em ordem alfabética dentro do grupo.
+    // Em ordem alfabética dentro de cada grupo.
     QStringList labels;
     for (const auto* a : menu->actions()) {
-        if (a->isSeparator()) break;
-        labels << a->text();
+        if (!a->isSeparator()) {
+            if (!a->menu()) labels << a->text();
+            continue;
+        }
+        for (int i = 0; i + 1 < labels.size(); ++i) EXPECT_LT(QString::localeAwareCompare(labels[i], labels[i + 1]), 0) << labels[i].toStdString();
+        labels.clear();
     }
-    auto sorted = labels;
-    std::sort(sorted.begin(), sorted.end(), [](const QString& a, const QString& b) { return QString::localeAwareCompare(a, b) < 0; });
-    EXPECT_EQ(labels, sorted);
     item("museu_versao_do_claude")->trigger();
     QCoreApplication::processEvents();
     EXPECT_GT(s.doc().model().elements().size(), 300u);
