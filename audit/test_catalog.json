@@ -10140,6 +10140,176 @@
       "gtest": "ModelIndex.AlwaysMatchesTheSlowCount",
       "criterion": "400 mudanças ao acaso, com cópias e trocas: nomes e vizinhos sempre iguais aos recontados",
       "reference": "Pedido do usuário de 31/12/2026 (versão 0.61.0)"
+    },
+    {
+      "id": "T-COB-005-01",
+      "name": "Peças do galpão de aço",
+      "objective": "Peças do galpão de aço",
+      "type": "unitario",
+      "featureId": "COB-005",
+      "gtest": "SteelPosts.BuilderPutsPedestalsColumnsAndWallBracing",
+      "criterion": "Quantidades, giro dos perfis, pé rotulado ou engastado, X do pé ao topo e recusa de beiral além dos pilares",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-COB-005-02",
+      "name": "Galpão todo em aço pela janela",
+      "objective": "Galpão todo em aço pela janela",
+      "type": "interface",
+      "featureId": "COB-005",
+      "gtest": "RoofUi.WholeShedInSteel",
+      "criterion": "Opções certas na tela, tudo passa, deslocamento dentro de altura/300 e nenhuma pendência",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-COB-005-03",
+      "name": "Exemplo do galpão de aço",
+      "objective": "Exemplo do galpão de aço",
+      "type": "interface",
+      "featureId": "COB-005",
+      "gtest": "RoofUi.ShippedSteelShedPasses",
+      "criterion": "Abre, calcula e passa sem pendência; sem um gusset, a lista avisa",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-01",
+      "name": "Chapa de topo com um banzo",
+      "objective": "Chapa de topo com um banzo",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.PortalPlateWithOneChordByHand",
+      "criterion": "Tração nos parafusos, alma do pilar e solda iguais à conta à mão",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-02",
+      "name": "Chapa de topo com banzo e diagonal",
+      "objective": "Chapa de topo com banzo e diagonal",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.PortalPlateWithChordAndDiagonal",
+      "criterion": "Corte igual à soma das duas barras; banzo mais largo que a mesa é recusado",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-03",
+      "name": "Tesoura sobre o pilar de oitão",
+      "objective": "Tesoura sobre o pilar de oitão",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.TrussOverTheGablePostByHand",
+      "criterion": "Forças iguais às da ponta do pilar e chapas com a massa certa",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-04",
+      "name": "Terça na alma do pilar",
+      "objective": "Terça na alma do pilar",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.PurlinOnTheColumnWebByHand",
+      "criterion": "Parafusos e alma iguais à conta à mão, e a terça na altura das outras",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-05",
+      "name": "Longarina em pilar de aço",
+      "objective": "Longarina em pilar de aço",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.GirtsOnFlangesAndBetweenThem",
+      "criterion": "Nos dois lados do canto, e todas da parede no mesmo plano",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-06",
+      "name": "Arquivo 29.0",
+      "objective": "Arquivo 29.0",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.FileAndFieldsRoundTrip",
+      "criterion": "Os tipos novos vão e voltam iguais",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-062-07",
+      "name": "Medidas ao acaso",
+      "objective": "Medidas ao acaso",
+      "type": "unitario",
+      "featureId": "LIG-062",
+      "gtest": "SteelPosts.RandomMeasuresNeverBreakTheRules",
+      "criterion": "1800 combinações sem valor inválido, e o dobro do esforço nunca folga",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-063-01",
+      "name": "Gussets do contravento",
+      "objective": "Gussets do contravento",
+      "type": "unitario",
+      "featureId": "LIG-063",
+      "gtest": "SteelPosts.RoofBracingReachesChordAndColumn",
+      "criterion": "Toda ponta rotulada tem ligação",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-063-02",
+      "name": "Base com contravento",
+      "objective": "Base com contravento",
+      "type": "unitario",
+      "featureId": "LIG-063",
+      "gtest": "SteelPosts.BaseTakesTheWallBracing",
+      "criterion": "Corte nos chumbadores igual à soma do pilar com a diagonal esticada",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-LIG-063-03",
+      "name": "Mãos-francesas e contraventos em todas as formas",
+      "objective": "Mãos-francesas e contraventos em todas as formas",
+      "type": "unitario",
+      "featureId": "LIG-063",
+      "gtest": "SteelPosts.EveryBraceEndGetsAGusset",
+      "criterion": "24 coberturas: quatro formas, dois sentidos de diagonal e três apoios, sem ponta solta",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-PER-062-01",
+      "name": "Quadro com X",
+      "objective": "Quadro com X",
+      "type": "unitario",
+      "featureId": "PER-062",
+      "gtest": "SteelPosts.TheFrameAroundALooseDiagonalByHand",
+      "criterion": "Compressão a mais nos pilares e na escora, e horizontal no pé, iguais à estática",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-PER-062-02",
+      "name": "Travamento e deslocamento",
+      "objective": "Travamento e deslocamento",
+      "type": "unitario",
+      "featureId": "PER-062",
+      "gtest": "SteelPosts.GirtsDoNotBraceTheColumnAndTheTopMovesByHand",
+      "criterion": "Comprimento de flambagem inteiro, e deslocamento do pior pilar igual ao cálculo só com vento",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-FAB-062-01",
+      "name": "Lista de cortes do galpão de aço",
+      "objective": "Lista de cortes do galpão de aço",
+      "type": "unitario",
+      "featureId": "FAB-062",
+      "gtest": "SteelPosts.ShopCutsAtTheEndPlate",
+      "criterion": "Banzo com a medida entre chapas, pontas em ângulo e pilar sem pedaços",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-VAL-051-01",
+      "name": "Montar um galpão todo em aço no computador do usuário",
+      "objective": "Montar um galpão todo em aço no computador do usuário",
+      "type": "unitario",
+      "featureId": "VAL-051",
+      "gtest": null,
+      "criterion": "Cobertura > Pilares de aço, vão 10, três vãos de 5 m, 1 pilar de oitão e fechamento: tudo passa, o 3D mostra os X nas paredes e a prancha de ligações traz a chapa de topo no pilar",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
     }
   ]
 }

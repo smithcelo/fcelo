@@ -209,6 +209,75 @@ TEST(RoofUi, CladdingAndGate) {
     shot(&s.w, "61_fechamento_na_tela");
 }
 
+TEST(RoofUi, WholeShedInSteel) {
+    Screen s;
+    ASSERT_TRUE(s.dialog);
+    auto* under = s.dialog->findChild<QComboBox*>("roofUnder");
+    auto* feet = s.dialog->findChild<QComboBox*>("roofFeet");
+    EXPECT_FALSE(feet->isVisible());
+    under->setCurrentIndex(2);
+    EXPECT_TRUE(feet->isVisible());
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofColumnB")->isVisible()) << "a seção do pilar de aço quem escolhe é o programa";
+    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofEave")->isVisible());
+    for (const char* name : {"roofGables", "roofGate", "roofCladding", "roofFootings"}) EXPECT_TRUE(s.dialog->findChild<QWidget*>(name)->isVisible()) << name;
+    s.type("roofSpan", "8");
+    s.type("roofBay", "4,5");
+    s.dialog->findChild<QSpinBox*>("roofBays")->setValue(1);
+    QApplication::processEvents();
+    shot(s.dialog, "62_pilares_de_aco");
+    const auto r = s.dialog->read();
+    ASSERT_TRUE(r) << s.status().toStdString();
+    EXPECT_EQ(r->plan.under, viga::building::TrussRoofPlan::Under::Steel);
+    EXPECT_TRUE(r->footings && r->plan.cladding);
+    EXPECT_EQ(r->plan.eave, 0);
+    const auto o = makeRoof({}, *r);
+    ASSERT_EQ(o.error, "");
+    EXPECT_EQ(o.failing, 0) << (o.notes.empty() ? "" : o.notes.back());
+    EXPECT_EQ(o.footings, static_cast<int>(o.bars.pedestals.size()));
+    auto& doc = *s.w.document();
+    ASSERT_TRUE(doc.adoptRoof(o.project));
+    ASSERT_TRUE(doc.analyze());
+    std::map<model::JointKind, int> kinds;
+    for (const auto& d : doc.jointDesigns()) {
+        EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? "" : d.failures.front());
+        ++kinds[d.kind];
+    }
+    EXPECT_EQ(kinds[model::JointKind::Portal], 8) << "os dois banzos em cada um dos quatro pilares";
+    EXPECT_EQ(kinds[model::JointKind::Base], static_cast<int>(o.bars.pedestals.size()));
+    EXPECT_EQ(kinds[model::JointKind::Cap], static_cast<int>(o.bars.pedestals.size()) - 4);
+    ASSERT_TRUE(doc.combined());
+    for (const auto& d : doc.combined()->drift) EXPECT_LE(d.ratio(), 1 + 1e-9);
+    // A mesa do pilar cobre o banzo, e não sobra pendência.
+    const auto& m = doc.model();
+    EXPECT_GE(m.sections().at(m.elements().at(o.bars.columns.front()).section).dimensions[1], viga::joints::flangeFor(m, o.bars.columns) - 1e-9);
+    for (const auto& item : pendingItems(doc)) ADD_FAILURE() << item.piece.toStdString() << ": " << item.problem.toStdString();
+    s.dialog->close();
+    auto* canvas = s.w.findChild<Canvas3D*>();
+    canvas->setSolids(Canvas3D::AllSolids);
+    canvas->setShowLoads(false), canvas->setShowReactions(false), canvas->setShowDeformed(false);
+    shot(&s.w, "62_galpao_de_aco_na_tela");
+}
+
+TEST(RoofUi, ShippedSteelShedPasses) {
+    Document doc;
+    doc.confirm = [](const QString&) { return true; };
+    ASSERT_TRUE(doc.open(QString(VIGA_TESTS_DIR "/integration/exemplo_galpao_aco.viga")));
+    ASSERT_TRUE(doc.analyze());
+    for (const auto& d : doc.steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    for (const auto& d : doc.jointDesigns()) EXPECT_TRUE(d.ok()) << d.name;
+    for (const auto& [id, d] : doc.footingDesigns()) EXPECT_TRUE(d.failures.empty()) << d.failures.front();
+    EXPECT_TRUE(pendingItems(doc).empty()) << pendingItems(doc).front().problem.toStdString();
+    // Sem a ligação de um contravento, a lista avisa.
+    QSet<int> gussets;
+    for (const auto& [id, j] : doc.model().joints())
+        if (j.kind == model::JointKind::Gusset && gussets.isEmpty()) gussets.insert(id);
+    ASSERT_TRUE(doc.removeJoints(gussets));
+    ASSERT_TRUE(doc.analyze());
+    bool told = false;
+    for (const auto& item : pendingItems(doc)) told = told || item.problem.contains("falta a ligação de uma das pontas");
+    EXPECT_TRUE(told);
+}
+
 TEST(RoofUi, ShippedClosedShedPasses) {
     Document doc;
     doc.confirm = [](const QString&) { return true; };
@@ -285,8 +354,8 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     for (const auto& [id, f] : doc.model().footings()) EXPECT_DOUBLE_EQ(f.soil, 180e3);
     // Pranchas, planilha e a aba Corte do aço trazem as tesouras.
     const auto& shop = doc.shop();
-    ASSERT_EQ(shop.trusses.size(), 1u);
-    EXPECT_EQ(shop.trusses.front().count, 3);
+    ASSERT_EQ(shop.trusses.size(), 2u) << "a do meio recebe contravento dos dois lados";
+    EXPECT_EQ(shop.trusses[0].count + shop.trusses[1].count, 3);
     QStringList titles;
     for (const auto& sheet : sheetsOf(doc)) titles << QString::fromStdString(sheet.title);
     EXPECT_TRUE(titles.join("|").contains("FABRICAÇÃO DAS TESOURAS"));

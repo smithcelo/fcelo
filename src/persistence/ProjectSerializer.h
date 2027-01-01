@@ -63,7 +63,9 @@ inline constexpr int kFormatMajorTrusses = 26;
 // 27.0: apoio de tesoura e altura da parede abaixo do modelo, no vento.
 inline constexpr int kFormatMajorRoofs = 27;
 // 28.0: suporte de longarina em pilar de concreto e portão no vento.
+// 29.0: tesoura em pilar de aço (chapa de topo, apoio sobre o pilar e terça na alma dele).
 inline constexpr int kFormatMajorCladding = 28;
+inline constexpr int kFormatMajorSteelPosts = 29;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 53;
 

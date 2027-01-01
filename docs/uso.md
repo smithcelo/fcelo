@@ -1,4 +1,4 @@
-SIGMA 0.61.0
+SIGMA 0.62.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1122,7 +1122,8 @@ BARRAS DE AÇO (Ctrl+B, ou D numa barra de aço)
     terças ou das vigas transversais, se houver.
   - A flambagem entre os nós usa K = 1. Isso vale com γz até 1,1 ou com a análise P-Delta.
   CONTRAVENTO EM X: marque "só tração" nas duas diagonais. A força passa a ser o dobro da calculada, porque a
-  diagonal comprimida não conta, e o limite de esbeltez é 300.
+  diagonal comprimida não conta, e o limite de esbeltez é 300. As peças do quadro em volta dele (pilares, terças e banzos) levam a
+  compressão que a diagonal frouxa deixa de levar, e a base e a sapata recebem a horizontal inteira da esticada.
   CANTONEIRA comprimida: por padrão, presa por uma aba só, com o comprimento equivalente da norma.
   TRAÇÃO: 75% da seção conta como área líquida efetiva. Mude se souber; na ligação com gusset, a janela das
   ligações confere a seção com os furos de verdade.
@@ -1158,11 +1159,19 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     entre elas é o vão da telha da parede (veja o catálogo dela); embaixo, a telha se prende ao piso ou a uma mureta. Longarina com mais
     de 4 m leva uma corrente no meio, que a pendura na de cima, até a terça da linha dos pilares ou a tesoura. Essa terça também leva o
     vento do alto da parede, e por isso pode sair com perfil diferente das outras.
-  - A longarina não trava o pilar: ele continua sendo calculado com a altura toda.
+  - A longarina não trava o pilar, de concreto ou de aço: ele é calculado com a altura toda. No de aço, se você ligar as longarinas a um
+    contravento e puser mão-francesa na mesa de dentro, digite o comprimento sem travamento da barra.
+  - PILARES DE AÇO: o galpão sai todo em aço. Os dois banzos da tesoura chegam à mesa do pilar com chapa de topo aparafusada, e o
+    conjunto faz pórtico no vão. Ao longo do galpão, quem segura são contraventos em X nas paredes, do pé ao topo, nos mesmos vãos do X
+    do telhado. Cada pilar nasce num pedestal de concreto, 20 cm acima do chão, com placa de base e chumbadores; o pedestal cresce se os
+    chumbadores não couberem. Os de oitão têm perfil próprio, giram para o vento e recebem a tesoura por cima.
+  - PÉ DOS PILARES DE AÇO: rotulado dá sapatas menores e pilares mais pesados, porque o vento desloca mais o topo; engastado, o
+    contrário. O programa engrossa o pilar até o topo andar no máximo a altura dividida por 300, e aumenta a sapata que escorregaria.
+    Vigas baldrame ligando os dois lados do vão costumam sair mais baratas do que sapatas maiores.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
-  - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), ou pilares de concreto
-    engastados embaixo, que já saem armados se o projeto estava vazio.
-  - SAPATAS: com pilares de concreto, o programa cria e dimensiona uma sapata isolada em cada um, para a tensão admissível do
+  - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), pilares de concreto
+    engastados embaixo, que já saem armados se o projeto estava vazio, ou pilares de aço.
+  - SAPATAS: com pilares, o programa cria e dimensiona uma sapata isolada em cada um, para a tensão admissível do
     solo e a profundidade que você digitar. O valor do solo vem da sondagem: 200 kPa é só o preenchimento inicial. Se alguma não
     couber, ele diz quantas faltaram. Desmarque a caixa para tratar as fundações à parte.
   - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
@@ -1171,7 +1180,8 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
   - O exemplo exemplos/galpao_fechado_com_portao.viga saiu dali: 12 × 15 m, com longarinas, portão de 4 m e sapatas.
-  - Não entram: lanternim, arco, platibanda, pilares de aço, contravento nas paredes e tesoura que acaba em ponta no apoio. As telhas, os
+  - O exemplo exemplos/galpao_todo_em_aco.viga também: 10 × 15 m, com pilares de aço de pé rotulado.
+  - Não entram: lanternim, arco, platibanda, beiral além dos pilares de aço e tesoura que acaba em ponta no apoio. As telhas, os
     parafusos delas e a folha do portão são do fabricante.
 
 FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço e na planilha de materiais)
@@ -1181,8 +1191,10 @@ FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço 
     das ligações dos nós, e a tabela com perfil, comprimento, quantidade e massa. Tesouras iguais, até nas soldas, saem uma vez
     só ("TS1 (4×)"). Uma solda diferente já dá outra marca.
   - COMPRIMENTOS: os das tesouras são os de corte. As diagonais são cortadas no esquadro, já com o recuo dentro do banzo; o banzo
-    passa do último nó o suficiente para receber a barra; na cumeeira, o corte é na bissetriz, com o ângulo na tabela. As terças
-    e as longarinas descontam os 10 mm entre as pontas. Mãos-francesas, contraventos, correntes e barras comuns vão de nó a nó: desconte a ligação.
+    passa do último nó o suficiente para receber a barra; na cumeeira, o corte é na bissetriz, com o ângulo na tabela. No pilar de
+    aço, a ponta é cortada rente à chapa de topo. As terças
+    e as longarinas descontam os 10 mm entre as pontas. Mãos-francesas, contraventos, correntes e barras comuns vão de nó a nó: desconte a ligação. O pilar
+    de aço sai inteiro, mesmo com longarinas presas nele.
   - AFASTAMENTO: no nó, as barras se afastam para caber a solda. O desenho da ligação traz a cota do nó ao meio de cada filete.
   - EMENDAS: o banzo maior que a barra comercial sai em pedaços, com a emenda fora dos nós e em divisões diferentes nos dois
     banzos. É solda de topo com penetração total em toda a seção; o programa não a calcula.

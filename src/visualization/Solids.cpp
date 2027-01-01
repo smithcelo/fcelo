@@ -210,7 +210,13 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
             // Longarina: por fora da face do pilar, na altura do nó.
             const double lift = joints::purlinLift(m, id), reach = lift > 0 ? lift - shape.top() : 0;
             a = a + axes.y * reach, b = b + axes.y * reach;
-        } else a.z -= top + drop, b.z -= top + drop;
+        } else {
+            a.z -= top + drop, b.z -= top + drop;
+            // Terça que entra entre as mesas do pilar de aço para antes da alma dele.
+            if (sections::isFolded(m.sections().at(e.section).shape))
+                for (auto* tip : {&a, &b})
+                    if (const double cut = joints::purlinCut(m, tip == &a ? e.start : e.end, id); cut > joints::kPurlinGap / 2 + 1e-9) *tip = *tip + axes.x * (tip == &a ? cut : -cut);
+        }
     } else {
         a = a + shiftOf(m, id) + joints::landing(m, id, e.start), b = b + shiftOf(m, id) + joints::landing(m, id, e.end);
         if (m.vertical(id)) {

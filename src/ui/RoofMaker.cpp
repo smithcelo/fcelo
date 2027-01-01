@@ -1,6 +1,9 @@
 #include "ui/RoofMaker.h"
 
 #include "core/actions/ShedWind.h"
+#include "core/combinations/Combinations.h"
+#include "core/foundations/FootingDesign.h"
+#include "core/joints/JointDesign.h"
 #include "core/steel/Catalog.h"
 #include "core/steel/Member.h"
 #include "ui/Document.h"
@@ -69,7 +72,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             auto settings = request.windSettings;
             settings.shed.on = true;
             settings.shed.gates.clear();
-            if (const auto jambs = plan.gateNodes(); plan.under == building::TrussRoofPlan::Under::Concrete)
+            if (const auto jambs = plan.gateNodes(); plan.stands())
                 for (int end : {0, 1})
                     if (plan.gated(end)) settings.shed.gates.push_back({2 + end, plan.x + jambs[0] * plan.panel(), plan.x + jambs[1] * plan.panel(), plan.gateHeight});
             settings.shed.below = plan.under == building::TrussRoofPlan::Under::Supports ? plan.level : 0;
@@ -113,32 +116,87 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             return sized.settled;
         };
         if (!say("Calculando a estrutura")) return a.error = "Parado.", void();
+        const bool metallic = plan.under == building::TrussRoofPlan::Under::Steel;
+        auto others = setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties});
+        if (metallic) others += setOf({&a.bars.columns, &a.bars.gables});
         if (request.size) {
             // Banzos primeiro: a chapa deles diz a altura que sobra para as diagonais.
             a.settled = resize(setOf({&a.bars.top, &a.bars.bottom}));
             if (!a.error.empty()) return;
             // Montantes e diagonais voltam à altura de dentro do banzo escolhido.
-            a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties})) && a.settled;
+            a.settled = resize(others) && a.settled;
             if (!a.error.empty()) return;
             // Diagonais que mudaram muito mudam a força nos banzos: mais uma volta, se algum não passou.
             if (!a.settled) {
                 const bool chords = resize(setOf({&a.bars.top, &a.bars.bottom}));
                 if (!a.error.empty()) return;
-                a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties})) && chords;
+                a.settled = resize(others) && chords;
                 if (!a.error.empty()) return;
             }
             widen();
+            // O vento empurra o topo dos pilares: se passar de H/300, mais inércia neles até caber.
+            const auto sway = [&] {
+                double most = 0;
+                for (const auto& item : solver::windDrift(d.model(), d.analysisOptions())) most = std::max(most, item.ratio());
+                return most;
+            };
+            for (int pass = 0; metallic && pass < 3; ++pass) {
+                double most = sway();
+                if (most <= 1) break;
+                for (int round = 0; most > 1 && round < 8; ++round) {
+                    if (!say("Enrijecendo os pilares")) return a.error = "Parado.", void();
+                    auto m = d.model();
+                    const auto& now = m.sections().at(m.elements().at(a.bars.columns.front()).section);
+                    const auto have = *metal::profileOf(now);
+                    const double wanted = have.ix * std::min(most, 2.5) * 1.02, flange = std::max(joints::flangeFor(m, a.bars.columns), have.bf);
+                    const model::Section* next = nullptr;
+                    for (const auto& item : metal::catalog())
+                        if (const auto p = item.shape == "w" ? metal::profileOf(item) : std::nullopt; p && p->bf >= flange - 1e-6 && p->ix >= wanted && p->iy >= have.iy && (!next || metal::massPerMetre(item) < metal::massPerMetre(*next))) next = &item;
+                    if (!next) break;
+                    int own = 0;
+                    for (const auto& [id, known] : m.sections())
+                        if (known.name == next->name && known.shape == "w") own = id;
+                    if (!own && m.putSection(*next, &own)) break;
+                    for (int id : a.bars.columns) m.assign({id}, std::nullopt, own);
+                    d.restore(m);
+                    most = sway();
+                }
+                // Pilar mais rígido leva mais momento para a tesoura: as outras barras de novo.
+                a.settled = resize(setOf({&a.bars.top, &a.bars.bottom}));
+                if (!a.error.empty()) return;
+                a.settled = resize(others - setOf({&a.bars.columns})) && a.settled;
+                if (!a.error.empty()) return;
+                widen();
+            }
         }
         if (!d.analyze()) return a.error = "A estrutura montada não pôde ser calculada. Veja as Mensagens.", void();
         if (request.joints) {
             if (!say("Criando as ligações")) return a.error = "Parado.", void();
             const auto make = [&] { d.createJoints({}, [&](int, int) { return say("Criando as ligações"); }); };
             make();
+            // Pedestal que não dá borda para os chumbadores cresce até dar.
+            for (int round = 0; metallic && request.size && round < 6; ++round) {
+                QSet<int> bases;
+                bool tight = false;
+                for (const auto& j : d.jointDesigns())
+                    if (j.kind == model::JointKind::Base) bases << j.id, tight = tight || !j.ok();
+                if (!tight) break;
+                plan.pedestalB += 0.10, plan.pedestalH += 0.10;
+                auto m = d.model();
+                if (!building::resizePedestals(m, a.bars, plan)) break;
+                for (int id : bases) m.removeJoint(id);
+                d.restore(m);
+                if (!d.analyze()) break;
+                make();
+            }
             // O nó pode pedir mais chapa no banzo do que a barra pede: engrossa o banzo, na mesma altura, até passar.
             const auto chords = setOf({&a.bars.top, &a.bars.bottom});
             for (int round = 0; request.size && round < 4; ++round) {
                 const auto& designs = d.jointDesigns();
-                if (std::none_of(designs.begin(), designs.end(), [](const auto& j) { return j.kind == model::JointKind::Truss && !j.ok(); })) break;
+                if (std::none_of(designs.begin(), designs.end(), [](const auto& j) {
+                        if (j.kind == model::JointKind::Purlin) return std::any_of(j.failures.begin(), j.failures.end(), [](const auto& f) { return f.find("banzo") != std::string::npos; });
+                        return (j.kind == model::JointKind::Truss || j.kind == model::JointKind::Portal) && !j.ok();
+                    })) break;
                 const std::vector<int> all(chords.begin(), chords.end());
                 const double now = metal::massPerMetre(d.model().sections().at(d.model().elements().at(all.front()).section));
                 const model::Section* next = nullptr;
@@ -170,6 +228,8 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         for (const auto& s : a.document->steelDesigns()) a.failing += !s.ok(), a.mass += s.mass;
         for (const auto& j : a.document->jointDesigns()) a.failing += !j.ok(), a.seats += !j.ok() && j.kind == model::JointKind::Seat, a.mass += j.mass;
         a.failing += a.document->overload().has_value();
+        if (a.document->combined() && !a.bars.pedestals.empty())
+            a.failing += std::any_of(a.document->combined()->drift.begin(), a.document->combined()->drift.end(), [](const auto& item) { return item.ratio() > 1 + 1e-9; });
     };
 
     std::optional<Attempt> best;
@@ -191,10 +251,11 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             if (!a.error.empty()) return out.error = a.error, out;
             count(a);
             const auto& chosen = a.document->model();
+            std::vector<int> none;
             std::vector<int> common;  // as terças que não são da linha dos pilares
             for (int id : a.bars.purlins)
                 if (!std::count(a.bars.edging.begin(), a.bars.edging.end(), id)) common.push_back(id);
-            for (const auto& [name, list] : {std::pair{&plan.purlin, &common}, std::pair{&plan.edge, &a.bars.edging}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}, std::pair{&plan.girt, &a.bars.girts}})
+            for (const auto& [name, list] : {std::pair{&plan.purlin, &common}, std::pair{&plan.edge, &a.bars.edging}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}, std::pair{&plan.girt, &a.bars.girts}, std::pair{&plan.post, a.bars.pedestals.empty() ? &none : &a.bars.columns}, std::pair{&plan.gablePost, a.bars.pedestals.empty() ? &none : &a.bars.gables}})
                 if (!list->empty()) *name = chosen.sections().at(chosen.elements().at(list->front()).section).name;
             const bool better = !best || a.failing < best->failing || (a.failing == best->failing && a.mass < best->mass);
             const bool done = best && best->failing == 0 && !better;
@@ -209,8 +270,11 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         if (!say("Armando os pilares")) return stopped();
         d.detailAll();
     }
-    auto standing = best->bars.columns;  // os do beiral e os de oitão
-    standing.insert(standing.end(), best->bars.gables.begin(), best->bars.gables.end());
+    auto standing = best->bars.pedestals;  // embaixo dos de aço; se não, os próprios pilares, do beiral e de oitão
+    if (standing.empty()) {
+        standing = best->bars.columns;
+        standing.insert(standing.end(), best->bars.gables.begin(), best->bars.gables.end());
+    }
     int wanted = 0;
     if (request.footings && !standing.empty()) {
         if (!say("Dimensionando as sapatas")) return stopped();
@@ -220,12 +284,34 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             for (int node : {now.elements().at(id).start, now.elements().at(id).end})
                 if (now.supports().count(node)) feet << node;
         model::Footing data;
-        data.material = now.elements().at(best->bars.columns.front()).material, data.soil = request.soil, data.depth = request.depth;
+        data.material = now.elements().at(standing.front()).material, data.soil = request.soil, data.depth = request.depth;
         wanted = static_cast<int>(feet.size());
         QObject::connect(&d, &Document::message, &d, [&](const QString& text) {
             if (text.startsWith("Fundação não criada") && out.notes.empty()) out.notes.push_back(text.toStdString());
         });
         out.footings = d.createFootings(data, feet);
+        // Pórtico com o pé rotulado empurra a sapata para fora: ela cresce até o peso segurar o deslizamento.
+        if (!best->bars.pedestals.empty()) {
+            auto m = d.model();
+            bool grown = false;
+            for (const auto& design : std::vector(d.footingDesigns().begin(), d.footingDesigns().end())) {
+                const int id = design.first;
+                auto f = m.footings().at(id);
+                if (!feet.contains(f.node) || design.second.slidingFailure.empty()) continue;
+                const auto loads = d.footingLoads(m, f);
+                for (int step = 1; step <= 40; ++step) {
+                    f.a += 0.05, f.b += 0.05;
+                    f.h = std::max(f.h, std::ceil((std::max(f.a, f.b) - std::min(plan.pedestalB, plan.pedestalH)) / 3 * 20 - 1e-6) / 20), f.depth = std::max(f.depth, f.h);
+                    const auto trial = foundations::designFooting(m, f, loads);
+                    if (!trial.errors.empty()) break;
+                    if (trial.failures.empty()) {
+                        m.putFooting(f), grown = true;
+                        break;
+                    }
+                }
+            }
+            if (grown && d.putFootings(m.footings())) out.notes.push_back("Algumas sapatas cresceram para não escorregar: o pé do pórtico empurra para os lados. Vigas baldrame ligando os dois lados do vão deixam todas menores.");
+        }
         double a = 0, b = 0, h = 0;
         for (const auto& [id, f] : d.model().footings())
             if (feet.contains(f.node)) a = std::max(a, f.a), b = std::max(b, f.b), h = std::max(h, f.h);
@@ -261,7 +347,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
     if (!b.columns.empty() && b.gables.empty()) out.notes.push_back("Sem pilares de oitão, a parede da ponta abaixo da tesoura foi toda para os pilares dos cantos.");
     if (!b.gables.empty()) out.notes.push_back("A tesoura da ponta apoia nos pilares de oitão, e o cálculo já conta com isso. " + (request.plan.gates == building::TrussRoofPlan::Gates::None ? std::string("Se houver portão no lugar de um deles, escolha-o na janela.") : std::string("Os do portão ficam sob os nós da tesoura.")));
     if (!b.girts.empty()) out.notes.push_back("Fechamento: a telha trabalha de longarina a longarina e embaixo se prende ao piso ou a uma mureta. Confira o vão dela no catálogo do fabricante.");
-    if (request.wind && request.plan.gates != building::TrussRoofPlan::Gates::None && request.plan.under == building::TrussRoofPlan::Under::Concrete && request.windSettings.shed.openings != actions::ShedSettings::Openings::Dominant)
+    if (request.wind && request.plan.gates != building::TrussRoofPlan::Gates::None && request.plan.stands() && request.windSettings.shed.openings != actions::ShedSettings::Openings::Dominant)
         out.notes.push_back("O portão pode ficar aberto num vendaval? Então escolha \"Portão grande\" em Aberturas: a pressão por dentro sobe muito.");
     if (out.failing && request.plan.eave > 0 && request.plan.web == building::TrussRoofPlan::Web::Howe) out.notes.push_back("Com beiral, três barras chegam ao nó do apoio quando as diagonais sobem para o meio. Tente as que descem para o meio (Pratt).");
     if (const double high = request.plan.end + request.plan.slope * request.plan.span; out.failing && b.girts.empty() && request.plan.shape == building::TrussRoofPlan::Shape::Single && high > 1.8)

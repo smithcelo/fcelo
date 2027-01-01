@@ -120,6 +120,8 @@ std::vector<model::Joint> proposeJoints(const model::StructuralModel& m);
 // banzo, os da mesma altura. Vazio se a barra não é de uma treliça assim.
 int trussRole(const model::StructuralModel& m, const std::vector<int>& bars);  // 0: não é de treliça assim; 1: banzo; 2: diagonal ou montante
 std::vector<model::Section> trussSections(const model::StructuralModel& m, const std::vector<int>& bars);
+// Largura de mesa que o pilar de aço precisa ter para a chapa de topo da tesoura que chega nele; 0 se não chega nenhuma.
+double flangeFor(const model::StructuralModel& m, const std::vector<int>& bars);
 // Quanto a terça sobe no desenho 3D, da mesa de cima no nó até sentar no suporte; 0 se não tem suporte.
 double purlinLift(const model::StructuralModel& m, int bar);
 // Quanto a ponta de uma barra anda no desenho para alcançar a terça levantada em que ela é presa (mão-francesa).
@@ -131,6 +133,10 @@ bool inTruss(const model::StructuralModel& m, int bar);  // banzo em U de uma tr
 // A terça acaba neste nó, com a folga até a outra; falso: ela passa direto, ou não há suporte de terça ali.
 inline constexpr double kPurlinGap = 0.010;
 bool purlinEnds(const model::StructuralModel& m, int node, int bar);
+// Do nó à chapa de topo, ao longo de uma barra que chega de frente à mesa do pilar de aço (0 se não chega), e a normal da chapa,
+// da barra para o pilar.
+double plateCut(const model::StructuralModel& m, int node, int bar, model::Point3* normal = nullptr);
+double purlinCut(const model::StructuralModel& m, int node, int bar);  // do nó à ponta da terça: metade da folga, ou até a alma do pilar de aço
 int hungBy(const model::StructuralModel& m, int bar);     // corrente: barra em pé, só à tração, presa numa longarina; devolve a longarina, ou 0
 bool isGirt(const model::StructuralModel& m, int bar);    // longarina: deitada, com a alma na horizontal e a telha da parede nela
 bool isPurlin(const model::StructuralModel& m, int bar);  // apoiada por cima de uma viga ou banzo, numa das pontas

@@ -291,3 +291,12 @@ Contas à mão em `tests/unit/cladding_test.cpp`: longarinas em 0,77, 2,31 e 3,8
 parede de 12 × 4 m; com e sem longarinas, a força total nos quatro sentidos é a mesma; com portão, os pilares dele recebem os 6 × 3,20 m e nada se perde. No suporte, a tração e o corte
 nos chumbadores conferem com as forças das duas longarinas, e 1500 combinações de medidas ao acaso não quebram nenhuma regra. O pilar partido pelas longarinas tem o mesmo comprimento de
 flambagem do inteiro.
+
+## Galpão com pilares de aço (0.62.0)
+
+Contas à mão em `tests/unit/steel_posts_test.cpp`. Chapa de topo com um banzo: a força se divide entre as duas fileiras pela distância do eixo do banzo a cada uma (com 30 mm do parafuso ao U,
+`p = bf + 60 mm`), mais o cortante vezes meia altura do pilar e a chapa; faixa da alma do pilar e solda em volta do U. Com a diagonal, o corte nos parafusos é a soma das duas barras. Apoio sobre o pilar
+de oitão: as forças que saem do nó são as que o pilar mostra na ponta. Terça na alma: momento com braço de 35 mm em dois parafusos a 100 mm.
+Base com contravento: o corte nos chumbadores soma o pilar e o dobro da diagonal esticada, e nada da frouxa.
+Quadro com X, 5 × 4 m, 20 kN no alto: diagonal esticada com 20 · √41/5 = 25,6 kN, pilar com 16 kN de compressão a mais.
+Deslocamento do topo igual ao do cálculo só com o vento, no pior pilar, contra altura/300. Fabricação: banzo de 12 m menos duas meias alturas do pilar e duas chapas; pilares inteiros.

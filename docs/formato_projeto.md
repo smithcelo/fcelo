@@ -309,3 +309,15 @@ Só passa a 28.0 o projeto com um suporte de longarina ou com um portão no vent
 - `connections[].kind`: `girt`, com `bar` = uma das longarinas. Usa os campos do suporte de terça e, da chapa no pilar, `webPlate` (espessura), `anchors` (2 ou 4),
   `anchorSteel`, `anchorSize`, `gauge` (entre chumbadores, na altura), `leg` (na largura, com 4), `embedment` e `fck`. `offset` é a folga da chapa à longarina.
 - `settings.wind.shed.gates[]`: `{wall (0 a 3: −X, +X, −Y, +Y), from, to (m; coordenada ao longo da parede), height (m; do chão à verga)}`.
+
+## Tesoura em pilar de aço (29.0)
+
+Só passa a 29.0 o projeto com uma destas ligações em `connections[].kind`:
+
+- `portal`: banzo e diagonais de frente à mesa do pilar, com chapa de topo; `bar` = 0. Usa `grade`, `size`, `gauge`, `edge`, `offset` (do parafuso à barra mais próxima), `steel`, `plate`,
+  `width` (0 = automática), `electrode` e `weld`.
+- `cap`: tesoura sobre um pilar de aço, com duas chapas; `bar` = 0, no mesmo nó do `truss`. Usa `grade`, `size`, `edge`, `offset` (ao banzo ou à face do pilar, o que for mais largo), `steel`,
+  `plate` (de cada chapa), `width` (atravessada ao banzo), `height` (ao longo), `electrode`, `weld` (banzo na chapa) e `webWeld` (chapa no pilar).
+- `fin`: terça que acaba na alma do pilar; `bar` = a terça. Usa os campos do suporte de terça; `offset` é a folga da ponta à alma.
+
+Longarina em pilar de aço usa `purlin`, e base sobre pedestal usa `base`, com `blockX` e `blockY` iguais aos lados do pedestal.

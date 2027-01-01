@@ -447,3 +447,19 @@ Critérios do programa:
 - γz: sem valor quando o momento de tombamento é menor que 1% da soma das forças horizontais vezes a altura. É o caso da sucção igual em duas paredes opostas: o que sobra é
   arredondamento, e a razão não diz nada sobre a estabilidade. Antes o limite era 0,1%.
 - Desempenho: o nome das barras e as que chegam a cada nó ficam num índice, refeito depois de cada mudança do modelo. Nos dois museus, o cálculo caiu cerca de um quinto.
+
+## Pilares de aço no montador (0.62.0)
+
+- Chapa de topo da tesoura: parafusos, alavanca, mesa e alma do pilar com as mesmas regras da chapa de topo com momento (0.48.0). São critérios do programa: a força de cada barra entra na
+  altura em que ela toca a chapa e se divide entre as duas fileiras pela distância; barra comprimida encosta direto na mesa do pilar e não alivia os parafusos; entre uma barra e outra a chapa
+  vence o vão sozinha; a ligação é rótula no eixo do pilar, e o cortante da barra leva até a chapa o momento dessa distância.
+- Solda de topo do U na chapa: as regras de chapa fina já usadas nos nós de treliça (P1, 0.56.0): de frente à solda, t fu/1,55; ao longo, 0,75 t fu/2,00; metal, 0,75 · 0,7 da perna · fw/1,65.
+- Alma do pilar puxada pela chapa da terça: linhas de ruptura de uma chapa ao longo da parede de um tubo (AISC 360-10, equação K2-7, Rn = Fy t² [2η/(1 − β) + 4/√(1 − β)]), com a largura plana da alma no lugar da do tubo. A expressão está
+  transcrita em <https://steeltubeinstitute.org/wp-content/uploads/2020/09/HSS_Article_Transverse_PlateToSquareRectangular_0115_060120.pdf>; aqui, β = t da chapa / largura e η = altura da chapa / largura, dividida por 1,10.
+- Contravento em X só à tração: a análise divide a força entre as duas diagonais. Tirar a comprimida equivale a somar a ela, e à outra, a mesma tração, num sistema em equilíbrio com o quadro: cada
+  lado do quadro ganha compressão igual a essa força vezes o cosseno do ângulo. Até a 0.61.0 só as diagonais e as ligações delas usavam o dobro; o quadro ficava com a metade.
+- Base de pilar: soma as outras barras de aço do nó. No eixo fraco, com chumbadores dos dois lados das mesas, o momento entra somado ao do eixo forte, na proporção dos lados da placa e das distâncias entre
+  chumbadores, critério do programa a favor da segurança.
+- Gusset do contravento do telhado: na quina do U, com a chapa no plano da alma dele; no pilar, deitado entre as duas mesas. Critérios do programa.
+- Deslocamento do topo: H/300 em galpão de um pavimento, com o vento característico (NBR 8800, anexo C), medido em cada pilar de aço, da placa de base ao topo. Até a 0.61.0 valia a média dos nós daquela altura.
+- Longarina não trava o pilar de aço: fica na mesa de fora, e sozinha não impede todos os pilares de irem juntos. Critério do programa, a favor da segurança.

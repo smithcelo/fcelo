@@ -359,7 +359,7 @@ TEST(TrussRoofUi, ShippedRoofPassesAndShowsTheNode) {
     }
     EXPECT_EQ(kinds[model::JointKind::Truss], 72);
     EXPECT_EQ(kinds[model::JointKind::Purlin], 36);
-    EXPECT_EQ(kinds[model::JointKind::Gusset], 24);
+    EXPECT_EQ(kinds[model::JointKind::Gusset], 64) << "mãos-francesas e, desde a 0.62.0, os contraventos";
     for (const auto& d : s.doc().steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
     EXPECT_EQ(kinds[model::JointKind::Seat], 8);
     EXPECT_TRUE(pendingItems(s.doc()).empty()) << pendingItems(s.doc()).front().problem.toStdString();

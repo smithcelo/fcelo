@@ -1,5 +1,6 @@
 #include "core/building/Carry.h"
 #include "core/sections/Folded.h"
+#include "core/steel/Bracing.h"
 #include "core/steel/Catalog.h"
 #include "core/foundations/Starters.h"
 #include "ui/Document.h"
@@ -615,6 +616,13 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
             std::vector<int> bars;
             for (const auto& member : groups[g]) bars.insert(bars.end(), member.begin(), member.end());
             fitted[g] = joints::trussSections(out.to, bars);
+        } else if (familyOf(groups[g].front()) == "w") {
+            // Pilar que recebe tesoura de frente: a mesa precisa cobrir o banzo.
+            double least = 0;
+            for (const auto& member : groups[g]) least = std::max(least, joints::flangeFor(out.to, member));
+            if (least > 0)
+                for (const auto& s : lists["w"])
+                    if (s.dimensions.size() > 1 && s.dimensions[1] >= least - 1e-6) fitted[g].push_back(s);
         }
     // Vizinhas em linha que ficam com o mesmo perfil passam a ser uma barra só.
     const auto holds = [](const metal::MemberDesign& d, const std::vector<int>& member) { return std::find(d.elements.begin(), d.elements.end(), member.front()) != d.elements.end(); };
@@ -763,7 +771,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             const auto with = [&](std::size_t i) {
                 auto j = wanted[candidate];
                 j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
-                if (j.kind == model::JointKind::Girt) j.offset = wanted[i].offset;  // a folga alinha a parede
+                if (j.kind == model::JointKind::Girt || (j.kind == model::JointKind::Purlin && joints::isGirt(m, j.bar))) j.offset = wanted[i].offset;  // a folga alinha a parede
                 return j;
             };
             if (!std::all_of(group.begin(), group.end(), [&](std::size_t i) { return !found[i] || joints::designJoint(m, with(i), jointEnds(), true).ok(); })) continue;
@@ -776,12 +784,12 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
     // Suportes de terça: um só para o mesmo perfil no telhado todo, se algum dos escolhidos servir em todas. Assim as tesouras saem iguais.
     std::map<std::pair<int, int>, std::vector<std::size_t>> seats;  // tipo e perfil
     for (std::size_t i = 0; i < wanted.size(); ++i)
-        if ((wanted[i].kind == model::JointKind::Purlin || wanted[i].kind == model::JointKind::Girt) && found[i]) seats[{static_cast<int>(wanted[i].kind), m.elements().at(wanted[i].bar).section}].push_back(i);
+        if ((wanted[i].kind == model::JointKind::Purlin || wanted[i].kind == model::JointKind::Girt || wanted[i].kind == model::JointKind::Fin) && found[i]) seats[{static_cast<int>(wanted[i].kind), m.elements().at(wanted[i].bar).section}].push_back(i);
     for (const auto& [key, group] : seats) {
         const auto moved = [&](const model::Joint& to, std::size_t i) {
             auto j = to;
             j.id = wanted[i].id, j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
-            if (j.kind == model::JointKind::Girt) j.offset = wanted[i].offset;  // a folga alinha a parede
+            if (j.kind == model::JointKind::Girt || (j.kind == model::JointKind::Purlin && joints::isGirt(m, j.bar))) j.offset = wanted[i].offset;  // a folga alinha a parede
             return j;
         };
         std::vector<std::pair<double, model::Joint>> kinds;
@@ -1441,7 +1449,16 @@ foundations::Loads Document::footingLoads(int node, int column) const {
             const auto& c = combined_->list[i];
             const auto& a = combined_->analyses[i];
             if (!a.results && !a.spatial) continue;
-            const auto r = a.results ? at(*a.results) : at(*a.spatial);
+            auto r = a.results ? at(*a.results) : at(*a.spatial);
+            if (a.spatial) {
+                // Contravento em X que só puxa: a diagonal esticada leva a horizontal das duas.
+                const auto more = metal::addedPull(project_.model, node, [&](int tie) {
+                    for (const auto& p : a.spatial->pieces)
+                        if (p.element == tie) return p.at(solver::Effort::Axial, p.s0);
+                    return 0.0;
+                });
+                r[0] -= more.x, r[1] -= more.y;
+            }
             const std::string name = c.name() + " (" + c.formula() + ")";
             if (c.state == solver::LimitState::Rare) out.soil.push_back({name, r});
             if (c.state != solver::LimitState::Ultimate) continue;

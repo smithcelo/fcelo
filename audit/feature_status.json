@@ -5226,6 +5226,101 @@
       "lastRun": "2026-12-31T19:36:58Z",
       "testedCommit": "fc0e2395f76f38d405e0d8703f5bafba3024c444",
       "notes": ""
+    },
+    {
+      "id": "COB-005",
+      "name": "Galpão com pilares de aço",
+      "description": "No montador: pilares I no beiral e no oitão, pedestais de concreto com placa de base, pé rotulado ou engastado, contravento em X nas paredes, perfil escolhido também pelo deslocamento do topo e sapatas que não escorregam.",
+      "category": "Barras de aço",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-005-01",
+        "T-COB-005-02",
+        "T-COB-005-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-062",
+      "name": "Tesoura, terça e longarina em pilar de aço",
+      "description": "Chapa de topo com o banzo e a diagonal na mesa do pilar, duas chapas no pilar de oitão, terça na alma, longarina na mesa ou entre as mesas.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-062-01",
+        "T-LIG-062-02",
+        "T-LIG-062-03",
+        "T-LIG-062-04",
+        "T-LIG-062-05",
+        "T-LIG-062-06",
+        "T-LIG-062-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-063",
+      "name": "Ligação dos contraventos nos nós da tesoura e no pé do pilar",
+      "description": "Gusset na quina do banzo em U ou deitado entre as mesas do pilar; a base soma a diagonal do contravento e aceita momento no eixo fraco.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-063-01",
+        "T-LIG-063-02",
+        "T-LIG-063-03"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-062",
+      "name": "Quadro em volta do contravento que só puxa",
+      "description": "Pilares, terças e banzos em volta de um X levam a compressão que a diagonal frouxa deixa de levar; longarina não trava pilar de aço.",
+      "category": "Barras de aço",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-062-01",
+        "T-PER-062-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FAB-062",
+      "name": "Cortes no pilar de aço",
+      "description": "Banzo e diagonal cortados rente à chapa de topo, e pilares inteiros na lista de cortes.",
+      "category": "Barras de aço",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FAB-062-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-051",
+      "name": "Validação do galpão de aço no computador do usuário",
+      "description": "Montar um galpão todo em aço e conferir as pranchas.",
+      "category": "Validação",
+      "introducedIn": "0.62.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-051-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

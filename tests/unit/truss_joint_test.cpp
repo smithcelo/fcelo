@@ -155,7 +155,7 @@ TEST(TrussJoint, ProposedAtEveryNodeAndSuggestedWithinTheRules) {
     EXPECT_EQ(kinds[JointKind::Truss], 4 * 2 * 9);
     EXPECT_EQ(kinds[JointKind::Purlin], 4 * 9);
     EXPECT_EQ(kinds[JointKind::Seat], 8) << "as duas pontas de cada tesoura";
-    EXPECT_EQ(kinds[JointKind::Gusset], 24) << "12 na terça e no montante das mãos-francesas, e as dos contraventos";
+    EXPECT_EQ(kinds[JointKind::Gusset], 24 + 20) << "12 na terça e 12 no montante das mãos-francesas, e os contraventos nos nós das tesouras";
     for (auto j : proposed) {
         ASSERT_TRUE(suggestJoint(s.m, j, *s.ends)) << kindName(j.kind) << " no nó " << j.node;
         const auto d = s.design(j);
@@ -186,7 +186,7 @@ TEST(TrussJoint, KneeBraceGussetSitsOnThePost) {
     Solved s;
     int checked = 0;
     for (const auto& j : proposeJoints(s.m)) {
-        if (j.kind != JointKind::Gusset || !j.bar) continue;
+        if (j.kind != JointKind::Gusset || !j.bar || s.m.elements().at(j.bar).steel.tie) continue;
         const auto d = s.design(j);
         ASSERT_TRUE(d.errors.empty()) << d.errors.front();
         const bool post = std::find(s.roof.posts.begin(), s.roof.posts.end(), d.bars.back()) != s.roof.posts.end();

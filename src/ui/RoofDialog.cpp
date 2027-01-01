@@ -164,18 +164,19 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     form->addRow(QString(), knees_);
     connect(knees_, &QCheckBox::toggled, this, [this] { refresh(); });
     heading(tr("Apoio"));
-    under_ = choice("roofUnder", tr("A tesoura apoia em"), {tr("Só os apoios"), tr("Pilares de concreto engastados")});
+    under_ = choice("roofUnder", tr("A tesoura apoia em"), {tr("Só os apoios"), tr("Pilares de concreto engastados"), tr("Pilares de aço, com a tesoura presa neles")});
     level_ = field("roofLevel", tr("Altura do chão ao apoio (m)"), usual.level, tr("Conta na pressão do vento, mesmo sem os pilares."));
     columnB_ = field("roofColumnB", tr("Pilar: largura, em Y (cm)"), usual.columnB * 100);
     columnH_ = field("roofColumnH", tr("Pilar: altura da seção, em X (cm)"), usual.columnH * 100);
-    gables_ = count("roofGables", tr("Pilares de oitão em cada ponta"), 0, 12, 1, building::usualGablePosts(usual.span), tr("Com a mesma seção, girada para o vento do oitão. Levam a parede da ponta e apoiam a última tesoura."));
+    feet_ = choice("roofFeet", tr("Pé dos pilares de aço"), {tr("Rotulado"), tr("Engastado no pedestal")}, tr("Rotulado: sapatas menores e pilares mais pesados, porque o vento desloca mais o topo. Engastado: o contrário."));
+    gables_ = count("roofGables", tr("Pilares de oitão em cada ponta"), 0, 12, 1, building::usualGablePosts(usual.span), tr("Os de concreto têm a mesma seção, girada para o vento do oitão; os de aço têm perfil próprio. Levam a parede da ponta e apoiam a última tesoura."));
     gate_ = choice("roofGate", tr("Portão no oitão"), {tr("Nenhum"), tr("Na ponta −Y"), tr("Na ponta +Y"), tr("Nas duas pontas")}, tr("No meio da parede da ponta, entre dois pilares que ficam sob os nós da tesoura."));
     gateWidth_ = field("roofGateWidth", tr("Portão: largura livre (m)"), usual.gateWidth, tr("Os pilares vão para os nós mais próximos que deixam pelo menos esta largura."));
     gateHeight_ = field("roofGateHeight", tr("Portão: altura (m)"), usual.gateHeight);
     cladding_ = new QCheckBox(tr("fechar as paredes com telha em longarinas"));
     cladding_->setObjectName("roofCladding");
     cladding_->setChecked(true);
-    cladding_->setToolTip(tr("Perfis deitados por fora dos pilares, nas quatro paredes, com o suporte chumbado no concreto."));
+    cladding_->setToolTip(tr("Perfis deitados por fora dos pilares, nas quatro paredes, com o suporte chumbado no concreto ou soldado no aço."));
     form->addRow(QString(), cladding_);
     connect(cladding_, &QCheckBox::toggled, this, [this] { refresh(); });
     girtGap_ = field("roofGirtGap", tr("Distância entre longarinas, até (m)"), usual.girtGap, tr("É o vão da telha da parede: veja o catálogo dela."));
@@ -258,13 +259,14 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
     number(span_, p.span, 1), number(bay_, p.bay, 1), number(end_, p.end, 1), number(level_, p.level, 1);
     if (p.shape != Plan::Shape::Flat) number(slope_, p.slope, 0.01);
     if (p.under == Plan::Under::Concrete) number(columnB_, p.columnB, 0.01), number(columnH_, p.columnH, 0.01);
-    number(dead_, p.dead, 1000, true), number(live_, p.live, 1000, true), number(x_, p.x, 1, true), number(y_, p.y, 1, true), number(eave_, p.eave, 1, true), number(verge_, p.verge, 1, true);
-    out.footings = p.under == Plan::Under::Concrete && footings_->isChecked();
+    number(dead_, p.dead, 1000, true), number(live_, p.live, 1000, true), number(x_, p.x, 1, true), number(y_, p.y, 1, true), p.under == Plan::Under::Steel ? void(p.eave = 0) : number(eave_, p.eave, 1, true), number(verge_, p.verge, 1, true);
+    out.footings = p.stands() && footings_->isChecked();
     if (out.footings) number(soil_, out.soil, 1000), number(depth_, out.depth, 1);
-    p.gablePosts = p.under == Plan::Under::Concrete ? gables_->value() : 0;
-    p.gates = p.under == Plan::Under::Concrete ? static_cast<Plan::Gates>(gate_->currentIndex()) : Plan::Gates::None;
+    p.feet = static_cast<Plan::Feet>(feet_->currentIndex());
+    p.gablePosts = p.stands() ? gables_->value() : 0;
+    p.gates = p.stands() ? static_cast<Plan::Gates>(gate_->currentIndex()) : Plan::Gates::None;
     if (p.gates != Plan::Gates::None) number(gateWidth_, p.gateWidth, 1), number(gateHeight_, p.gateHeight, 1);
-    p.cladding = p.under == Plan::Under::Concrete && cladding_->isChecked();
+    p.cladding = p.stands() && cladding_->isChecked();
     if (p.cladding) number(girtGap_, p.girtGap, 1), number(wall_, p.wall, 1000, true);
     p.bays = bays_->value(), p.panels = panels_->value(), p.knees = knees_->isChecked();
     out.wind = wind_->isChecked(), out.joints = joints_->isChecked();
@@ -286,13 +288,14 @@ std::optional<RoofRequest> RoofDialog::read(QString* problem) const {
 
 void RoofDialog::refresh() {
     if (!make_) return;  // a janela ainda está sendo montada
-    const bool flat = shape_->currentIndex() == static_cast<int>(Plan::Shape::Flat), concrete = under_->currentIndex() == static_cast<int>(Plan::Under::Concrete);
+    const bool flat = shape_->currentIndex() == static_cast<int>(Plan::Shape::Flat), concrete = under_->currentIndex() == static_cast<int>(Plan::Under::Concrete), metallic = under_->currentIndex() == static_cast<int>(Plan::Under::Steel), stands = concrete || metallic;
+    form_->setRowVisible(feet_, metallic), form_->setRowVisible(eave_, !metallic);
     form_->setRowVisible(slope_, !flat);
-    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, concrete), form_->setRowVisible(gables_, concrete);
-    form_->setRowVisible(gate_, concrete), form_->setRowVisible(cladding_, concrete);
-    for (QWidget* row : {gateWidth_, gateHeight_}) form_->setRowVisible(row, concrete && gate_->currentIndex() > 0);
-    for (QWidget* row : {girtGap_, wall_}) form_->setRowVisible(row, concrete && cladding_->isChecked());
-    for (QWidget* row : {soil_, depth_}) form_->setRowVisible(row, concrete && footings_->isChecked());
+    form_->setRowVisible(columnB_, concrete), form_->setRowVisible(columnH_, concrete), form_->setRowVisible(footings_, stands), form_->setRowVisible(gables_, stands);
+    form_->setRowVisible(gate_, stands), form_->setRowVisible(cladding_, stands);
+    for (QWidget* row : {gateWidth_, gateHeight_}) form_->setRowVisible(row, stands && gate_->currentIndex() > 0);
+    for (QWidget* row : {girtGap_, wall_}) form_->setRowVisible(row, stands && cladding_->isChecked());
+    for (QWidget* row : {soil_, depth_}) form_->setRowVisible(row, stands && footings_->isChecked());
     for (QWidget* row : std::initializer_list<QWidget*>{v0_, category_, openings_}) form_->setRowVisible(row, wind_->isChecked());
     QString problem;
     const auto request = read(&problem);

@@ -552,7 +552,7 @@ TEST(JointStress, RandomMeasuresNeverBreakTheRules) {
         }
     }
     for (int k = 0; k < model::kJointKinds; ++k) {
-        if (static_cast<JointKind>(k) == JointKind::Truss || static_cast<JointKind>(k) == JointKind::Seat || static_cast<JointKind>(k) == JointKind::Girt) continue;  // não há banzo em U nem pilar de concreto no galpão: truss_joint_test.cpp e cladding_test.cpp
+        if (static_cast<JointKind>(k) == JointKind::Truss || static_cast<JointKind>(k) == JointKind::Seat || static_cast<JointKind>(k) == JointKind::Girt || k >= static_cast<int>(JointKind::Portal)) continue;  // não há banzo em U nem pilar de concreto no galpão: truss_joint_test.cpp, cladding_test.cpp e steel_posts_test.cpp
         std::cout << "[tipo " << k << "] " << valid[static_cast<JointKind>(k)] << " calculadas, " << approved[static_cast<JointKind>(k)] << " atendem\n";
         EXPECT_GT(valid[static_cast<JointKind>(k)], 100);
         EXPECT_GT(approved[static_cast<JointKind>(k)], 30);

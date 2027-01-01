@@ -92,7 +92,8 @@ Pranchas de fabricação das tesouras, lista e plano de corte dos perfis, sapata
 
 Beiral, uma água só e pilares de oitão no montador, com o vento da parede nos pilares certos e o de baixo do beiral (0.60.0).
 Longarinas nas quatro paredes, correntes, portão no oitão e suporte chumbado no pilar de concreto (0.61.0).
-Próxima etapa sugerida: pilares de aço no montador, com base, contravento nas paredes e o galpão inteiro em aço (0.62.0). Quando o usuário mandar:
+Pilares de aço no montador, com bases em pedestal, contravento nas paredes e as ligações da tesoura, das terças e das longarinas neles (0.62.0).
+Próxima etapa sugerida: escora no meio da altura dos pilares, para eles ficarem mais leves, e beiral com pilares de aço (0.63.0). Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 
 Fora do que foi entregue: rótulas plásticas, grandes deslocamentos em 3D,

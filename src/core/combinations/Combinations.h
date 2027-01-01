@@ -107,5 +107,7 @@ struct Combined {
     std::vector<int> ultimate() const;     // índices das combinações últimas
 };
 
+// Só o deslocamento do vento, sem as combinações últimas: para escolher perfis pelo limite de serviço.
+std::vector<WindDrift> windDrift(const model::StructuralModel& model, const Options& options);
 Combined analyzeCombinations(const model::StructuralModel& model, const Options& options);
 }

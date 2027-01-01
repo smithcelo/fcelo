@@ -126,6 +126,11 @@ std::vector<Pending> pendingItems(const Document& document) {
                 "Calcule com a análise P-Delta.");
     }
     if (const auto& all = document.combined()) {
+        // Deslocamento do vento: o pior sentido.
+        const auto worst = std::max_element(all->drift.begin(), all->drift.end(), [](const auto& x, const auto& y) { return x.ratio() < y.ratio(); });
+        if (worst != all->drift.end() && worst->ratio() > 1 + 1e-6 && (worst->steel || worst->storeyLimit > 0))  // H/1700 protege paredes: não vale de alerta num galpão de concreto fechado com telha
+            add(Level::Attention, "Estrutura", QString("O vento desloca a estrutura %1% do que a norma aceita em serviço.").arg(number(100 * worst->ratio(), 0)),
+                worst->steel ? "Pilares com mais inércia no vão, pé engastado ou contraventos. A tabela está em Resultados." : "Enrijeça os pórticos dessa direção ou crie paredes de concreto. A tabela está em Resultados.");
         for (const auto& failure : all->failures)
             add(Level::Fails, "Combinação", text(failure), "Veja a combinação em Mensagens e corrija a estrutura.");
     } else {
@@ -195,7 +200,7 @@ std::vector<Pending> pendingItems(const Document& document) {
     QSet<int> folded;
     const auto foldedBar = [&](int id) {
         const auto joint = m.joints().find(id);
-        if (joint == m.joints().end() || joint->second.kind == model::JointKind::Purlin || joint->second.kind == model::JointKind::Girt || !m.elements().count(joint->second.bar)) return false;
+        if (joint == m.joints().end() || joint->second.kind == model::JointKind::Purlin || joint->second.kind == model::JointKind::Girt || joint->second.kind == model::JointKind::Fin || !m.elements().count(joint->second.bar)) return false;
         const auto section = m.sections().find(m.elements().at(joint->second.bar).section);
         return section != m.sections().end() && viga::sections::isFolded(section->second.shape);
     };
@@ -207,14 +212,14 @@ std::vector<Pending> pendingItems(const Document& document) {
         if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && viga::sections::isFolded(section->second.shape))
             for (int bar : d.elements) thin.insert(bar);
     if (!thin.isEmpty()) {
-        const auto covers = [](model::JointKind k) { return k == model::JointKind::Purlin || k == model::JointKind::Girt || k == model::JointKind::Truss || k == model::JointKind::Gusset; };
+        const auto covers = [](model::JointKind k) { return k == model::JointKind::Purlin || k == model::JointKind::Girt || k == model::JointKind::Truss || k == model::JointKind::Gusset || k == model::JointKind::Portal || k == model::JointKind::Fin; };
         std::set<int> ready;
         for (const auto& [id, j] : m.joints())
             if (covers(j.kind)) ready.insert(j.node);
         for (const auto& j : joints::proposeJoints(m)) {
             if (!covers(j.kind)) continue;
             ready.insert(j.node);
-            if (j.kind == model::JointKind::Purlin || j.kind == model::JointKind::Girt) loose.insert(j.bar);
+            if (j.kind == model::JointKind::Purlin || j.kind == model::JointKind::Girt || j.kind == model::JointKind::Fin) loose.insert(j.bar);
         }
         std::set<int> seated;
         for (const auto& [id, j] : m.joints())
@@ -253,7 +258,23 @@ std::vector<Pending> pendingItems(const Document& document) {
             "Apague-as em Ligações metálicas e clique em Criar as que faltam.", Target::Joints, folded);
     if (!thin.isEmpty())
         add(Level::Attention, barNames(thin), QString("Chapa dobrada (%1): a ligação das pontas não é calculada pelo programa.").arg(thin.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(thin.size())),
-            "O programa calcula o suporte de terça, o de longarina em pilar de concreto, a chapa gusset, o nó de treliça soldado e o apoio de tesoura. As outras, calcule à parte.", Target::Bars, thin);
+            "O programa calcula o suporte de terça, o de longarina, a chapa gusset, o nó de treliça soldado, o apoio de tesoura e a tesoura em pilar de aço. As outras, calcule à parte.", Target::Bars, thin);
+    // Mão-francesa e contravento de cantoneira num projeto que já tem ligações: as pontas que ficaram sem.
+    if (!m.joints().empty()) {
+        std::map<int, std::set<int>> tied;  // nó e barras que as ligações dele juntam
+        for (const auto& d : document.jointDesigns())
+            if (const auto joint = m.joints().find(d.id); joint != m.joints().end() && !model::wholeNode(d.kind) && d.kind != model::JointKind::Base) tied[joint->second.node].insert(d.bars.begin(), d.bars.end());
+        QSet<int> open;
+        for (const auto& [id, e] : m.elements()) {
+            const auto section = m.sections().find(e.section);
+            if (section == m.sections().end() || section->second.shape != "l" || !metal::isSteel(m, id) || joints::hungBy(m, id)) continue;
+            for (int node : {e.start, e.end})
+                if ((node == e.start ? e.releaseStart : e.releaseEnd) != 0 && !tied[node].count(id)) open.insert(id);  // sem rótula, ela segue pelo cruzamento
+        }
+        if (!open.isEmpty())
+            add(Level::Attention, barNames(open), QString("Cantoneira (%1): falta a ligação de uma das pontas.").arg(open.size() == 1 ? QString("1 barra") : QString("%1 barras").arg(open.size())),
+                "Ligações metálicas > Criar as que faltam.", Target::Bars, open);
+    }
     for (const auto& d : document.jointDesigns())
         if (folded.contains(d.id)) continue;
         else for (const auto* list : {&d.errors, &d.failures})

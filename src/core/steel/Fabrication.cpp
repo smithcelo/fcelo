@@ -187,12 +187,29 @@ Truss build(const Steelwork& w, const std::vector<int>& bars, double stock) {
 
     // Diagonais e montantes: cortados no esquadro, da folga de um banzo à do outro.
     std::map<int, std::array<Point3, 2>> tips;
+    // Na chapa de topo de um pilar de aço, a ponta é cortada rente a ela: quanto o canto mais comprido passa do eixo.
+    const auto slanted = [&](int id, const Point3& o, const Point3& n) {
+        const double c = w.centre(id), f = w.profiles.at(id).bf - c;
+        double out = 0;
+        for (double s : {-c, f}) out = std::max(out, -s * dot(w.axes.at(id).z, n) / dot(o, n));
+        return out;
+    };
+    const auto angled = [](double cosine) { return std::string("uma ponta a ") + decimal(90 - std::acos(std::clamp(cosine, -1.0, 1.0)) * 180 / std::numbers::pi, 1) + "°"; };
     for (int id : braces) {
         const auto& e = m.elements().at(id);
-        const Point3 a = sum(m.point3d(e.start), joints::landing(m, id, e.start)), b = sum(m.point3d(e.end), joints::landing(m, id, e.end));
+        Point3 a = sum(m.point3d(e.start), joints::landing(m, id, e.start)), b = sum(m.point3d(e.end), joints::landing(m, id, e.end));
+        std::string slant;
+        for (int side : {0, 1}) {
+            Point3 n;
+            const int node = side ? e.end : e.start;
+            if (!(joints::plateCut(m, node, id, &n) > 0)) continue;
+            const Point3 o = scaled(w.out(id, node), -1);
+            (side ? b : a) = sum(side ? b : a, scaled(o, slanted(id, o, n)));
+            slant += (slant.empty() ? "" : "; ") + angled(dot(o, n));
+        }
         tips[id] = {a, b};
         Raw raw;
-        raw.piece = piece({id}, std::floor(norm(minus(b, a)) * 1000 + 1e-3) / 1000), raw.line = line(id, a, b);
+        raw.piece = piece({id}, std::floor(norm(minus(b, a)) * 1000 + 1e-3) / 1000), raw.line = line(id, a, b), raw.piece.ends = slant;
         raw.rank = std::abs(w.axes.at(id).x.z) > 1 - 1e-6 ? 2 : 3;
         t.raws.push_back(std::move(raw));
     }
@@ -215,9 +232,15 @@ Truss build(const Steelwork& w, const std::vector<int>& bars, double stock) {
         Point3 ends[2] = {m.point3d(chain.nodes.front()), m.point3d(chain.nodes.back())};
         std::string cut;
         double more[2] = {0, 0};
+        bool tight = false;  // entre dois pilares não há folga para arredondar
         for (int side : {0, 1}) {
             const int node = side ? chain.nodes.back() : chain.nodes.front(), bar = side ? chain.bars.back() : chain.bars.front();
             const Point3 o = scaled(w.out(bar, node), -1);  // para fora da peça
+            if (Point3 n; const double reach = joints::plateCut(m, node, bar, &n)) {
+                more[side] = slanted(bar, o, n) - reach, tight = true;
+                if (dot(o, n) < 0.9999) cut += (cut.empty() ? "" : "; ") + angled(dot(o, n));
+                continue;
+            }
             int peer = 0;
             for (int other : m.elementsOf(node))
                 if (other != bar && std::find(chords.begin(), chords.end(), other) != chords.end() && dot(w.out(other, node), o) > 0.5) peer = other;
@@ -245,7 +268,7 @@ Truss build(const Steelwork& w, const std::vector<int>& bars, double stock) {
             more[side] = reach > 0 ? reach + 0.010 : 0;
         }
         double length = norm(minus(ends[1], ends[0])) + more[0] + more[1];
-        if (cut.empty()) {  // de 5 em 5 mm, com a sobra dividida
+        if (cut.empty() && !tight) {  // de 5 em 5 mm, com a sobra dividida
             const double whole = std::ceil(length * 200 - 1e-6) / 200;
             more[0] += (whole - length) / 2, more[1] += (whole - length) / 2, length = whole;
         }
@@ -417,17 +440,22 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
     bool between = false;
     for (std::size_t k = 0; k < kinds.size(); ++k) {
         std::vector<ShopPiece> made;
-        // Vigas e pilares comuns param em cada nó: o que as une é uma ligação.
+        // Vigas comuns param em cada nó: o que as une é uma ligação. O pilar segue inteiro pelos nós em que só chega quem se prende nele.
         std::vector<Chain> chains;
-        if (k == 3 || k == 5)
-            for (int id : kinds[k].bars) chains.push_back({{id}, {m.elements().at(id).start, m.elements().at(id).end}});
-        else chains = chainsOf(w, kinds[k].bars);
+        if (k == 3 || k == 5) {
+            std::vector<int> standing;
+            for (int id : kinds[k].bars)
+                if (k == 3 && m.vertical(id)) standing.push_back(id);
+                else chains.push_back({{id}, {m.elements().at(id).start, m.elements().at(id).end}});
+            for (auto& c : chainsOf(w, standing)) chains.push_back(std::move(c));
+        } else chains = chainsOf(w, kinds[k].bars);
         for (const auto& c : chains) {
             const int first = c.bars.front(), last = c.bars.back();
             Point3 a = m.point3d(c.nodes.front()), b = m.point3d(c.nodes.back());
             if (k == 1) a = sum(a, joints::landing(m, first, c.nodes.front())), b = sum(b, joints::landing(m, last, c.nodes.back()));
             double length = norm(minus(b, a));
-            if (k == 0 || k == 4) length -= joints::kPurlinGap / 2 * (joints::purlinEnds(m, c.nodes.front(), first) + joints::purlinEnds(m, c.nodes.back(), last));
+            if (k == 0 || k == 4) length -= joints::purlinCut(m, c.nodes.front(), first) + joints::purlinCut(m, c.nodes.back(), last);
+            else if (k == 3 && m.vertical(first)) length -= joints::seatDrop(m, m.point3d(c.nodes.front()).z > m.point3d(c.nodes.back()).z ? c.nodes.front() : c.nodes.back()), between = true;
             else between = true;
             ShopPiece p;
             p.profile = w.section(first).name, p.material = w.material(first), p.length = millimetres(length);

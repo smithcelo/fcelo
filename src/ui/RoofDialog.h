@@ -49,7 +49,7 @@ private:
 
     Document* document_;
     QFormLayout* form_ = nullptr;
-    QComboBox *shape_, *web_, *under_, *gate_, *category_, *openings_;
+    QComboBox *shape_, *web_, *under_ = nullptr, *feet_ = nullptr, *gate_, *category_, *openings_;
     QLineEdit *span_, *bay_, *slope_, *end_, *level_, *columnB_, *columnH_, *eave_, *verge_, *girtGap_, *wall_, *gateWidth_, *gateHeight_, *soil_, *depth_, *dead_, *live_, *v0_, *x_, *y_;
     QSpinBox *bays_, *panels_, *gables_;
     QCheckBox *wind_, *knees_, *joints_, *footings_, *cladding_;

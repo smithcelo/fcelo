@@ -12,7 +12,8 @@ namespace viga::building {
 struct TrussRoofPlan {
     enum class Shape { Gable, Parallel, Flat, Single };  // duas águas com o banzo de baixo reto; os dois inclinados; plana; uma água
     enum class Web { Pratt, Howe };               // diagonais que descem para o meio; que sobem para o meio
-    enum class Under { Supports, Concrete };      // só os apoios; pilares de concreto engastados no chão
+    enum class Under { Supports, Concrete, Steel };  // só os apoios; pilares de concreto engastados no chão; de aço, até o banzo de cima
+    enum class Feet { Hinged, Fixed };            // pé do pilar de aço: rotulado ou engastado
     Shape shape = Shape::Gable;
     Web web = Web::Pratt;
     Under under = Under::Supports;
@@ -36,11 +37,17 @@ struct TrussRoofPlan {
     // Portão no meio do oitão: ponta de y = 0, a outra, ou as duas. Os pilares dos dois lados ficam sob nós da tesoura.
     enum class Gates { None, First, Last, Both } gates = Gates::None;
     double gateWidth = 4, gateHeight = 3.5;
+    // Pilares de aço: a tesoura entra neles pelos dois banzos, e o conjunto faz pórtico no vão. Ao longo do galpão quem segura são os
+    // contraventos em X das paredes. Cada pilar nasce num pedestal de concreto.
+    Feet feet = Feet::Hinged;
+    double pedestalB = 0.40, pedestalH = 0.50, pedestalUp = 0.20;  // H na direção do vão; altura acima do chão
+    std::string post = "W 200 x 46,1", gablePost = "W 200 x 26,6";
     double dead = 150, live = 250;  // N/m² de telhado, em projeção: telhas e forro; sobrecarga
     bool knees = true;            // mãos-francesas do banzo de baixo às terças
     std::string chord = "U dobrado 100 x 50 x 3,00", purlin = "Ue 150 x 60 x 20 x 2,00", knee = "L 38,1 x 3,2", tie = "L 50,8 x 4,8";
     double middle() const { return shape == Shape::Gable || shape == Shape::Single ? end + slope * span / 2 : end; }  // altura da tesoura no meio
-    bool gated(int end) const { return under == Under::Concrete && (gates == Gates::Both || gates == (end ? Gates::Last : Gates::First)); }
+    bool stands() const { return under != Under::Supports; }  // com pilares no modelo
+    bool gated(int end) const { return stands() && (gates == Gates::Both || gates == (end ? Gates::Last : Gates::First)); }
     std::array<int, 2> gateNodes() const;             // os nós dos pilares do portão; o vão livre é a distância menos um pilar
     std::vector<int> gableNodes(int end = 0) const;   // nós do banzo de baixo com pilar de oitão, na ponta de y = 0 ou na outra
     std::vector<double> girtRows() const;             // cotas das longarinas, do chão para cima
@@ -57,11 +64,14 @@ int usualGablePosts(double span);
 
 // O que foi criado, por função.
 struct TrussRoofBars {
-    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables, girts, hangers, edging;
+    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables, girts, hangers, edging, pedestals;
+    // columns: no aço, só os de aço; pedestals: os de concreto debaixo de todos eles
     // struts: as escoras do beiral; gables: os pilares de oitão, fora de columns; hangers: as correntes, que penduram as longarinas pelo meio; edging: das purlins, as da linha dos pilares, com fechamento
 };
 // Acrescenta a cobertura ao modelo, com as cargas permanente e acidental (o vento é à parte). Devolve o motivo se não der;
 // aí o modelo não muda.
+// Troca os pedestais de concreto debaixo dos pilares de aço pelos do plano. Falso se não couber.
+bool resizePedestals(model::StructuralModel& m, const TrussRoofBars& bars, const TrussRoofPlan& p);
 std::string buildTrussRoof(model::StructuralModel& m, const TrussRoofPlan& p, TrussRoofBars* bars = nullptr);
 
 // Linhas para o desenho da prévia: a tesoura vista de frente e o telhado visto de cima, em metros.

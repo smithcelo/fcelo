@@ -2,6 +2,7 @@
 
 #include "core/materials/Material.h"
 #include "core/results/Checks.h"
+#include "core/sections/Folded.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Expanded.h"
 #include "core/units/Number.h"
@@ -211,21 +212,70 @@ std::vector<Level> levelsOf(const Analysis& a) {
     return out;
 }
 
+// Quanto um nó andou na horizontal.
+double shiftOf(const Analysis& a, model::NodeId node, bool alongX) {
+    if (a.spatial)
+        for (const auto& d : a.spatial->displacements)
+            if (d.node == node) return d.value[alongX ? 0 : 1];
+    if (a.results && alongX)
+        for (const auto& d : a.results->displacements)
+            if (d.node == node) return d.u;
+    return 0;
+}
+
 std::vector<WindDrift> driftOf(const Combined& all, const StructuralModel& m) {
     std::vector<WindDrift> out;
-    // Pilares todos de aço seguem os limites da NBR 8800.
+    // Pilares todos de aço seguem os limites da NBR 8800. O pedestal de concreto embaixo deles não é pilar.
+    const auto steelAt = [&](ElementId id) {
+        const auto material = m.materials().find(m.elements().at(id).material);
+        return material != m.materials().end() && model::looksSteel(material->second);
+    };
+    const auto upper = [&](ElementId id) { const auto& e = m.elements().at(id); return m.point3d(e.start).z > m.point3d(e.end).z ? e.start : e.end; };
+    // Barra que não faz piso: longarina, terça, cantoneira ou barra de tesoura de chapa dobrada. O pilar que continua depois dela é o mesmo pavimento.
+    const auto light = [&](ElementId id) {
+        const auto& e = m.elements().at(id);
+        const auto section = m.sections().find(e.section);
+        return e.steel.sheeted || e.steel.tie || (section != m.sections().end() && (section->second.shape == "l" || sections::isFolded(section->second.shape)));
+    };
     int columns = 0, steel = 0;
-    std::set<long> tops;
-    double ground = 1e30;
+    bool floors = false, girted = false;  // girted: longarinas no meio dos pilares
+    struct Post {
+        model::NodeId top = 0;
+        double height = 0;
+    };
+    std::vector<Post> posts;
     for (const auto& [id, e] : m.elements()) {
-        const double a = m.point3d(e.start).z, b = m.point3d(e.end).z;
-        ground = std::min({ground, a, b});
-        if (!m.vertical(id)) continue;
-        ++columns, tops.insert(std::lround(std::max(a, b) * 20));
-        const auto material = m.materials().find(e.material);
-        steel += material != m.materials().end() && model::looksSteel(material->second);
+        if (!m.vertical(id) || (steelAt(id) && light(id))) continue;  // montante de tesoura e corrente não são pilar
+        const model::NodeId head = upper(id);
+        bool goesOn = false, floor = !m.slabs().empty(), pedestal = false, sheets = false;
+        for (ElementId other : m.elementsOf(head)) {
+            if (other == id) continue;
+            if (m.vertical(other) && upper(other) != head && !(steelAt(other) && light(other))) {
+                goesOn = true, pedestal = pedestal || (!steelAt(id) && steelAt(other) && m.length(id) <= 1.05);
+            } else floor = floor || !light(other), sheets = sheets || m.elements().at(other).steel.sheeted;
+        }
+        if (pedestal) continue;
+        ++columns, steel += steelAt(id);
+        if (goesOn) floors = floors || floor, girted = girted || sheets;
+        else {
+            // Desce até o pé, enquanto for o mesmo pilar.
+            Post post{head, m.length(id)};
+            model::NodeId ground = 0;
+            for (ElementId at = id, next = id; next; at = next) {
+                const auto& now = m.elements().at(at);
+                const model::NodeId foot = upper(at) == now.start ? now.end : now.start;
+                next = 0, ground = foot;
+                for (ElementId below : m.elementsOf(foot))
+                    if (below != at && m.vertical(below) && upper(below) == foot && steelAt(below) == steelAt(id) && !m.elements().at(below).steel.tie) next = below;
+                if (next) post.height += m.length(next);
+            }
+            // Montante de treliça laminada não chega ao chão.
+            bool stands = m.supports().count(ground) > 0;
+            for (ElementId under : m.elementsOf(ground)) stands = stands || (!steelAt(under) && m.vertical(under));
+            if (stands) posts.push_back(post);
+        }
     }
-    const bool metal = columns > 0 && steel == columns, single = tops.size() == 1;
+    const bool metal = columns > 0 && steel == columns, single = !floors && (metal || girted);
     int still = -1;
     for (std::size_t i = 0; i < all.list.size(); ++i)
         if (all.list[i].state == LimitState::QuasiPermanent) still = static_cast<int>(i);
@@ -244,21 +294,29 @@ std::vector<WindDrift> driftOf(const Combined& all, const StructuralModel& m) {
             d.action = wind, d.steel = metal;
             const double scale = metal ? 1 / c.factors[at(wind)] : 1;
             double below = 0;
+            if (single) {
+                // Galpão: o topo de cada pilar, com a altura dele, e não a média dos nós do telhado.
+                for (const auto& post : posts) {
+                    const double u = std::abs(shiftOf(all.analyses[i], post.top, alongX) - shiftOf(all.analyses[static_cast<std::size_t>(still)], post.top, alongX)) * scale;
+                    if (d.height == 0 || u / post.height > d.top / d.height) d.top = u, d.height = post.height;
+                }
+                d.topLimit = d.height / (metal ? 300 : 1700);
+                if (d.height > 0) out.push_back(d);
+                continue;
+            }
             for (std::size_t k = 0; k < moved.size(); ++k) {
                 const double u = (alongX ? moved[k].x - rest[k].x : moved[k].y - rest[k].y) * scale;
                 const double h = moved[k].height;
-                // No galpão conta o topo dos pilares, e não os nós do telhado.
-                if (metal && single && moved[k].z > *tops.begin() / 20.0 + 0.05) break;
                 d.height += h;
                 d.top = std::abs(u);
-                if (h > 0 && !(metal && single)) {
+                if (h > 0) {
                     const double step = std::abs(u - below), limit = h / (metal ? 500 : 850);
                     if (d.storeyLimit == 0 || step / limit > d.storey / d.storeyLimit)
                         d.storey = step, d.storeyLimit = limit, d.z = moved[k].z;
                 }
                 below = u;
             }
-            d.topLimit = d.height / (!metal ? 1700 : single ? 300 : 400);
+            d.topLimit = d.height / (metal ? 400 : 1700);
             if (d.height > 0) out.push_back(d);
         }
     }
@@ -499,6 +557,28 @@ std::vector<int> Combined::ultimate() const {
     for (std::size_t i = 0; i < list.size(); ++i)
         if (list[i].state == LimitState::Ultimate) out.push_back(static_cast<int>(i));
     return out;
+}
+
+std::vector<WindDrift> windDrift(const StructuralModel& original, const Options& options) {
+    const Expanded expanded = expand(original, options);
+    if (!expanded.errors.empty()) return {};
+    Combined out;
+    for (const auto& c : combinationsFor(actionsIn(expanded.model), options.combinations, {}, options.strain))
+        if (c.state == LimitState::Frequent || c.state == LimitState::QuasiPermanent) out.list.push_back(c);
+    const auto shared = sharedSpatial();
+    for (const auto& c : out.list) {
+        Expanded own = expanded;
+        own.model.scaleLoads(c.factors);
+        Options o = options;
+        if (o.type == AnalysisType::Buckling) o.type = AnalysisType::Linear;
+        o.physicalNonlinearity = false;
+        SolveScope scope;
+        scope.shared = shared, scope.strain = c.strain(options.strain);
+        scope.stability = scope.gammaZ = false;
+        out.analyses.push_back(solveExpanded(own, o, scope));
+        if (!out.analyses.back().results && !out.analyses.back().spatial) return {};
+    }
+    return driftOf(out, expanded.model);
 }
 
 Combined analyzeCombinations(const StructuralModel& original, const Options& options) {

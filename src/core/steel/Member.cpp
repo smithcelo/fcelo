@@ -3,6 +3,7 @@
 #include "core/materials/Material.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Spatial.h"
+#include "core/steel/Bracing.h"
 #include "core/steel/ColdFormed.h"
 
 #include <algorithm>
@@ -102,6 +103,8 @@ struct Line {
     std::vector<double> strong, weak;  // nós que travam contra a flambagem em torno de x e de y
     bool freeStart = false, freeEnd = false;
     bool slab = false;
+    bool beside = false;        // no quadro de um X só à tração
+    bool girts = false;         // pilar com longarinas, que não contam como travamento
     SlabOver over;              // só se a viga é mista
     std::vector<Stage> stages;  // idem, ao longo da linha
 };
@@ -150,6 +153,11 @@ Line lineOf(const StructuralModel& m, const Joints& joints, const std::vector<in
             }
             for (ElementId id : joints.at(node)) {
                 if (own.count(id) || loose(other(m.elements().at(id), node))) continue;
+                // Longarina presa na mesa de fora não segura o pilar: nada impede todos eles de irem juntos, nem a mesa de dentro de girar.
+                if (std::abs(axes.x.z) > 0.7 && m.elements().at(id).steel.sheeted) {
+                    out.girts = true;
+                    continue;
+                }
                 const auto u = towards(m, id, node);
                 strong = strong || leads(axes.y, u), weak = weak || leads(axes.z, u);
             }
@@ -527,6 +535,8 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
         if (softer < 0.999) out.notes.push_back("Flecha com " + decimal(softer * 100, 0) + "% da inércia" + (drifts ? ", porque o Z livre flexiona inclinado." : ", porque a chapa fina ondula."));
     }
     if (rules.sheeted && !folded) out.notes.push_back("Telha aparafusada: só trava a mesa de cima. No vento para cima, vale o tombamento entre os pontos travados.");
+    if (line.beside) out.notes.push_back("Faz parte do quadro de um contravento em X que só puxa: leva a compressão que a diagonal frouxa deixa de levar.");
+    if (line.girts) out.notes.push_back("As longarinas não contam como travamento deste pilar: ficam na mesa de fora e sozinhas não impedem os pilares de ir juntos. Se elas forem ligadas a um contravento e a mesa de dentro tiver mão-francesa, informe os comprimentos sem travamento da barra.");
     if (rules.tie) out.notes.push_back("Contravento em X que só trabalha à tração: a força é o dobro da calculada, porque a diagonal comprimida não conta. Os deslocamentos da estrutura foram calculados com as duas.");
     if (pull.capacity > 0 && rules.net == Rules{}.net) out.notes.push_back("Tração: área líquida efetiva de 75% da bruta, enquanto a ligação não está definida.");
     if (!settings.secondOrder && !rules.tie && push.capacity > 0 && rules.lx <= 0) out.notes.push_back("Flambagem com K = 1 entre os nós travados: vale com γz até 1,1 ou com a análise P-Delta. Se a barra depender de um pórtico muito deslocável, use a P-Delta ou digite os comprimentos.");
@@ -538,9 +548,10 @@ struct Prepared {
     Joints joints;
     std::vector<slabs::Region> regions;
     std::vector<double> levels;
+    Bracing bracing;
 };
 Prepared prepare(const StructuralModel& m) {
-    Prepared out{jointsOf(m), {}, {}};
+    Prepared out{jointsOf(m), {}, {}, bracingOf(m)};
     for (const auto& [id, slab] : m.slabs())
         if (auto r = slabs::region(m, slab)) out.levels.push_back(m.point3d(slab.corners[0]).z), out.regions.push_back(std::move(*r));
     return out;
@@ -560,7 +571,7 @@ Piles<R> pilesOf(const std::vector<concrete::LoadCase<R>>& cases) {
 }
 
 template <class R>
-std::vector<std::vector<Station>> stationsOf(const Line& line, const std::vector<concrete::LoadCase<R>>& cases, const Piles<R>& piles) {
+std::vector<std::vector<Station>> stationsOf(const Line& line, const std::vector<concrete::LoadCase<R>>& cases, const Piles<R>& piles, const Bracing& bracing) {
     std::vector<std::vector<Station>> out;
     for (std::size_t k = 0; k < cases.size(); ++k) {
         const auto& c = cases[k];
@@ -571,6 +582,10 @@ std::vector<std::vector<Station>> stationsOf(const Line& line, const std::vector
             std::vector<Station> own;
             const auto pile = piles[k].find(id);
             if (pile == piles[k].end()) continue;
+            const double added = addedPush(bracing, id, [&](int tie) {
+                const auto found = piles[k].find(tie);
+                return found == piles[k].end() ? 0.0 : c.factor * read(*found->second.front(), found->second.front()->s0).n;
+            });
             for (const auto* from : pile->second) {
                 const auto& p = *from;
                 const int steps = std::clamp(static_cast<int>(std::ceil((p.s1 - p.s0) / size * 16)), 1, 16);
@@ -578,6 +593,7 @@ std::vector<std::vector<Station>> stationsOf(const Line& line, const std::vector
                     const double s = p.s0 + (p.s1 - p.s0) * step / steps;
                     Station at{begin + (line.reversed[i] ? size - s : s), read(p, s)};
                     at.f.n *= c.factor, at.f.vy *= c.factor, at.f.vz *= c.factor, at.f.t *= c.factor, at.f.my *= c.factor, at.f.mx *= c.factor;
+                    at.f.n -= added;
                     own.push_back(at);
                 }
             }
@@ -613,8 +629,9 @@ std::vector<MemberDesign> designMembers(const StructuralModel& m, const std::vec
     const auto ready = prepare(m);
     const auto piles = pilesOf(cases);
     for (const auto& elements : membersOf(m, ready.joints)) {
-        const auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
-        out.push_back(verify(m, line, m.sections().at(m.elements().at(elements.front()).section), cases, stationsOf<R>(line, cases, piles), settings, 1));
+        auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
+        line.beside = std::any_of(elements.begin(), elements.end(), [&](int id) { return ready.bracing.count(id) > 0; });
+        out.push_back(verify(m, line, m.sections().at(m.elements().at(elements.front()).section), cases, stationsOf<R>(line, cases, piles, ready.bracing), settings, 1));
     }
     return out;
 }
@@ -632,7 +649,7 @@ const model::Section* lightest(const StructuralModel& m, const std::vector<concr
     const auto piles = pilesOf(cases);
     for (const auto& elements : members) {
         auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
-        auto loads = stationsOf<R>(line, cases, piles);
+        auto loads = stationsOf<R>(line, cases, piles, ready.bracing);
         const auto now = profileOf(m.sections().at(m.elements().at(elements.front()).section));
         jobs.push_back({std::move(line), std::move(loads), now ? now->ix : 0});
     }

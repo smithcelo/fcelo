@@ -280,6 +280,8 @@ public:
     // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), sem alterar o projeto.
     std::map<int, model::Footing> standardFootings(const QSet<int>& ids, int types);
     bool putFootings(const std::map<int, model::Footing>& footings);
+    // As cargas que chegam a uma fundação, com o outro pilar da associada ou da divisa e o alívio das vigas de equilíbrio.
+    foundations::Loads footingLoads(const model::StructuralModel& m, const model::Footing& footing) const;
     // Lajes: cria nos vãos fechados (das barras ou nós escolhidos; vazios = todos),
     // altera ou exclui. Cada operação é um passo só de desfazer.
     // irregular: também nos vãos fechados que não são um retângulo (o piso deles passa à malha).
@@ -561,8 +563,6 @@ private:
     works::Factors workFactors() const;
     void forgetFloors();
     foundations::Loads footingLoads(int node, int column) const;
-    // Com o outro pilar da associada ou da divisa e o alívio das vigas de equilíbrio.
-    foundations::Loads footingLoads(const model::StructuralModel& m, const model::Footing& footing) const;
     // Solo elástico: as medidas mudam as reações. Recalcula e aumenta as que deixarem de
     // atender, até estabilizar.
     void settleFootings(const QSet<int>& ids);
