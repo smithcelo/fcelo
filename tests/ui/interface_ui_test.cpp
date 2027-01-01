@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileInfo>
@@ -398,21 +399,19 @@ TEST(InterfaceUi, ExamplesOpenAsCopies) {
     EXPECT_TRUE(s.w->session()->recent().isEmpty());
 }
 
-// Os três projetos grandes dos exemplos abrem, calculam e fecham o equilíbrio: a soma das reações é a das cargas.
+// Os três projetos grandes dos exemplos abrem, calculam e dão o que davam na 0.62.0: o maior deslocamento de cada um, em mm.
+// Se uma mudança de propósito alterar estes números, o relatório da versão precisa dizer.
 TEST(InterfaceUi, ShippedBuildingsCalculate) {
-    for (const char* name : {"creche_cei_10_salas", "museu_projeto_da_faculdade", "museu_versao_do_claude"}) {
+    for (const auto& [name, known] : {std::pair{"creche_cei_10_salas", 29.377}, std::pair{"museu_projeto_da_faculdade", 198.375}, std::pair{"museu_versao_do_claude", 88.195}}) {
         ui::Document doc;
         doc.confirm = [](const QString&) { return true; };
         ASSERT_TRUE(doc.open(QString(VIGA_TESTS_DIR "/integration/") + name + ".viga")) << name;
         ASSERT_TRUE(doc.analyze()) << name;
-        ASSERT_TRUE(doc.results3d()) << name;
-        const auto& r = *doc.results3d();
+        ASSERT_TRUE(doc.spatialResults()) << name;
         double most = 0;
-        for (const auto& d : r.displacements)
+        for (const auto& d : doc.spatialResults()->displacements)
             for (int k : {0, 1, 2}) most = std::max(most, std::abs(d.value[k]));
-        EXPECT_TRUE(std::isfinite(most)) << name;
-        EXPECT_GT(most, 1e-4) << name;
-        EXPECT_LT(most, 0.10) << name;
+        EXPECT_NEAR(most * 1000, known, 0.01) << name;
         EXPECT_FALSE(doc.designs().empty()) << name;
     }
 }

@@ -171,7 +171,7 @@ RoofDialog::RoofDialog(Document* document, QWidget* parent) : QDialog(parent), d
     feet_ = choice("roofFeet", tr("Pé dos pilares de aço"), {tr("Rotulado"), tr("Engastado no pedestal")}, tr("Rotulado: sapatas menores e pilares mais pesados, porque o vento desloca mais o topo. Engastado: o contrário."));
     stays_ = new QCheckBox(tr("escora no meio dos pilares dos lados"));
     stays_->setObjectName("roofStays");
-    stays_->setToolTip(tr("Perfil deitado de pilar a pilar, a meia altura, preso onde os contraventos da parede se cruzam. Ajuda os pilares altos ou carregados. Nos baixos, em que o vento manda, só soma peso."));
+    stays_->setToolTip(tr("Perfil deitado de pilar a pilar, a meia altura, preso onde os contraventos da parede se cruzam. Serve ao pilar que flamba para o lado fraco. Onde quem manda é o vento, só soma peso: compare com e sem."));
     form->addRow(QString(), stays_);
     connect(stays_, &QCheckBox::toggled, this, [this] { refresh(); });
     gables_ = count("roofGables", tr("Pilares de oitão em cada ponta"), 0, 12, 1, building::usualGablePosts(usual.span), tr("Os de concreto têm a mesma seção, girada para o vento do oitão; os de aço têm perfil próprio. Levam a parede da ponta e apoiam a última tesoura."));

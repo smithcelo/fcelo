@@ -1167,12 +1167,13 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     do telhado. Cada pilar nasce num pedestal de concreto, 20 cm acima do chão, com placa de base e chumbadores; o pedestal cresce se os
     chumbadores não couberem. Os de oitão têm perfil próprio, giram para o vento e recebem a tesoura por cima.
   - PÉ DOS PILARES DE AÇO: rotulado dá sapatas menores e pilares mais pesados, porque o vento desloca mais o topo; engastado, o
-    contrário. O programa engrossa o pilar até o topo andar no máximo a altura dividida por 300, e aumenta a sapata que escorregaria.
+    contrário. O programa engrossa o pilar até o topo andar no máximo a altura dividida por 300 e a chapa da tesoura caber nele, e aumenta a sapata que escorregaria.
     Vigas baldrame ligando os dois lados do vão costumam sair mais baratas do que sapatas maiores.
   - ESCORA NO MEIO DOS PILARES DE AÇO (desligada): um perfil deitado de pilar a pilar, a meia altura, nas paredes dos lados, preso na alma
     dos pilares e no cruzamento dos contraventos. Corta pela metade o comprimento em que o pilar flamba para o lado fraco. Não segura o
-    tombamento, que continua com a altura toda, nem diminui o que o topo anda com o vento. Por isso só compensa em pilar alto e carregado;
-    em galpão baixo, soma peso. Monte com e sem e compare o peso. A escora leva também 1% da compressão de cada pilar que ela segura.
+    tombamento, que continua com a altura toda, nem diminui o que o topo anda com o vento. Nos galpões medidos, de 4 a 9 m de altura, o
+    peso total subiu de 2% a 10% com ela: quem manda no pilar ali é o vento e a chapa da tesoura. Use quando o pilar flambar para o lado
+    fraco, e compare o peso com e sem. A escora leva também 1% da compressão de cada pilar que ela segura.
     O parafuso que prende os contraventos nela, no cruzamento, não é calculado: use um por cantoneira, do tamanho dos das pontas.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), pilares de concreto

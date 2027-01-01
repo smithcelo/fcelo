@@ -10310,6 +10310,106 @@
       "gtest": null,
       "criterion": "Cobertura > Pilares de aço, vão 10, três vãos de 5 m, 1 pilar de oitão e fechamento: tudo passa, o 3D mostra os X nas paredes e a prancha de ligações traz a chapa de topo no pilar",
       "reference": "Pedido do usuário de 01/01/2027 (versão 0.62.0)"
+    },
+    {
+      "id": "T-COB-006-01",
+      "name": "Posição e efeito da escora",
+      "objective": "Posição e efeito da escora",
+      "type": "unitario",
+      "featureId": "COB-006",
+      "gtest": "SteelPosts.StaysAtMidHeight",
+      "criterion": "Comprimento de flambagem do eixo fraco cai à metade, tombamento com a altura toda, vento do galpão igual e longarinas fora do nó dela",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-006-02",
+      "name": "Força de segurar os pilares",
+      "objective": "Força de segurar os pilares",
+      "type": "unitario",
+      "featureId": "COB-006",
+      "gtest": "SteelPosts.StayHoldsTheColumnsByHand",
+      "criterion": "Cada trecho leva 1% dos pilares que dependem dele até o contravento mais próximo, igual à conta à mão",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-006-03",
+      "name": "Ligação e corte da escora",
+      "objective": "Ligação e corte da escora",
+      "type": "unitario",
+      "featureId": "COB-006",
+      "gtest": "SteelPosts.StayOnTheColumnWeb",
+      "criterion": "Chapa na alma que passa e peça de pilar a pilar na lista de cortes",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-006-04",
+      "name": "Escora ao lado dos contraventos",
+      "objective": "Escora ao lado dos contraventos",
+      "type": "unitario",
+      "featureId": "COB-006",
+      "gtest": "SteelPosts.StayPassesBesideTheBracing",
+      "criterion": "No 3D, nenhuma peça atravessa a outra, e a chapa encosta nas costas da escora",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-007-01",
+      "name": "Chapa de topo do beiral",
+      "objective": "Chapa de topo do beiral",
+      "type": "unitario",
+      "featureId": "COB-007",
+      "gtest": "SteelPosts.EavesOnTheOuterFlangeByHand",
+      "criterion": "Tração nos parafusos igual à conta à mão, com os dois momentos; arquivo no formato 30.0 e peça separada na fabricação",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-007-02",
+      "name": "Exemplo com escoras e beiral",
+      "objective": "Exemplo com escoras e beiral",
+      "type": "interface",
+      "featureId": "COB-007",
+      "gtest": "RoofUi.ShippedShedWithStaysAndEavesPasses",
+      "criterion": "Abre, calcula e passa sem pendência; sem uma das chapas, a lista avisa e a cria de novo",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-INT-063-01",
+      "name": "Menu de exemplos",
+      "objective": "Menu de exemplos",
+      "type": "interface",
+      "featureId": "INT-063",
+      "gtest": "InterfaceUi.ExamplesOpenAsCopies",
+      "criterion": "Lista em ordem, abre sem nome e fora dos recentes, e avisa se a pasta não está lá",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-INT-063-02",
+      "name": "Escola e museus calculam",
+      "objective": "Escola e museus calculam",
+      "type": "interface",
+      "featureId": "INT-063",
+      "gtest": "InterfaceUi.ShippedBuildingsCalculate",
+      "criterion": "Os três abrem, calculam e dão o mesmo maior deslocamento da 0.62.0",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-PER-063-01",
+      "name": "Poucas combinações nunca pedem mais que todas",
+      "objective": "Poucas combinações nunca pedem mais que todas",
+      "type": "unitario",
+      "featureId": "PER-063",
+      "gtest": "SteelPosts.FewCombinationsNeverAskForMore",
+      "criterion": "Para cada tipo de ligação, a pior combinação sozinha dá o mesmo que todas, e a medida sugerida passa em todas",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-VAL-052-01",
+      "name": "Abrir exemplo e montar com beiral",
+      "objective": "Abrir exemplo e montar com beiral",
+      "type": "unitario",
+      "featureId": "VAL-052",
+      "gtest": null,
+      "criterion": "Arquivo > Abrir exemplo mostra a escola e os museus; a Cobertura com pilares de aço aceita beiral e escora, e tudo passa",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
     }
   ]
 }

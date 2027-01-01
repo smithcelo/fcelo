@@ -5321,6 +5321,81 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "COB-006",
+      "name": "Escora no meio dos pilares de aço",
+      "description": "Perfil deitado de pilar a pilar, a meia altura, preso na alma e no cruzamento dos contraventos, com 1% da compressão de cada pilar que segura.",
+      "category": "Barras de aço",
+      "introducedIn": "0.63.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-006-01",
+        "T-COB-006-02",
+        "T-COB-006-03",
+        "T-COB-006-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "COB-007",
+      "name": "Beiral além dos pilares de aço",
+      "description": "Banzo e escora do beiral presos na mesa de fora do pilar, com chapa de topo própria de cada lado.",
+      "category": "Barras de aço",
+      "introducedIn": "0.63.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-007-01",
+        "T-COB-007-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "INT-063",
+      "name": "Arquivo > Abrir exemplo",
+      "description": "A escola, os dois museus, prédios, galpões e vigas de referência num menu; cada um abre como cópia sem nome.",
+      "category": "Interface",
+      "introducedIn": "0.63.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-INT-063-01",
+        "T-INT-063-02"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "PER-063",
+      "name": "Medidas das ligações escolhidas mais depressa",
+      "description": "A busca vê primeiro as combinações que já reprovaram outras medidas; o resultado é o mesmo.",
+      "category": "Desempenho",
+      "introducedIn": "0.63.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-063-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-052",
+      "name": "Teste manual: exemplos, escora e beiral",
+      "description": "Para o usuário: abrir a escola pelo menu de exemplos e montar um galpão de aço com beiral.",
+      "category": "Validação",
+      "introducedIn": "0.63.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-052-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
