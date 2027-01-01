@@ -666,7 +666,7 @@ std::optional<std::string> StructuralModel::putJoint(Joint j, int* created) {
     if (!nodes_.count(j.node)) return "O nó da ligação não existe.";
     // Sem barra, o gusset junta todas as diagonais do nó; com ela, só as do plano dela.
     if (wholeNode(j.kind)) j.bar = 0;
-    if ((j.kind == JointKind::Gusset || wholeNode(j.kind)) && !j.bar) {
+    if ((maybeBar(j.kind) || wholeNode(j.kind)) && !j.bar) {
     } else if (const auto e = elements_.find(j.bar); e == elements_.end() || (e->second.start != j.node && e->second.end != j.node)) return "A barra da ligação não chega a este nó.";
     if (auto error = jointError(j); !error.empty()) return error;
     if (j.id && !joints_.count(j.id)) return "Ligação inexistente.";

@@ -45,6 +45,9 @@ public:
     bool spatialView() const;
     bool setSpatialView(bool on);
     bool openProject(const QString& path);
+    // Abre um dos projetos da pasta exemplos como cópia sem nome: salvar pede outro lugar, e o exemplo fica como veio.
+    bool openExample(const QString& path);
+    void setExamplesFolder(const QString& folder) { examplesFolder_ = folder; }
     // Abre um arquivo do Robot como projeto novo e mostra o que veio e o que falta conferir.
     bool importRobot(QString path = {});
     // Planta de arquitetura em DXF atrás do desenho 3D; devolve a janela dela.
@@ -82,6 +85,7 @@ private:
     void syncContext();  // a terceira barra aparece só com o que mostrar
     std::vector<SearchBox::Entry> searchEntries();
     void fillRecent();
+    void fillExamples();
     void remembered(const QString& path);
     void offerRecovery();
     void resetLayout();
@@ -200,5 +204,7 @@ private:
     SearchBox* search_ = nullptr;
     Session* session_ = nullptr;
     QMenu* recentMenu_ = nullptr;
+    QMenu* exampleMenu_ = nullptr;
+    QString examplesFolder_;  // ao lado do programa
 };
 }

@@ -200,14 +200,14 @@ std::vector<Pending> pendingItems(const Document& document) {
     QSet<int> folded;
     const auto foldedBar = [&](int id) {
         const auto joint = m.joints().find(id);
-        if (joint == m.joints().end() || joint->second.kind == model::JointKind::Purlin || joint->second.kind == model::JointKind::Girt || joint->second.kind == model::JointKind::Fin || !m.elements().count(joint->second.bar)) return false;
+        if (joint == m.joints().end() || joint->second.kind == model::JointKind::Purlin || joint->second.kind == model::JointKind::Girt || joint->second.kind == model::JointKind::Fin || joint->second.kind == model::JointKind::Portal || !m.elements().count(joint->second.bar)) return false;
         const auto section = m.sections().find(m.elements().at(joint->second.bar).section);
         return section != m.sections().end() && viga::sections::isFolded(section->second.shape);
     };
     for (const auto& d : document.jointDesigns())
         if (foldedBar(d.id)) folded.insert(d.id);
     // Terças sem suporte calculado, e as outras barras de chapa dobrada, que o programa não sabe ligar.
-    QSet<int> thin, loose;
+    QSet<int> thin, loose, untied;  // untied: barras de nó de tesoura sem ligação
     for (const auto& d : document.steelDesigns())
         if (const auto section = m.sections().find(d.sectionId); section != m.sections().end() && viga::sections::isFolded(section->second.shape))
             for (int bar : d.elements) thin.insert(bar);
@@ -220,6 +220,9 @@ std::vector<Pending> pendingItems(const Document& document) {
             if (!covers(j.kind)) continue;
             ready.insert(j.node);
             if (j.kind == model::JointKind::Purlin || j.kind == model::JointKind::Girt || j.kind == model::JointKind::Fin) loose.insert(j.bar);
+            else if (!m.joints().empty() && (j.kind == model::JointKind::Truss || j.kind == model::JointKind::Portal))
+                for (int bar : m.elementsOf(j.node))
+                    if (thin.contains(bar) && (!j.bar || bar == j.bar)) untied.insert(bar);
         }
         std::set<int> seated;
         for (const auto& [id, j] : m.joints())
@@ -253,6 +256,8 @@ std::vector<Pending> pendingItems(const Document& document) {
     if (!loose.isEmpty())
         add(Level::Todo, barNames(loose), "Terça ou longarina de chapa dobrada sem o suporte calculado.",
             "Ligações metálicas > Criar as que faltam.", Target::Bars, loose);
+    if (!untied.isEmpty())
+        add(Level::Todo, barNames(untied), "Nó de tesoura sem a ligação calculada.", "Ligações metálicas > Criar as que faltam.", Target::Bars, untied);
     if (!folded.isEmpty())
         add(Level::Todo, folded.size() == 1 ? QString("1 ligação") : QString("%1 ligações").arg(folded.size()), "Feitas para outro perfil: a barra agora é de chapa dobrada, e esse tipo não serve para ela.",
             "Apague-as em Ligações metálicas e clique em Criar as que faltam.", Target::Joints, folded);

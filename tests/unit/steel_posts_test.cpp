@@ -1,5 +1,6 @@
 // Galpão com pilares de aço: montador, tesoura na mesa do pilar, apoio sobre o pilar de oitão, terça na alma, longarinas, base
 // com o contravento da parede, quadro do X que só puxa, deslocamento do topo e fabricação.
+#include "core/actions/ShedWind.h"
 #include "core/building/TrussRoof.h"
 #include "core/combinations/Combinations.h"
 #include "core/foundations/FootingDesign.h"
@@ -15,6 +16,7 @@
 #include "core/steel/Fabrication.h"
 #include "core/steel/Member.h"
 #include "persistence/ProjectSerializer.h"
+#include "visualization/Solids.h"
 
 #include <gtest/gtest.h>
 
@@ -132,14 +134,12 @@ TEST(SteelPosts, BuilderPutsPedestalsColumnsAndWallBracing) {
     EXPECT_EQ(wall, 8);
     // Sem montante na ponta: quem faz o papel dele é o pilar.
     EXPECT_EQ(s.bars.posts.size(), 4u * (p.panels - 1));
-    // Engastado: nenhum pé liberado. Beiral além dos pilares e pilar baixo demais são recusados.
+    // Engastado: nenhum pé liberado. Pilar baixo demais é recusado.
     auto fixed = p;
     fixed.feet = TrussRoofPlan::Feet::Fixed;
     for (const Steel f(fixed); int id : f.bars.columns) EXPECT_EQ(f.m.elements().at(id).releaseStart | f.m.elements().at(id).releaseEnd, 0u);
     auto wrong = p;
-    wrong.eave = 0.6;
-    EXPECT_NE(building::trussRoofProblems(wrong).front().find("beiral além dos pilares"), std::string::npos);
-    wrong = p, wrong.level = 2;
+    wrong.level = 2;
     EXPECT_FALSE(building::trussRoofProblems(wrong).empty());
     // O pedestal aceita sapata.
     EXPECT_EQ(foundations::freeNodes(s.m).size(), 10u);
@@ -617,7 +617,7 @@ TEST(SteelPosts, EveryBraceEndGetsAGusset) {
         for (const auto web : {TrussRoofPlan::Web::Pratt, TrussRoofPlan::Web::Howe})
             for (const auto under : {Under::Supports, Under::Concrete, Under::Steel}) {
                 auto p = plan();
-                p.shape = shape, p.web = web, p.under = under, p.end = 0.9;
+                p.shape = shape, p.web = web, p.under = under, p.end = 0.9, p.eave = 0.7, p.stays = true;
                 const Steel s(p);
                 const joints::Ends none(s.m, std::vector<concrete::LoadCase<Results3d>>{});
                 std::set<std::pair<int, int>> joined;
@@ -632,4 +632,262 @@ TEST(SteelPosts, EveryBraceEndGetsAGusset) {
                     }
                 EXPECT_EQ(missing, 0) << "de " << ends << ", forma " << static_cast<int>(shape) << ", diagonais " << static_cast<int>(web) << ", apoio " << static_cast<int>(under);
             }
+}
+
+TEST(SteelPosts, StaysAtMidHeight) {
+    auto p = plan();
+    p.stays = true;
+    Steel s(p);
+    const Steel bare;
+    const double top = p.level + p.end, half = (p.pedestalUp + top) / 2;
+    EXPECT_NEAR(p.stayAt(0), half, 1e-9);
+    // Três vãos de cada lado; nos dois das pontas, com X, a escora é partida no cruzamento.
+    EXPECT_EQ(s.bars.stays.size(), 2u * (1 + 2 + 2));
+    for (int id : s.bars.stays) {
+        const auto& e = s.m.elements().at(id);
+        EXPECT_NEAR(s.m.point3d(e.start).z, half, 1e-9);
+        EXPECT_GT(std::abs(solver::localAxes(s.m, id).y.z), 0.999) << "alma em pé";
+        EXPECT_FALSE(e.steel.sheeted);
+    }
+    EXPECT_EQ(s.bars.ties.size(), bare.bars.ties.size() + 8) << "as oito diagonais das paredes, partidas no meio";
+    // O vento não muda: a escora não é longarina.
+    actions::WindSettings wind;
+    wind.shed.on = true;
+    const auto with = actions::computeShedWind(s.m, wind), without = actions::computeShedWind(bare.m, wind);
+    ASSERT_TRUE(with.errors.empty() && without.errors.empty());
+    const auto total = [](const model::StructuralModel& from, const actions::ShedWind& w) {
+        auto m = from;
+        actions::applyShedWind(m, w);
+        std::map<std::pair<int, int>, double> sum;
+        for (const auto& [id, l] : m.loads())
+            for (const auto& g : l.segments) sum[{static_cast<int>(l.action), static_cast<int>(l.direction)}] += l.value * (g.b - g.a);
+        return sum;
+    };
+    const auto a = total(s.m, with), b = total(bare.m, without);
+    ASSERT_EQ(a.size(), b.size());
+    for (const auto& [key, value] : a) EXPECT_NEAR(value, b.at(key), 1e-6 * std::abs(value) + 1e-6);
+    // Pilar: metade do comprimento no eixo fraco; o tombamento fica com a altura toda.
+    s.push(8e3, 0);
+    s.solve();
+    const std::vector<concrete::LoadCase<Results3d>> cases{{s.results.get(), 1.0, "C1"}};
+    int seen = 0;
+    for (const auto& d : metal::designMembers(s.m, cases, {}))
+        if (std::count(s.bars.columns.begin(), s.bars.columns.end(), d.elements.front())) {
+            ++seen;
+            EXPECT_NEAR(d.ly, half - p.pedestalUp, 1e-6);
+            EXPECT_NEAR(d.lb, top - p.pedestalUp, 1e-6);
+        }
+    EXPECT_EQ(seen, 8);
+    // Longarina nunca cai no mesmo nó.
+    for (double gap : {0.8, 1.0, 1.2, 1.6, 2.0})
+        for (double level : {3.0, 4.0, 5.3, 6.0}) {
+            auto q = p;
+            q.girtGap = gap, q.level = level;
+            for (double z : q.girtRows()) EXPECT_GT(std::abs(z - q.stayAt(0)), 0.049) << gap << " " << level;
+        }
+}
+
+TEST(SteelPosts, StayHoldsTheColumnsByHand) {
+    auto p = plan();
+    p.stays = true, p.bays = 5;  // X no primeiro e no último vão
+    const Steel s(p);
+    const auto bracing = metal::bracingOf(s.m);
+    const double half = p.stayAt(0);
+    // Compressão de 100 kN no pilar 1, 200 no 2, 300 no 3 ...; a escora solta.
+    const auto axial = [&](int id) {
+        if (!s.m.vertical(id)) return 0.0;
+        return -100e3 * std::round(s.m.point3d(s.m.elements().at(id).start).y / p.bay + 1);
+    };
+    const auto stay = [&](double from, double to) {
+        const int a = s.node(0, from, half), b = s.node(0, to, half);
+        for (int id : s.bars.stays)
+            if (const auto& e = s.m.elements().at(id); (e.start == a && e.end == b) || (e.start == b && e.end == a)) return id;
+        ADD_FAILURE() << from << " " << to;
+        return 0;
+    };
+    // Do cruzamento (2,5 m) para trás só o pilar da ponta; para a frente, os de 5 e 10 m; no vão do meio, nenhum passa.
+    EXPECT_NEAR(metal::addedPush(bracing, stay(0, 2.5), axial), 1e3, 1e-6);
+    EXPECT_NEAR(metal::addedPush(bracing, stay(2.5, 5), axial), 2e3 + 3e3, 1e-6);
+    EXPECT_NEAR(metal::addedPush(bracing, stay(5, 10), axial), 3e3, 1e-6);
+    EXPECT_NEAR(metal::addedPush(bracing, stay(10, 15), axial), 0, 1e-6);
+    EXPECT_NEAR(metal::addedPush(bracing, stay(15, 20), axial), 4e3, 1e-6);
+    EXPECT_NEAR(metal::addedPush(bracing, stay(20, 22.5), axial), 4e3 + 5e3, 1e-6);
+    // Escora tracionada: a mesma força, para mais tração.
+    const int pulled = stay(2.5, 5);
+    EXPECT_NEAR(metal::addedPush(bracing, pulled, [&](int id) { return id == pulled ? 7e3 : axial(id); }), -5e3, 1e-6);
+}
+
+TEST(SteelPosts, StayOnTheColumnWeb) {
+    auto p = plan();
+    p.stays = true;
+    Steel s(p);
+    s.push(0, 10e3);
+    s.solve();
+    const double half = p.stayAt(0);
+    // No pilar do meio chegam duas, uma de cada lado da alma; na ponta, uma.
+    for (const auto& [y, count] : {std::pair{0.0, 1}, std::pair{5.0, 2}, std::pair{10.0, 2}, std::pair{15.0, 1}}) {
+        const int node = s.node(0, y, half);
+        int found = 0;
+        for (const auto& j : s.of(JointKind::Fin))
+            if (j.node == node) {
+                ++found;
+                EXPECT_TRUE(std::count(s.bars.stays.begin(), s.bars.stays.end(), j.bar));
+                auto fitted = j;
+                EXPECT_TRUE(joints::suggestJoint(s.m, fitted, *s.ends));
+                const auto d = s.design(fitted);
+                EXPECT_TRUE(d.ok());
+                // Dois parafusos ou mais dividem a normal com a força de travamento e o cortante.
+                const auto& e = s.ends->at(j.bar, node).front();
+                const auto* shear = find(d, "corte");
+                ASSERT_TRUE(shear);
+                EXPECT_GE(shear->demand * fitted.rows * fitted.columns, std::abs(e.n) - 1);
+            }
+        EXPECT_EQ(found, count) << y;
+    }
+    // Na oficina: peça própria, mais curta que o vão.
+    for (const auto& j : joints::proposeJoints(s.m)) ASSERT_FALSE(s.m.putJoint(j));
+    int stays = 0;
+    for (const auto& piece : metal::shopOf(s.m, 6).loose)
+        if (piece.mark.starts_with("ES")) {
+            stays += piece.total;
+            EXPECT_LT(piece.length, 5000);
+            EXPECT_GT(piece.length, 4900);
+        }
+    EXPECT_EQ(stays, 6) << "inteiras de pilar a pilar";
+}
+
+// No 3D e na obra, a escora passa de costas para os contraventos, sem um atravessar o outro.
+TEST(SteelPosts, StayPassesBesideTheBracing) {
+    auto p = plan();
+    p.stays = true, p.post = "W 310 x 44,5";
+    Steel s(p);
+    s.push(0, 1e3);
+    s.solve();
+    for (const auto& j : joints::proposeJoints(s.m)) ASSERT_FALSE(s.m.putJoint(j));
+    const auto across = [&](int id) {
+        double low = 1e9, high = -1e9;
+        for (const auto& face : view::barSolid(s.m, id).faces)
+            for (const auto& c : face.corners) low = std::min(low, c.x), high = std::max(high, c.x);
+        return std::pair{low, high};
+    };
+    for (double x : {0.0, 12.0}) {
+        double ties = 1e9;
+        for (int id : s.bars.ties)
+            if (std::abs(s.m.point3d(s.m.elements().at(id).start).x - x) + std::abs(s.m.point3d(s.m.elements().at(id).end).x - x) < 1e-6) ties = std::min(ties, across(id).first);
+        for (int id : s.bars.stays) {
+            if (std::abs(s.m.point3d(s.m.elements().at(id).start).x - x) > 1e-6) continue;
+            const auto [low, high] = across(id);
+            EXPECT_LT(high, ties + 1e-6);
+            EXPECT_GT(low, x - 0.310 / 2 + 0.010) << "entre as mesas do pilar";
+        }
+    }
+    // A chapa na alma acompanha: encosta nas costas da escora.
+    for (const auto& [id, j] : s.m.joints()) {
+        if (j.kind != JointKind::Fin || !std::count(s.bars.stays.begin(), s.bars.stays.end(), j.bar)) continue;
+        const auto d = s.design(j);
+        ASSERT_FALSE(d.blocks.empty());
+        double near = 1e9;
+        for (const auto& c : d.blocks.front().outline) near = std::min({near, std::abs(c.x - across(j.bar).second), std::abs(c.x + d.blocks.front().depth.x - across(j.bar).second)});
+        EXPECT_LT(near, 1e-4);
+        EXPECT_TRUE(std::none_of(d.checks.begin(), d.checks.end(), [](const auto& c) { return c.name.find("erça") != std::string::npos; }));
+    }
+}
+
+TEST(SteelPosts, EavesOnTheOuterFlangeByHand) {
+    auto p = plan();
+    p.eave = 0.8;
+    Steel s(p);
+    EXPECT_TRUE(building::trussRoofProblems(p).empty());
+    EXPECT_EQ(s.bars.struts.size(), 8u);
+    s.push(6e3, 3e3);
+    s.solve();
+    // No topo do pilar, uma chapa para cada lado; cada uma com as suas barras.
+    const int node = s.node(0, 5, 4.6);
+    std::vector<Joint> both;
+    for (const auto& j : s.of(JointKind::Portal))
+        if (j.node == node) both.push_back(j);
+    ASSERT_EQ(both.size(), 2u);
+    EXPECT_GT(both[0].bar, 0);
+    EXPECT_GT(both[1].bar, 0);
+    for (auto j : both) {
+        j.size = 1, j.plate = 0.0125, j.gauge = 0.100, j.offset = 0.030, j.edge = 0.030, j.weld = 0.003, j.width = 0.160;
+        const auto d = s.design(j);
+        ASSERT_TRUE(d.errors.empty()) << d.errors.front();
+        const auto other = s.m.elements().at(j.bar);
+        const double away = s.m.point3d(other.start == node ? other.end : other.start).x;
+        if (away > 0) {
+            EXPECT_EQ(d.bars.size(), 3u) << "banzo, diagonal e pilar";
+            continue;
+        }
+        // Do lado de fora, só o banzo do beiral, engastado: o momento de lado divide-se pelas colunas de parafusos, o do plano pelas fileiras.
+        ASSERT_EQ(d.bars.size(), 2u);
+        const auto q = s.profile(j.bar), c = s.profile(s.bars.columns.front());
+        const auto& e = s.ends->at(j.bar, node).front();
+        const double slope = p.slope, cosine = 1 / std::hypot(1, slope), centre = sections::propertiesOf(metal::cold::foldedOf(q)).centre;
+        const double tall = q.bf / cosine, apart = tall + 2 * 0.030, low = centre / cosine, reach = c.d / 2 + 0.0125;
+        const double sign = s.m.elements().at(j.bar).start == node ? 1 : -1;
+        const auto axes = solver::localAxes(s.m, j.bar);
+        const double pull = -sign * (axes.x.x * e.n - axes.y.x * e.vy - axes.z.x * e.vz);
+        const double turn = std::hypot(e.vy, e.vz) * reach / cosine + std::abs(e.my);
+        const double open = std::max(0.0, pull) * std::max((low + 0.030), apart - (low + 0.030)) / apart;
+        const double row = open + turn / apart + std::abs(e.mz) / 0.100;
+        EXPECT_GT(std::abs(e.my), 1) << "engastado no pilar";
+        const auto* bolts = find(d, "Parafusos tracionados");
+        ASSERT_TRUE(bolts);
+        EXPECT_NEAR(bolts->demand, row / 2, 0.01 * row);
+    }
+    // A chapa de dentro é a mesma conta de quando não há beiral.
+    for (const auto& j : both) EXPECT_TRUE([&] { auto k = j; return joints::suggestJoint(s.m, k, *s.ends) && s.design(k).ok(); }());
+    // Na base do beiral, a escora tem a chapa dela por fora do pilar, no nó do banzo de baixo.
+    const int foot = s.node(0, 5, 4);
+    int plates = 0;
+    for (const auto& j : s.of(JointKind::Portal)) plates += j.node == foot;
+    EXPECT_EQ(plates, 2);
+    // Arquivo: a versão nova só aparece quando há chapa dos dois lados.
+    for (const auto& j : joints::proposeJoints(s.m)) ASSERT_FALSE(s.m.putJoint(j));
+    persistence::Project project;
+    project.model = s.m;
+    const auto text = persistence::toJson(project);
+    EXPECT_NE(text.find("\"30.0\""), std::string::npos);
+    EXPECT_TRUE(persistence::fromJson(text).model == s.m);
+    // Na oficina, o beiral é peça separada da tesoura, e a tesoura não muda.
+    Steel bare;
+    for (const auto& j : joints::proposeJoints(bare.m)) ASSERT_FALSE(bare.m.putJoint(j));
+    const auto with = metal::shopOf(s.m, 6), without = metal::shopOf(bare.m, 6);
+    EXPECT_GT(with.trusses.size(), without.trusses.size());
+    int brackets = 0;
+    for (const auto& t : with.trusses)
+        if (t.pieces.size() <= 2) ++brackets;
+    EXPECT_GE(brackets, 1) << "banzo e escora do beiral";
+}
+
+// A busca de medidas descarta cedo quem já falha em poucas combinações: isso só vale se todas as combinações nunca derem menos.
+TEST(SteelPosts, FewCombinationsNeverAskForMore) {
+    Steel s;
+    s.push(6e3, 4e3);
+    s.solve();
+    const auto first = *s.results;
+    std::vector<concrete::LoadCase<Results3d>> cases;
+    for (int i = 0; i < 6; ++i) cases.push_back({&first, 0.5 + 0.4 * i, "C" + std::to_string(i + 1)});
+    const joints::Ends all(s.m, cases);
+    std::set<JointKind> seen;
+    for (auto j : joints::proposeJoints(s.m)) {
+        if (!seen.insert(j.kind).second) continue;
+        const auto whole = joints::designJoint(s.m, j, all, true);
+        double most = 0;
+        for (std::size_t i = 0; i < cases.size(); ++i) {
+            const auto one = joints::designJoint(s.m, j, all.pick(j.node, {i}), true);
+            EXPECT_LE(one.ratio, whole.ratio + 1e-9) << joints::kindName(j.kind);
+            if (!one.ok()) {
+                EXPECT_FALSE(whole.ok()) << joints::kindName(j.kind);
+            }
+            most = std::max(most, one.ratio);
+        }
+        EXPECT_NEAR(most, whole.ratio, 1e-9 + 1e-6 * whole.ratio) << joints::kindName(j.kind) << ": a pior combinação sozinha dá o mesmo que todas";
+        // Sugerida com todas, atende em todas.
+        if (auto best = j; joints::suggestJoint(s.m, best, all)) {
+            EXPECT_TRUE(joints::designJoint(s.m, best, all).ok()) << joints::kindName(j.kind);
+        }
+    }
+    EXPECT_GE(seen.size(), 7u);
 }

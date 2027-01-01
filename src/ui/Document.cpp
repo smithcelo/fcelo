@@ -3445,6 +3445,13 @@ std::optional<persistence::RobotImport> Document::importRobot(const QString& pat
     }
 }
 
+bool Document::openCopy(const QString& path) {
+    if (!open(path)) return false;
+    path_.clear();
+    emit changed();
+    return true;
+}
+
 bool Document::recover(const QString& copy, const QString& original) {
     if (!open(copy)) return false;
     path_ = original;

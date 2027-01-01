@@ -9,7 +9,9 @@ namespace viga::model {
 enum class JointKind { Cleats, Tab, EndPlate, Base, Splice, Gusset, Purlin, Truss, Seat, Girt, Portal, Cap, Fin };
 inline constexpr int kJointKinds = 13;
 // As que valem para o nó inteiro, sem uma barra que as identifique.
-inline constexpr bool wholeNode(JointKind k) { return k == JointKind::Truss || k == JointKind::Seat || k == JointKind::Portal || k == JointKind::Cap; }
+inline constexpr bool wholeNode(JointKind k) { return k == JointKind::Truss || k == JointKind::Seat || k == JointKind::Cap; }
+// Com barra ou sem: o gusset de um plano só, e a tesoura de um dos lados do pilar de aço.
+inline constexpr bool maybeBar(JointKind k) { return k == JointKind::Gusset || k == JointKind::Portal; }
 // Embaixo da tesoura: fica no mesmo nó que a solda das barras dela.
 inline constexpr bool underTruss(JointKind k) { return k == JointKind::Seat || k == JointKind::Cap; }
 

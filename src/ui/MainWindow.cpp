@@ -419,6 +419,11 @@ void MainWindow::buildActions() {
     recentMenu_->setObjectName("recentMenu");
     recentMenu_->setEnabled(false);
     connect(recentMenu_, &QMenu::aboutToShow, this, [this] { fillRecent(); });
+    examplesFolder_ = QCoreApplication::applicationDirPath() + "/exemplos";
+    exampleMenu_ = file->addMenu(tr("Abrir &exemplo"));
+    exampleMenu_->setObjectName("exampleMenu");
+    exampleMenu_->setToolTipsVisible(true);
+    connect(exampleMenu_, &QMenu::aboutToShow, this, [this] { fillExamples(); });
     file->addAction(action(tr("&Importar do Robot..."), "actionImportRobot", {}, [this, discardOk] {
         if (discardOk()) importRobot();
     }));
@@ -1115,6 +1120,55 @@ std::vector<SearchBox::Entry> MainWindow::searchEntries() {
         out.push_back({text, [a] { a->trigger(); }});
     }
     return out;
+}
+
+void MainWindow::fillExamples() {
+    exampleMenu_->clear();
+    struct Known {
+        const char *file, *label, *tip;
+    };
+    static const Known kBuildings[] = {
+        {"creche_cei_10_salas", QT_TR_NOOP("Escola: creche CEI, 10 salas"), QT_TR_NOOP("Concreto armado: pilares, vigas, lajes, escada e elevador.")},
+        {"museu_projeto_da_faculdade", QT_TR_NOOP("Museu: projeto da faculdade"), QT_TR_NOOP("Concreto armado, como foi lançado no trabalho.")},
+        {"museu_versao_do_claude", QT_TR_NOOP("Museu: versão do Claude"), QT_TR_NOOP("O mesmo museu com outra estrutura, para comparar.")},
+        {"piso_misto", QT_TR_NOOP("Piso misto de aço e concreto"), ""},
+        {"portico_simples", QT_TR_NOOP("Pórtico simples"), ""},
+        {"predio_3_pavimentos", QT_TR_NOOP("Prédio de 3 pavimentos, no plano"), ""},
+        {"predio_3d", QT_TR_NOOP("Prédio em 3D"), ""},
+        {"viga_com_rotula_e_cargas", QT_TR_NOOP("Viga com rótula e cargas"), ""},
+        {"viga_de_concreto_detalhada", QT_TR_NOOP("Viga de concreto detalhada"), ""},
+    };
+    static const Known kSheds[] = {
+        {"cobertura_com_tesouras", QT_TR_NOOP("Cobertura com tesouras"), ""},
+        {"galpao_de_aco", QT_TR_NOOP("Galpão de aço em perfil W"), ""},
+        {"galpao_escoras_e_beiral", QT_TR_NOOP("Galpão de aço com escoras e beiral"), ""},
+        {"galpao_todo_em_aco", QT_TR_NOOP("Galpão todo em aço"), ""},
+        {"galpao_fechado_com_portao", QT_TR_NOOP("Galpão fechado, com portão"), ""},
+        {"galpao_tercas_dobradas", QT_TR_NOOP("Galpão com terças dobradas"), ""},
+    };
+    const QDir folder(examplesFolder_);
+    auto files = folder.entryList({"*.viga"}, QDir::Files, QDir::Name | QDir::IgnoreCase);
+    const auto add = [&](QMenu* menu, const QString& file, QString label, const QString& tip) {
+        auto* a = menu->addAction(label.replace('&', "&&"));
+        a->setObjectName("example_" + QFileInfo(file).completeBaseName());
+        a->setToolTip(tip);
+        // Na fila: abrir pode refazer os menus.
+        connect(a, &QAction::triggered, this, [this, path = folder.filePath(file)] {
+            if (!document_->isModified() || confirmDiscard()) openExample(path);
+        }, Qt::QueuedConnection);
+    };
+    const auto group = [&](const auto& list) {
+        bool any = false;
+        for (const auto& known : list)
+            if (const QString file = QString(known.file) + ".viga"; files.removeAll(file)) add(exampleMenu_, file, tr(known.label), *known.tip ? tr(known.tip) : QString()), any = true;
+        if (any) exampleMenu_->addSeparator();
+    };
+    group(kBuildings), group(kSheds);
+    if (!files.isEmpty()) {
+        auto* beams = exampleMenu_->addMenu(tr("Vigas de referência"));
+        for (const auto& file : files) add(beams, file, QFileInfo(file).completeBaseName().replace('_', ' '), {});
+    }
+    if (exampleMenu_->isEmpty()) exampleMenu_->addAction(tr("A pasta \"exemplos\" não está ao lado do programa"))->setEnabled(false);
 }
 
 void MainWindow::fillRecent() {
@@ -2147,6 +2201,15 @@ void MainWindow::reportProblems() {
     for (const auto& text : now)
         if (!problems_.contains(text)) emit document_->message(tr("Atenção: %1").arg(text));
     problems_ = now;
+}
+
+bool MainWindow::openExample(const QString& path) {
+    if (!document_->openCopy(path)) return false;
+    adaptToModel(true);
+    canvas_->fitToModel();
+    view3d_->canvas()->fit();
+    emit document_->message(tr("Exemplo aberto como cópia, sem nome. Ao salvar, escolha onde guardar: o exemplo não muda."));
+    return true;
 }
 
 bool MainWindow::openProject(const QString& path) {

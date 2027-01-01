@@ -273,6 +273,8 @@ public:
     bool removeJoints(const QSet<int>& ids);
     // Como ficaria a ligação, sem gravar nada.
     joints::JointDesign tryJoint(const model::Joint& joint) const;
+    // Com os esforços de agora, a ligação teria medidas que atendem neste outro modelo?
+    bool jointFits(const model::StructuralModel& changed, model::Joint joint) const { return joints::suggestJoint(changed, joint, jointEnds()); }
     bool suggestJoint(model::Joint& joint, bool keepBolt = false) const;
     // Cria as que faltam nas pontas das barras de aço (das escolhidas; vazio = todas), já com medidas que atendem, num
     // passo só de desfazer. As de mesmo tipo, perfil e apoio saem iguais. Devolve quantas criou.
@@ -440,6 +442,7 @@ public:
 
     void reset();
     bool open(const QString& path);
+    bool openCopy(const QString& path);  // como projeto novo, sem arquivo
     bool save(const QString& path);
     // Cópia em outro arquivo, sem mudar o nome do projeto nem a situação de "não salvo".
     bool writeCopy(const QString& path) const;

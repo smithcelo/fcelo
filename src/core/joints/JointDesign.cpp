@@ -2124,22 +2124,25 @@ struct PortalNode {
     std::size_t chord = 0;    // o banzo: a mais larga
     std::string error;
 };
-PortalNode portalNode(const StructuralModel& m, int node) {
+// bar: uma das barras do lado que se quer; 0, o único lado.
+PortalNode portalNode(const StructuralModel& m, int node, int bar = 0) {
     PortalNode out;
     const auto post = steelPost(m, node);
     if (!post) return out.error = "Não há pilar de aço I, H ou W de pé neste nó.", out;
     out.post = *post;
     const auto& axes = post->bar.axes;
     double way = 0;
+    if (Bar own; bar && barOf(m, bar, node, own, true)) way = dot(own.out, axes.y);
     for (int id : steelAt(m, node)) {
         Bar b;
         if (m.vertical(id) || m.elements().at(id).steel.sheeted || !barOf(m, id, node, b, true) || !openU(b.p) || b.p.lip > 0) continue;
         const double towards = dot(b.out, axes.y);
-        if (std::abs(dot(b.out, axes.z)) > 0.02 || std::abs(towards) < 0.2 || std::abs(dot(b.axes.y, axes.z)) < 0.98) continue;
-        if (way * towards < 0) return out.error = "Há tesoura dos dois lados do pilar: a chapa de topo é calculada só de um lado.", out;
+        if (std::abs(dot(b.out, axes.z)) > 0.02 || std::abs(towards) < 0.2 || std::abs(dot(b.axes.y, axes.z)) < 0.98) continue;  // de través, em pé ou de lado
+        if (bar && way * towards < 0) continue;
+        if (way * towards < 0) return out.error = "Há tesoura dos dois lados do pilar: diga uma barra do lado desta chapa.", out;
         way = towards, out.bars.push_back(b);
     }
-    if (out.bars.empty()) return out.error = "Não há banzo nem diagonal em U chegando de frente à mesa do pilar neste nó.", out;
+    if (out.bars.empty() || (bar && std::none_of(out.bars.begin(), out.bars.end(), [&](const Bar& b) { return b.id == bar; }))) return out.error = "Não há banzo nem diagonal em U chegando de frente à mesa do pilar neste nó.", out;
     out.inward = times(axes.y, way > 0 ? 1 : -1), out.side = axes.z;
     std::sort(out.bars.begin(), out.bars.end(), [](const Bar& a, const Bar& b) { return a.out.z < b.out.z; });
     for (std::size_t i = 0; i < out.bars.size(); ++i)
@@ -2169,16 +2172,16 @@ std::vector<OnPlate> onPlate(const PortalNode& node, double reach) {
     return out;
 }
 // Do nó à face de dentro da chapa de topo, ao longo de uma barra presa à mesa do pilar; 0 se ela não é uma delas.
-double plateAt(const StructuralModel& m, int node) {
+double plateAt(const StructuralModel& m, const PortalNode& portal, int node) {
     for (const auto& [id, j] : m.joints())
-        if (j.kind == JointKind::Portal && j.node == node) return j.plate;
+        if (j.kind == JointKind::Portal && j.node == node && (!j.bar || std::any_of(portal.bars.begin(), portal.bars.end(), [&, bar = j.bar](const Bar& b) { return b.id == bar; }))) return j.plate;
     return 0.0125;
 }
 double portalReach(const StructuralModel& m, int node, const Bar& bar) {
     if (!steelPost(m, node)) return 0;
-    const auto portal = portalNode(m, node);
-    if (!portal.error.empty() || std::none_of(portal.bars.begin(), portal.bars.end(), [&](const Bar& b) { return b.id == bar.id; })) return 0;
-    return (portal.post.bar.p.d / 2 + plateAt(m, node)) / dot(bar.out, portal.inward);
+    const auto portal = portalNode(m, node, bar.id);
+    if (!portal.error.empty()) return 0;
+    return (portal.post.bar.p.d / 2 + plateAt(m, portal, node)) / dot(bar.out, portal.inward);
 }
 // Força que a barra faz no nó.
 Point3 pushOf(const StructuralModel& m, const Bar& b, const End& e, int node) {
@@ -2188,7 +2191,7 @@ Point3 pushOf(const StructuralModel& m, const Bar& b, const End& e, int node) {
 
 // As barras soldadas de topo numa chapa, e a chapa aparafusada na mesa do pilar com uma fileira acima e outra abaixo delas.
 void designPortal(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
-    const auto node = portalNode(m, j.node);
+    const auto node = portalNode(m, j.node, j.bar);
     if (!node.error.empty()) return out.errors.push_back(node.error), void();
     const Bar& column = node.post.bar;
     const auto& c = column.p;
@@ -2219,7 +2222,7 @@ void designPortal(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     double pullMost = 0, pushMost = 0, slideMost = 0, turnMost = 0;
     for (std::size_t i = 0; i < first.size(); ++i) {
         const auto& where = first[i].name;
-        double v = 0, s = 0, turn = 0, top = 0, bottom = 0, pulling = 0, net = 0;
+        double v = 0, s = 0, turn = 0, spin = 0, top = 0, bottom = 0, pulling = 0, net = 0;
         std::vector<double> pulls(placed.size(), 0);
         for (std::size_t k = 0; k < placed.size(); ++k) {
             const auto& q = placed[k];
@@ -2229,7 +2232,8 @@ void designPortal(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
             const Point3 force = pushOf(m, *q.bar, e, j.node);
             const double h = dot(force, node.inward), up = force.z, aside = dot(force, node.side);
             v += up, s += aside, net += h;
-            turn += (std::hypot(e.vy, e.vz)) * reach / q.c;  // o cortante da barra, do eixo do pilar até a chapa
+            turn += (std::hypot(e.vy, e.vz)) * reach / q.c + std::abs(e.my);  // o cortante da barra, do eixo do pilar até a chapa, e o momento no plano da tesoura, se ela não é rotulada
+            spin += std::abs(e.mz);  // de lado
             turnMost = std::max(turnMost, std::abs(h * q.moved));
             // Quem empurra encosta direto na mesa; só quem puxa vai para os parafusos.
             if (h > 0) pulls[k] = h, pulling += h, top += h * (q.y - y1) / apart, bottom += h * (y2 - q.y) / apart;
@@ -2244,13 +2248,14 @@ void designPortal(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
             const double around = 2 * q.bar->p.bf + q.bar->p.d, t = std::min(q.bar->p.tf, j.plate), fu = std::min(q.bar->fu, plate.fu);
             // De frente, a chapa fina resiste t · fu / 1,55; ao longo, só a parcela do filete longitudinal. Em chapa acima de 2,5 mm conta também o metal da solda.
             // A normal da barra se espalha em toda a volta; inclinada, parte dela corre ao longo da solda. O cortante fica nas mesas, que estão de pé, e o de lado, na alma.
-            const double across = std::abs(e.n) / around, lengthwise = std::hypot(across * std::sqrt(std::max(0.0, 1 - q.c * q.c)) + std::abs(e.vz) / (2 * q.bar->p.bf), e.vy / q.bar->p.d);
+            const double wide = q.bar->p.d, tall = q.bar->p.bf, low1 = tall * tall / around, upright = 2 * (tall * tall * tall / 12 + tall * (tall / 2 - low1) * (tall / 2 - low1)) + wide * low1 * low1;
+            const double across = std::abs(e.n) / around + std::abs(e.mz) / (tall * wide + wide * wide / 6) + std::abs(e.my) * std::max(tall - low1, low1) / upright, lengthwise = std::hypot(across * std::sqrt(std::max(0.0, 1 - q.c * q.c)) + std::abs(e.vz) / (2 * q.bar->p.bf), e.vy / q.bar->p.d);
             sheet.check("Chapa das barras junto à solda", std::hypot(across / (t * fu / 1.55), lengthwise / (thinFillet(t, 25 * t, fu, 1, fw) / (25 * t))), 1, where, Check::Unit::Plain);
             if (t > 0.0025) sheet.check("Solda das barras na chapa (por mm)", std::hypot(across, lengthwise) / 1000, std::min(0.75 * 0.7 * j.weld * fw / 1.65, fillet(j.weld, fw)) / 1000, where);
         }
         top += turn / apart, bottom += turn / apart;
         pullMost = std::max(pullMost, pulling), slideMost = std::max(slideMost, std::hypot(v, s));
-        const double cut = std::hypot(v, s) / 4, row = std::max(top, bottom), each = row / 2;
+        const double cut = std::hypot(v, s) / 4, row = std::max(top, bottom) + spin / j.gauge, each = row / 2;
         sheet.check("Parafusos, corte", cut, f.shear, where);
         sheet.check("Chapa de topo, pressão dos parafusos", cut, bearing(j.plate, plate.fu, f.d, std::min(j.edge, j.offset) - dh / 2), where);
         sheet.check("Mesa do pilar, pressão dos parafusos", cut, bearing(c.tf, column.fu, f.d, 2 * f.d), where);
@@ -2508,7 +2513,8 @@ void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
     sheet.fact("Maior força da terça no pilar", kn(most));
     if (lift > 1) sheet.fact("Maior arrancamento", kn(lift));
     sheet.fact("Maior força ao longo da terça", kn(along)), sheet.fact("Da alma do pilar ao centro dos parafusos", mm(arm));
-    out.notes.push_back("A terça entra entre as mesas do pilar e acaba a " + mm(j.offset) + " da alma dele, na mesma altura das que passam sobre a tesoura.");
+    const bool stay = !m.elements().at(own.id).steel.sheeted && !purlinSeat(m, j.node, j.bar).error.empty();
+    out.notes.push_back((stay ? "A escora entra entre as mesas do pilar e acaba a " : "A terça entra entre as mesas do pilar e acaba a ") + mm(j.offset) + (stay ? " da alma dele. Os contraventos da parede passam encostados nas costas dela: prenda cada um com um parafuso no cruzamento." : " da alma dele, na mesma altura das que passam sobre a tesoura."));
     out.bolts = n * k;
     out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(n * k), n * k * boltMass(f.d, tw + t), 1});
     out.parts.push_back({Part::Kind::Plate, plateName(wide, high, t) + " (na alma do pilar)", plate.name, 1, plateMass(wide, high, t), 2});
@@ -2529,7 +2535,7 @@ void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
     front.labels.push_back({{x0 + j.offset + j.edge, (n - 1) * j.pitch / 2}, {x0 + far + 0.05, h / 2 + 0.06}, "1: " + std::to_string(n * k) + " paraf. " + f.text});
     front.labels.push_back({{x0 + wide - 0.01, -high / 2 + 0.01}, {x0 + far + 0.05, -h / 2 - 0.05}, "2: ch. " + millimetres(t)});
     front.labels.push_back({{x0, high / 2 - 0.01}, {-c.bf / 2 - 0.06, h / 2 + 0.05}, "3: filete " + millimetres(j.weld) + ", 2 lados"});
-    const double back = own.p.zed ? -tw / 2 : -shape.centre;
+    const double back = (own.p.zed ? -tw / 2 : -shape.centre) + stayAside(m, own.id);
     profileCut(top, c, 0, 0, false);
     top.lines.push_back(rectangle(Ink::Plate, x0, x0 + wide, back - t, back));
     top.lines.push_back({Ink::Profile, {{x0 + far, back}, {x0 + j.offset, back}, {x0 + j.offset, back + own.p.bf}, {x0 + far, back + own.p.bf}}, false});
@@ -2541,11 +2547,21 @@ void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
     const Frame at{m.point3d(j.node), own.out, own.axes.y, own.axes.z};
     at.box(out.blocks, x0, x0 + wide, rise - high / 2, rise + high / 2, back - t, back);
     for (const auto& b : bolts) at.bolt(out.blocks, x0 + j.offset + j.edge + b.x, rise + b.y - (n - 1) * j.pitch / 2, 0, f.d, 2, back - t - 0.65 * f.d, back + tw + 0.65 * f.d);
+    if (!stay) return;
+    // As mesmas contas, com o nome certo da peça.
+    const auto rename = [](std::string& text) {
+        for (const auto& [from, to] : {std::pair{"terça", "escora"}, std::pair{"Terça", "Escora"}, std::pair{"TERÇA", "ESCORA"}})
+            for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) text.replace(at, std::string(from).size(), to);
+    };
+    for (auto& check : out.checks) rename(check.name);
+    for (auto& fact : out.facts) rename(fact.name);
+    for (auto& view : out.views) rename(view.title);
+    for (auto& failure : out.failures) rename(failure);
 }
 }
 
 const char* kindName(JointKind kind) {
-    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça", "Nó de treliça soldado, em banzo U", "Apoio de tesoura, com chumbadores", "Suporte de longarina em pilar de concreto", "Tesoura em pilar de aço, com chapa de topo", "Apoio de tesoura sobre pilar de aço", "Terça na alma do pilar de aço"};
+    static constexpr const char* names[] = {"Viga pela alma, com cantoneiras", "Viga pela alma, com chapa soldada no apoio", "Chapa de topo, com momento", "Base de pilar", "Emenda com chapas", "Nó com chapa gusset", "Suporte de terça", "Nó de treliça soldado, em banzo U", "Apoio de tesoura, com chumbadores", "Suporte de longarina em pilar de concreto", "Tesoura em pilar de aço, com chapa de topo", "Apoio de tesoura sobre pilar de aço", "Terça ou escora na alma do pilar de aço"};
     return names[static_cast<int>(kind)];
 }
 
@@ -2591,6 +2607,17 @@ const std::vector<End>& Ends::at(int bar, int node) const {
     static const std::vector<End> none;
     const auto found = ends_.find({bar, node});
     return found == ends_.end() ? none : found->second;
+}
+
+Ends Ends::pick(int node, const std::vector<std::size_t>& which) const {
+    Ends out;
+    for (const auto& [where, all] : ends_) {
+        if (where.second != node) continue;
+        auto& own = out.ends_[where];
+        for (std::size_t i : which)
+            if (i < all.size()) own.push_back(all[i]);
+    }
+    return out;
 }
 
 double concreteLimit(double fck, double plate, double block) { return fck / kConcrete * std::clamp(block / plate, 1.0, 2.0); }
@@ -2711,8 +2738,30 @@ StructuralModel around(const StructuralModel& m, int node) {
 bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, bool keepBolt) {
     const auto m = around(whole, joint.node);
     Bar bar;
-    if (joint.kind != JointKind::Gusset && !model::wholeNode(joint.kind) && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin || joint.kind == JointKind::Girt || joint.kind == JointKind::Fin)) return false;
+    if (!model::maybeBar(joint.kind) && !model::wholeNode(joint.kind) && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin || joint.kind == JointKind::Girt || joint.kind == JointKind::Fin)) return false;
     Best best;
+    // As tentativas que não servem quase sempre falham na mesma combinação: as que já reprovaram alguma são vistas primeiro, sozinhas.
+    // Quem falha nelas falha em todas; quem passa é conferido com todas. O resultado é o mesmo, sem calcular tudo de quem já caiu.
+    std::vector<std::size_t> hard;
+    std::optional<Ends> few;
+    const auto trial = [&](const Joint& j) {
+        if (few)
+            if (auto d = designJoint(m, j, *few, true); !d.ok() && (best.joint || d.ratio >= best.worst * 0.995 || d.failures.size() > static_cast<std::size_t>(std::count_if(d.checks.begin(), d.checks.end(), [](const Check& c) { return !c.ok(); })))) return d;
+        auto d = designJoint(m, j, ends, true);
+        const std::size_t before = hard.size();
+        for (const auto& check : d.checks) {
+            if (check.ok() || hard.size() >= 12) continue;
+            for (int id : m.elementsOf(joint.node)) {
+                const auto& list = ends.at(id, joint.node);
+                const auto found = std::find_if(list.begin(), list.end(), [&](const End& e) { return e.name == check.where; });
+                if (found == list.end()) continue;
+                if (const auto at = static_cast<std::size_t>(found - list.begin()); !std::count(hard.begin(), hard.end(), at)) hard.push_back(at);
+                break;
+            }
+        }
+        if (hard.size() > before) few = ends.pick(joint.node, hard);
+        return d;
+    };
     const auto fit = [&](Joint& j, double d) { j.pitch = upTo(3 * d, 0.005), j.edge = upTo(std::max(minimumEdge(d), 1.5 * d), 0.005); };
     if (joint.kind == JointKind::Cleats || joint.kind == JointKind::Tab) {
         const bool cleats = joint.kind == JointKind::Cleats;
@@ -2727,7 +2776,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                     if ((rows - 1) * j.pitch + 2 * j.edge > bar.p.d) break;
                     const auto attempt = [&] {
                         if (!cleats) j.weld = nextLeg(std::max(minimumLeg(std::min(j.plate, support.thickness)), 0.625 * j.plate));
-                        return best.take(j, designJoint(m, j, ends, true));
+                        return best.take(j, trial(j));
                     };
                     bool found = false;
                     if (cleats) {
@@ -2815,19 +2864,20 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                         for (double leg : kLegs) {
                             if (leg < minimumLeg(std::min(bar.p.tf, 0.019)) - 1e-9) continue;
                             j.weld = leg, j.webWeld = nextLeg(minimumLeg(std::min(bar.p.tw, 0.019)));
-                            const auto d1 = designJoint(m, j, ends, true);
-                            if (std::none_of(d1.checks.begin(), d1.checks.end(), [](const Check& c) { return c.name.starts_with("Solda") && !c.ok(); })) break;
+                            const auto weak = [](const JointDesign& d) { return std::any_of(d.checks.begin(), d.checks.end(), [](const Check& c) { return c.name.starts_with("Solda") && !c.ok(); }); };
+                            if (few && weak(designJoint(m, j, *few, true))) continue;
+                            if (!weak(designJoint(m, j, ends, true))) break;
                         }
                         (void)arm;
                         found = firstPlate(0.0125, 0.075, [&](double t) { j.plate = t; }, [&] {
-                            const auto d1 = designJoint(m, j, ends, true);
+                            const auto d1 = trial(j);
                             if (best.take(j, d1)) return true;
                             // O atrito não basta: barra de cisalhamento.
                             if (!(joint.lug > 0) && !joint.anchorShear)
                                 for (double lug : {0.05, 0.075, 0.10, 0.15, 0.20}) {
                                     Joint k = j;
                                     k.lug = lug;
-                                    if (best.take(k, designJoint(m, k, ends, true))) return true;
+                                    if (best.take(k, trial(k))) return true;
                                 }
                             return false;
                         });
@@ -2850,7 +2900,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                     for (double thin : {0.0048, 0.0063, 0.008, 0.0095, 0.0125}) {
                         if (found) break;
                         j.webPlate = thin;
-                        found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, designJoint(m, j, ends, true)); });
+                        found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, trial(j)); });
                     }
                 }
         }
@@ -2864,7 +2914,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
             for (double gap : {0.010, 0.020, 0.030, 0.040, 0.060, 0.080, 0.100}) {
                 if (found) break;
                 j.width = side, j.offset = gap;
-                found = best.take(j, designJoint(m, j, ends, true));
+                found = best.take(j, trial(j));
             }
     } else if (joint.kind == JointKind::Seat) {
         const auto node = trussNode(m, joint.node);
@@ -2895,10 +2945,10 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                                 j.height = longer;
                                 // Com a chapa mais grossa se vê se o resto serve; só então vale procurar a mais fina.
                                 j.plate = plateSizes().back(), j.anchorShear = joint.anchorShear;
-                                auto thick = designJoint(m, j, ends, true);
-                                if (!thick.ok() && !joint.anchorShear) j.anchorShear = true, thick = designJoint(m, j, ends, true);
+                                auto thick = trial(j);
+                                if (!thick.ok() && !joint.anchorShear) j.anchorShear = true, thick = trial(j);
                                 if (!best.take(j, thick)) continue;
-                                found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, designJoint(m, j, ends, true)); });
+                                found = firstPlate(0.0063, 0.0375, [&](double t) { j.plate = t; }, [&] { return best.take(j, trial(j)); });
                             }
                         }
                     }
@@ -2955,7 +3005,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                                 for (double leg : kLegs) {
                                     if (leg < minimumLeg(j.plate) - 1e-9 || leg > maximumLeg(j.plate) + 1e-9) continue;
                                     j.weld = leg;
-                                    if (best.take(j, designJoint(m, j, ends, true))) return true;
+                                    if (best.take(j, trial(j))) return true;
                                 }
                                 return false;
                             });
@@ -2963,7 +3013,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                         }
         }
     } else if (joint.kind == JointKind::Portal) {
-        const auto node = portalNode(m, joint.node);
+        const auto node = portalNode(m, joint.node, joint.bar);
         if (!node.error.empty()) return false;
         const Bar& column = node.post.bar;
         double thin = 1;
@@ -2981,7 +3031,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                 found = firstPlate(0.0063, 0.0315, [&](double t) { j.plate = t; }, [&] {
                     for (double leg : {std::max(std::ceil(std::min(thin, 0.003) * 2000 - 1e-6) / 2000, 0.0015), 0.003, 0.004, 0.005, 0.006}) {
                         j.weld = leg;
-                        if (best.take(j, designJoint(m, j, ends, true))) return true;
+                        if (best.take(j, trial(j))) return true;
                     }
                     return false;
                 });
@@ -2999,7 +3049,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
             j.weld = std::max(std::floor(node.chord.p.tw * 2000 + 1e-6) / 2000, 0.003);
             for (double length : {0.0, 0.150, 0.200, 0.250}) {
                 j.height = length;
-                if (firstPlate(0.0063, 0.025, [&](double t) { j.plate = t, j.webWeld = nextLeg(minimumLeg(std::min(post->bar.p.tw, t))); }, [&] { return best.take(j, designJoint(m, j, ends, true)); })) break;
+                if (firstPlate(0.0063, 0.025, [&](double t) { j.plate = t, j.webWeld = nextLeg(minimumLeg(std::min(post->bar.p.tw, t))); }, [&] { return best.take(j, trial(j)); })) break;
             }
         }
     } else if (joint.kind == JointKind::Purlin || joint.kind == JointKind::Fin) {
@@ -3021,7 +3071,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                             for (double leg : kLegs) {
                                 if (leg < minimumLeg(j.plate) - 1e-9 || leg > maximumLeg(j.plate) + 1e-9) continue;
                                 j.weld = leg;
-                                if (best.take(j, designJoint(m, j, ends, true))) return true;
+                                if (best.take(j, trial(j))) return true;
                             }
                             return false;
                         });
@@ -3037,7 +3087,7 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                 for (double leg : kLegs) {
                     if (leg < minimumLeg(j.plate) - 1e-9) continue;
                     j.weld = leg;
-                    if (best.take(j, designJoint(m, j, ends, true))) return true;
+                    if (best.take(j, trial(j))) return true;
                 }
                 return false;
             });
@@ -3096,7 +3146,7 @@ void onPedestal(const StructuralModel& m, int pedestal, const Bar& bar, Joint& j
 std::vector<Joint> proposeJoints(const StructuralModel& m) {
     std::vector<Joint> out;
     std::set<std::pair<int, int>> taken;  // (nó, barra)
-    std::set<int> gussets, pairs, trusses, seats, portals;
+    std::set<int> gussets, pairs, trusses, seats;
     for (const auto& [id, j] : m.joints()) {
         taken.insert({j.node, j.bar});
         if (j.kind == JointKind::Gusset && !j.bar) gussets.insert(j.node);
@@ -3114,8 +3164,7 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
         if ((j.kind == JointKind::Purlin || j.kind == JointKind::Girt) && m.elements().count(j.bar))
             for (const auto& b : seatOf(m, j).ends) taken.insert({j.node, b.id});
         if (j.kind == JointKind::Portal) {
-            portals.insert(j.node);
-            for (const auto& b : portalNode(m, j.node).bars) taken.insert({j.node, b.id});
+            for (const auto& b : portalNode(m, j.node, j.bar).bars) taken.insert({j.node, b.id});
         }
         if (j.kind == JointKind::Cap) seats.insert(j.node);
     }
@@ -3133,10 +3182,11 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
             Bar bar;
             if (taken.count({node, id})) continue;
             // Tesoura de frente à mesa de um pilar de aço: uma chapa de topo para todas as barras.
-            if (portals.insert(node).second && steelPost(m, node))
-                if (const auto portal = portalNode(m, node); portal.error.empty()) {
+            if (foldedBar(m, id) && steelPost(m, node))
+                if (const auto portal = portalNode(m, node, id); portal.error.empty()) {
                     Joint j;
                     j.kind = JointKind::Portal, j.node = node, j.size = 1, j.plate = 0.0125, j.gauge = 0.080, j.offset = 0.030, j.edge = 0.025, j.weld = 0.002, j.minimum = false;
+                    if (!portalNode(m, node).error.empty()) j.bar = portal.bars[portal.chord].id;  // há outra do outro lado
                     for (const auto& b : portal.bars) taken.insert({node, b.id});
                     trusses.insert(node), out.push_back(j);
                     if (taken.count({node, id})) continue;
@@ -3167,7 +3217,7 @@ std::vector<Joint> proposeJoints(const StructuralModel& m) {
                         continue;
                     }
                 }
-                if (e.steel.sheeted && steelPost(m, node) && finSeat(m, node, id).error.empty()) {
+                if (steelPost(m, node) && finSeat(m, node, id).error.empty()) {
                     Joint j;
                     j.kind = JointKind::Fin, j.node = node, j.bar = id, j.grade = 1, j.size = 0, j.rows = 2, j.columns = 1, j.offset = 0.010, j.plate = 0.0063, j.pitch = 0.060, j.edge = 0.025, j.weld = 0.004, j.minimum = false;
                     out.push_back(j);
@@ -3321,15 +3371,17 @@ double flangeFor(const StructuralModel& m, const std::vector<int>& bars) {
         const auto& e = m.elements().at(id);
         for (int node : {e.start, e.end})
             if (steelPost(m, node))
-                if (const auto portal = portalNode(m, node); portal.error.empty()) out = std::max(out, portal.bars[portal.chord].p.d);
+                for (int other : steelAt(m, node))
+                    if (foldedBar(m, other))
+                        if (const auto portal = portalNode(m, node, other); portal.error.empty()) out = std::max(out, portal.bars[portal.chord].p.d);
     }
     return out;
 }
 
-double purlinLift(const StructuralModel& m, int bar) {
-    if (!m.elements().count(bar)) return 0;
-    // A linha toda: os trechos da mesma terça sobem juntos, mesmo os que não tocam em nenhum suporte.
-    std::set<int> line{bar}, nodes;
+namespace {
+// A linha toda: os trechos da mesma terça andam juntos, mesmo os que não tocam em nenhum suporte.
+std::set<int> wholeLine(const StructuralModel& m, int bar, std::set<int>& nodes) {
+    std::set<int> line{bar};
     std::vector<int> open{bar};
     const int section = m.elements().at(bar).section;
     while (!open.empty()) {
@@ -3342,11 +3394,38 @@ double purlinLift(const StructuralModel& m, int bar) {
                 for (int next : m.elementsOf(node))
                     if (m.elements().at(next).section == section && std::abs(dot(solver::localAxes(m, next).x, axis)) > 0.999 && line.insert(next).second) open.push_back(next);
     }
+    return line;
+}
+}
+
+double stayAside(const StructuralModel& m, int bar) {
+    if (!foldedBar(m, bar) || m.elements().at(bar).steel.sheeted || !m.level(bar)) return 0;
+    Bar own;
+    if (!barOf(m, bar, m.elements().at(bar).start, own, true) || own.p.zed) return 0;
+    std::set<int> nodes;
+    const auto line = wholeLine(m, bar, nodes);
+    double room = -1;
+    for (const auto& [id, j] : m.joints())
+        if (j.kind == JointKind::Fin && line.count(j.bar) && !purlinSeat(m, j.node, j.bar).error.empty())
+            if (const auto post = steelPost(m, j.node)) {
+                const double here = post->bar.p.d / 2 - post->bar.p.tf - 0.005;
+                room = room < 0 ? here : std::min(room, here);
+            }
+    if (room < 0) return 0;
+    const double centre = sections::propertiesOf(metal::cold::foldedOf(own.p)).centre;
+    return std::max(0.0, std::min(centre + 0.022, room - (own.p.bf - centre)));
+}
+
+double purlinLift(const StructuralModel& m, int bar) {
+    if (!m.elements().count(bar)) return 0;
+    std::set<int> nodes;
+    const auto line = wholeLine(m, bar, nodes);
     double out = 0;
     for (const auto& [id, j] : m.joints()) {
         if (j.kind == JointKind::Fin && line.count(j.bar)) {
             // Na alma do pilar: na altura das que passam sobre o banzo que chega ali.
             if (const auto over = purlinSeat(m, j.node, j.bar); over.error.empty()) out = std::max(out, over.top + kPurlinGap + over.ends.front().p.d);
+            else if (Bar own; barOf(m, j.bar, j.node, own, true)) out = std::max(out, own.p.d / 2);  // escora: no eixo do nó
             continue;
         }
         if ((j.kind != JointKind::Purlin && j.kind != JointKind::Girt) || !nodes.count(j.node)) continue;
@@ -3357,17 +3436,18 @@ double purlinLift(const StructuralModel& m, int bar) {
     return out;
 }
 double seatDrop(const StructuralModel& m, int node) {
+    double rise = 0;
     for (const auto& [id, j] : m.joints())
         if (j.kind == JointKind::Base && j.node == node && columnUnder(m, node)) return j.plate + kGrout;  // pedestal
         else if (j.kind == JointKind::Cap && j.node == node) {
             if (const auto truss = trussNode(m, node); truss.error.empty()) return chordCentre(truss.chord.p) + 2 * j.plate;
         } else if (j.kind == JointKind::Portal && j.node == node) {
             // O pilar que acaba na tesoura sobe até o alto da chapa de topo.
-            const auto portal = portalNode(m, node);
-            if (portal.error.empty() && !portal.post.above) return -(onPlate(portal, portal.post.bar.p.d / 2 + j.plate).back().high + j.offset + j.edge);
+            const auto portal = portalNode(m, node, j.bar);
+            if (portal.error.empty() && !portal.post.above) rise = std::max(rise, onPlate(portal, portal.post.bar.p.d / 2 + j.plate).back().high + j.offset + j.edge);
         } else if (j.kind == JointKind::Seat && j.node == node)
             if (const auto truss = trussNode(m, node); truss.error.empty()) return chordCentre(truss.chord.p) + j.plate + kGrout;
-    return 0;
+    return -rise;
 }
 int hungBy(const StructuralModel& m, int bar) {
     const auto found = m.elements().find(bar);
@@ -3390,9 +3470,9 @@ Point3 landing(const StructuralModel& m, int bar, int node) {
     }
     // De frente à mesa do pilar de aço: cortada rente à chapa de topo.
     if (foldedBar(m, bar))
-        if (const auto portal = steelPost(m, node) ? portalNode(m, node) : PortalNode{}; !portal.bars.empty() && portal.error.empty())
-            for (const auto& q : onPlate(portal, portal.post.bar.p.d / 2 + plateAt(m, node)))
-                if (q.bar->id == bar) return plus(times(q.bar->out, (portal.post.bar.p.d / 2 + plateAt(m, node)) / q.c), {0, 0, q.moved});
+        if (const auto portal = steelPost(m, node) ? portalNode(m, node, bar) : PortalNode{}; !portal.bars.empty() && portal.error.empty())
+            for (const auto& q : onPlate(portal, portal.post.bar.p.d / 2 + plateAt(m, portal, node)))
+                if (q.bar->id == bar) return plus(times(q.bar->out, (portal.post.bar.p.d / 2 + plateAt(m, portal, node)) / q.c), {0, 0, q.moved});
     if (m.elements().at(bar).steel.tie) {
         std::vector<Bar> all;
         Bar own;
@@ -3457,7 +3537,7 @@ double plateCut(const StructuralModel& m, int node, int bar, Point3* normal) {
     Bar own;
     if (!foldedBar(m, bar) || !barOf(m, bar, node, own, true)) return 0;
     const double reach = portalReach(m, node, own);
-    if (reach > 0 && normal) *normal = times(portalNode(m, node).inward, -1);
+    if (reach > 0 && normal) *normal = times(portalNode(m, node, bar).inward, -1);
     return reach;
 }
 double purlinCut(const StructuralModel& m, int node, int bar) {

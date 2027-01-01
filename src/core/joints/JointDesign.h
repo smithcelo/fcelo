@@ -103,8 +103,11 @@ public:
     Ends(const model::StructuralModel& m, const std::vector<concrete::LoadCase<R>>& cases);
     // Uma por combinação, sempre na mesma ordem.
     const std::vector<End>& at(int bar, int node) const;
+    // Só estas combinações, nas barras de um nó.
+    Ends pick(int node, const std::vector<std::size_t>& which) const;
 
 private:
+    Ends() = default;
     std::map<std::pair<int, int>, std::vector<End>> ends_;
 };
 
@@ -124,6 +127,8 @@ std::vector<model::Section> trussSections(const model::StructuralModel& m, const
 double flangeFor(const model::StructuralModel& m, const std::vector<int>& bars);
 // Quanto a terça sobe no desenho 3D, da mesa de cima no nó até sentar no suporte; 0 se não tem suporte.
 double purlinLift(const model::StructuralModel& m, int bar);
+// Quanto a escora entre pilares anda para o lado da abertura dela (z local), para os contraventos passarem pelas costas da alma.
+double stayAside(const model::StructuralModel& m, int bar);
 // Quanto a ponta de uma barra anda no desenho para alcançar a terça levantada em que ela é presa (mão-francesa).
 // Quanto o topo do pilar de concreto fica abaixo do nó, por causa da chapa do apoio de tesoura; 0 se não há.
 double seatDrop(const model::StructuralModel& m, int node);

@@ -362,7 +362,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
     for (const auto& [node, list] : at)
         for (std::size_t i = 1; i < list.size(); ++i)
             for (std::size_t j = 0; j < i; ++j)
-                if (std::abs(dot(w.axes.at(list[i]).y, w.axes.at(list[j]).y)) > 1 - 1e-6) root[top(list[i])] = top(list[j]);
+                if (std::abs(dot(w.axes.at(list[i]).y, w.axes.at(list[j]).y)) > 1 - 1e-6 && !(dot(w.out(list[i], node), w.out(list[j], node)) < 0 && joints::plateCut(m, node, list[i]) > 0 && joints::plateCut(m, node, list[j]) > 0)) root[top(list[i])] = top(list[j]);
     std::map<int, std::vector<int>> groups;
     for (int id : trussed) groups[top(id)].push_back(id);
     std::set<int> used;
@@ -413,7 +413,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         std::string prefix;
         std::vector<int> bars;
     };
-    std::vector<Kind> kinds{{"TE", {}}, {"MF", {}}, {"CV", {}}, {"BR", {}}, {"LO", {}}, {"CR", {}}};
+    std::vector<Kind> kinds{{"TE", {}}, {"MF", {}}, {"CV", {}}, {"BR", {}}, {"LO", {}}, {"CR", {}}, {"ES", {}}};
     int skipped = 0;
     for (const auto& [id, p] : w.profiles) {
         if (used.count(id)) continue;
@@ -432,6 +432,11 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
         const bool knee = p.family == Family::Angle && !e.steel.tie && ((touches(e.start, truss) && touches(e.end, purlin) && !touches(e.end, truss)) || (touches(e.end, truss) && touches(e.start, purlin) && !touches(e.start, truss)));
         if (joints::isGirt(m, id) || joints::hungBy(m, id)) {
             kinds[joints::isGirt(m, id) ? 4 : 5].bars.push_back(id);
+            continue;
+        }
+        // Escora: perfil de terça que acaba na alma de um pilar, sem telha.
+        if (sections::isFolded(w.section(id).shape) && !e.steel.sheeted && m.level(id) && !joints::isPurlin(m, id) && (joints::purlinCut(m, e.start, id) > 0 || joints::purlinCut(m, e.end, id) > 0)) {
+            kinds[6].bars.push_back(id);
             continue;
         }
         kinds[joints::isPurlin(m, id) || (e.steel.sheeted && sections::isFolded(w.section(id).shape)) ? 0 : knee ? 1 : e.steel.tie ? 2 : 3].bars.push_back(id);
@@ -454,7 +459,7 @@ Shop shopOf(const StructuralModel& m, double stock, const std::set<int>& failing
             Point3 a = m.point3d(c.nodes.front()), b = m.point3d(c.nodes.back());
             if (k == 1) a = sum(a, joints::landing(m, first, c.nodes.front())), b = sum(b, joints::landing(m, last, c.nodes.back()));
             double length = norm(minus(b, a));
-            if (k == 0 || k == 4) length -= joints::purlinCut(m, c.nodes.front(), first) + joints::purlinCut(m, c.nodes.back(), last);
+            if (k == 0 || k == 4 || k == 6) length -= joints::purlinCut(m, c.nodes.front(), first) + joints::purlinCut(m, c.nodes.back(), last);
             else if (k == 3 && m.vertical(first)) length -= joints::seatDrop(m, m.point3d(c.nodes.front()).z > m.point3d(c.nodes.back()).z ? c.nodes.front() : c.nodes.back()), between = true;
             else between = true;
             ShopPiece p;

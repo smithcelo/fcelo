@@ -1,4 +1,4 @@
-SIGMA 0.62.0
+SIGMA 0.63.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -521,8 +521,8 @@ ARQUIVOS
   armação mudaram, e por quê (também em Analisar > O que mudou na armação). Nada do desenho muda.
   Projetos com lajes ou pilares detalhados são gravados no formato 6.0: versões
   anteriores à 0.21.0 não os abrem.
-  A pasta "exemplos" tem vigas prontas para abrir e calcular, e "predio_3d.viga"
-  para experimentar a vista 3D.
+  EXEMPLOS (Arquivo > Abrir exemplo): a escola, os dois museus, prédios, galpões e as vigas de referência que vêm na pasta
+  "exemplos", ao lado do programa. O exemplo abre como cópia sem nome: você mexe à vontade, e salvar pede outro lugar.
 
 IMPORTAR DO ROBOT (Arquivo > Importar do Robot)
   Abre um projeto do Robot (.rtd, ou a cópia .rtb) como projeto novo do SIGMA. O arquivo do Robot não é alterado,
@@ -1148,6 +1148,7 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     altura da tesoura, se a parede não tiver longarinas: aí, com 10% de inclinação, ela serve até uns 14 m de vão. Com o fechamento em
     longarinas ele fica livre desse vento.
   - BEIRAL ALÉM DOS PILARES: o banzo de cima segue até a ponta, com uma escora que desce ao pé da tesoura, e uma terça na ponta.
+    Com pilares de aço, o beiral é uma peça à parte, parafusada na mesa de fora do pilar: cada lado do pilar tem a sua chapa de topo.
   - BEIRAL ALÉM DOS OITÕES: as terças seguem em balanço além da última tesoura, até 1,5 m e até 30% da distância entre tesouras.
   - PILARES DE OITÃO: com pilares de concreto, quantos ficam sob a tesoura de cada ponta. Usam a mesma seção, girada para o vento do
     oitão, e cada um leva a faixa de parede ao lado dele. A última tesoura apoia neles, e a conta inclui isso. O programa sugere o
@@ -1168,6 +1169,11 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   - PÉ DOS PILARES DE AÇO: rotulado dá sapatas menores e pilares mais pesados, porque o vento desloca mais o topo; engastado, o
     contrário. O programa engrossa o pilar até o topo andar no máximo a altura dividida por 300, e aumenta a sapata que escorregaria.
     Vigas baldrame ligando os dois lados do vão costumam sair mais baratas do que sapatas maiores.
+  - ESCORA NO MEIO DOS PILARES DE AÇO (desligada): um perfil deitado de pilar a pilar, a meia altura, nas paredes dos lados, preso na alma
+    dos pilares e no cruzamento dos contraventos. Corta pela metade o comprimento em que o pilar flamba para o lado fraco. Não segura o
+    tombamento, que continua com a altura toda, nem diminui o que o topo anda com o vento. Por isso só compensa em pilar alto e carregado;
+    em galpão baixo, soma peso. Monte com e sem e compare o peso. A escora leva também 1% da compressão de cada pilar que ela segura.
+    O parafuso que prende os contraventos nela, no cruzamento, não é calculado: use um por cantoneira, do tamanho dos das pontas.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), pilares de concreto
     engastados embaixo, que já saem armados se o projeto estava vazio, ou pilares de aço.
@@ -1180,8 +1186,9 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
   - O exemplo exemplos/galpao_fechado_com_portao.viga saiu dali: 12 × 15 m, com longarinas, portão de 4 m e sapatas.
-  - O exemplo exemplos/galpao_todo_em_aco.viga também: 10 × 15 m, com pilares de aço de pé rotulado.
-  - Não entram: lanternim, arco, platibanda, beiral além dos pilares de aço e tesoura que acaba em ponta no apoio. As telhas, os
+  - O exemplo exemplos/galpao_todo_em_aco.viga também: 10 × 15 m, com pilares de aço de pé rotulado. O exemplos/galpao_escoras_e_beiral.viga
+    tem as escoras e o beiral.
+  - Não entram: lanternim, arco, platibanda e tesoura que acaba em ponta no apoio. As telhas, os
     parafusos delas e a folha do portão são do fabricante.
 
 FABRICAÇÃO DAS TESOURAS E LISTA DE CORTES (nas Pranchas, na aba Corte do aço e na planilha de materiais)

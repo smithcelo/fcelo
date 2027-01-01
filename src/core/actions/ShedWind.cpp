@@ -2,6 +2,8 @@
 
 #include "core/joints/JointDesign.h"
 #include "core/materials/Material.h"
+#include "core/sections/Folded.h"
+#include "core/solver/Spatial.h"
 
 #include <algorithm>
 #include <cmath>
@@ -415,6 +417,8 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
         }
         if (level && !g.plane) {
             if (p.z < bottom + kNear) continue;
+            // Escora entre pilares: a alma em pé não enfrenta o vento, e a telha não se prende nela.
+            if (const auto s = m.sections().find(e.section); s != m.sections().end() && sections::isFolded(s->second.shape) && !e.steel.sheeted && std::abs(solver::localAxes(m, id).y.z) > 0.9) continue;
             for (int w = 0; w < 2; ++w)
                 if (const double at = w ? g.c1 : g.c0; std::abs(pc - at) < kNear && std::abs(qc - at) < kNear)
                     walls[w].girts.push_back({id, std::min(pu, qu), std::max(pu, qu), p.z, pu < qu, size});

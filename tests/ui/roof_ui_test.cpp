@@ -218,7 +218,17 @@ TEST(RoofUi, WholeShedInSteel) {
     under->setCurrentIndex(2);
     EXPECT_TRUE(feet->isVisible());
     EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofColumnB")->isVisible()) << "a seção do pilar de aço quem escolhe é o programa";
-    EXPECT_FALSE(s.dialog->findChild<QLineEdit*>("roofEave")->isVisible());
+    EXPECT_TRUE(s.dialog->findChild<QLineEdit*>("roofEave")->isVisible());
+    auto* stays = s.dialog->findChild<QCheckBox*>("roofStays");
+    EXPECT_TRUE(stays->isVisible());
+    EXPECT_FALSE(stays->isChecked()) << "só compensa em pilar alto";
+    stays->setChecked(true);
+    EXPECT_TRUE(s.dialog->read()->plan.stays);
+    under->setCurrentIndex(1);
+    EXPECT_FALSE(stays->isVisible());
+    EXPECT_FALSE(s.dialog->read()->plan.stays) << "só nos pilares de aço";
+    under->setCurrentIndex(2);
+    stays->setChecked(false);
     for (const char* name : {"roofGables", "roofGate", "roofCladding", "roofFootings"}) EXPECT_TRUE(s.dialog->findChild<QWidget*>(name)->isVisible()) << name;
     s.type("roofSpan", "8");
     s.type("roofBay", "4,5");
@@ -378,4 +388,27 @@ TEST(RoofUi, BuildsEverythingInOneUndoStep) {
     s.w.findChild<QAction*>("actionUndo")->trigger();
     EXPECT_TRUE(doc.model().elements().empty()) << "um Ctrl+Z só";
     EXPECT_TRUE(doc.model().joints().empty());
+}
+
+TEST(RoofUi, ShippedShedWithStaysAndEavesPasses) {
+    Document doc;
+    doc.confirm = [](const QString&) { return true; };
+    ASSERT_TRUE(doc.open(QString(VIGA_TESTS_DIR "/integration/exemplo_galpao_beiral.viga")));
+    ASSERT_TRUE(doc.analyze());
+    for (const auto& d : doc.steelDesigns()) EXPECT_TRUE(d.ok()) << d.name << " " << (d.failures.empty() ? d.skipped : d.failures.front());
+    for (const auto& d : doc.jointDesigns()) EXPECT_TRUE(d.ok()) << d.name;
+    for (const auto& [id, d] : doc.footingDesigns()) EXPECT_TRUE(d.failures.empty()) << d.failures.front();
+    EXPECT_TRUE(pendingItems(doc).empty()) << pendingItems(doc).front().problem.toStdString();
+    // Chapa dos dois lados do pilar: sem uma delas, a lista avisa.
+    QSet<int> one;
+    for (const auto& [id, j] : doc.model().joints())
+        if (j.kind == model::JointKind::Portal && j.bar && one.isEmpty()) one.insert(id);
+    ASSERT_FALSE(one.isEmpty());
+    ASSERT_TRUE(doc.removeJoints(one));
+    ASSERT_TRUE(doc.analyze());
+    bool told = false;
+    for (const auto& item : pendingItems(doc)) told = told || item.problem.contains("Nó de tesoura sem a ligação");
+    EXPECT_TRUE(told);
+    EXPECT_EQ(doc.createJoints({}), 1);
+    EXPECT_TRUE(pendingItems(doc).empty());
 }

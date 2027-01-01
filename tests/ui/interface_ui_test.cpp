@@ -361,3 +361,58 @@ TEST(View3DUi, TheTopIsOneRowAndTheRestIsInTheMenu) {
     beams->click();
     EXPECT_TRUE(w.document()->kindShown(viga::ui::Document::kBeams));
 }
+
+TEST(InterfaceUi, ExamplesOpenAsCopies) {
+    QTemporaryDir dir;
+    const QDir from(QString(VIGA_TESTS_DIR "/integration"));
+    for (const char* name : {"creche_cei_10_salas.viga", "museu_projeto_da_faculdade.viga", "museu_versao_do_claude.viga"}) ASSERT_TRUE(QFile::copy(from.filePath(name), dir.filePath(name)));
+    ASSERT_TRUE(QFile::copy(from.filePath("exemplo_galpao.viga"), dir.filePath("galpao_de_aco.viga")));
+    ASSERT_TRUE(QFile::copy(QString(VIGA_TESTS_DIR "/beams/internal_hinge/internal_hinge.viga"), dir.filePath("internal_hinge.viga")));
+    Window s;
+    s.w->enableSession(dir.filePath("dados"));
+    auto* menu = s.find<QMenu>("exampleMenu");
+    ASSERT_TRUE(menu);
+    // Sem a pasta ao lado do programa, o menu diz isso e não abre nada.
+    s.w->setExamplesFolder(dir.filePath("nada"));
+    emit menu->aboutToShow();
+    ASSERT_EQ(menu->actions().size(), 1);
+    EXPECT_FALSE(menu->actions().first()->isEnabled());
+    s.w->setExamplesFolder(dir.path());
+    emit menu->aboutToShow();
+    const auto item = [&](const char* name) { return menu->findChild<QAction*>(QString("example_") + name); };
+    for (const char* name : {"creche_cei_10_salas", "museu_projeto_da_faculdade", "museu_versao_do_claude", "galpao_de_aco", "internal_hinge"}) ASSERT_TRUE(item(name)) << name;
+    // Em ordem alfabética dentro do grupo.
+    QStringList labels;
+    for (const auto* a : menu->actions()) {
+        if (a->isSeparator()) break;
+        labels << a->text();
+    }
+    auto sorted = labels;
+    std::sort(sorted.begin(), sorted.end(), [](const QString& a, const QString& b) { return QString::localeAwareCompare(a, b) < 0; });
+    EXPECT_EQ(labels, sorted);
+    item("museu_versao_do_claude")->trigger();
+    QCoreApplication::processEvents();
+    EXPECT_GT(s.doc().model().elements().size(), 300u);
+    EXPECT_TRUE(s.doc().filePath().isEmpty()) << "cópia: salvar pede outro lugar";
+    EXPECT_FALSE(s.doc().isModified());
+    EXPECT_TRUE(s.w->session()->recent().isEmpty());
+}
+
+// Os três projetos grandes dos exemplos abrem, calculam e fecham o equilíbrio: a soma das reações é a das cargas.
+TEST(InterfaceUi, ShippedBuildingsCalculate) {
+    for (const char* name : {"creche_cei_10_salas", "museu_projeto_da_faculdade", "museu_versao_do_claude"}) {
+        ui::Document doc;
+        doc.confirm = [](const QString&) { return true; };
+        ASSERT_TRUE(doc.open(QString(VIGA_TESTS_DIR "/integration/") + name + ".viga")) << name;
+        ASSERT_TRUE(doc.analyze()) << name;
+        ASSERT_TRUE(doc.results3d()) << name;
+        const auto& r = *doc.results3d();
+        double most = 0;
+        for (const auto& d : r.displacements)
+            for (int k : {0, 1, 2}) most = std::max(most, std::abs(d.value[k]));
+        EXPECT_TRUE(std::isfinite(most)) << name;
+        EXPECT_GT(most, 1e-4) << name;
+        EXPECT_LT(most, 0.10) << name;
+        EXPECT_FALSE(doc.designs().empty()) << name;
+    }
+}

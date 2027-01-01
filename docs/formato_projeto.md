@@ -321,3 +321,9 @@ Só passa a 29.0 o projeto com uma destas ligações em `connections[].kind`:
 - `fin`: terça que acaba na alma do pilar; `bar` = a terça. Usa os campos do suporte de terça; `offset` é a folga da ponta à alma.
 
 Longarina em pilar de aço usa `purlin`, e base sobre pedestal usa `base`, com `blockX` e `blockY` iguais aos lados do pedestal.
+
+## Tesoura dos dois lados do pilar de aço (30.0)
+
+Só passa a 30.0 o projeto com um `portal` de `bar` diferente de 0.
+
+- `portal`: com tesoura ou beiral dos dois lados do pilar, há uma ligação para cada lado, e `bar` é uma das barras dele. Com um lado só, `bar` = 0, como na 29.0.

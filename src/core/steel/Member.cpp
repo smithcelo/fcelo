@@ -104,6 +104,7 @@ struct Line {
     bool freeStart = false, freeEnd = false;
     bool slab = false;
     bool beside = false;        // no quadro de um X só à tração
+    bool holds = false;         // escora que segura pilares
     bool girts = false;         // pilar com longarinas, que não contam como travamento
     SlabOver over;              // só se a viga é mista
     std::vector<Stage> stages;  // idem, ao longo da linha
@@ -536,6 +537,7 @@ MemberDesign verify(const StructuralModel& m, const Line& line, const model::Sec
     }
     if (rules.sheeted && !folded) out.notes.push_back("Telha aparafusada: só trava a mesa de cima. No vento para cima, vale o tombamento entre os pontos travados.");
     if (line.beside) out.notes.push_back("Faz parte do quadro de um contravento em X que só puxa: leva a compressão que a diagonal frouxa deixa de levar.");
+    if (line.holds) out.notes.push_back("Escora: soma à força calculada 1% da compressão de cada pilar que ela segura, daqui até o contravento mais próximo.");
     if (line.girts) out.notes.push_back("As longarinas não contam como travamento deste pilar: ficam na mesa de fora e sozinhas não impedem os pilares de ir juntos. Se elas forem ligadas a um contravento e a mesa de dentro tiver mão-francesa, informe os comprimentos sem travamento da barra.");
     if (rules.tie) out.notes.push_back("Contravento em X que só trabalha à tração: a força é o dobro da calculada, porque a diagonal comprimida não conta. Os deslocamentos da estrutura foram calculados com as duas.");
     if (pull.capacity > 0 && rules.net == Rules{}.net) out.notes.push_back("Tração: área líquida efetiva de 75% da bruta, enquanto a ligação não está definida.");
@@ -631,6 +633,7 @@ std::vector<MemberDesign> designMembers(const StructuralModel& m, const std::vec
     for (const auto& elements : membersOf(m, ready.joints)) {
         auto line = lineOf(m, ready.joints, elements, ready.regions, ready.levels, settings.stages.get());
         line.beside = std::any_of(elements.begin(), elements.end(), [&](int id) { return ready.bracing.count(id) > 0; });
+        line.holds = std::any_of(elements.begin(), elements.end(), [&](int id) { return ready.bracing.held.count(id) > 0; });
         out.push_back(verify(m, line, m.sections().at(m.elements().at(elements.front()).section), cases, stationsOf<R>(line, cases, piles, ready.bracing), settings, 1));
     }
     return out;

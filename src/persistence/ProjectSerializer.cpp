@@ -84,7 +84,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorSteelPosts)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorTwoSides)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -514,7 +514,9 @@ std::string toJson(const Project& p) {
     const bool roofs = p.wind.shed.below > 0 || std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Seat; });
     const bool cladding = !p.wind.shed.gates.empty() || std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Girt; });
     const bool posts = std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Portal || j.second.kind == model::JointKind::Cap || j.second.kind == model::JointKind::Fin; });
-    const int major = posts          ? kFormatMajorSteelPosts
+    const bool sides = std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Portal && j.second.bar; });
+    const int major = sides          ? kFormatMajorTwoSides
+                      : posts        ? kFormatMajorSteelPosts
                       : cladding     ? kFormatMajorCladding
                       : roofs        ? kFormatMajorRoofs
                       : trusses    ? kFormatMajorTrusses

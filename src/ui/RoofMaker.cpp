@@ -118,7 +118,13 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
         if (!say("Calculando a estrutura")) return a.error = "Parado.", void();
         const bool metallic = plan.under == building::TrussRoofPlan::Under::Steel;
         auto others = setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts, &a.bars.purlins, &a.bars.girts, &a.bars.hangers, &a.bars.knees, &a.bars.ties});
-        if (metallic) others += setOf({&a.bars.columns, &a.bars.gables});
+        if (metallic) others += setOf({&a.bars.columns, &a.bars.gables, &a.bars.stays});
+        // Quanto o topo do pilar que mais anda com o vento usa de H/300.
+        const auto sway = [&] {
+            double most = 0;
+            for (const auto& item : solver::windDrift(d.model(), d.analysisOptions())) most = std::max(most, item.ratio());
+            return most;
+        };
         if (request.size) {
             // Banzos primeiro: a chapa deles diz a altura que sobra para as diagonais.
             a.settled = resize(setOf({&a.bars.top, &a.bars.bottom}));
@@ -135,11 +141,6 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             }
             widen();
             // O vento empurra o topo dos pilares: se passar de H/300, mais inércia neles até caber.
-            const auto sway = [&] {
-                double most = 0;
-                for (const auto& item : solver::windDrift(d.model(), d.analysisOptions())) most = std::max(most, item.ratio());
-                return most;
-            };
             for (int pass = 0; metallic && pass < 3; ++pass) {
                 double most = sway();
                 if (most <= 1) break;
@@ -191,35 +192,81 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             }
             // O nó pode pedir mais chapa no banzo do que a barra pede: engrossa o banzo, na mesma altura, até passar.
             const auto chords = setOf({&a.bars.top, &a.bars.bottom});
-            for (int round = 0; request.size && round < 4; ++round) {
+            // As bases, as mais demoradas de escolher, só são refeitas no fim: o banzo muda pouco a força nelas.
+            bool rebase = false;
+            // No pilar de aço, a falha pode ser da mesa ou da alma dele: aí é ele que sobe de perfil, e não o banzo.
+            const auto posts = setOf({&a.bars.columns});
+            const auto ofPost = [](const auto& j) { return std::any_of(j.failures.begin(), j.failures.end(), [](const auto& f) { return f.find("pilar") != std::string::npos || f.find("Afastamento") != std::string::npos; }); };
+            for (int round = 0; request.size && round < (metallic ? 10 : 4); ++round) {
                 const auto& designs = d.jointDesigns();
-                if (std::none_of(designs.begin(), designs.end(), [](const auto& j) {
-                        if (j.kind == model::JointKind::Purlin) return std::any_of(j.failures.begin(), j.failures.end(), [](const auto& f) { return f.find("banzo") != std::string::npos; });
-                        return (j.kind == model::JointKind::Truss || j.kind == model::JointKind::Portal) && !j.ok();
-                    })) break;
-                const std::vector<int> all(chords.begin(), chords.end());
-                const double now = metal::massPerMetre(d.model().sections().at(d.model().elements().at(all.front()).section));
-                const model::Section* next = nullptr;
-                const auto list = joints::trussSections(d.model(), all);
-                for (const auto& s : list)
-                    if (const double mass = metal::massPerMetre(s); mass > now + 1e-6 && (!next || mass < metal::massPerMetre(*next))) next = &s;
-                if (!next) break;
+                const auto weak = [&](const QSet<int>& bars) { return std::any_of(d.steelDesigns().begin(), d.steelDesigns().end(), [&](const auto& s) { return !s.ok() && !s.elements.empty() && bars.contains(s.elements.front()); }); };
+                const bool column = metallic && (weak(posts) || std::any_of(designs.begin(), designs.end(), [&](const auto& j) { return j.kind == model::JointKind::Portal && ofPost(j); }));
+                const bool chord = (metallic && weak(chords)) || std::any_of(designs.begin(), designs.end(), [&](const auto& j) {
+                                       if (j.kind == model::JointKind::Purlin) return std::any_of(j.failures.begin(), j.failures.end(), [](const auto& f) { return f.find("banzo") != std::string::npos; });
+                                       return (j.kind == model::JointKind::Truss || (j.kind == model::JointKind::Portal && !ofPost(j))) && !j.ok();
+                                   });
+                if (!column && !chord) break;
                 auto m = d.model();
+                const auto change = [&](const QSet<int>& bars, const model::Section* next) {
+                    if (!next) return false;
+                    int own = 0;
+                    for (const auto& [id, s] : m.sections())
+                        if (s.name == next->name) own = id;
+                    if (!own && m.putSection(*next, &own)) return false;
+                    for (int id : bars) m.assign({id}, std::nullopt, own);
+                    return true;
+                };
+                bool changed = false;
+                if (chord) {
+                    const std::vector<int> all(chords.begin(), chords.end());
+                    const double now = metal::massPerMetre(m.sections().at(m.elements().at(all.front()).section));
+                    const model::Section* next = nullptr;
+                    const auto list = joints::trussSections(m, all);
+                    for (const auto& s : list)
+                        if (const double mass = metal::massPerMetre(s); mass > now + 1e-6 && (!next || mass < metal::massPerMetre(*next))) next = &s;
+                    changed = change(chords, next);
+                }
+                if (column) {
+                    // O mais leve em que as chapas de topo que falharam passam, sem deixar o topo andar demais.
+                    const bool member = weak(posts);
+                    const auto& now = m.sections().at(m.elements().at(a.bars.columns.front()).section);
+                    const auto have = *metal::profileOf(now);
+                    const double flange = joints::flangeFor(m, a.bars.columns), stiff = have.ix * std::min(1.0, sway() * 1.02), mass = metal::massPerMetre(now);
+                    std::vector<const model::Section*> options;
+                    for (const auto& item : metal::catalog())
+                        if (const auto q = item.shape == "w" ? metal::profileOf(item) : std::nullopt; q && metal::massPerMetre(item) > mass + 1e-6 && q->bf >= flange - 1e-6 && q->ix >= (member ? have.ix : stiff) && (!member || q->iy >= have.iy)) options.push_back(&item);
+                    std::sort(options.begin(), options.end(), [](const auto* x, const auto* y) { return metal::massPerMetre(*x) < metal::massPerMetre(*y); });
+                    for (const auto* item : options) {
+                        auto tried = m;
+                        int own = 0;
+                        if (tried.putSection(*item, &own)) continue;
+                        for (int id : posts) tried.assign({id}, std::nullopt, own);
+                        if (!std::all_of(designs.begin(), designs.end(), [&](const auto& j) { return j.kind != model::JointKind::Portal || !ofPost(j) || d.jointFits(tried, m.joints().at(j.id)); })) continue;
+                        changed = change(posts, item) || changed;
+                        break;
+                    }
+                }
+                if (!changed) break;
                 std::vector<int> old;
                 for (const auto& [id, j] : m.joints())
-                    if (!base.model.joints().count(id)) old.push_back(id);
+                    if (!base.model.joints().count(id)) {
+                        if (j.kind == model::JointKind::Base) rebase = true;
+                        else old.push_back(id);
+                    }
                 for (int id : old) m.removeJoint(id);
-                int own = 0;
-                for (const auto& [id, s] : m.sections())
-                    if (s.name == next->name) own = id;
-                if (!own && m.putSection(*next, &own)) break;
-                for (int id : all) m.assign({id}, std::nullopt, own);
                 d.restore(m);
                 if (!d.analyze()) break;
                 a.settled = resize(setOf({&a.bars.braces, &a.bars.posts, &a.bars.struts}));
                 if (!a.error.empty()) return;
                 if (!d.analyze()) break;
                 make();
+            }
+            if (rebase) {
+                auto m = d.model();
+                for (const auto& [id, j] : d.model().joints())
+                    if (j.kind == model::JointKind::Base && !base.model.joints().count(id)) m.removeJoint(id);
+                d.restore(m);
+                if (d.analyze()) make();
             }
         }
     };
@@ -255,7 +302,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             std::vector<int> common;  // as terças que não são da linha dos pilares
             for (int id : a.bars.purlins)
                 if (!std::count(a.bars.edging.begin(), a.bars.edging.end(), id)) common.push_back(id);
-            for (const auto& [name, list] : {std::pair{&plan.purlin, &common}, std::pair{&plan.edge, &a.bars.edging}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}, std::pair{&plan.girt, &a.bars.girts}, std::pair{&plan.post, a.bars.pedestals.empty() ? &none : &a.bars.columns}, std::pair{&plan.gablePost, a.bars.pedestals.empty() ? &none : &a.bars.gables}})
+            for (const auto& [name, list] : {std::pair{&plan.purlin, &common}, std::pair{&plan.edge, &a.bars.edging}, std::pair{&plan.knee, &a.bars.knees}, std::pair{&plan.tie, &a.bars.ties}, std::pair{&plan.girt, &a.bars.girts}, std::pair{&plan.stay, &a.bars.stays}, std::pair{&plan.post, a.bars.pedestals.empty() ? &none : &a.bars.columns}, std::pair{&plan.gablePost, a.bars.pedestals.empty() ? &none : &a.bars.gables}})
                 if (!list->empty()) *name = chosen.sections().at(chosen.elements().at(list->front()).section).name;
             const bool better = !best || a.failing < best->failing || (a.failing == best->failing && a.mass < best->mass);
             const bool done = best && best->failing == 0 && !better;

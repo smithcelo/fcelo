@@ -212,6 +212,7 @@ Solid barSolid(const model::StructuralModel& m, model::ElementId id) {
             a = a + axes.y * reach, b = b + axes.y * reach;
         } else {
             a.z -= top + drop, b.z -= top + drop;
+            if (const double aside = joints::stayAside(m, id); aside > 0) a = a + axes.z * aside, b = b + axes.z * aside;
             // Terça que entra entre as mesas do pilar de aço para antes da alma dele.
             if (sections::isFolded(m.sections().at(e.section).shape))
                 for (auto* tip : {&a, &b})

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AnaliseDeVigas VERSION 0.62.0 LANGUAGES CXX)
+project(AnaliseDeVigas VERSION 0.63.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -125,6 +125,8 @@ install(FILES tests/integration/exemplo_galpao.viga DESTINATION exemplos RENAME 
 install(FILES tests/integration/exemplo_piso_misto.viga DESTINATION exemplos RENAME piso_misto.viga)
 install(FILES tests/integration/exemplo_tercas_dobradas.viga DESTINATION exemplos RENAME galpao_tercas_dobradas.viga)
 install(FILES tests/integration/exemplo_galpao_aco.viga DESTINATION exemplos RENAME galpao_todo_em_aco.viga)
+install(FILES tests/integration/exemplo_galpao_beiral.viga DESTINATION exemplos RENAME galpao_escoras_e_beiral.viga)
+install(FILES tests/integration/creche_cei_10_salas.viga tests/integration/museu_projeto_da_faculdade.viga tests/integration/museu_versao_do_claude.viga DESTINATION exemplos)
 install(FILES tests/integration/exemplo_galpao_fechado.viga DESTINATION exemplos RENAME galpao_fechado_com_portao.viga)
 install(FILES tests/integration/exemplo_tesouras_dobradas.viga DESTINATION exemplos RENAME cobertura_com_tesouras.viga)
 if(MSVC)

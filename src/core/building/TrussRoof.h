@@ -42,6 +42,10 @@ struct TrussRoofPlan {
     Feet feet = Feet::Hinged;
     double pedestalB = 0.40, pedestalH = 0.50, pedestalUp = 0.20;  // H na direção do vão; altura acima do chão
     std::string post = "W 200 x 46,1", gablePost = "W 200 x 26,6";
+    // Escora de pilar a pilar no meio da altura, nas paredes dos lados, presa no cruzamento dos contraventos: metade do comprimento de
+    // flambagem no eixo fraco. O tombamento continua com a altura toda.
+    bool stays = false;
+    std::string stay = "Ue 200 x 75 x 20 x 2,00";
     double dead = 150, live = 250;  // N/m² de telhado, em projeção: telhas e forro; sobrecarga
     bool knees = true;            // mãos-francesas do banzo de baixo às terças
     std::string chord = "U dobrado 100 x 50 x 3,00", purlin = "Ue 150 x 60 x 20 x 2,00", knee = "L 38,1 x 3,2", tie = "L 50,8 x 4,8";
@@ -50,6 +54,7 @@ struct TrussRoofPlan {
     bool gated(int end) const { return stands() && (gates == Gates::Both || gates == (end ? Gates::Last : Gates::First)); }
     std::array<int, 2> gateNodes() const;             // os nós dos pilares do portão; o vão livre é a distância menos um pilar
     std::vector<int> gableNodes(int end = 0) const;   // nós do banzo de baixo com pilar de oitão, na ponta de y = 0 ou na outra
+    double stayAt(int side) const;                    // cota da escora: o meio do pilar, onde o X da parede se cruza
     std::vector<double> girtRows() const;             // cotas das longarinas, do chão para cima
     double covered() const { return (span + 2 * eave) * (bays * bay + 2 * verge); }  // área do telhado em projeção
     double panel() const { return panels > 0 ? span / panels : 0; }
@@ -64,9 +69,9 @@ int usualGablePosts(double span);
 
 // O que foi criado, por função.
 struct TrussRoofBars {
-    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables, girts, hangers, edging, pedestals;
+    std::vector<model::ElementId> top, bottom, braces, posts, purlins, knees, ties, columns, struts, gables, girts, hangers, edging, pedestals, stays;
     // columns: no aço, só os de aço; pedestals: os de concreto debaixo de todos eles
-    // struts: as escoras do beiral; gables: os pilares de oitão, fora de columns; hangers: as correntes, que penduram as longarinas pelo meio; edging: das purlins, as da linha dos pilares, com fechamento
+    // struts: as escoras do beiral; stays: as do meio dos pilares de aço; gables: os pilares de oitão, fora de columns; hangers: as correntes, que penduram as longarinas pelo meio; edging: das purlins, as da linha dos pilares, com fechamento
 };
 // Acrescenta a cobertura ao modelo, com as cargas permanente e acidental (o vento é à parte). Devolve o motivo se não der;
 // aí o modelo não muda.

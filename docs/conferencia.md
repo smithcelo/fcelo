@@ -300,3 +300,10 @@ de oitão: as forças que saem do nó são as que o pilar mostra na ponta. Terç
 Base com contravento: o corte nos chumbadores soma o pilar e o dobro da diagonal esticada, e nada da frouxa.
 Quadro com X, 5 × 4 m, 20 kN no alto: diagonal esticada com 20 · √41/5 = 25,6 kN, pilar com 16 kN de compressão a mais.
 Deslocamento do topo igual ao do cálculo só com o vento, no pior pilar, contra altura/300. Fabricação: banzo de 12 m menos duas meias alturas do pilar e duas chapas; pilares inteiros.
+
+## Escora e beiral em pilares de aço (0.63.0)
+
+Contas à mão em `tests/unit/steel_posts_test.cpp`. Escora: com 100, 200, 300 … kN em cada pilar e X no primeiro e no último vão, cada trecho leva 1% dos pilares que dependem dele até o X mais próximo
+(5 kN no trecho que segura o segundo e o terceiro, zero no vão do meio). O comprimento de flambagem do eixo fraco cai à metade, o do tombamento não, e a soma do vento no galpão não muda.
+Chapa de fora do pilar: momento de lado dividido pela distância entre as colunas de parafusos e momento no plano pela distância entre as fileiras, somados à tração do banzo.
+A busca de medidas das ligações, agora mais rápida, foi comparada com a antiga nos cinco exemplos com ligações (794 ligações): arquivos idênticos.

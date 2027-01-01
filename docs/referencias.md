@@ -463,3 +463,12 @@ Critérios do programa:
 - Gusset do contravento do telhado: na quina do U, com a chapa no plano da alma dele; no pilar, deitado entre as duas mesas. Critérios do programa.
 - Deslocamento do topo: H/300 em galpão de um pavimento, com o vento característico (NBR 8800, anexo C), medido em cada pilar de aço, da placa de base ao topo. Até a 0.61.0 valia a média dos nós daquela altura.
 - Longarina não trava o pilar de aço: fica na mesa de fora, e sozinha não impede todos os pilares de irem juntos. Critério do programa, a favor da segurança.
+
+## Escora e beiral em pilares de aço (0.63.0)
+
+- Força para segurar um pilar num nó: 1% da compressão dele, Prb = 0,01 Pr (contenção de nó do AISC 360, apêndice 6; a mesma expressão está transcrita na errata do Aluminum Design Manual 2015,
+  equação 6-3, <https://www.aluminum.org/sites/default/files/2021-10/ADM2015Errata%233version2.1.pdf>). Critério do programa: cada pilar vai ao contravento mais próximo, e a escora soma todos os que
+  passam por ela. O texto da NBR 8800 não foi consultado. A rigidez do conjunto é conferida pela flambagem da estrutura inteira.
+- Escora presa na alma: não conta contra o tombamento do pilar, porque não segura a mesa comprimida. Critério do programa, a favor da segurança.
+- Chapa de topo com barra engastada (beiral): além das regras da 0.62.0, o momento no plano da tesoura entra nas fileiras, o de lado nas colunas de parafusos, e os dois na solda em volta do U, pela
+  distribuição elástica. Critério do programa.
