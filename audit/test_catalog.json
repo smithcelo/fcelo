@@ -10580,6 +10580,56 @@
       "gtest": null,
       "criterion": "F1 abre a janela; a tecla criada funciona e continua depois de fechar o programa",
       "reference": "Pedido do usuário de 02/01/2027 (versão 0.65.0)"
+    },
+    {
+      "id": "T-PER-066-01",
+      "name": "Conta rápida igual à completa",
+      "objective": "Conta rápida igual à completa",
+      "type": "unitario",
+      "featureId": "PER-066",
+      "gtest": "Speed.TrialWithoutTextsIsTheSameDesign",
+      "criterion": "Mesmas verificações, folga, massa e parafusos em todas as ligações de 3 galpões, também nas que reprovam",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
+    },
+    {
+      "id": "T-PER-066-02",
+      "name": "Ao mesmo tempo igual a uma por uma",
+      "objective": "Ao mesmo tempo igual a uma por uma",
+      "type": "unitario",
+      "featureId": "PER-066",
+      "gtest": "Speed.SuggestingTogetherIsTheSameAsOneByOne",
+      "criterion": "60 ligações em 6 tarefas dão as mesmas medidas",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
+    },
+    {
+      "id": "T-PER-066-03",
+      "name": "Parar no meio",
+      "objective": "Parar no meio",
+      "type": "unitario",
+      "featureId": "PER-066",
+      "gtest": "Speed.StoppingLeavesTheModelAlone",
+      "criterion": "Para no aviso seguinte e o modelo fica igual",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
+    },
+    {
+      "id": "T-PER-066-04",
+      "name": "Cálculo guardado sempre atual",
+      "objective": "Cálculo guardado sempre atual",
+      "type": "unitario",
+      "featureId": "PER-066",
+      "gtest": "Speed.RememberedAnalysisIsNeverStale",
+      "criterion": "Esforços e perfis iguais aos de quem calcula de novo, depois de trocar e voltar",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
+    },
+    {
+      "id": "T-VAL-055-01",
+      "name": "Mesmo galpão, menos tempo",
+      "objective": "Mesmo galpão, menos tempo",
+      "type": "unitario",
+      "featureId": "VAL-055",
+      "gtest": null,
+      "criterion": "O peso e os perfis são iguais e a espera é menor",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
     }
   ]
 }

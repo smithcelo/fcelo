@@ -50,14 +50,14 @@ struct Silent {
     explicit Silent(bool on) { tSilent = on; }
     ~Silent() { tSilent = before; }
 };
-std::string decimal(double v, int places) {
-    if (tSilent) return {};
+std::string written(double v, int places) {
     char text[64];
     std::snprintf(text, sizeof text, "%.*f", places, v);
     std::string out = text;
     std::replace(out.begin(), out.end(), '.', ',');
     return out;
 }
+std::string decimal(double v, int places) { return tSilent ? std::string() : written(v, places); }
 std::string millimetres(double v) {
     const auto text = decimal(v * 1000, 1);
     return text.ends_with(",0") ? text.substr(0, text.size() - 2) : text;
@@ -1359,7 +1359,7 @@ void designGusset(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
                 sheet.check(who + ", pressão dos parafusos no gusset", n / q.bolts, bearing(t, plate.fu, f.d, std::min(j.pitch - dh, j.edge - dh / 2)), where);
                 sheet.check(who + ", gusset na largura de Whitmore, escoamento", n, tensionYield(std::max(whitmore, 2 * minimumEdge(f.d)) * t, plate.fy), where);
                 if (pulls) {
-                    sheet.check(who + ", ruptura na seção dos furos (Ct " + decimal(ct, 2) + ")", n, thin ? thinRupture(net, 1, q.bar->fu) : tensionRupture(net, q.bar->fu), where);
+                    sheet.check(who + ", ruptura na seção dos furos (Ct " + written(ct, 2) + ")", n, thin ? thinRupture(net, 1, q.bar->fu) : tensionRupture(net, q.bar->fu), where);
                     const double gross = (span + j.edge) * thick;
                     sheet.check(who + ", rasgamento da barra", n, (thin ? 1.35 / 1.65 : 1) * blockShear(gross, gross - (q.bolts - 0.5) * dn * thick, (p.d / 2 - 0.5 * dn) * thick, 1, q.bar->fy, q.bar->fu), where);
                     sheet.check(who + ", gusset na largura de Whitmore, ruptura", n, tensionRupture((std::max(whitmore, 2 * minimumEdge(f.d)) - dn) * t, plate.fu), where);
@@ -2932,18 +2932,20 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
                     if (found) break;
                     const double length = (j.outside ? bar.p.d + 2 * (j.offset + j.edge) : bar.p.d + 0.040) + extra, width = std::max(bar.p.bf + 0.040, (each - 1) * j.gauge + 2 * j.edge) + extra;
                     j.height = upTo(length, 0.01), j.width = upTo(width, 0.01);
-                    const double arm = anchors == 2 && !j.outside ? 0 : j.outside ? bar.p.d / 2 + j.offset : bar.p.d / 2 - bar.p.tf - j.offset;
+                    // A solda não depende de quanto o chumbador entra no concreto.
+                    for (double leg : kLegs) {
+                        if (leg < minimumLeg(std::min(bar.p.tf, 0.019)) - 1e-9) continue;
+                        j.weld = leg, j.webWeld = nextLeg(minimumLeg(std::min(bar.p.tw, 0.019)));
+                        const auto weak = [](const JointDesign& d) { return std::any_of(d.checks.begin(), d.checks.end(), [](const Check& c) { return c.name.starts_with("Solda") && !c.ok(); }); };
+                        if (few && weak(designJoint(m, j, *few, true))) continue;
+                        if (!weak(designJoint(m, j, ends, true))) break;
+                    }
+                    double tried = 0;
                     for (double depth : {0.30, 0.40, 0.50, 0.60, 0.80, 1.00}) {
                         if (found) break;
                         j.embedment = std::max(depth, upTo((j.anchorSteel ? 17 : 12) * d, 0.05));
-                        for (double leg : kLegs) {
-                            if (leg < minimumLeg(std::min(bar.p.tf, 0.019)) - 1e-9) continue;
-                            j.weld = leg, j.webWeld = nextLeg(minimumLeg(std::min(bar.p.tw, 0.019)));
-                            const auto weak = [](const JointDesign& d) { return std::any_of(d.checks.begin(), d.checks.end(), [](const Check& c) { return c.name.starts_with("Solda") && !c.ok(); }); };
-                            if (few && weak(designJoint(m, j, *few, true))) continue;
-                            if (!weak(designJoint(m, j, ends, true))) break;
-                        }
-                        (void)arm;
+                        if (j.embedment == tried) continue;  // o mínimo do chumbador passa desta profundidade
+                        tried = j.embedment;
                         found = firstPlate(0.0125, 0.075, [&](double t) { j.plate = t; }, [&] {
                             const auto d1 = trial(j);
                             if (best.take(j, d1)) return true;

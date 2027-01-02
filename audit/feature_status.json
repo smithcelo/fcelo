@@ -5504,6 +5504,37 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "PER-066",
+      "name": "Montagem do galpão mais rápida",
+      "description": "Ligações sugeridas em vários núcleos, tentativas sem textos, solda da base sem repetição e último cálculo guardado durante a montagem. Os 5 galpões de referência saem idênticos aos da 0.65.0.",
+      "category": "Desempenho",
+      "introducedIn": "0.66.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-PER-066-01",
+        "T-PER-066-02",
+        "T-PER-066-03",
+        "T-PER-066-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-055",
+      "name": "Teste manual: tempo de montar o galpão",
+      "description": "Para o usuário: montar o mesmo galpão na 0.65.0 e na 0.66.0 e comparar o tempo e o peso.",
+      "category": "Validação",
+      "introducedIn": "0.66.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-055-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

@@ -1,4 +1,4 @@
-SIGMA 0.65.0
+SIGMA 0.66.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1198,7 +1198,8 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     couber, ele diz quantas faltaram. Desmarque a caixa para tratar as fundações à parte.
   - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
   - PERFIS: o programa tenta alturas de banzo da usual para o vão em diante e fica com a mais leve que passa. Em geral leva de
-    segundos a um ou dois minutos; num galpão grande e fechado pode passar disso; "Parar" não muda nada no projeto.
+    segundos a um minuto; num galpão grande e fechado pode passar disso. Ele usa todos os núcleos do processador, e por isso o
+    computador pode ficar mais lento enquanto monta; "Parar" não muda nada no projeto.
   - Num projeto que já tem peças, a cobertura entra ao lado delas, no canto que você digitar. O vento de galpão só reconhece o
     prédio se a planta for um galpão: se ele recusar, desligue o vento e trate-o à parte.
   - O exemplo exemplos/galpao_fechado_com_portao.viga saiu dali: 12 × 15 m, com longarinas, portão de 4 m e sapatas.
