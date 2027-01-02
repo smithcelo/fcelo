@@ -31,6 +31,7 @@ private:
     void follow();                             // a linha escolhida vai para os campos de baixo
     void apply(bool clear);
     void usual();
+    void hint();
     void say(const QString& text, bool wrong = false);
 
     Hotkeys* hotkeys_;

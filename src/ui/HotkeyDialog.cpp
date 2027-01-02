@@ -76,7 +76,6 @@ HotkeyDialog::HotkeyDialog(Hotkeys* hotkeys, QWidget* parent) : QDialog(parent),
     key_->setObjectName("hotkeyKey");
     key_->setMaximumWidth(170);
     key_->setToolTip(tr("Clique aqui e aperte a tecla ou a combinação."));
-    if (auto* inside = key_->findChild<QLineEdit*>()) inside->setPlaceholderText(tr("Aperte a tecla"));
     row->addWidget(key_);
     const auto button = [&](QPushButton*& to, const char* name, const QString& text, const QString& tip) {
         to = new QPushButton(text);
@@ -109,6 +108,7 @@ HotkeyDialog::HotkeyDialog(Hotkeys* hotkeys, QWidget* parent) : QDialog(parent),
     });
     // Só a primeira combinação conta: a seguinte recomeça.
     connect(key_, &QKeySequenceEdit::keySequenceChanged, this, [this](const QKeySequence& key) {
+        hint();
         if (filling_) return;
         if (key.count() > 1) {
             const QSignalBlocker quiet(key_);
@@ -142,6 +142,11 @@ QAction* HotkeyDialog::chosen() const {
     for (const auto& c : hotkeys_->commands())
         if (!name.isEmpty() && c.action->objectName() == name) return c.action;
     return nullptr;
+}
+
+// O campo do Qt volta ao texto em inglês a cada vez que esvazia.
+void HotkeyDialog::hint() {
+    if (auto* inside = key_->findChild<QLineEdit*>()) inside->setPlaceholderText(tr("Aperte a tecla"));
 }
 
 void HotkeyDialog::say(const QString& text, bool wrong) {
@@ -206,6 +211,7 @@ void HotkeyDialog::follow() {
     filling_ = true;
     key_->setKeySequence(action && !action->shortcuts().isEmpty() ? action->shortcuts().first() : QKeySequence());
     filling_ = false;
+    hint();
     key_->setEnabled(action), save_->setEnabled(false);
     remove_->setEnabled(action && !action->shortcuts().isEmpty());
     usual_->setEnabled(action && hotkeys_->changed(action));

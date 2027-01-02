@@ -205,6 +205,8 @@ TEST(HotkeysUi, FixedKeysAreRefused) {
     s.open();
     s.choose("actionWind");
     auto* key = s.in<QKeySequenceEdit>("hotkeyKey");
+    ASSERT_TRUE(key->findChild<QLineEdit*>());
+    EXPECT_EQ(key->findChild<QLineEdit*>()->placeholderText(), "Aperte a tecla");
     auto* save = s.in<QPushButton>("hotkeySave");
     for (const auto& bad : {QKeySequence(Qt::Key_X), QKeySequence(Qt::SHIFT | Qt::Key_Z), QKeySequence(Qt::Key_Escape), QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_0), QKeySequence(Qt::ALT | Qt::Key_A), QKeySequence(Qt::ALT | Qt::Key_F4), QKeySequence(Qt::META | Qt::Key_E)}) {
         key->setKeySequence(bad);
