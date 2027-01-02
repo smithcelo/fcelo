@@ -1,4 +1,4 @@
-SIGMA 0.64.0
+SIGMA 0.65.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -66,6 +66,18 @@ PASSO A PASSO
   9. Arquivo > Exportar memorial de cálculo (PDF) ou resultados (CSV).
   As barras horizontais chamam-se V (vigas), as verticais P (pilares) e as
   inclinadas E.
+
+HOTKEYS (Ajuda > Hotkeys, ou F1)
+  Todos os comandos do programa, em abas: Arquivo, Desenho, Edição, Vistas, Cargas, Cálculo, Resultados, Dimensionamento,
+  Entrega e Ajuda. Em cada aba, primeiro os que têm tecla e embaixo os que não têm, em ordem alfabética.
+  - TROCAR OU CRIAR: escolha o comando, clique no campo embaixo, aperte a tecla (ou a combinação com Ctrl, Shift ou Alt) e Gravar.
+    Se ela já for de outro comando, a janela diz qual e pergunta antes de passar; o outro fica sem ela.
+  - TIRAR E VOLTAR: "Tirar a tecla" deixa o comando sem nenhuma; "Tecla original" volta um; "Voltar todas ao original", todos.
+  - BUSCA: procura em todas as abas, pelo nome ou pela tecla.
+  - As trocas valem na hora, em todos os projetos, e ficam neste computador; não vão dentro do projeto.
+  - FIXAS: X, Y, Z, Tab, Enter, Esc, 0, 9, vírgula, ponto e menos são do desenho. Alt com uma letra abre os menus.
+  - Botões e caixas da tela também estão lá: vistas, diagramas do 3D, seção real por tipo, cada snap e as opções do cálculo.
+  - Este manual, algumas dicas e as mensagens citam as teclas originais.
 
 PAINÉIS E TECLAS DAS VISTAS
   - Fechou o painel da direita? Botão "Propriedades (F4)" na barra de cima, tecla F4 ou

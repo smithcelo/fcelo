@@ -72,6 +72,8 @@ public:
     // Liga a memória do programa na pasta: recentes, janela e cópia de recuperação.
     void enableSession(const QString& dir);
     Session* session() { return session_; }
+    class Hotkeys* hotkeys() { return hotkeys_; }
+    class HotkeyDialog* showHotkeys();
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -80,6 +82,7 @@ protected:
 private:
     bool showSpatialPlot(Plot plot);
     void buildActions();
+    void buildButtonCommands();  // comandos dos botões e caixas que não estão nos menus
     // Muda opções do cálculo; se já havia resultado, calcula de novo e mantém a vista.
     void changeOptions(const std::function<void(solver::Options&)>& edit);
     void syncContext();  // a terceira barra aparece só com o que mostrar
@@ -204,6 +207,7 @@ private:
     SearchBox* search_ = nullptr;
     Session* session_ = nullptr;
     QMenu* recentMenu_ = nullptr;
+    Hotkeys* hotkeys_ = nullptr;
     QMenu* exampleMenu_ = nullptr;
     QString examplesFolder_;  // ao lado do programa
 };

@@ -17,6 +17,8 @@
 #include "ui/UnderlayDialog.h"
 #include "ui/FootingDialog.h"
 #include "ui/GroundBeamDialog.h"
+#include "ui/HotkeyDialog.h"
+#include "ui/Hotkeys.h"
 #include "ui/CalcSummary.h"
 #include "ui/Pending.h"
 #include "core/concrete/Reference.h"
@@ -40,6 +42,7 @@
 #include "ui/WorkDialog.h"
 
 #include <QVBoxLayout>
+#include <QAbstractButton>
 #include <QAction>
 #include <QActionGroup>
 #include <QCheckBox>
@@ -360,6 +363,8 @@ MainWindow::MainWindow(QString auditDir, QWidget* parent)
                                                              : Plot::Structure;
         plotActions_[static_cast<int>(plot)]->setChecked(true);
     });
+    buildButtonCommands();
+    hotkeys_ = new Hotkeys(this);  // por último: conhece todas as ações
     statusBar()->showMessage(tr("Roda do mouse: zoom. Botão direito ou do meio: mover a vista."));
     updateState();
 }
@@ -587,6 +592,7 @@ void MainWindow::buildActions() {
     connect(properties, &QDockWidget::visibilityChanged, propertiesAction_, &QAction::setChecked);
     auto* bottom = findChild<QDockWidget*>("messagesDock")->toggleViewAction();
     bottom->setObjectName("actionMessages");
+    addAction(bottom);
     bottom->setText(tr("Painel de mensagens e resultados"));
     view->addActions({propertiesAction_, bottom});
     view->addAction(action(tr("Tabela de resultados"), "actionResultsTable", {}, [this] {
@@ -667,6 +673,7 @@ void MainWindow::buildActions() {
     lower->setToolTip(tr("Para galpão em que o apoio ficou no nível do chão, com a sapata mais funda: acrescenta o trecho enterrado do pilar, refaz o vento e as sapatas. Ctrl+Z desfaz."));
     analyzeMenu->addAction(lower);
     connect(analyzeMenu, &QMenu::aboutToShow, lower, [this, lower] { lower->setEnabled(!document_->buriedGap().footings.empty()); });
+    connect(analyzeMenu, &QMenu::aboutToHide, lower, [lower] { lower->setEnabled(true); }, Qt::QueuedConnection);  // pela tecla, o comando explica
     analyzeMenu->addAction(action(tr("Vigas baldrame..."), "actionGroundBeams", {}, [this] {
         auto* dialog = new GroundBeamDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -814,6 +821,9 @@ void MainWindow::buildActions() {
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     });
+    auto* keys = action(tr("Hotkeys..."), "actionHotkeys", {QKeySequence(Qt::Key_F1)}, [this] { showHotkeys(); });
+    keys->setToolTip(tr("Todos os comandos, por grupo, com a tecla de cada um. Dá para trocar e criar teclas."));
+    help->addAction(keys);
     help->addAction(audit);
     help->addAction(action(tr("Sobre"), "actionAbout", {}, [this] {
         auto* box = new QMessageBox(QMessageBox::Information, tr("Sobre"),
@@ -1206,6 +1216,74 @@ void MainWindow::remembered(const QString& path) {
     recentMenu_->setEnabled(true);
 }
 
+void MainWindow::buildButtonCommands() {
+    // Cada um aperta o botão ou a caixa que já existe na tela: o efeito é o mesmo do clique.
+    const auto press = [this](const char* name, const QString& text, const char* button, bool spatial, const QKeySequence& key = {}) {
+        auto* target = findChild<QAbstractButton*>(button);
+        if (!target) return;
+        auto* a = new QAction(text, this);
+        a->setObjectName(name);
+        if (!key.isEmpty()) a->setShortcut(key);
+        connect(a, &QAction::triggered, this, [this, target, spatial] {
+            if (spatial && !spatialView() && !setSpatialView(true)) return;
+            if (target->isEnabled()) target->click();
+            else emit document_->message(tr("Esse comando não se aplica agora."));
+        });
+        addAction(a);
+    };
+    press("snapToggle", tr("Snap: ligar ou desligar"), "snapButton", false, QKeySequence(Qt::Key_F3));
+    press("snapAllOn", tr("Snap: ligar tudo"), "snapAll", false);
+    press("snapAllOff", tr("Snap: desligar tudo"), "snapNone", false);
+    press("snapNode", tr("Snap: nó"), "snap1", false);
+    press("snapMiddle", tr("Snap: meio da barra"), "snap2", false);
+    press("snapCross", tr("Snap: interseção"), "snap4", false);
+    press("snapCentre", tr("Snap: centro"), "snap8", false);
+    press("snapSquare", tr("Snap: perpendicular"), "snap16", false);
+    press("snapAligned", tr("Snap: alinhado com um nó"), "snap32", false);
+    press("snapAlong", tr("Snap: sobre a barra"), "snap64", false);
+    press("snapPlan", tr("Snap: ponta de linha da planta"), "snap128", false);
+    press("snapGridToggle", tr("Snap: grade"), "snapGrid", false);
+    press("viewIso", tr("Vista isométrica (3D)"), "view3dIso", true);
+    press("viewTop", tr("Vista de topo (3D)"), "view3dTop", true);
+    press("viewFront", tr("Vista de frente (3D)"), "view3dFront", true);
+    press("viewSide", tr("Vista lateral (3D)"), "view3dSide", true);
+    press("viewLoads", tr("Mostrar cargas (3D)"), "view3dLoads", true);
+    press("viewDeformed", tr("Mostrar a deformada (3D)"), "view3dDeformed", true);
+    press("viewStressColors", tr("Cores pela solicitação (3D)"), "view3dStressColors", true);
+    press("viewSolidBeams", tr("Seção real só das vigas (3D)"), "solidBeams", true);
+    press("viewSolidColumns", tr("Seção real só dos pilares (3D)"), "solidColumns", true);
+    press("viewSolidSlabs", tr("Seção real só das lajes (3D)"), "solidSlabs", true);
+    press("viewSolidFootings", tr("Seção real só das sapatas (3D)"), "solidFootings", true);
+    press("viewSolidStairs", tr("Seção real só das escadas (3D)"), "solidStairs", true);
+    press("viewSolidWorks", tr("Seção real só de muros e outros (3D)"), "solidWorks", true);
+    press("view3dAxial", tr("Diagrama de força normal (3D)"), "view3dDiagramN", true);
+    press("view3dShear", tr("Diagrama de força cortante (3D)"), "view3dDiagramV", true);
+    press("view3dTorsion", tr("Diagrama de torção (3D)"), "view3dDiagramT", true);
+    press("view3dBending", tr("Diagrama de momento fletor (3D)"), "view3dDiagramM", true);
+    press("loadSelfWeight", tr("Somar o peso próprio"), "selfWeight", false);
+    press("calcCombinations", tr("Calcular com combinações de ações"), "considerCombinations", false);
+    press("calcAlternate", tr("Sobrecarga alternada entre vãos"), "considerAlternate", false);
+    press("calcSoil", tr("Recalque do solo nas sapatas"), "considerSoil", false);
+    press("calcShared", tr("Prédio e fundação juntos"), "considerShared", false);
+    press("calcStrain", tr("Temperatura e retração"), "considerStrain", false);
+    press("calcSlabFrames", tr("Laje lisa ajuda contra o vento (3D)"), "considerSlabFrames", false);
+    press("calcEdgeSteel", tr("Armadura nas bordas das lajes"), "considerEdgeSteel", false);
+    press("calcSlabFlange", tr("Laje como mesa das vigas (T)"), "considerSlabFlange", false);
+    press("calcCracked", tr("Concreto fissurado, com rigidez reduzida"), "considerPhysical", false);
+}
+
+HotkeyDialog* MainWindow::showHotkeys() {
+    auto* dialog = findChild<HotkeyDialog*>("hotkeyDialog");
+    if (!dialog) {
+        dialog = new HotkeyDialog(hotkeys_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+    return dialog;
+}
+
 void MainWindow::enableSession(const QString& dir) {
     if (session_ || dir.isEmpty()) return;
     QDir().mkpath(dir);
@@ -1218,6 +1296,7 @@ void MainWindow::enableSession(const QString& dir) {
     showStage(static_cast<Stage>(std::clamp(saved.value("window/stage", 0).toInt(), 0, 5)));
     syncContext();
     view::SnapChoice snaps;
+    hotkeys_->attach(&saved);
     snaps.on = saved.value("drawing/snap", snaps.on).toBool();
     snaps.kinds = saved.value("drawing/snapKinds", snaps.kinds).toUInt() & view::SnapChoice{}.kinds;
     document_->setSnapChoice(snaps);

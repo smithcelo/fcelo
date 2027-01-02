@@ -7,7 +7,6 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
-#include <QShortcut>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWidgetAction>
@@ -21,8 +20,6 @@ SnapButton::SnapButton(Document* document, QWidget* parent) : QToolButton(parent
     setFocusPolicy(Qt::NoFocus);
     setPopupMode(QToolButton::MenuButtonPopup);
     setToolTip(tr("Prende o cursor em nós, meios, interseções... Clique para ligar ou desligar (F3); a seta escolhe quais."));
-    // O atalho do próprio botão responde com atraso, depois de "apertá-lo".
-    connect(new QShortcut(Qt::Key_F3, this), &QShortcut::activated, this, &QAbstractButton::click);
     auto* menu = new QMenu(this);
     auto* panel = new QWidget;
     auto* column = new QVBoxLayout(panel);
