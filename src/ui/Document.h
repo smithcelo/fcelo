@@ -179,6 +179,7 @@ public:
 
     // Calcula o modelo atual. Qualquer edição do modelo descarta os resultados.
     bool analyze();
+    void rememberAnalyses(bool on) { remember_ = on, memory_.clear(); }
     // Os resultados mostrados: os característicos ou os da combinação escolhida.
     const std::optional<solver::Results>& results() const {
         return shown_ >= 0 ? combined_->analyses[static_cast<std::size_t>(shown_)].results : results_;
@@ -550,6 +551,15 @@ private:
     std::optional<solver::Results3d> spatial_;
     std::optional<solver::Stability> overload_;
     std::optional<solver::Combined> combined_;
+    // Os dois últimos cálculos, para o montador não refazer o que acabou de fazer. Desligado no uso comum: seria memória à toa.
+    struct Memory {
+        model::StructuralModel model;
+        solver::Options options;
+        solver::Combined combined;
+    };
+    bool remember_ = false;
+    mutable std::vector<Memory> memory_;
+    solver::Combined combine(const model::StructuralModel& m) const;
     int shown_ = kCharacteristic;
     std::optional<solver::Vibration> vibration_;
     std::map<int, concrete::Design> designs_;

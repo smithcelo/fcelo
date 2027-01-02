@@ -43,7 +43,15 @@ Point3 cross(const Point3& a, const Point3& b) { return {a.y * b.z - a.z * b.y, 
 Point3 times(const Point3& a, double k) { return {a.x * k, a.y * k, a.z * k}; }
 Point3 plus(const Point3& a, const Point3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 
+// Nas tentativas da sugestão ninguém lê os textos: escrever os números custava mais do que várias das contas.
+thread_local bool tSilent = false;
+struct Silent {
+    bool before = tSilent;
+    explicit Silent(bool on) { tSilent = on; }
+    ~Silent() { tSilent = before; }
+};
 std::string decimal(double v, int places) {
+    if (tSilent) return {};
     char text[64];
     std::snprintf(text, sizeof text, "%.*f", places, v);
     std::string out = text;
@@ -54,8 +62,8 @@ std::string millimetres(double v) {
     const auto text = decimal(v * 1000, 1);
     return text.ends_with(",0") ? text.substr(0, text.size() - 2) : text;
 }
-std::string mm(double v) { return millimetres(v) + " mm"; }
-std::string kn(double v) { return decimal(v / 1000, 1) + " kN"; }
+std::string mm(double v) { return tSilent ? std::string() : millimetres(v) + " mm"; }
+std::string kn(double v) { return tSilent ? std::string() : decimal(v / 1000, 1) + " kN"; }
 
 // Barra que chega ao nó, com o que o cálculo precisa dela.
 struct Bar {
@@ -107,7 +115,7 @@ public:
         const std::string text = name + ": " + mm(value) + (atLeast ? ", e o mínimo é " : ", e o máximo é ") + mm(limit) + ".";
         if (std::find(to_.failures.begin(), to_.failures.end(), text) == to_.failures.end()) to_.failures.push_back(text);
     }
-    void fact(const std::string& name, const std::string& value) { to_.facts.push_back({name, value}); }
+    void fact(const std::string& name, const std::string& value) { if (!tSilent) to_.facts.push_back({name, value}); }
     void close() {
         std::stable_sort(to_.checks.begin(), to_.checks.end(), [](const Check& a, const Check& b) { return a.ratio > b.ratio; });
         if (!to_.checks.empty()) to_.ratio = to_.checks.front().ratio;
@@ -132,7 +140,7 @@ Fastener fastenerOf(const Joint& j) {
 }
 
 double plateMass(double a, double b, double t) { return 7850 * a * b * t; }
-std::string plateName(double a, double b, double t) { return "Chapa " + millimetres(t) + " × " + millimetres(std::round(a * 1000) / 1000) + " × " + millimetres(std::round(b * 1000) / 1000); }
+std::string plateName(double a, double b, double t) { return tSilent ? std::string() : "Chapa " + millimetres(t) + " × " + millimetres(std::round(a * 1000) / 1000) + " × " + millimetres(std::round(b * 1000) / 1000); }
 
 // Sistema no espaço de uma ligação de ponta de viga: x sai do apoio, y é a altura e z a largura dela.
 struct Frame {
@@ -2701,6 +2709,7 @@ Bearing bearingOf(double n, double m, double length, double width, double arm, d
 }
 
 JointDesign designJoint(const StructuralModel& m, const Joint& j, const Ends& ends, bool quick) {
+    const Silent silent(quick);
     JointDesign out;
     out.quick = quick;
     out.id = j.id, out.kind = j.kind, out.name = model::jointName(j);

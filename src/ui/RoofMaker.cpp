@@ -88,6 +88,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             project.wind = settings;
         }
         a.document = std::make_unique<Document>();
+        a.document->rememberAnalyses(true);
         a.document->confirm = [](const QString&) { return true; };
         a.document->adopt(project);
         return a;

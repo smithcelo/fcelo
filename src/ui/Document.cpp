@@ -582,6 +582,17 @@ bool Document::setSteelSection(const QSet<int>& bars, int section) {
     return commit(next, tr("Trocar perfil"), true) && analyze();
 }
 
+solver::Combined Document::combine(const model::StructuralModel& m) const {
+    if (!remember_) return solver::analyzeCombinations(m, project_.analysis);
+    for (const auto& known : memory_)
+        // As regras de aço das barras não mudam os esforços, mas dizem o que é pilar no deslocamento do topo.
+        if (known.options == project_.analysis && known.model.elements() == m.elements() && known.model.sameAnalysis(m)) return known.combined;
+    Memory fresh{m, project_.analysis, solver::analyzeCombinations(m, project_.analysis)};
+    if (memory_.size() >= 2) memory_.erase(memory_.begin());
+    memory_.push_back(std::move(fresh));
+    return memory_.back().combined;
+}
+
 Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping grouping, const std::function<bool(int)>& progress) const {
     SteelSizing out;
     out.from = out.to = project_.model;
@@ -650,7 +661,7 @@ Document::SteelSizing Document::sizeSteel(const QSet<int>& bars, Grouping groupi
         solver::Analysis analysis;
         std::optional<solver::Combined> combined;
         if (project_.analysis.combinations.enabled) {
-            combined = solver::analyzeCombinations(out.to, project_.analysis);
+            combined = combine(out.to);
             analysis = combined->characteristic;
         } else analysis = solver::analyze(out.to, project_.analysis);
         if (!analysis.results && !analysis.spatial) {
@@ -759,14 +770,31 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
     // Iguais: mesmo tipo, mesmo perfil e as mesmas peças em volta.
     std::map<std::string, std::vector<std::size_t>> alike;
     std::vector<double> cost(wanted.size());
-    std::vector<bool> found(wanted.size());
+    std::vector<char> found(wanted.size());
+    // Cada ligação é independente: um núcleo para cada parte. Quem chamou continua aqui, para mostrar o andamento e poder parar.
+    {
+        const auto& ends = jointEnds();
+        std::atomic<std::size_t> next{0}, done{0};
+        std::atomic<bool> stop{false};
+        std::vector<std::future<void>> running;
+        const std::size_t workers = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), wanted.size());
+        for (std::size_t w = 0; w < workers; ++w)
+            running.push_back(std::async(std::launch::async, [&] {
+                for (std::size_t i = next++; i < wanted.size() && !stop; i = next++, ++done) {
+                    // Sem medida que atenda, entra assim mesmo, para aparecer como pendência.
+                    found[i] = joints::suggestJoint(m, wanted[i], ends);
+                    const auto d = joints::designJoint(m, wanted[i], ends, true);
+                    cost[i] = d.mass + d.bolts;
+                }
+            }));
+        for (auto& r : running)
+            while (r.wait_for(std::chrono::milliseconds(progress ? 40 : 1000)) != std::future_status::ready)
+                if (progress && !stop && !progress(static_cast<int>(done), static_cast<int>(wanted.size()))) stop = true;
+        for (auto& r : running) r.get();
+        if (stop) return 0;
+    }
     for (std::size_t i = 0; i < wanted.size(); ++i) {
-        if (progress && !progress(static_cast<int>(i), static_cast<int>(wanted.size()))) return 0;
-        auto& j = wanted[i];
-        // Sem perfil que atenda, entra assim mesmo, para aparecer como pendência.
-        found[i] = suggestJoint(j);
-        const auto d = tryJoint(j);
-        cost[i] = d.mass + d.bolts;
+        const auto& j = wanted[i];
         std::vector<int> around;
         for (int id : m.elementsOf(j.node)) around.push_back(m.elements().at(id).section * 4 + (m.vertical(id) ? 1 : m.level(id) ? 2 : 3));
         std::sort(around.begin(), around.end());
@@ -807,7 +835,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
         std::vector<std::pair<double, model::Joint>> kinds;
         for (std::size_t i : group)
             if (std::none_of(kinds.begin(), kinds.end(), [&](const auto& k) { return moved(k.second, i) == wanted[i]; })) {
-                const auto d = tryJoint(wanted[i]);
+                const auto d = joints::designJoint(m, wanted[i], jointEnds(), true);
                 kinds.push_back({d.mass + d.bolts, wanted[i]});
             }
         // E uma com as chapas e a solda mais grossas de todas, para quando nenhuma delas serve sozinha.
@@ -946,7 +974,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     shown_ = kCharacteristic;
     combined_.reset();
     if (project_.analysis.combinations.enabled) {
-        auto all = solver::analyzeCombinations(project_.model, project_.analysis);
+        auto all = combine(project_.model);
         analysis = std::move(all.characteristic);
         all.characteristic = {};
         if (analysis.results || analysis.spatial) combined_ = std::move(all);
