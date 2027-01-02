@@ -5470,6 +5470,40 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "INT-065",
+      "name": "Janela Hotkeys",
+      "description": "Todos os comandos em abas por grupo, com tecla em cima e sem tecla embaixo; troca, criação, retirada e volta ao original, com aviso de tecla em uso, guardadas no computador.",
+      "category": "Interface",
+      "introducedIn": "0.65.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-INT-065-01",
+        "T-INT-065-02",
+        "T-INT-065-03",
+        "T-INT-065-04",
+        "T-INT-065-05",
+        "T-INT-065-06",
+        "T-INT-065-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-054",
+      "name": "Teste manual: Hotkeys",
+      "description": "Para o usuário: criar uma tecla, fechar o programa e conferir que ela continua.",
+      "category": "Validação",
+      "introducedIn": "0.65.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-054-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
