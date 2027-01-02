@@ -41,6 +41,7 @@ struct TrussRoofPlan {
     // contraventos em X das paredes. Cada pilar nasce num pedestal de concreto.
     Feet feet = Feet::Hinged;
     double pedestalB = 0.40, pedestalH = 0.50, pedestalUp = 0.20;  // H na direção do vão; altura acima do chão
+    double buried = 0;            // do chão ao topo da sapata: o trecho enterrado dos pilares ou dos pedestais
     std::string post = "W 200 x 46,1", gablePost = "W 200 x 26,6";
     // Escora de pilar a pilar no meio da altura, nas paredes dos lados, presa no cruzamento dos contraventos: metade do comprimento de
     // flambagem no eixo fraco. O tombamento continua com a altura toda.

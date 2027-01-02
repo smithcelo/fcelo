@@ -362,7 +362,7 @@ WindDialog::WindDialog(Document* document, QWidget* parent) : QDialog(parent), d
     insideHigh_ = field("windInsideHigh", tr("cpi maior"), plain(w.shed.given[0]), {});
     insideLow_ = field("windInsideLow", tr("cpi menor"), plain(w.shed.given[1]), {});
     below_ = field("windBelow", tr("Parede abaixo do desenho (m)"), plain(w.shed.below), {});
-    below_->setToolTip(tr("Se os pilares não foram desenhados: do chão até o ponto mais baixo do modelo. Conta na altura do galpão, e essa parte da parede não descarrega aqui."));
+    below_->setToolTip(tr("Se os pilares não foram desenhados: do chão até o ponto mais baixo do modelo. Conta na altura do galpão, e essa parte da parede não descarrega aqui. Negativo: o modelo começa no topo da sapata, essa distância abaixo do chão, e o trecho enterrado não recebe vento."));
     peaks_ = new QCheckBox(tr("terças das bordas com a sucção de pico"));
     peaks_->setObjectName("windPeaks");
     peaks_->setChecked(w.shed.peaks);
@@ -453,7 +453,7 @@ std::optional<actions::WindSettings> WindDialog::read(QString* problem) const {
         out.shed.given = {*high, *low};
     }
     const auto below = parse(below_);
-    if (!below || !(*below >= 0)) {
+    if (!below || !(*below >= -10)) {
         if (problem) *problem = tr("Valor inválido em \"%1\".").arg(tr("Parede abaixo do desenho"));
         return std::nullopt;
     }

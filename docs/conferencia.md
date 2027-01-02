@@ -307,3 +307,18 @@ Contas à mão em `tests/unit/steel_posts_test.cpp`. Escora: com 100, 200, 300 �
 (5 kN no trecho que segura o segundo e o terceiro, zero no vão do meio). O comprimento de flambagem do eixo fraco cai à metade, o do tombamento não, e a soma do vento no galpão não muda.
 Chapa de fora do pilar: momento de lado dividido pela distância entre as colunas de parafusos e momento no plano pela distância entre as fileiras, somados à tração do banzo.
 A busca de medidas das ligações, agora mais rápida, foi comparada com a antiga nos cinco exemplos com ligações (794 ligações): arquivos idênticos.
+
+## Trecho enterrado dos pilares (0.64.0)
+
+Contas à mão em `tests/unit/buried_test.cpp`. Pilar de 4 m em balanço com 10 kN no topo: 40 kN·m no chão; com a base a 1 m e sapata de 50 cm, 45 kN·m no topo da sapata. A soma do vento no galpão é a mesma
+com e sem o trecho enterrado. Cruzamento da escora: a força no parafuso é a soma das normais dos dois trechos, e a cantoneira de 50,8 × 4,8 mm resiste 1,2 · lf · t · fu / 1,35 no furo.
+
+Viga baldrame medida em cinco galpões, com seção de 20 × 30 cm no nível do chão, em todos os lados e sob cada tesoura (m³ de concreto, sapatas + vigas):
+
+| Galpão | Sem viga | Com viga |
+|---|---|---|
+| 10 × 15 m, aberto, pé rotulado | 10,8 | 10,1 + 5,1 |
+| 10 × 15 m, aberto, pé engastado | 14,3 | 12,7 + 5,1 |
+| 10 × 15 m, fechado, pé rotulado | 9,0 | 9,1 + 5,1 |
+| 12 × 15 m, pilares de concreto | 17,7 | 12,5 + 4,7 |
+| 12 × 30 m, 6,5 m de altura, pé engastado | 44,9 | 45,9 + 9,7 |

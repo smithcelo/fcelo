@@ -335,9 +335,10 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
     out.shape = shedOf(m);
     if (!out.shape) out.errors.push_back(out.shape.reason);
     if (!out.errors.empty()) return out;
-    if (!(s.shed.below >= 0 && s.shed.below <= 60)) return out.errors.push_back("A altura do chão até o apoio deve estar entre 0 e 60 m."), out;
+    if (!(s.shed.below >= -10 && s.shed.below <= 60)) return out.errors.push_back("A altura do chão até o apoio deve estar entre 0 e 60 m; enterrado, até 10 m."), out;
     const double bottom = out.shape.ground;  // onde o modelo começa
-    out.shape.ground -= s.shed.below;
+    out.shape.ground -= s.shed.below;  // negativo: o modelo começa no topo da sapata, abaixo do chão
+    if (out.shape.ground > out.shape.eaves - 0.5) return out.errors.push_back("O trecho enterrado chega ao telhado: confira a altura do chão."), out;
     const auto& g = out.shape;
     const double h = g.height();
     // Um pórtico só: o comprimento do galpão é informado.
@@ -416,7 +417,7 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 }
         }
         if (level && !g.plane) {
-            if (p.z < bottom + kNear) continue;
+            if (p.z < std::max(bottom, g.ground) + kNear) continue;
             // Escora entre pilares: a alma em pé não enfrenta o vento, e a telha não se prende nela.
             if (const auto s = m.sections().find(e.section); s != m.sections().end() && sections::isFolded(s->second.shape) && !e.steel.sheeted && std::abs(solver::localAxes(m, id).y.z) > 0.9) continue;
             for (int w = 0; w < 2; ++w)
@@ -580,7 +581,8 @@ ShedWind computeShedWind(const StructuralModel& m, const WindSettings& s) {
                 for (const auto& p : wall.posts) tops[std::lround(p.at * 100)] = std::max(tops[std::lround(p.at * 100)], p.high);
                 for (const auto& p : wall.posts) {
                     // Força para fora, por metro de altura. Com longarinas, a parede inteira descarrega nelas.
-                    std::vector<double> cuts{p.low, p.high};
+                    if (p.high < g.ground + 1e-6) continue;  // trecho enterrado
+                    std::vector<double> cuts{std::max(p.low, g.ground), p.high};
                     if (wall.byGirts) {
                         for (double z : {wall.top})
                             if (z > p.low + kNear && z < p.high - kNear) cuts.push_back(z);

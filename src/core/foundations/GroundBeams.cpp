@@ -88,6 +88,10 @@ void shareSliding(const model::StructuralModel& m, std::map<int, FootingDesign>&
             }
             if (std::hypot(x, y) > 1) least = std::min(least, held / std::hypot(x, y));
         }
+        // O que cada sapata não segura sozinha passa pelas vigas que chegam a ela.
+        std::map<int, double> passed;
+        for (int id : ids)
+            for (const auto& s : designs.at(id).sliders) passed[id] = std::max(passed[id], std::hypot(s[1], s[2]) - m.footings().at(id).friction * std::max(s[0], 0.0) / 1.5);
         std::string names;
         for (int id : ids) names += (names.empty() ? "" : ", ") + nameOf(m.footings().at(id));
         for (int id : ids) {
@@ -96,6 +100,16 @@ void shareSliding(const model::StructuralModel& m, std::map<int, FootingDesign>&
             d.slidingFailure.clear();
             d.sliding = least < 1e299 ? least : 0;
             d.notes.push_back("Deslizamento verificado em conjunto (" + names + "): há vigas ligando as fundações.");
+            if (passed.at(id) > 1e3) {
+                const double force = passed.at(id) / 1e3, steel = 1.4 * passed.at(id) / (500e6 / 1.15) * 1e4;
+                const auto one = [](double v) {
+                    auto text = std::to_string(std::ceil(v * 10 - 1e-6) / 10);
+                    text = text.substr(0, text.find('.') + 2);
+                    std::replace(text.begin(), text.end(), '.', ',');
+                    return text;
+                };
+                d.notes.push_back("Para isso, as vigas que chegam aqui levam até " + one(force) + " kN de tração ou de compressão, que o detalhamento delas não inclui: some " + one(steel) + " cm² de CA-50 à armadura corrida da viga, de ponta a ponta.");
+            }
             if (d.sliding > 0 && d.sliding < 1.5 - 1e-6) {
                 d.slidingFailure = "As fundações ligadas (" + names + ") têm segurança ao deslizamento de " +
                                    std::to_string(static_cast<int>(d.sliding * 100) / 100.0).substr(0, 4) + ", menor que 1,5.";

@@ -12,6 +12,7 @@
 #include "core/model/StructuralModel.h"
 #include "core/concrete/Cutting.h"
 #include "core/concrete/Purchase.h"
+#include "core/foundations/Buried.h"
 #include "core/foundations/FootingDesign.h"
 #include "core/sizing/Sizing.h"
 #include "core/slabs/SlabDesign.h"
@@ -455,6 +456,7 @@ public:
     // Perguntas ao usuário; os testes substituem.
     std::function<bool(const QString&)> confirm = [](const QString&) { return true; };
 
+    void restoreWind(const actions::WindSettings& settings);
     void restore(const model::StructuralModel& m);  // usado pelo desfazer
     // Cópia de trabalho do estudo de custo: abre este projeto, sem arquivo nem histórico.
     void adopt(const persistence::Project& project);
@@ -462,6 +464,10 @@ public:
     // A solução de um estudo que partiu de "from", num passo só de desfazer.
     bool applyStudy(const model::StructuralModel& from, const model::StructuralModel& to);
     // A cobertura montada a partir deste projeto (RoofMaker), com o vento e as combinações dela, num passo só de desfazer.
+    // Galpão montado até a 0.63.0: quanto falta de pilar entre o apoio, no chão, e o topo da sapata; 0 se está certo.
+    foundations::Gap buriedGap() const;
+    // Desce os apoios até o topo das sapatas, refaz o vento e as sapatas. Um Ctrl+Z desfaz tudo.
+    bool lowerSupports();
     bool adoptRoof(const persistence::Project& made);
     // Dimensiona com outra seção e os esforços do último cálculo; stretch corrige a flecha
     // elástica (inércia de agora / a nova).

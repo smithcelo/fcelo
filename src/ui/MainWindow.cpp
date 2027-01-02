@@ -663,6 +663,10 @@ void MainWindow::buildActions() {
     auto* footings = action(tr("Sapatas e blocos sobre estacas..."), "actionFootings", {QKeySequence(Qt::Key_B)}, [this] { openFootings(); });
     footings->setIconText(tr("Fundações (B)"));
     analyzeMenu->addAction(footings);
+    auto* lower = action(tr("Descer os apoios até as sapatas"), "actionLowerSupports", {}, [this] { document_->lowerSupports(); });
+    lower->setToolTip(tr("Para galpão em que o apoio ficou no nível do chão, com a sapata mais funda: acrescenta o trecho enterrado do pilar, refaz o vento e as sapatas. Ctrl+Z desfaz."));
+    analyzeMenu->addAction(lower);
+    connect(analyzeMenu, &QMenu::aboutToShow, lower, [this, lower] { lower->setEnabled(!document_->buriedGap().footings.empty()); });
     analyzeMenu->addAction(action(tr("Vigas baldrame..."), "actionGroundBeams", {}, [this] {
         auto* dialog = new GroundBeamDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);

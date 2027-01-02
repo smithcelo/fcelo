@@ -2,6 +2,7 @@
 
 #include "core/materials/Presets.h"
 #include "core/solver/Spatial.h"
+#include "core/steel/Member.h"
 
 #include <algorithm>
 #include <array>
@@ -133,6 +134,7 @@ std::vector<std::string> trussRoofProblems(const TrussRoofPlan& p) {
     if (p.under == Under::Steel) {
         if (!(p.pedestalB >= 0.25 && p.pedestalH >= 0.25 && p.pedestalB <= 1.5 && p.pedestalH <= 1.5)) out.push_back("Pedestal de concreto: lados de 25 cm a 1,5 m.");
         if (!(p.pedestalUp >= 0.10 && p.pedestalUp <= 1)) out.push_back("O pedestal precisa subir de 10 cm a 1 m acima do chão.");
+        if (!(p.buried >= 0 && p.pedestalUp + p.buried <= metal::kPedestal)) out.push_back("Sapata funda demais para pilar de aço sobre pedestal: o pedestal inteiro passaria de 3 m.");
         if (p.level < p.pedestalUp + 2) out.push_back("Pilar de aço baixo demais: o apoio da tesoura precisa estar a pelo menos 2 m do pedestal.");
     }
     if (!out.empty()) return out;
@@ -273,7 +275,8 @@ std::string buildTrussRoof(StructuralModel& target, const TrussRoofPlan& p, Trus
     const bool metallic = p.under == Under::Steel;
     const auto block = [&](double b, double h) { return put(blockOf(b, h)); };
     const auto pillar = [&](double x, double y, int head, int concrete, int size, const std::vector<double>& heights, unsigned top, double roll, std::vector<model::ElementId>& to, int through = 0) {
-        int below = node(x, y, 0);
+        // O apoio é o topo da sapata: o trecho enterrado faz parte do pilar e leva à sapata o momento da força horizontal.
+        int below = node(x, y, -p.buried);
         if (!error.empty()) return;
         note(m.setSupport(below, model::kFixed3d));
         unsigned foot = 0;

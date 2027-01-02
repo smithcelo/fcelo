@@ -68,6 +68,8 @@ inline constexpr int kFormatMajorCladding = 28;
 // 30.0: chapa de topo dos dois lados do pilar, cada uma com a sua barra.
 inline constexpr int kFormatMajorSteelPosts = 29;
 inline constexpr int kFormatMajorTwoSides = 30;
+// 31.0: vento de galpão com o apoio abaixo do chão (shed.below negativo).
+inline constexpr int kFormatMajorBuried = 31;
 // Regras de armação com que o projeto foi gravado pela última vez; 0 em arquivos anteriores.
 inline constexpr int kDetailingRules = 53;
 

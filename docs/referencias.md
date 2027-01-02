@@ -472,3 +472,11 @@ Critérios do programa:
 - Escora presa na alma: não conta contra o tombamento do pilar, porque não segura a mesa comprimida. Critério do programa, a favor da segurança.
 - Chapa de topo com barra engastada (beiral): além das regras da 0.62.0, o momento no plano da tesoura entra nas fileiras, o de lado nas colunas de parafusos, e os dois na solda em volta do U, pela
   distribuição elástica. Critério do programa.
+
+## Trecho enterrado e cruzamento da escora (0.64.0)
+
+- Apoio no topo da sapata: o momento na base é o do pé do pilar mais a força horizontal vezes a altura da sapata, como já era; o que mudou é que o pilar do montador agora desce até lá. Equilíbrio, sem norma nova.
+- Pedestal de aço: concreto em pé de até 3,05 m entre a sapata e a placa de base, sem viga no alto. Antes, até 1,05 m. Critério do programa.
+- Cruzamento da escora com os contraventos: um parafuso leva sozinho a soma das forças dos dois trechos da escora, porque a diagonal comprimida não conta. Corte, chapa fina e cantoneira pelas regras já
+  usadas nas outras ligações. Critério do programa, a favor da segurança.
+- Força que passa pela viga baldrame no deslizamento em conjunto: o que a sapata não segura sozinha com folga de 1,5. Critério do programa.

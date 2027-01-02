@@ -337,6 +337,13 @@ std::vector<Pending> pendingItems(const Document& document) {
         for (int other : f.others) founded.insert(other);
     }
 
+    if (const auto gap = document.buriedGap(); !gap.footings.empty()) {
+        const QSet<int> ids(gap.footings.begin(), gap.footings.end());
+        add(Level::Fails, QString("%1 sapata(s)").arg(ids.size()),
+            QString("Falta um trecho de pilar: o apoio está no nível do chão, e o topo da sapata, %1 cm abaixo. O momento da força horizontal nesse trecho não chega à sapata nem ao pilar.").arg(std::lround(gap.height * 100)),
+            "Use Analisar > Descer os apoios até as sapatas.", Target::Footings, ids);
+    }
+
     // O que ainda não foi feito.
     QSet<int> beams, columns;
     for (const auto& [id, e] : m.elements())

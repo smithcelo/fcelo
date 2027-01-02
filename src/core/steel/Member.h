@@ -52,6 +52,10 @@ struct Settings {
 };
 
 bool isSteel(const model::StructuralModel& m, model::ElementId element);
+// Pedestal: o concreto em pé entre a sapata e a placa de base de um pilar de aço, sem viga no alto. Mais alto que isto, já é pilar.
+inline constexpr double kPedestal = 3.05;
+// O nó da placa de base, dado o nó do apoio embaixo dele; 0 se não há pedestal.
+model::NodeId pedestalHead(const model::StructuralModel& m, model::NodeId support);
 // Trechos em linha com a mesma seção, o mesmo aço e ligação contínua.
 std::vector<std::vector<int>> steelMembers(const model::StructuralModel& m);
 Rules rulesOf(const model::StructuralModel& m, const std::vector<int>& elements);

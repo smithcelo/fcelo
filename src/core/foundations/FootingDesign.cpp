@@ -273,7 +273,7 @@ FootingDesign designFooting(const StructuralModel& m, const Footing& f, const Lo
                                "% da base fica comprimida; a NBR 6122 pede 2/3 com as cargas de serviço.");
     if (out.sliding > 0 && out.sliding < 1.5 - 1e-6) {
         out.slidingFailure = "Segurança ao deslizamento de " + fixed(out.sliding, 2) +
-                             ", menor que 1,5: ligue as sapatas por vigas baldrame, aprofunde a base ou reveja o atrito.";
+                             ", menor que 1,5: aumente ou aprofunde a base, ligue as sapatas por vigas baldrame ou reveja o atrito.";
         out.failures.push_back(out.slidingFailure);
     }
 

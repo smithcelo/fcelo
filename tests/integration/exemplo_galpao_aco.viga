@@ -1,7 +1,7 @@
 {
   "format": "analise-de-vigas",
   "detailingRules": 53,
-  "formatVersion": "29.0",
+  "formatVersion": "31.0",
   "settings": {
     "snapEnabled": true,
     "gridSpacing": 1.0,
@@ -60,7 +60,8 @@
           0.2,
           -0.3
         ],
-        "peaks": true
+        "peaks": true,
+        "below": -0.45
       }
     }
   },
@@ -17381,18 +17382,18 @@
     },
     {
       "id": 10,
-      "name": "W 310 x 28,3",
-      "area": 0.0036486407346410206,
-      "inertia": 5.500139411820827e-05,
+      "name": "W 360 x 32,9",
+      "area": 0.00420821065788307,
+      "inertia": 8.357675512937205e-05,
       "areaUnit": "cm2",
       "inertiaUnit": "cm4",
       "shape": "w",
       "dimensions": [
-        0.309,
-        0.102,
-        0.006,
-        0.0089,
-        0.01
+        0.349,
+        0.127,
+        0.0058,
+        0.0085,
+        0.012
       ],
       "dimensionUnit": "mm"
     },
@@ -17459,16 +17460,16 @@
     },
     {
       "id": 15,
-      "name": "U dobrado 94 x 60 x 2,65",
-      "area": 0.000544006845312693,
-      "inertia": 7.97871285285762e-07,
+      "name": "U dobrado 94 x 60 x 3,00",
+      "area": 0.0006124039313370219,
+      "inertia": 8.905296091251062e-07,
       "areaUnit": "cm2",
       "inertiaUnit": "cm4",
       "shape": "ud",
       "dimensions": [
         0.094,
         0.06,
-        0.00265
+        0.003
       ],
       "dimensionUnit": "mm"
     },
@@ -17555,18 +17556,18 @@
     },
     {
       "id": 21,
-      "name": "W 360 x 32,9",
-      "area": 0.00420821065788307,
-      "inertia": 8.357675512937205e-05,
+      "name": "W 310 x 28,3",
+      "area": 0.0036486407346410206,
+      "inertia": 5.500139411820827e-05,
       "areaUnit": "cm2",
       "inertiaUnit": "cm4",
       "shape": "w",
       "dimensions": [
-        0.349,
-        0.127,
-        0.0058,
-        0.0085,
-        0.012
+        0.309,
+        0.102,
+        0.006,
+        0.0089,
+        0.01
       ],
       "dimensionUnit": "mm"
     },
@@ -17674,7 +17675,7 @@
     {
       "id": 15,
       "x": 0.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 0.0
     },
     {
@@ -17704,7 +17705,7 @@
     {
       "id": 20,
       "x": 10.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 0.0
     },
     {
@@ -17734,7 +17735,7 @@
     {
       "id": 25,
       "x": 5.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 0.0
     },
     {
@@ -17848,7 +17849,7 @@
     {
       "id": 44,
       "x": 0.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 5.0
     },
     {
@@ -17878,7 +17879,7 @@
     {
       "id": 49,
       "x": 10.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 5.0
     },
     {
@@ -17992,7 +17993,7 @@
     {
       "id": 68,
       "x": 0.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 10.0
     },
     {
@@ -18022,7 +18023,7 @@
     {
       "id": 73,
       "x": 10.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 10.0
     },
     {
@@ -18136,7 +18137,7 @@
     {
       "id": 92,
       "x": 0.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 15.0
     },
     {
@@ -18166,7 +18167,7 @@
     {
       "id": 97,
       "x": 10.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 15.0
     },
     {
@@ -18196,7 +18197,7 @@
     {
       "id": 102,
       "x": 5.0,
-      "y": 0.0,
+      "y": -0.45,
       "z": 15.0
     },
     {
@@ -18952,7 +18953,7 @@
         17
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -18966,7 +18967,7 @@
         18
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -18980,7 +18981,7 @@
         19
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -18994,7 +18995,7 @@
         1
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19008,7 +19009,7 @@
         2
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19036,7 +19037,7 @@
         22
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19050,7 +19051,7 @@
         23
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19064,7 +19065,7 @@
         24
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19078,7 +19079,7 @@
         13
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19092,7 +19093,7 @@
         14
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19540,7 +19541,7 @@
         46
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19554,7 +19555,7 @@
         47
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19568,7 +19569,7 @@
         48
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19582,7 +19583,7 @@
         30
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19596,7 +19597,7 @@
         31
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19624,7 +19625,7 @@
         51
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19638,7 +19639,7 @@
         52
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19652,7 +19653,7 @@
         53
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19666,7 +19667,7 @@
         42
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -19680,7 +19681,7 @@
         43
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20053,7 +20054,7 @@
         70
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20067,7 +20068,7 @@
         71
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20081,7 +20082,7 @@
         72
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20095,7 +20096,7 @@
         54
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20109,7 +20110,7 @@
         55
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20137,7 +20138,7 @@
         75
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20151,7 +20152,7 @@
         76
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20165,7 +20166,7 @@
         77
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20179,7 +20180,7 @@
         66
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20193,7 +20194,7 @@
         67
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20566,7 +20567,7 @@
         94
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20580,7 +20581,7 @@
         95
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20594,7 +20595,7 @@
         96
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20608,7 +20609,7 @@
         78
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20622,7 +20623,7 @@
         79
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20650,7 +20651,7 @@
         99
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 4,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20664,7 +20665,7 @@
         100
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20678,7 +20679,7 @@
         101
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20692,7 +20693,7 @@
         90
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -20706,7 +20707,7 @@
         91
       ],
       "material": 1,
-      "section": 21,
+      "section": 10,
       "releaseStart": 0,
       "releaseEnd": 0,
       "springStart": 0.0,
@@ -25319,7 +25320,7 @@
   ],
   "connections": [
     {
-      "id": 1,
+      "id": 67,
       "kind": "portal",
       "node": 2,
       "bar": 0,
@@ -25363,7 +25364,7 @@
       }
     },
     {
-      "id": 2,
+      "id": 68,
       "kind": "truss",
       "node": 4,
       "bar": 0,
@@ -25407,7 +25408,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 69,
       "kind": "portal",
       "node": 1,
       "bar": 0,
@@ -25451,7 +25452,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 70,
       "kind": "truss",
       "node": 3,
       "bar": 0,
@@ -25495,7 +25496,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 71,
       "kind": "truss",
       "node": 6,
       "bar": 0,
@@ -25539,7 +25540,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 72,
       "kind": "truss",
       "node": 5,
       "bar": 0,
@@ -25583,7 +25584,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 73,
       "kind": "truss",
       "node": 8,
       "bar": 0,
@@ -25627,7 +25628,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 74,
       "kind": "truss",
       "node": 7,
       "bar": 0,
@@ -25671,7 +25672,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 75,
       "kind": "truss",
       "node": 10,
       "bar": 0,
@@ -25715,7 +25716,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 76,
       "kind": "truss",
       "node": 9,
       "bar": 0,
@@ -25759,7 +25760,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 77,
       "kind": "truss",
       "node": 12,
       "bar": 0,
@@ -25803,7 +25804,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 78,
       "kind": "truss",
       "node": 11,
       "bar": 0,
@@ -25847,7 +25848,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 79,
       "kind": "portal",
       "node": 14,
       "bar": 0,
@@ -25891,7 +25892,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 80,
       "kind": "portal",
       "node": 13,
       "bar": 0,
@@ -25935,139 +25936,7 @@
       }
     },
     {
-      "id": 15,
-      "kind": "base",
-      "node": 16,
-      "bar": 25,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 16,
-      "kind": "base",
-      "node": 21,
-      "bar": 31,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 17,
-      "kind": "base",
-      "node": 26,
-      "bar": 37,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.15,
-        "height": 0.19,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.003,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 18,
+      "id": 81,
       "kind": "portal",
       "node": 31,
       "bar": 0,
@@ -26111,7 +25980,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 82,
       "kind": "truss",
       "node": 33,
       "bar": 0,
@@ -26155,7 +26024,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 83,
       "kind": "portal",
       "node": 30,
       "bar": 0,
@@ -26199,7 +26068,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 84,
       "kind": "truss",
       "node": 32,
       "bar": 0,
@@ -26243,7 +26112,7 @@
       }
     },
     {
-      "id": 22,
+      "id": 85,
       "kind": "truss",
       "node": 35,
       "bar": 0,
@@ -26287,7 +26156,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 86,
       "kind": "truss",
       "node": 34,
       "bar": 0,
@@ -26331,7 +26200,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 87,
       "kind": "truss",
       "node": 37,
       "bar": 0,
@@ -26375,7 +26244,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 88,
       "kind": "truss",
       "node": 36,
       "bar": 0,
@@ -26419,7 +26288,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 89,
       "kind": "truss",
       "node": 39,
       "bar": 0,
@@ -26463,7 +26332,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 90,
       "kind": "truss",
       "node": 38,
       "bar": 0,
@@ -26507,7 +26376,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 91,
       "kind": "truss",
       "node": 41,
       "bar": 0,
@@ -26551,7 +26420,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 92,
       "kind": "truss",
       "node": 40,
       "bar": 0,
@@ -26595,7 +26464,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 93,
       "kind": "portal",
       "node": 43,
       "bar": 0,
@@ -26639,7 +26508,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 94,
       "kind": "portal",
       "node": 42,
       "bar": 0,
@@ -26683,95 +26552,7 @@
       }
     },
     {
-      "id": 32,
-      "kind": "base",
-      "node": 45,
-      "bar": 65,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 33,
-      "kind": "base",
-      "node": 50,
-      "bar": 71,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 34,
+      "id": 95,
       "kind": "portal",
       "node": 55,
       "bar": 0,
@@ -26815,7 +26596,7 @@
       }
     },
     {
-      "id": 35,
+      "id": 96,
       "kind": "truss",
       "node": 57,
       "bar": 0,
@@ -26859,7 +26640,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 97,
       "kind": "portal",
       "node": 54,
       "bar": 0,
@@ -26903,7 +26684,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 98,
       "kind": "truss",
       "node": 56,
       "bar": 0,
@@ -26947,7 +26728,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 99,
       "kind": "truss",
       "node": 59,
       "bar": 0,
@@ -26991,7 +26772,7 @@
       }
     },
     {
-      "id": 39,
+      "id": 100,
       "kind": "truss",
       "node": 58,
       "bar": 0,
@@ -27035,7 +26816,7 @@
       }
     },
     {
-      "id": 40,
+      "id": 101,
       "kind": "truss",
       "node": 61,
       "bar": 0,
@@ -27079,7 +26860,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 102,
       "kind": "truss",
       "node": 60,
       "bar": 0,
@@ -27123,7 +26904,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 103,
       "kind": "truss",
       "node": 63,
       "bar": 0,
@@ -27167,7 +26948,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 104,
       "kind": "truss",
       "node": 62,
       "bar": 0,
@@ -27211,7 +26992,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 105,
       "kind": "truss",
       "node": 65,
       "bar": 0,
@@ -27255,7 +27036,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 106,
       "kind": "truss",
       "node": 64,
       "bar": 0,
@@ -27299,7 +27080,7 @@
       }
     },
     {
-      "id": 46,
+      "id": 107,
       "kind": "portal",
       "node": 67,
       "bar": 0,
@@ -27343,7 +27124,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 108,
       "kind": "portal",
       "node": 66,
       "bar": 0,
@@ -27387,95 +27168,7 @@
       }
     },
     {
-      "id": 48,
-      "kind": "base",
-      "node": 69,
-      "bar": 100,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 49,
-      "kind": "base",
-      "node": 74,
-      "bar": 106,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 50,
+      "id": 109,
       "kind": "portal",
       "node": 79,
       "bar": 0,
@@ -27519,7 +27212,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 110,
       "kind": "truss",
       "node": 81,
       "bar": 0,
@@ -27563,7 +27256,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 111,
       "kind": "portal",
       "node": 78,
       "bar": 0,
@@ -27607,7 +27300,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 112,
       "kind": "truss",
       "node": 80,
       "bar": 0,
@@ -27651,7 +27344,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 113,
       "kind": "truss",
       "node": 83,
       "bar": 0,
@@ -27695,7 +27388,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 114,
       "kind": "truss",
       "node": 82,
       "bar": 0,
@@ -27739,7 +27432,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 115,
       "kind": "truss",
       "node": 85,
       "bar": 0,
@@ -27783,7 +27476,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 116,
       "kind": "truss",
       "node": 84,
       "bar": 0,
@@ -27827,7 +27520,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 117,
       "kind": "truss",
       "node": 87,
       "bar": 0,
@@ -27871,7 +27564,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 118,
       "kind": "truss",
       "node": 86,
       "bar": 0,
@@ -27915,7 +27608,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 119,
       "kind": "truss",
       "node": 89,
       "bar": 0,
@@ -27959,7 +27652,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 120,
       "kind": "truss",
       "node": 88,
       "bar": 0,
@@ -28003,7 +27696,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 121,
       "kind": "portal",
       "node": 91,
       "bar": 0,
@@ -28047,7 +27740,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 122,
       "kind": "portal",
       "node": 90,
       "bar": 0,
@@ -28091,139 +27784,7 @@
       }
     },
     {
-      "id": 64,
-      "kind": "base",
-      "node": 93,
-      "bar": 135,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 65,
-      "kind": "base",
-      "node": 98,
-      "bar": 141,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.17,
-        "height": 0.39,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.005,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 66,
-      "kind": "base",
-      "node": 103,
-      "bar": 147,
-      "data": {
-        "grade": 0,
-        "size": 2,
-        "rows": 3,
-        "columns": 1,
-        "extended": true,
-        "middle": 0,
-        "webRows": 3,
-        "pitch": 0.07,
-        "gauge": 0.08,
-        "offset": 0.035,
-        "edge": 0.035,
-        "steel": 0,
-        "plate": 0.0125,
-        "leg": 0.0762,
-        "width": 0.15,
-        "height": 0.19,
-        "webPlate": 0.0063,
-        "electrode": 1,
-        "weld": 0.003,
-        "minimum": true,
-        "webWeld": 0.003,
-        "groove": false,
-        "stiffener": 0.0,
-        "doubler": 0.0,
-        "outside": false,
-        "anchors": 2,
-        "anchorSteel": 0,
-        "anchorSize": 2,
-        "embedment": 0.3,
-        "fck": 25000000.0,
-        "blockX": 0.4,
-        "blockY": 0.5,
-        "blockSteel": false,
-        "lug": 0.05,
-        "anchorShear": false,
-        "seat": false
-      }
-    },
-    {
-      "id": 67,
+      "id": 123,
       "kind": "fin",
       "node": 2,
       "bar": 151,
@@ -28267,7 +27828,7 @@
       }
     },
     {
-      "id": 68,
+      "id": 124,
       "kind": "fin",
       "node": 31,
       "bar": 152,
@@ -28311,7 +27872,7 @@
       }
     },
     {
-      "id": 69,
+      "id": 125,
       "kind": "purlin",
       "node": 4,
       "bar": 153,
@@ -28355,7 +27916,7 @@
       }
     },
     {
-      "id": 70,
+      "id": 126,
       "kind": "purlin",
       "node": 33,
       "bar": 155,
@@ -28399,7 +27960,7 @@
       }
     },
     {
-      "id": 71,
+      "id": 127,
       "kind": "purlin",
       "node": 6,
       "bar": 156,
@@ -28443,7 +28004,7 @@
       }
     },
     {
-      "id": 72,
+      "id": 128,
       "kind": "purlin",
       "node": 35,
       "bar": 157,
@@ -28487,7 +28048,7 @@
       }
     },
     {
-      "id": 73,
+      "id": 129,
       "kind": "purlin",
       "node": 8,
       "bar": 158,
@@ -28531,7 +28092,7 @@
       }
     },
     {
-      "id": 74,
+      "id": 130,
       "kind": "purlin",
       "node": 37,
       "bar": 159,
@@ -28575,7 +28136,7 @@
       }
     },
     {
-      "id": 75,
+      "id": 131,
       "kind": "purlin",
       "node": 10,
       "bar": 160,
@@ -28619,7 +28180,7 @@
       }
     },
     {
-      "id": 76,
+      "id": 132,
       "kind": "purlin",
       "node": 39,
       "bar": 161,
@@ -28663,7 +28224,7 @@
       }
     },
     {
-      "id": 77,
+      "id": 133,
       "kind": "purlin",
       "node": 12,
       "bar": 162,
@@ -28707,7 +28268,7 @@
       }
     },
     {
-      "id": 78,
+      "id": 134,
       "kind": "purlin",
       "node": 41,
       "bar": 164,
@@ -28751,7 +28312,7 @@
       }
     },
     {
-      "id": 79,
+      "id": 135,
       "kind": "fin",
       "node": 14,
       "bar": 165,
@@ -28795,7 +28356,7 @@
       }
     },
     {
-      "id": 80,
+      "id": 136,
       "kind": "fin",
       "node": 43,
       "bar": 166,
@@ -28839,7 +28400,7 @@
       }
     },
     {
-      "id": 81,
+      "id": 137,
       "kind": "fin",
       "node": 31,
       "bar": 167,
@@ -28883,7 +28444,7 @@
       }
     },
     {
-      "id": 82,
+      "id": 138,
       "kind": "fin",
       "node": 55,
       "bar": 168,
@@ -28927,7 +28488,7 @@
       }
     },
     {
-      "id": 83,
+      "id": 139,
       "kind": "purlin",
       "node": 57,
       "bar": 170,
@@ -28971,7 +28532,7 @@
       }
     },
     {
-      "id": 84,
+      "id": 140,
       "kind": "purlin",
       "node": 59,
       "bar": 172,
@@ -29015,7 +28576,7 @@
       }
     },
     {
-      "id": 85,
+      "id": 141,
       "kind": "purlin",
       "node": 61,
       "bar": 174,
@@ -29059,7 +28620,7 @@
       }
     },
     {
-      "id": 86,
+      "id": 142,
       "kind": "purlin",
       "node": 63,
       "bar": 176,
@@ -29103,7 +28664,7 @@
       }
     },
     {
-      "id": 87,
+      "id": 143,
       "kind": "purlin",
       "node": 65,
       "bar": 178,
@@ -29147,7 +28708,7 @@
       }
     },
     {
-      "id": 88,
+      "id": 144,
       "kind": "fin",
       "node": 43,
       "bar": 179,
@@ -29191,7 +28752,7 @@
       }
     },
     {
-      "id": 89,
+      "id": 145,
       "kind": "fin",
       "node": 67,
       "bar": 180,
@@ -29235,7 +28796,7 @@
       }
     },
     {
-      "id": 90,
+      "id": 146,
       "kind": "fin",
       "node": 55,
       "bar": 181,
@@ -29279,7 +28840,7 @@
       }
     },
     {
-      "id": 91,
+      "id": 147,
       "kind": "fin",
       "node": 79,
       "bar": 182,
@@ -29323,7 +28884,7 @@
       }
     },
     {
-      "id": 92,
+      "id": 148,
       "kind": "purlin",
       "node": 81,
       "bar": 186,
@@ -29367,7 +28928,7 @@
       }
     },
     {
-      "id": 93,
+      "id": 149,
       "kind": "purlin",
       "node": 83,
       "bar": 189,
@@ -29411,7 +28972,7 @@
       }
     },
     {
-      "id": 94,
+      "id": 150,
       "kind": "purlin",
       "node": 85,
       "bar": 192,
@@ -29455,7 +29016,7 @@
       }
     },
     {
-      "id": 95,
+      "id": 151,
       "kind": "purlin",
       "node": 87,
       "bar": 195,
@@ -29499,7 +29060,7 @@
       }
     },
     {
-      "id": 96,
+      "id": 152,
       "kind": "purlin",
       "node": 89,
       "bar": 199,
@@ -29543,7 +29104,7 @@
       }
     },
     {
-      "id": 97,
+      "id": 153,
       "kind": "fin",
       "node": 67,
       "bar": 200,
@@ -29587,7 +29148,7 @@
       }
     },
     {
-      "id": 98,
+      "id": 154,
       "kind": "fin",
       "node": 91,
       "bar": 201,
@@ -29631,7 +29192,7 @@
       }
     },
     {
-      "id": 99,
+      "id": 155,
       "kind": "purlin",
       "node": 17,
       "bar": 202,
@@ -29675,7 +29236,7 @@
       }
     },
     {
-      "id": 100,
+      "id": 156,
       "kind": "purlin",
       "node": 46,
       "bar": 203,
@@ -29719,7 +29280,7 @@
       }
     },
     {
-      "id": 101,
+      "id": 157,
       "kind": "purlin",
       "node": 22,
       "bar": 204,
@@ -29763,7 +29324,7 @@
       }
     },
     {
-      "id": 102,
+      "id": 158,
       "kind": "purlin",
       "node": 51,
       "bar": 205,
@@ -29807,7 +29368,7 @@
       }
     },
     {
-      "id": 103,
+      "id": 159,
       "kind": "purlin",
       "node": 70,
       "bar": 207,
@@ -29851,7 +29412,7 @@
       }
     },
     {
-      "id": 104,
+      "id": 160,
       "kind": "purlin",
       "node": 75,
       "bar": 209,
@@ -29895,7 +29456,7 @@
       }
     },
     {
-      "id": 105,
+      "id": 161,
       "kind": "purlin",
       "node": 94,
       "bar": 211,
@@ -29939,7 +29500,7 @@
       }
     },
     {
-      "id": 106,
+      "id": 162,
       "kind": "purlin",
       "node": 99,
       "bar": 213,
@@ -29983,7 +29544,7 @@
       }
     },
     {
-      "id": 107,
+      "id": 163,
       "kind": "purlin",
       "node": 17,
       "bar": 214,
@@ -30027,7 +29588,7 @@
       }
     },
     {
-      "id": 108,
+      "id": 164,
       "kind": "purlin",
       "node": 27,
       "bar": 215,
@@ -30071,7 +29632,7 @@
       }
     },
     {
-      "id": 109,
+      "id": 165,
       "kind": "purlin",
       "node": 22,
       "bar": 217,
@@ -30115,7 +29676,7 @@
       }
     },
     {
-      "id": 110,
+      "id": 166,
       "kind": "purlin",
       "node": 94,
       "bar": 218,
@@ -30159,7 +29720,7 @@
       }
     },
     {
-      "id": 111,
+      "id": 167,
       "kind": "purlin",
       "node": 104,
       "bar": 219,
@@ -30203,7 +29764,7 @@
       }
     },
     {
-      "id": 112,
+      "id": 168,
       "kind": "purlin",
       "node": 99,
       "bar": 221,
@@ -30247,7 +29808,7 @@
       }
     },
     {
-      "id": 113,
+      "id": 169,
       "kind": "purlin",
       "node": 18,
       "bar": 222,
@@ -30291,7 +29852,7 @@
       }
     },
     {
-      "id": 114,
+      "id": 170,
       "kind": "purlin",
       "node": 47,
       "bar": 223,
@@ -30335,7 +29896,7 @@
       }
     },
     {
-      "id": 115,
+      "id": 171,
       "kind": "purlin",
       "node": 23,
       "bar": 224,
@@ -30379,7 +29940,7 @@
       }
     },
     {
-      "id": 116,
+      "id": 172,
       "kind": "purlin",
       "node": 52,
       "bar": 225,
@@ -30423,7 +29984,7 @@
       }
     },
     {
-      "id": 117,
+      "id": 173,
       "kind": "purlin",
       "node": 71,
       "bar": 227,
@@ -30467,7 +30028,7 @@
       }
     },
     {
-      "id": 118,
+      "id": 174,
       "kind": "purlin",
       "node": 76,
       "bar": 229,
@@ -30511,7 +30072,7 @@
       }
     },
     {
-      "id": 119,
+      "id": 175,
       "kind": "purlin",
       "node": 95,
       "bar": 231,
@@ -30555,7 +30116,7 @@
       }
     },
     {
-      "id": 120,
+      "id": 176,
       "kind": "purlin",
       "node": 100,
       "bar": 233,
@@ -30599,7 +30160,7 @@
       }
     },
     {
-      "id": 121,
+      "id": 177,
       "kind": "purlin",
       "node": 18,
       "bar": 234,
@@ -30643,7 +30204,7 @@
       }
     },
     {
-      "id": 122,
+      "id": 178,
       "kind": "purlin",
       "node": 28,
       "bar": 235,
@@ -30687,7 +30248,7 @@
       }
     },
     {
-      "id": 123,
+      "id": 179,
       "kind": "purlin",
       "node": 23,
       "bar": 237,
@@ -30731,7 +30292,7 @@
       }
     },
     {
-      "id": 124,
+      "id": 180,
       "kind": "purlin",
       "node": 95,
       "bar": 238,
@@ -30775,7 +30336,7 @@
       }
     },
     {
-      "id": 125,
+      "id": 181,
       "kind": "purlin",
       "node": 105,
       "bar": 239,
@@ -30819,7 +30380,7 @@
       }
     },
     {
-      "id": 126,
+      "id": 182,
       "kind": "purlin",
       "node": 100,
       "bar": 241,
@@ -30863,7 +30424,7 @@
       }
     },
     {
-      "id": 127,
+      "id": 183,
       "kind": "purlin",
       "node": 19,
       "bar": 242,
@@ -30907,7 +30468,7 @@
       }
     },
     {
-      "id": 128,
+      "id": 184,
       "kind": "purlin",
       "node": 48,
       "bar": 243,
@@ -30951,7 +30512,7 @@
       }
     },
     {
-      "id": 129,
+      "id": 185,
       "kind": "purlin",
       "node": 24,
       "bar": 244,
@@ -30995,7 +30556,7 @@
       }
     },
     {
-      "id": 130,
+      "id": 186,
       "kind": "purlin",
       "node": 53,
       "bar": 245,
@@ -31039,7 +30600,7 @@
       }
     },
     {
-      "id": 131,
+      "id": 187,
       "kind": "purlin",
       "node": 72,
       "bar": 247,
@@ -31083,7 +30644,7 @@
       }
     },
     {
-      "id": 132,
+      "id": 188,
       "kind": "purlin",
       "node": 77,
       "bar": 249,
@@ -31127,7 +30688,7 @@
       }
     },
     {
-      "id": 133,
+      "id": 189,
       "kind": "purlin",
       "node": 96,
       "bar": 251,
@@ -31171,7 +30732,7 @@
       }
     },
     {
-      "id": 134,
+      "id": 190,
       "kind": "purlin",
       "node": 101,
       "bar": 253,
@@ -31215,7 +30776,7 @@
       }
     },
     {
-      "id": 135,
+      "id": 191,
       "kind": "purlin",
       "node": 19,
       "bar": 254,
@@ -31259,7 +30820,7 @@
       }
     },
     {
-      "id": 136,
+      "id": 192,
       "kind": "purlin",
       "node": 29,
       "bar": 255,
@@ -31303,7 +30864,7 @@
       }
     },
     {
-      "id": 137,
+      "id": 193,
       "kind": "purlin",
       "node": 24,
       "bar": 257,
@@ -31347,7 +30908,7 @@
       }
     },
     {
-      "id": 138,
+      "id": 194,
       "kind": "purlin",
       "node": 96,
       "bar": 258,
@@ -31391,7 +30952,7 @@
       }
     },
     {
-      "id": 139,
+      "id": 195,
       "kind": "purlin",
       "node": 106,
       "bar": 259,
@@ -31435,7 +30996,7 @@
       }
     },
     {
-      "id": 140,
+      "id": 196,
       "kind": "purlin",
       "node": 101,
       "bar": 261,
@@ -31479,7 +31040,7 @@
       }
     },
     {
-      "id": 141,
+      "id": 197,
       "kind": "gusset",
       "node": 3,
       "bar": 292,
@@ -31523,7 +31084,7 @@
       }
     },
     {
-      "id": 142,
+      "id": 198,
       "kind": "gusset",
       "node": 108,
       "bar": 0,
@@ -31567,7 +31128,7 @@
       }
     },
     {
-      "id": 143,
+      "id": 199,
       "kind": "gusset",
       "node": 5,
       "bar": 293,
@@ -31611,7 +31172,7 @@
       }
     },
     {
-      "id": 144,
+      "id": 200,
       "kind": "gusset",
       "node": 110,
       "bar": 0,
@@ -31655,7 +31216,7 @@
       }
     },
     {
-      "id": 145,
+      "id": 201,
       "kind": "gusset",
       "node": 7,
       "bar": 294,
@@ -31699,7 +31260,7 @@
       }
     },
     {
-      "id": 146,
+      "id": 202,
       "kind": "gusset",
       "node": 111,
       "bar": 0,
@@ -31743,7 +31304,7 @@
       }
     },
     {
-      "id": 147,
+      "id": 203,
       "kind": "gusset",
       "node": 9,
       "bar": 295,
@@ -31787,7 +31348,7 @@
       }
     },
     {
-      "id": 148,
+      "id": 204,
       "kind": "gusset",
       "node": 112,
       "bar": 0,
@@ -31831,7 +31392,7 @@
       }
     },
     {
-      "id": 149,
+      "id": 205,
       "kind": "gusset",
       "node": 11,
       "bar": 296,
@@ -31875,7 +31436,7 @@
       }
     },
     {
-      "id": 150,
+      "id": 206,
       "kind": "gusset",
       "node": 113,
       "bar": 0,
@@ -31919,7 +31480,7 @@
       }
     },
     {
-      "id": 151,
+      "id": 207,
       "kind": "gusset",
       "node": 32,
       "bar": 297,
@@ -31963,7 +31524,7 @@
       }
     },
     {
-      "id": 152,
+      "id": 208,
       "kind": "gusset",
       "node": 117,
       "bar": 0,
@@ -32007,7 +31568,7 @@
       }
     },
     {
-      "id": 153,
+      "id": 209,
       "kind": "gusset",
       "node": 34,
       "bar": 298,
@@ -32051,7 +31612,7 @@
       }
     },
     {
-      "id": 154,
+      "id": 210,
       "kind": "gusset",
       "node": 118,
       "bar": 0,
@@ -32095,7 +31656,7 @@
       }
     },
     {
-      "id": 155,
+      "id": 211,
       "kind": "gusset",
       "node": 36,
       "bar": 299,
@@ -32139,7 +31700,7 @@
       }
     },
     {
-      "id": 156,
+      "id": 212,
       "kind": "gusset",
       "node": 119,
       "bar": 0,
@@ -32183,7 +31744,7 @@
       }
     },
     {
-      "id": 157,
+      "id": 213,
       "kind": "gusset",
       "node": 38,
       "bar": 300,
@@ -32227,7 +31788,7 @@
       }
     },
     {
-      "id": 158,
+      "id": 214,
       "kind": "gusset",
       "node": 120,
       "bar": 0,
@@ -32271,7 +31832,7 @@
       }
     },
     {
-      "id": 159,
+      "id": 215,
       "kind": "gusset",
       "node": 40,
       "bar": 301,
@@ -32315,7 +31876,7 @@
       }
     },
     {
-      "id": 160,
+      "id": 216,
       "kind": "gusset",
       "node": 121,
       "bar": 0,
@@ -32359,7 +31920,7 @@
       }
     },
     {
-      "id": 161,
+      "id": 217,
       "kind": "gusset",
       "node": 56,
       "bar": 302,
@@ -32403,7 +31964,7 @@
       }
     },
     {
-      "id": 162,
+      "id": 218,
       "kind": "gusset",
       "node": 124,
       "bar": 0,
@@ -32447,7 +32008,7 @@
       }
     },
     {
-      "id": 163,
+      "id": 219,
       "kind": "gusset",
       "node": 58,
       "bar": 303,
@@ -32491,7 +32052,7 @@
       }
     },
     {
-      "id": 164,
+      "id": 220,
       "kind": "gusset",
       "node": 127,
       "bar": 0,
@@ -32535,7 +32096,7 @@
       }
     },
     {
-      "id": 165,
+      "id": 221,
       "kind": "gusset",
       "node": 60,
       "bar": 304,
@@ -32579,7 +32140,7 @@
       }
     },
     {
-      "id": 166,
+      "id": 222,
       "kind": "gusset",
       "node": 129,
       "bar": 0,
@@ -32623,7 +32184,7 @@
       }
     },
     {
-      "id": 167,
+      "id": 223,
       "kind": "gusset",
       "node": 62,
       "bar": 305,
@@ -32667,7 +32228,7 @@
       }
     },
     {
-      "id": 168,
+      "id": 224,
       "kind": "gusset",
       "node": 131,
       "bar": 0,
@@ -32711,7 +32272,7 @@
       }
     },
     {
-      "id": 169,
+      "id": 225,
       "kind": "gusset",
       "node": 64,
       "bar": 306,
@@ -32755,7 +32316,7 @@
       }
     },
     {
-      "id": 170,
+      "id": 226,
       "kind": "gusset",
       "node": 133,
       "bar": 0,
@@ -32799,7 +32360,7 @@
       }
     },
     {
-      "id": 171,
+      "id": 227,
       "kind": "gusset",
       "node": 126,
       "bar": 0,
@@ -32843,7 +32404,7 @@
       }
     },
     {
-      "id": 172,
+      "id": 228,
       "kind": "gusset",
       "node": 80,
       "bar": 307,
@@ -32887,7 +32448,7 @@
       }
     },
     {
-      "id": 173,
+      "id": 229,
       "kind": "gusset",
       "node": 128,
       "bar": 0,
@@ -32931,7 +32492,7 @@
       }
     },
     {
-      "id": 174,
+      "id": 230,
       "kind": "gusset",
       "node": 82,
       "bar": 308,
@@ -32975,7 +32536,7 @@
       }
     },
     {
-      "id": 175,
+      "id": 231,
       "kind": "gusset",
       "node": 130,
       "bar": 0,
@@ -33019,7 +32580,7 @@
       }
     },
     {
-      "id": 176,
+      "id": 232,
       "kind": "gusset",
       "node": 84,
       "bar": 309,
@@ -33063,7 +32624,7 @@
       }
     },
     {
-      "id": 177,
+      "id": 233,
       "kind": "gusset",
       "node": 132,
       "bar": 0,
@@ -33107,7 +32668,7 @@
       }
     },
     {
-      "id": 178,
+      "id": 234,
       "kind": "gusset",
       "node": 86,
       "bar": 310,
@@ -33151,7 +32712,7 @@
       }
     },
     {
-      "id": 179,
+      "id": 235,
       "kind": "gusset",
       "node": 135,
       "bar": 0,
@@ -33195,7 +32756,7 @@
       }
     },
     {
-      "id": 180,
+      "id": 236,
       "kind": "gusset",
       "node": 88,
       "bar": 311,
@@ -33239,7 +32800,7 @@
       }
     },
     {
-      "id": 181,
+      "id": 237,
       "kind": "gusset",
       "node": 2,
       "bar": 312,
@@ -33283,7 +32844,7 @@
       }
     },
     {
-      "id": 182,
+      "id": 238,
       "kind": "gusset",
       "node": 35,
       "bar": 313,
@@ -33327,7 +32888,7 @@
       }
     },
     {
-      "id": 183,
+      "id": 239,
       "kind": "gusset",
       "node": 6,
       "bar": 314,
@@ -33371,7 +32932,7 @@
       }
     },
     {
-      "id": 184,
+      "id": 240,
       "kind": "gusset",
       "node": 31,
       "bar": 315,
@@ -33415,7 +32976,7 @@
       }
     },
     {
-      "id": 185,
+      "id": 241,
       "kind": "gusset",
       "node": 37,
       "bar": 316,
@@ -33459,7 +33020,7 @@
       }
     },
     {
-      "id": 186,
+      "id": 242,
       "kind": "gusset",
       "node": 8,
       "bar": 317,
@@ -33503,7 +33064,7 @@
       }
     },
     {
-      "id": 187,
+      "id": 243,
       "kind": "gusset",
       "node": 8,
       "bar": 318,
@@ -33547,7 +33108,7 @@
       }
     },
     {
-      "id": 188,
+      "id": 244,
       "kind": "gusset",
       "node": 39,
       "bar": 318,
@@ -33591,7 +33152,7 @@
       }
     },
     {
-      "id": 189,
+      "id": 245,
       "kind": "gusset",
       "node": 37,
       "bar": 319,
@@ -33635,7 +33196,7 @@
       }
     },
     {
-      "id": 190,
+      "id": 246,
       "kind": "gusset",
       "node": 10,
       "bar": 319,
@@ -33679,7 +33240,7 @@
       }
     },
     {
-      "id": 191,
+      "id": 247,
       "kind": "gusset",
       "node": 43,
       "bar": 321,
@@ -33723,7 +33284,7 @@
       }
     },
     {
-      "id": 192,
+      "id": 248,
       "kind": "gusset",
       "node": 14,
       "bar": 322,
@@ -33767,7 +33328,7 @@
       }
     },
     {
-      "id": 193,
+      "id": 249,
       "kind": "gusset",
       "node": 16,
       "bar": 0,
@@ -33811,7 +33372,7 @@
       }
     },
     {
-      "id": 194,
+      "id": 250,
       "kind": "gusset",
       "node": 31,
       "bar": 324,
@@ -33855,7 +33416,7 @@
       }
     },
     {
-      "id": 195,
+      "id": 251,
       "kind": "gusset",
       "node": 2,
       "bar": 325,
@@ -33899,7 +33460,7 @@
       }
     },
     {
-      "id": 196,
+      "id": 252,
       "kind": "gusset",
       "node": 45,
       "bar": 0,
@@ -33943,7 +33504,7 @@
       }
     },
     {
-      "id": 197,
+      "id": 253,
       "kind": "gusset",
       "node": 21,
       "bar": 0,
@@ -33987,7 +33548,7 @@
       }
     },
     {
-      "id": 198,
+      "id": 254,
       "kind": "gusset",
       "node": 43,
       "bar": 326,
@@ -34031,7 +33592,7 @@
       }
     },
     {
-      "id": 199,
+      "id": 255,
       "kind": "gusset",
       "node": 14,
       "bar": 327,
@@ -34075,7 +33636,7 @@
       }
     },
     {
-      "id": 200,
+      "id": 256,
       "kind": "gusset",
       "node": 50,
       "bar": 0,
@@ -34119,7 +33680,7 @@
       }
     },
     {
-      "id": 201,
+      "id": 257,
       "kind": "gusset",
       "node": 55,
       "bar": 328,
@@ -34163,7 +33724,7 @@
       }
     },
     {
-      "id": 202,
+      "id": 258,
       "kind": "gusset",
       "node": 83,
       "bar": 329,
@@ -34207,7 +33768,7 @@
       }
     },
     {
-      "id": 203,
+      "id": 259,
       "kind": "gusset",
       "node": 59,
       "bar": 330,
@@ -34251,7 +33812,7 @@
       }
     },
     {
-      "id": 204,
+      "id": 260,
       "kind": "gusset",
       "node": 79,
       "bar": 331,
@@ -34295,7 +33856,7 @@
       }
     },
     {
-      "id": 205,
+      "id": 261,
       "kind": "gusset",
       "node": 85,
       "bar": 332,
@@ -34339,7 +33900,7 @@
       }
     },
     {
-      "id": 206,
+      "id": 262,
       "kind": "gusset",
       "node": 61,
       "bar": 333,
@@ -34383,7 +33944,7 @@
       }
     },
     {
-      "id": 207,
+      "id": 263,
       "kind": "gusset",
       "node": 61,
       "bar": 334,
@@ -34427,7 +33988,7 @@
       }
     },
     {
-      "id": 208,
+      "id": 264,
       "kind": "gusset",
       "node": 87,
       "bar": 334,
@@ -34471,7 +34032,7 @@
       }
     },
     {
-      "id": 209,
+      "id": 265,
       "kind": "gusset",
       "node": 85,
       "bar": 335,
@@ -34515,7 +34076,7 @@
       }
     },
     {
-      "id": 210,
+      "id": 266,
       "kind": "gusset",
       "node": 63,
       "bar": 335,
@@ -34559,7 +34120,7 @@
       }
     },
     {
-      "id": 211,
+      "id": 267,
       "kind": "gusset",
       "node": 91,
       "bar": 337,
@@ -34603,7 +34164,7 @@
       }
     },
     {
-      "id": 212,
+      "id": 268,
       "kind": "gusset",
       "node": 67,
       "bar": 338,
@@ -34647,7 +34208,7 @@
       }
     },
     {
-      "id": 213,
+      "id": 269,
       "kind": "gusset",
       "node": 69,
       "bar": 0,
@@ -34691,7 +34252,7 @@
       }
     },
     {
-      "id": 214,
+      "id": 270,
       "kind": "gusset",
       "node": 79,
       "bar": 340,
@@ -34735,7 +34296,7 @@
       }
     },
     {
-      "id": 215,
+      "id": 271,
       "kind": "gusset",
       "node": 55,
       "bar": 341,
@@ -34779,7 +34340,7 @@
       }
     },
     {
-      "id": 216,
+      "id": 272,
       "kind": "gusset",
       "node": 93,
       "bar": 0,
@@ -34823,7 +34384,7 @@
       }
     },
     {
-      "id": 217,
+      "id": 273,
       "kind": "gusset",
       "node": 74,
       "bar": 0,
@@ -34867,7 +34428,7 @@
       }
     },
     {
-      "id": 218,
+      "id": 274,
       "kind": "gusset",
       "node": 91,
       "bar": 342,
@@ -34911,7 +34472,7 @@
       }
     },
     {
-      "id": 219,
+      "id": 275,
       "kind": "gusset",
       "node": 67,
       "bar": 343,
@@ -34955,7 +34516,7 @@
       }
     },
     {
-      "id": 220,
+      "id": 276,
       "kind": "gusset",
       "node": 98,
       "bar": 0,
@@ -34999,7 +34560,7 @@
       }
     },
     {
-      "id": 221,
+      "id": 277,
       "kind": "cap",
       "node": 7,
       "bar": 0,
@@ -35043,7 +34604,7 @@
       }
     },
     {
-      "id": 222,
+      "id": 278,
       "kind": "cap",
       "node": 84,
       "bar": 0,
@@ -35085,6 +34646,446 @@
         "anchorShear": false,
         "seat": false
       }
+    },
+    {
+      "id": 279,
+      "kind": "base",
+      "node": 16,
+      "bar": 25,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 280,
+      "kind": "base",
+      "node": 21,
+      "bar": 31,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 281,
+      "kind": "base",
+      "node": 26,
+      "bar": 37,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.15,
+        "height": 0.19,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.003,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 282,
+      "kind": "base",
+      "node": 45,
+      "bar": 65,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 283,
+      "kind": "base",
+      "node": 50,
+      "bar": 71,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 284,
+      "kind": "base",
+      "node": 69,
+      "bar": 100,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 285,
+      "kind": "base",
+      "node": 74,
+      "bar": 106,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 286,
+      "kind": "base",
+      "node": 93,
+      "bar": 135,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 287,
+      "kind": "base",
+      "node": 98,
+      "bar": 141,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.17,
+        "height": 0.39,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.005,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
+    },
+    {
+      "id": 288,
+      "kind": "base",
+      "node": 103,
+      "bar": 147,
+      "data": {
+        "grade": 0,
+        "size": 2,
+        "rows": 3,
+        "columns": 1,
+        "extended": true,
+        "middle": 0,
+        "webRows": 3,
+        "pitch": 0.07,
+        "gauge": 0.08,
+        "offset": 0.035,
+        "edge": 0.035,
+        "steel": 0,
+        "plate": 0.0125,
+        "leg": 0.0762,
+        "width": 0.15,
+        "height": 0.19,
+        "webPlate": 0.0063,
+        "electrode": 1,
+        "weld": 0.003,
+        "minimum": true,
+        "webWeld": 0.003,
+        "groove": false,
+        "stiffener": 0.0,
+        "doubler": 0.0,
+        "outside": false,
+        "anchors": 2,
+        "anchorSteel": 0,
+        "anchorSize": 2,
+        "embedment": 0.3,
+        "fck": 25000000.0,
+        "blockX": 0.4,
+        "blockY": 0.5,
+        "blockSteel": false,
+        "lug": 0.05,
+        "anchorShear": false,
+        "seat": false
+      }
     }
   ],
   "footings": [
@@ -35092,9 +35093,9 @@
       "id": 1,
       "node": 15,
       "material": 3,
-      "a": 1.3000000000000003,
-      "b": 1.2000000000000002,
-      "h": 0.45,
+      "a": 1.25,
+      "b": 1.1500000000000001,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35108,9 +35109,9 @@
       "id": 2,
       "node": 20,
       "material": 3,
-      "a": 1.3000000000000003,
-      "b": 1.2000000000000002,
-      "h": 0.45,
+      "a": 1.25,
+      "b": 1.1500000000000001,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35126,7 +35127,7 @@
       "material": 3,
       "a": 1.1,
       "b": 1.2000000000000002,
-      "h": 0.45,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35140,9 +35141,9 @@
       "id": 4,
       "node": 44,
       "material": 3,
-      "a": 1.6000000000000003,
-      "b": 1.5000000000000002,
-      "h": 0.45,
+      "a": 1.55,
+      "b": 1.4500000000000002,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35156,9 +35157,9 @@
       "id": 5,
       "node": 49,
       "material": 3,
-      "a": 1.6000000000000003,
-      "b": 1.5000000000000002,
-      "h": 0.45,
+      "a": 1.55,
+      "b": 1.4500000000000002,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35172,9 +35173,9 @@
       "id": 6,
       "node": 68,
       "material": 3,
-      "a": 1.6000000000000003,
-      "b": 1.5000000000000002,
-      "h": 0.45,
+      "a": 1.55,
+      "b": 1.4500000000000002,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35188,9 +35189,9 @@
       "id": 7,
       "node": 73,
       "material": 3,
-      "a": 1.6000000000000003,
-      "b": 1.5000000000000002,
-      "h": 0.45,
+      "a": 1.55,
+      "b": 1.4500000000000002,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35204,9 +35205,9 @@
       "id": 8,
       "node": 92,
       "material": 3,
-      "a": 1.3000000000000003,
-      "b": 1.2000000000000002,
-      "h": 0.45,
+      "a": 1.25,
+      "b": 1.1500000000000001,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35220,9 +35221,9 @@
       "id": 9,
       "node": 97,
       "material": 3,
-      "a": 1.3000000000000003,
-      "b": 1.2000000000000002,
-      "h": 0.45,
+      "a": 1.25,
+      "b": 1.1500000000000001,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,
@@ -35238,7 +35239,7 @@
       "material": 3,
       "a": 1.1,
       "b": 1.2000000000000002,
-      "h": 0.45,
+      "h": 0.55,
       "depth": 1.0,
       "soil": 200000.0,
       "soilWeight": 18000.0,

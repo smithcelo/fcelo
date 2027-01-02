@@ -23,7 +23,7 @@ struct Bracing : std::map<model::ElementId, std::vector<AroundX>> {
 Bracing bracingOf(const model::StructuralModel& m);
 
 // O que a diagonal esticada puxa a mais o pé em que chega, na horizontal (N); na vertical, o pilar equilibra. Conta também a que
-// chega ao topo de um pedestal de concreto de até 1 m em cima do nó.
+// chega ao topo de um pedestal de concreto em cima do nó.
 model::Point3 addedPull(const model::StructuralModel& m, model::NodeId node, const std::function<double(model::ElementId)>& axial);
 
 // Compressão a somar na peça (N), dada a normal de cada barra (> 0 traciona). Na escora, a força de segurar os pilares vai para o lado

@@ -1,4 +1,4 @@
-SIGMA 0.63.0
+SIGMA 0.64.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1168,18 +1168,21 @@ MONTAR COBERTURA COM TESOURAS (Analisar, ou o botão Cobertura em Modelar)
     chumbadores não couberem. Os de oitão têm perfil próprio, giram para o vento e recebem a tesoura por cima.
   - PÉ DOS PILARES DE AÇO: rotulado dá sapatas menores e pilares mais pesados, porque o vento desloca mais o topo; engastado, o
     contrário. O programa engrossa o pilar até o topo andar no máximo a altura dividida por 300 e a chapa da tesoura caber nele, e aumenta a sapata que escorregaria.
-    Vigas baldrame ligando os dois lados do vão costumam sair mais baratas do que sapatas maiores.
+    Vigas baldrame só para isso não compensam: nos galpões medidos, de 10 e 12 m de vão, elas gastam mais concreto do que poupam nas
+    sapatas, ou empatam. Use-as (Analisar > Vigas baldrame) quando houver parede para apoiar.
   - ESCORA NO MEIO DOS PILARES DE AÇO (desligada): um perfil deitado de pilar a pilar, a meia altura, nas paredes dos lados, preso na alma
     dos pilares e no cruzamento dos contraventos. Corta pela metade o comprimento em que o pilar flamba para o lado fraco. Não segura o
     tombamento, que continua com a altura toda, nem diminui o que o topo anda com o vento. Nos galpões medidos, de 4 a 9 m de altura, o
     peso total subiu de 2% a 10% com ela: quem manda no pilar ali é o vento e a chapa da tesoura. Use quando o pilar flambar para o lado
     fraco, e compare o peso com e sem. A escora leva também 1% da compressão de cada pilar que ela segura.
-    O parafuso que prende os contraventos nela, no cruzamento, não é calculado: use um por cantoneira, do tamanho dos das pontas.
+    Um parafuso por cantoneira prende os contraventos nela, perto do cruzamento, igual aos da ponta da escora: a verificação dele está
+    na ligação da escora com o pilar.
   - DIVISÕES: uma terça em cada nó de cima. O programa sugere pelo vão, até você mudar.
   - APOIO: só os apoios, se os pilares são de outro projeto (a altura do chão conta no vento mesmo assim), pilares de concreto
     engastados embaixo, que já saem armados se o projeto estava vazio, ou pilares de aço.
   - SAPATAS: com pilares, o programa cria e dimensiona uma sapata isolada em cada um, para a tensão admissível do
-    solo e a profundidade que você digitar. O valor do solo vem da sondagem: 200 kPa é só o preenchimento inicial. Se alguma não
+    solo e a profundidade que você digitar. O apoio fica no topo da sapata: o trecho enterrado do pilar, ou do pedestal, entra no
+    cálculo e leva à sapata o momento da força do vento. A base fica na profundidade pedida ou um pouco abaixo. O valor do solo vem da sondagem: 200 kPa é só o preenchimento inicial. Se alguma não
     couber, ele diz quantas faltaram. Desmarque a caixa para tratar as fundações à parte.
   - VENTO: V0, terreno e aberturas. Para os outros dados, ajuste em Analisar > Vento e aplique de novo.
   - PERFIS: o programa tenta alturas de banzo da usual para o vão em diante e fica com a mais leve que passa. Em geral leva de
@@ -1546,6 +1549,15 @@ BLOCO SOBRE ESTACAS
   Não faz: a estaca em si (comprimento, atrito, armadura), força horizontal nas estacas,
   recalque, mais de 5 estacas, bloco para dois pilares.
 
+DESCER OS APOIOS ATÉ AS SAPATAS (Analisar)
+  O SIGMA considera que o nó do apoio é o topo da sapata. Nos galpões montados da 0.59.0 à 0.63.0, o apoio ficou no nível do chão e a
+  sapata, mais funda: faltou o trecho enterrado do pilar, e com ele o momento que a força do vento faz até a sapata. "O que falta"
+  avisa quando é o caso.
+  - O comando acrescenta esse trecho, desce os apoios, refaz o vento (que começa no chão) e aumenta as sapatas que precisarem.
+    Depois, refaça a armadura dos pilares (F6). Um Ctrl+Z desfaz tudo.
+  - O aviso só reconhece galpão com o vento de galpão ligado. Nos outros projetos, confira você: o nó do apoio precisa estar no topo
+    da sapata, e não no piso.
+
 VIGAS BALDRAME (Analisar > Vigas baldrame)
   Liga cada fundação à vizinha alinhada em X e em Y, no nível dos apoios; com apoios
   selecionados, só entre eles. Informe a seção e, se houver, a parede em cima.
@@ -1553,7 +1565,8 @@ VIGAS BALDRAME (Analisar > Vigas baldrame)
     fundações: se alguma deixar de atender, a aba Mensagens avisa. Redimensione na janela (B).
   - Fundações ligadas têm o deslizamento verificado em conjunto. Isso também vale para vigas
     que você já tinha desenhado nesse nível: uma sapata que antes escorregava sozinha pode
-    passar a atender.
+    passar a atender. A viga leva então a força que a sapata não segura sozinha: as notas da sapata dizem quanto, e quanto aço
+    somar na armadura corrida da viga, porque o detalhamento dela não inclui essa força.
   - Onde já há viga de equilíbrio ou de rigidez, nada é criado.
 
 SUGERIR SEÇÕES E PADRONIZAR (Ctrl+D)

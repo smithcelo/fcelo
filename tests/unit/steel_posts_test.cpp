@@ -891,3 +891,46 @@ TEST(SteelPosts, FewCombinationsNeverAskForMore) {
     }
     EXPECT_GE(seen.size(), 7u);
 }
+
+// Um parafuso por diagonal prende a escora nos contraventos; um só precisa levar a força dos dois trechos.
+TEST(SteelPosts, StayBoltedToTheBracingByHand) {
+    auto p = plan();
+    p.stays = true;
+    Steel s(p);
+    s.push(0, 20e3);
+    s.solve();
+    const double half = p.stayAt(0);
+    const int middle = s.node(0, 2.5, half);
+    std::vector<int> pieces;
+    for (int id : s.bars.stays)
+        if (s.m.elements().at(id).start == middle || s.m.elements().at(id).end == middle) pieces.push_back(id);
+    ASSERT_EQ(pieces.size(), 2u);
+    const double force = std::abs(s.ends->at(pieces[0], middle).front().n) + std::abs(s.ends->at(pieces[1], middle).front().n);
+    ASSERT_GT(force, 100);
+    int crossed = 0, extra = 0;
+    for (auto j : s.of(JointKind::Fin)) {
+        if (!std::count(s.bars.stays.begin(), s.bars.stays.end(), j.bar)) continue;
+        j.size = 1;  // 5/8" ASTM A325
+        const auto d = s.design(j);
+        const auto* cut = find(d, "Cruzamento, corte");
+        if (!std::count(pieces.begin(), pieces.end(), j.bar)) {
+            const auto& e = s.m.elements().at(j.bar);
+            const double y = (s.m.point3d(e.start).y + s.m.point3d(e.end).y) / 2;
+            EXPECT_EQ(cut != nullptr, std::abs(y - 7.5) > 1) << "no vão do meio não há contravento";
+            continue;
+        }
+        ++crossed, extra += d.bolts - j.rows * j.columns;
+        ASSERT_TRUE(cut);
+        EXPECT_NEAR(cut->demand, force, 1e-6 * force);
+        EXPECT_NEAR(cut->capacity, find(d, "Parafusos, corte")->capacity, 1e-6);
+        // Cantoneira de 50,8 × 4,8: furo no meio da aba.
+        const auto* leg = find(d, "Cruzamento, cantoneira no furo");
+        ASSERT_TRUE(leg);
+        const double clear = 0.0508 / 2 - (0.0159 + 0.0015) / 2;
+        EXPECT_NEAR(leg->capacity, std::min(1.2 * clear, 2.4 * 0.0159) * s.profile(s.bars.ties.front()).tf * 400e6 / 1.35, 0.02 * leg->capacity);
+        // O 3D ganha os dois parafusos.
+        EXPECT_GE(d.blocks.size(), static_cast<std::size_t>(1 + j.rows * j.columns));
+    }
+    EXPECT_EQ(crossed, 2);
+    EXPECT_EQ(extra, 2) << "os dois parafusos contados uma vez só";
+}

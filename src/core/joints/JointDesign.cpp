@@ -2465,6 +2465,32 @@ FinSeat finSeat(const StructuralModel& m, int node, int bar) {
     if (std::abs(dot(out.own.out, out.column.axes.z)) < 0.98) return out.error = "A barra não chega de frente à alma do pilar.", out;
     return out;
 }
+// Onde a escora passa pelos contraventos da parede: o nó da outra ponta deste trecho, com as diagonais contínuas e o trecho seguinte.
+struct Crossing {
+    int node = 0, next = 0;          // next: a escora do outro lado
+    std::vector<int> ties;           // um trecho de cada diagonal
+};
+Crossing crossingOf(const StructuralModel& m, int node, int bar) {
+    Crossing out;
+    const auto& e = m.elements().at(bar);
+    if (e.steel.sheeted) return out;
+    const int far = e.start == node ? e.end : e.start;
+    Bar own;
+    if (!barOf(m, bar, far, own, true)) return out;
+    for (int id : m.elementsOf(far)) {
+        if (id == bar) continue;
+        const auto& o = m.elements().at(id);
+        Bar b;
+        if (!barOf(m, id, far, b, !o.steel.tie)) continue;
+        if (o.section == e.section && dot(b.out, own.out) < -0.999) out.next = id;
+        if (!o.steel.tie || (o.start == far ? o.releaseStart : o.releaseEnd) != 0) continue;
+        // Cada diagonal aparece duas vezes, uma de cada lado do nó.
+        Bar other;
+        if (std::none_of(out.ties.begin(), out.ties.end(), [&](int known) { return barOf(m, known, far, other) && std::abs(dot(other.out, b.out)) > 0.999; })) out.ties.push_back(id);
+    }
+    if (out.next && !out.ties.empty()) out.node = far;
+    return out;
+}
 void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, JointDesign& out, Sheet& sheet) {
     const auto seat = finSeat(m, j.node, j.bar);
     if (!seat.error.empty()) return out.errors.push_back(seat.error), void();
@@ -2510,13 +2536,36 @@ void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
         sheet.check("Solda da chapa no pilar (por mm)", std::hypot(normal, std::hypot(down, lateral) / (2 * high)) / 1000, fillet(j.weld, fw) / 1000, where);
         sheet.check("Alma do pilar, flexão pela chapa", std::abs(axial) + 4 * moment / high, yielding, where);
     }
+    // No cruzamento, um parafuso por diagonal, do mesmo tamanho, prende a escora nos contraventos. Um só leva tudo: a diagonal comprimida não conta.
+    const auto cross = crossingOf(m, j.node, own.id);
+    double held = 0;
+    if (cross.node) {
+        const auto &mine = ends.at(own.id, cross.node), &theirs = ends.at(cross.next, cross.node);
+        for (std::size_t i = 0; i < mine.size(); ++i) {
+            // A favor da segurança: as forças dos dois trechos, com a de segurar os pilares, somadas no mesmo sentido.
+            const double force = std::abs(mine[i].n) + (i < theirs.size() ? std::abs(theirs[i].n) : 0);
+            held = std::max(held, force);
+            sheet.check("Cruzamento, corte do parafuso", force, f.shear, mine[i].name);
+            sheet.check("Cruzamento, alma da terça no furo", force, thinBearing(tw, own.fu, f.d, 2 * f.d), mine[i].name);
+            for (int id : cross.ties)
+                if (Bar tie; barOf(m, id, cross.node, tie)) sheet.check("Cruzamento, cantoneira no furo", force, bearing(tie.p.tf, tie.fu, f.d, tie.p.d / 2 - dh / 2), mine[i].name);
+        }
+        for (int id : cross.ties) {
+            Bar tie;
+            if (!barOf(m, id, cross.node, tie)) continue;
+            sheet.size("Cruzamento, do furo à borda da cantoneira", tie.p.d / 2, minimumEdge(f.d), true);
+            for (const auto& e : ends.at(id, cross.node)) sheet.check("Cruzamento, cantoneira com o furo", 2 * std::abs(e.n), tensionRupture(tie.p.area - dn * tie.p.tf, tie.fu), e.name);
+        }
+    }
     sheet.fact("Maior força da terça no pilar", kn(most));
     if (lift > 1) sheet.fact("Maior arrancamento", kn(lift));
     sheet.fact("Maior força ao longo da terça", kn(along)), sheet.fact("Da alma do pilar ao centro dos parafusos", mm(arm));
     const bool stay = !m.elements().at(own.id).steel.sheeted && !purlinSeat(m, j.node, j.bar).error.empty();
-    out.notes.push_back((stay ? "A escora entra entre as mesas do pilar e acaba a " : "A terça entra entre as mesas do pilar e acaba a ") + mm(j.offset) + (stay ? " da alma dele. Os contraventos da parede passam encostados nas costas dela: prenda cada um com um parafuso no cruzamento." : " da alma dele, na mesma altura das que passam sobre a tesoura."));
-    out.bolts = n * k;
-    out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(n * k), n * k * boltMass(f.d, tw + t), 1});
+    out.notes.push_back((stay ? "A escora entra entre as mesas do pilar e acaba a " : "A terça entra entre as mesas do pilar e acaba a ") + mm(j.offset) + (stay ? " da alma dele. Os contraventos da parede passam encostados nas costas dela, cada um preso com um parafuso igual a estes, perto do cruzamento." : " da alma dele, na mesma altura das que passam sobre a tesoura."));
+    const int more = cross.node && own.id < cross.next ? static_cast<int>(cross.ties.size()) : 0;  // contados uma vez, num dos dois trechos
+    if (cross.node) sheet.fact("Maior força no cruzamento dos contraventos", kn(held));
+    out.bolts = n * k + more;
+    out.parts.push_back({Part::Kind::Bolt, "Parafuso " + f.text, f.grade.name, double(n * k + more), (n * k + more) * boltMass(f.d, tw + t), 1});
     out.parts.push_back({Part::Kind::Plate, plateName(wide, high, t) + " (na alma do pilar)", plate.name, 1, plateMass(wide, high, t), 2});
     out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", 2 * high, 7850 * 2 * high * j.weld * j.weld / 2, 3});
     if (out.quick) return;
@@ -2548,6 +2597,14 @@ void designFin(const StructuralModel& m, const Joint& j, const Ends& ends, Joint
     at.box(out.blocks, x0, x0 + wide, rise - high / 2, rise + high / 2, back - t, back);
     for (const auto& b : bolts) at.bolt(out.blocks, x0 + j.offset + j.edge + b.x, rise + b.y - (n - 1) * j.pitch / 2, 0, f.d, 2, back - t - 0.65 * f.d, back + tw + 0.65 * f.d);
     if (!stay) return;
+    if (more)
+        for (int id : cross.ties)
+            if (Bar tie; barOf(m, id, cross.node, tie)) {
+                // A 7 cm do cruzamento, para as duas cantoneiras não disputarem o mesmo furo.
+                const Point3 to = tie.out.z < 0 ? times(tie.out, -1) : tie.out;
+                const Frame near{plus(m.point3d(cross.node), times(to, 0.07 / std::max(std::abs(to.z), 0.3) * std::min(1.0, std::abs(to.z) + 0.3))), own.out, own.axes.y, own.axes.z};
+                near.bolt(out.blocks, 0, 0, 0, f.d, 2, back - 0.012, back + tw + 0.65 * f.d);
+            }
     // As mesmas contas, com o nome certo da peça.
     const auto rename = [](std::string& text) {
         for (const auto& [from, to] : {std::pair{"terça", "escora"}, std::pair{"Terça", "Escora"}, std::pair{"TERÇA", "ESCORA"}})
@@ -2716,7 +2773,7 @@ std::vector<int> sizesFor(const Joint& j, bool keep, std::vector<int> usual) { r
 
 namespace {
 // Só o que chega ao nó: a sugestão pergunta milhares de vezes quem está nele.
-StructuralModel around(const StructuralModel& m, int node) {
+StructuralModel around(const StructuralModel& m, int node, int cross = 0) {
     StructuralModel out;
     for (const auto& [id, item] : m.materials()) out.insertMaterial(item);
     for (const auto& [id, item] : m.sections()) out.insertSection(item);
@@ -2727,6 +2784,15 @@ StructuralModel around(const StructuralModel& m, int node) {
         e.group = 0, e.moreGroups.clear();
         out.insertElement(e);
     }
+    if (cross)
+        for (int id : m.elementsOf(cross)) {
+            if (out.elements().count(id)) continue;
+            auto e = m.elements().at(id);
+            for (int tip : {e.start, e.end})
+                if (!out.nodes().count(tip)) out.insertNode(m.nodes().at(tip));
+            e.group = 0, e.moreGroups.clear();
+            out.insertElement(e);
+        }
     if (m.supports().count(node)) out.insertSupport(node, m.supports().at(node));
     if (m.hinges().count(node)) out.insertHinge(node);
     for (const auto& [id, j] : m.joints())  // o apoio da tesoura olha onde o nó soldado pôs as barras
@@ -2736,7 +2802,7 @@ StructuralModel around(const StructuralModel& m, int node) {
 }
 
 bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, bool keepBolt) {
-    const auto m = around(whole, joint.node);
+    const auto m = around(whole, joint.node, joint.kind == JointKind::Fin && whole.elements().count(joint.bar) ? crossingOf(whole, joint.node, joint.bar).node : 0);
     Bar bar;
     if (!model::maybeBar(joint.kind) && !model::wholeNode(joint.kind) && !barOf(m, joint.bar, joint.node, bar, joint.kind == JointKind::Purlin || joint.kind == JointKind::Girt || joint.kind == JointKind::Fin)) return false;
     Best best;

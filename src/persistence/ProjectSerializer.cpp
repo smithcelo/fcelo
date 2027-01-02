@@ -84,7 +84,7 @@ Project fromJson(const std::string& text) {
     Project p;
     try {
         const std::string version = j.at("formatVersion");
-        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorTwoSides)
+        if (std::stoi(version) < 1 || std::stoi(version) > kFormatMajorBuried)
             throw std::runtime_error("Versão de formato " + version +
                                      " incompatível. Atualize o programa para abrir este projeto.");
         p.rules = j.value("detailingRules", 0);
@@ -515,7 +515,8 @@ std::string toJson(const Project& p) {
     const bool cladding = !p.wind.shed.gates.empty() || std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Girt; });
     const bool posts = std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Portal || j.second.kind == model::JointKind::Cap || j.second.kind == model::JointKind::Fin; });
     const bool sides = std::any_of(p.model.joints().begin(), p.model.joints().end(), [](const auto& j) { return j.second.kind == model::JointKind::Portal && j.second.bar; });
-    const int major = sides          ? kFormatMajorTwoSides
+    const int major = p.wind.shed.below < 0 ? kFormatMajorBuried
+                      : sides        ? kFormatMajorTwoSides
                       : posts        ? kFormatMajorSteelPosts
                       : cladding     ? kFormatMajorCladding
                       : roofs        ? kFormatMajorRoofs
@@ -598,7 +599,7 @@ std::string toJson(const Project& p) {
     if (p.wind.shed != actions::ShedSettings{})
         j["settings"]["wind"]["shed"] = {{"on", p.wind.shed.on}, {"openings", kOpeningNames[static_cast<int>(p.wind.shed.openings)]}, {"face", p.wind.shed.face},
                                          {"ratio", p.wind.shed.ratio}, {"internal", p.wind.shed.given}, {"peaks", p.wind.shed.peaks}};
-    if (p.wind.shed.below > 0) j["settings"]["wind"]["shed"]["below"] = p.wind.shed.below;
+    if (p.wind.shed.below != 0) j["settings"]["wind"]["shed"]["below"] = p.wind.shed.below;
     for (const auto& q : p.wind.shed.gates) j["settings"]["wind"]["shed"]["gates"].push_back({{"wall", q.wall}, {"from", q.from}, {"to", q.to}, {"height", q.height}});
     if (p.purchase != concrete::Purchase{} || j["settings"].contains("purchase")) {
         Json materials = Json::array(), steel = Json::array();

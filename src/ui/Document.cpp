@@ -46,6 +46,18 @@ private:
     model::StructuralModel before_, after_;
 };
 
+// O vento que acompanha uma mudança do modelo, para o desfazer levar os dois.
+class WindChange : public QUndoCommand {
+public:
+    WindChange(Document* d, actions::WindSettings before, actions::WindSettings after) : document_(d), before_(std::move(before)), after_(std::move(after)) {}
+    void undo() override { document_->restoreWind(before_); }
+    void redo() override { document_->restoreWind(after_); }
+
+private:
+    Document* document_;
+    actions::WindSettings before_, after_;
+};
+
 std::filesystem::path toPath(const QString& s) { return std::filesystem::path(s.toStdU16String()); }
 }
 
@@ -2330,10 +2342,59 @@ bool Document::applyStudy(const model::StructuralModel& from, const model::Struc
     return commit(to, tr("Aplicar otimização do prédio"), true) && analyze();
 }
 
+void Document::restoreWind(const actions::WindSettings& settings) {
+    if (settings == project_.wind) return;
+    project_.wind = settings, settingsModified_ = true;
+    emit changed();
+}
+
 bool Document::adoptRoof(const persistence::Project& made) {
-    if (made.wind != project_.wind) project_.wind = made.wind, settingsModified_ = true;
     if (!(made.analysis == project_.analysis)) setAnalysisOptions(made.analysis);
-    return commit(made.model, tr("Montar cobertura"), true) && analyze();
+    undo_.beginMacro(tr("Montar cobertura"));
+    if (made.wind != project_.wind) undo_.push(new WindChange(this, project_.wind, made.wind));
+    const bool done = commit(made.model, tr("Montar cobertura"), true);
+    undo_.endMacro();
+    return done && analyze();
+}
+
+foundations::Gap Document::buriedGap() const {
+    const auto& m = project_.model;
+    if (!project_.wind.shed.on || m.footings().empty() || m.nodes().empty()) return {};
+    double lowest = 1e30;
+    for (const auto& [node, support] : m.supports()) lowest = std::min(lowest, m.point3d(node).z);
+    // Só os apoios do pé do galpão: os que estão na cota mais baixa.
+    auto out = foundations::buriedGap(m, lowest - project_.wind.shed.below);
+    std::erase_if(out.footings, [&](int id) { return m.point3d(m.footings().at(id).node).z > lowest + 0.01; });
+    return out.footings.empty() ? foundations::Gap{} : out;
+}
+
+bool Document::lowerSupports() {
+    const auto gap = buriedGap();
+    if (gap.footings.empty()) return refuse("Os apoios já estão no topo das sapatas.");
+    auto next = project_.model;
+    if (const auto wrong = foundations::lowerSupports(next, gap); !wrong.empty()) return refuse(wrong);
+    auto settings = project_.wind;
+    settings.shed.below -= gap.height;
+    const auto wind = actions::computeShedWind(next, settings);
+    if (!wind.errors.empty()) return refuse(wind.errors.front());
+    actions::applyShedWind(next, wind);
+    undo_.beginMacro(tr("Descer os apoios"));
+    undo_.push(new WindChange(this, project_.wind, settings));
+    bool done = commit(next, tr("Descer os apoios")) && analyze() && designBlocked().empty();
+    int grown = 0;
+    if (done) {
+        auto sized = project_.model;
+        for (int id : gap.footings) {
+            const auto& f = project_.model.footings().at(id);
+            if (footingDesigns().at(id).ok()) continue;
+            const auto fit = foundations::fitFooting(sized, f, footingLoads(sized, f), gap.height);
+            if (!(fit == f) && !sized.putFooting(fit)) ++grown;
+        }
+        if (grown) done = commit(sized, tr("Dimensionar sapatas")) && analyze();
+    }
+    undo_.endMacro();
+    emit message(tr("%1 apoio(s) desceram %2 cm, até o topo das sapatas, e %3 sapata(s) mudaram de tamanho. Refaça a armadura dos pilares (F6).").arg(gap.footings.size()).arg(std::lround(gap.height * 100)).arg(grown));
+    return done;
 }
 
 bool Document::commit(const model::StructuralModel& given, const QString& text, bool solution) {

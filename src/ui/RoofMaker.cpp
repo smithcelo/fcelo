@@ -1,5 +1,6 @@
 #include "ui/RoofMaker.h"
 
+#include "core/foundations/Buried.h"
 #include "core/actions/ShedWind.h"
 #include "core/combinations/Combinations.h"
 #include "core/foundations/FootingDesign.h"
@@ -61,6 +62,8 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
 
     // O que já foi escolhido numa altura é o ponto de partida da seguinte: as terças quase não mudam.
     auto plan = request.plan;
+    // O nó do apoio é o topo da sapata. Ela tem pelo menos 40 cm de altura, e a base fica na profundidade pedida ou um pouco abaixo.
+    if (request.footings && plan.stands()) plan.buried = std::max(0.0, request.depth - foundations::kLeastHeight);
     const auto attempt = [&](const std::string& chord) {
         Attempt a;
         auto project = base;
@@ -75,7 +78,7 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             if (const auto jambs = plan.gateNodes(); plan.stands())
                 for (int end : {0, 1})
                     if (plan.gated(end)) settings.shed.gates.push_back({2 + end, plan.x + jambs[0] * plan.panel(), plan.x + jambs[1] * plan.panel(), plan.gateHeight});
-            settings.shed.below = plan.under == building::TrussRoofPlan::Under::Supports ? plan.level : 0;
+            settings.shed.below = plan.under == building::TrussRoofPlan::Under::Supports ? plan.level : -plan.buried;
             const auto wind = actions::computeShedWind(project.model, settings);
             if (!wind.errors.empty()) {
                 a.error = "Vento: " + wind.errors.front();
@@ -337,28 +340,44 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
             if (text.startsWith("Fundação não criada") && out.notes.empty()) out.notes.push_back(text.toStdString());
         });
         out.footings = d.createFootings(data, feet);
-        // Pórtico com o pé rotulado empurra a sapata para fora: ela cresce até o peso segurar o deslizamento.
-        if (!best->bars.pedestals.empty()) {
+        // A base fica uma altura de sapata abaixo do apoio. Com isso, a menor que atende; depois, cresce até não escorregar.
+        bool slides = false;
+        const auto fit = [&](double least) {
             auto m = d.model();
-            bool grown = false;
-            for (const auto& design : std::vector(d.footingDesigns().begin(), d.footingDesigns().end())) {
-                const int id = design.first;
-                auto f = m.footings().at(id);
-                if (!feet.contains(f.node) || design.second.slidingFailure.empty()) continue;
-                const auto loads = d.footingLoads(m, f);
-                for (int step = 1; step <= 40; ++step) {
-                    f.a += 0.05, f.b += 0.05;
-                    f.h = std::max(f.h, std::ceil((std::max(f.a, f.b) - std::min(plan.pedestalB, plan.pedestalH)) / 3 * 20 - 1e-6) / 20), f.depth = std::max(f.depth, f.h);
-                    const auto trial = foundations::designFooting(m, f, loads);
-                    if (!trial.errors.empty()) break;
-                    if (trial.failures.empty()) {
-                        m.putFooting(f), grown = true;
-                        break;
-                    }
-                }
+            double low = 1e30;
+            for (const auto& item : std::map(m.footings())) {
+                if (!feet.contains(item.second.node)) continue;
+                const auto f = foundations::fitFooting(m, item.second, d.footingLoads(m, item.second), plan.buried, &slides, least);
+                low = std::min(low, f.h);
+                if (!(f == item.second)) m.putFooting(f);
             }
-            if (grown && d.putFootings(m.footings())) out.notes.push_back("Algumas sapatas cresceram para não escorregar: o pé do pórtico empurra para os lados. Vigas baldrame ligando os dois lados do vão deixam todas menores.");
+            d.putFootings(m.footings());
+            return low;
+        };
+        // Se todas saem mais altas que a mínima, o apoio sobe a diferença: a base fica na profundidade pedida.
+        if (const double low = fit(foundations::kLeastHeight), lift = std::min(low - foundations::kLeastHeight, plan.buried); low < 1e29 && lift > 0.005) {
+            auto m = d.model();
+            bool moved = true;
+            for (int node : feet) {
+                auto at = m.point3d(node);
+                at.z = std::round((at.z + lift) * 1e6) / 1e6;
+                moved = moved && !m.moveNode3d(node, at);
+            }
+            auto settings = d.windSettings();
+            settings.shed.below = std::round((settings.shed.below + lift) * 1e6) / 1e6;
+            if (moved && request.wind) {
+                const auto wind = actions::computeShedWind(m, settings);
+                moved = wind.errors.empty();
+                if (moved) actions::applyShedWind(m, wind);
+            }
+            if (moved) {
+                plan.buried -= lift;
+                if (request.wind) d.restoreWind(settings);
+                d.restore(m);
+                if (d.analyze()) fit(low);
+            }
         }
+        if (slides) out.notes.push_back("Algumas sapatas cresceram para não escorregar. O atrito usado entre a base e o solo é o usual: confirme com a sondagem.");
         double a = 0, b = 0, h = 0;
         for (const auto& [id, f] : d.model().footings())
             if (feet.contains(f.node)) a = std::max(a, f.a), b = std::max(b, f.b), h = std::max(h, f.h);

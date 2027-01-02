@@ -613,6 +613,27 @@ bool isSteel(const StructuralModel& m, ElementId element) {
     return found != m.materials().end() && m.sections().count(e.section) && model::looksSteel(found->second);
 }
 
+model::NodeId pedestalHead(const StructuralModel& m, model::NodeId support) {
+    if (!m.supports().count(support)) return 0;
+    double height = 0;
+    for (model::NodeId node = support;;) {
+        model::ElementId next = 0;
+        bool post = false, beams = false;
+        for (model::ElementId id : m.elementsOf(node)) {
+            const auto& e = m.elements().at(id);
+            const model::NodeId far = e.start == node ? e.end : e.start;
+            if (m.vertical(id) && m.point3d(far).z > m.point3d(node).z) {
+                if (isSteel(m, id)) post = true;
+                else next = id;
+            } else if (!isSteel(m, id) && m.level(id)) beams = true;
+        }
+        if (post) return height > 0 && !beams ? node : 0;
+        if (!next || (height += m.length(next)) > kPedestal + 1e-6) return 0;
+        const auto& e = m.elements().at(next);
+        node = e.start == node ? e.end : e.start;
+    }
+}
+
 std::vector<std::vector<int>> steelMembers(const StructuralModel& m) { return membersOf(m, jointsOf(m)); }
 
 Rules rulesOf(const StructuralModel& m, const std::vector<int>& elements) {

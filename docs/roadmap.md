@@ -94,6 +94,7 @@ Beiral, uma água só e pilares de oitão no montador, com o vento da parede nos
 Longarinas nas quatro paredes, correntes, portão no oitão e suporte chumbado no pilar de concreto (0.61.0).
 Pilares de aço no montador, com bases em pedestal, contravento nas paredes e as ligações da tesoura, das terças e das longarinas neles (0.62.0).
 A escola e os museus nos exemplos, com Arquivo > Abrir exemplo; escora no meio dos pilares de aço, beiral além deles e busca de ligações mais rápida (0.63.0).
+Trecho enterrado dos pilares no montador, conserto dos galpões já salvos e parafuso do cruzamento da escora (0.64.0).
 Quando o usuário mandar:
 comparação com a folha do muro, com o livro dele e, mais tarde, com o Robot.
 

@@ -327,3 +327,9 @@ Longarina em pilar de aço usa `purlin`, e base sobre pedestal usa `base`, com `
 Só passa a 30.0 o projeto com um `portal` de `bar` diferente de 0.
 
 - `portal`: com tesoura ou beiral dos dois lados do pilar, há uma ligação para cada lado, e `bar` é uma das barras dele. Com um lado só, `bar` = 0, como na 29.0.
+
+## Apoio abaixo do chão (31.0)
+
+Só passa a 31.0 o projeto com `settings.wind.shed.below` negativo.
+
+- `settings.wind.shed.below` negativo: o modelo começa essa distância abaixo do chão, no topo das sapatas. O trecho enterrado não recebe vento, e as alturas do vento contam do chão.

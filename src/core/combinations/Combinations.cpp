@@ -5,12 +5,14 @@
 #include "core/sections/Folded.h"
 #include "core/slabs/Slabs.h"
 #include "core/solver/Expanded.h"
+#include "core/steel/Member.h"
 #include "core/units/Number.h"
 
 #include <algorithm>
 #include <cmath>
 #include <future>
 #include <map>
+#include <set>
 #include <thread>
 
 namespace viga::solver {
@@ -244,17 +246,26 @@ std::vector<WindDrift> driftOf(const Combined& all, const StructuralModel& m) {
         double height = 0;
     };
     std::vector<Post> posts;
+    std::set<ElementId> pedestals;
+    for (const auto& [support, kind] : m.supports())
+        if (const auto head = metal::pedestalHead(m, support))
+            for (model::NodeId node = support; node != head;)
+                for (ElementId id : m.elementsOf(node))
+                    if (m.vertical(id) && upper(id) != node) {
+                        pedestals.insert(id), node = upper(id);
+                        break;
+                    }
     for (const auto& [id, e] : m.elements()) {
         if (!m.vertical(id) || (steelAt(id) && light(id))) continue;  // montante de tesoura e corrente não são pilar
         const model::NodeId head = upper(id);
-        bool goesOn = false, floor = !m.slabs().empty(), pedestal = false, sheets = false;
+        bool goesOn = false, floor = !m.slabs().empty(), sheets = false;
         for (ElementId other : m.elementsOf(head)) {
             if (other == id) continue;
             if (m.vertical(other) && upper(other) != head && !(steelAt(other) && light(other))) {
-                goesOn = true, pedestal = pedestal || (!steelAt(id) && steelAt(other) && m.length(id) <= 1.05);
+                goesOn = true;
             } else floor = floor || !light(other), sheets = sheets || m.elements().at(other).steel.sheeted;
         }
-        if (pedestal) continue;
+        if (pedestals.count(id)) continue;
         ++columns, steel += steelAt(id);
         if (goesOn) floors = floors || floor, girted = girted || sheets;
         else {

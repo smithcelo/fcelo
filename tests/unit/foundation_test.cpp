@@ -380,3 +380,24 @@ TEST(GroundBeams, LinkNeighboursOnceAndShareTheSliding) {
     EXPECT_EQ(all(light.failures).find("deslizamento"), std::string::npos);
     EXPECT_NE(all(light.notes).find("S1, S2"), std::string::npos);
 }
+
+TEST(GroundBeams, ForceThroughTheBeamByHand) {
+    auto m = posts({{0, 0, 0.30, 0.30}, {4, 0, 0.30, 0.30}});
+    ASSERT_FALSE(m.addElement(1, 3));
+    std::map<int, foundations::FootingDesign> designs;
+    for (int node : {1, 3}) {
+        Footing f;
+        f.node = node, f.material = 1, f.a = f.b = 1.5, f.h = 0.45, f.depth = 1, f.friction = 0.36;
+        int id = 0;
+        ASSERT_FALSE(m.putFooting(f, &id));
+        designs[id] = foundations::designFooting(m, m.footings().at(id), loads({node == 1 ? 40e3 : 0, 0, node == 1 ? 60e3 : 400e3, 0, 0, 0}));
+    }
+    foundations::shareSliding(m, designs);
+    const auto& light = designs.at(1);
+    // O que a leve não segura com folga de 1,5 passa pela viga: 40 kN menos 0,36 N / 1,5, com o aço de 1,4 vezes isso a 435 MPa.
+    const double passed = std::ceil((40e3 - 0.36 * light.sliders[0][0] / 1.5) / 100 - 1e-6) / 10;
+    auto text = std::to_string(passed);
+    text = text.substr(0, text.find('.') + 2), text.replace(text.find('.'), 1, ",");
+    EXPECT_NE(all(light.notes).find("até " + text + " kN"), std::string::npos) << text << " em " << all(light.notes);
+    EXPECT_EQ(all(designs.at(2).notes).find("de ponta a ponta"), std::string::npos) << "a pesada se segura sozinha";
+}

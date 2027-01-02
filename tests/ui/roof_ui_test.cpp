@@ -1,4 +1,7 @@
 // Janela "Montar cobertura com tesouras": campos, prévia, montagem num passo só e o que fica dito.
+#include "core/actions/ShedWind.h"
+#include "core/building/TrussRoof.h"
+#include "core/materials/Material.h"
 #include "ui/Canvas3D.h"
 #include "ui/Document.h"
 #include "ui/MainWindow.h"
@@ -411,4 +414,57 @@ TEST(RoofUi, ShippedShedWithStaysAndEavesPasses) {
     EXPECT_TRUE(told);
     EXPECT_EQ(doc.createJoints({}), 1);
     EXPECT_TRUE(pendingItems(doc).empty());
+}
+
+// Galpão montado até a 0.63.0: o apoio no chão e a sapata mais funda. A lista avisa, e um comando conserta; Ctrl+Z volta tudo.
+TEST(RoofUi, OldShedsGetTheBuriedStretch) {
+    for (const auto under : {viga::building::TrussRoofPlan::Under::Concrete, viga::building::TrussRoofPlan::Under::Steel}) {
+        viga::persistence::Project project;
+        viga::building::TrussRoofPlan p;
+        p.span = 8, p.panels = 6, p.bays = 1, p.under = under, p.feet = viga::building::TrussRoofPlan::Feet::Fixed, p.gablePosts = 1;
+        ASSERT_EQ(viga::building::buildTrussRoof(project.model, p), "");
+        project.analysis.selfWeight = true, project.analysis.combinations.enabled = true;
+        project.wind.shed.on = true;
+        viga::actions::applyShedWind(project.model, viga::actions::computeShedWind(project.model, project.wind));
+        Document doc;
+        doc.confirm = [](const QString&) { return true; };
+        doc.adopt(project);
+        ASSERT_TRUE(doc.analyze());
+        EXPECT_TRUE(doc.buriedGap().footings.empty()) << "sem sapata, nada a dizer";
+        viga::model::Footing f;
+        for (const auto& [id, item] : doc.model().materials())
+            if (viga::model::looksConcrete(item)) f.material = id;
+        f.soil = 200e3, f.depth = 1;
+        const auto supports = doc.model().supports();
+        QSet<int> nodes;
+        for (const auto& [node, support] : supports) nodes << node;
+        ASSERT_EQ(doc.createFootings(f, nodes), static_cast<int>(supports.size()));
+        ASSERT_TRUE(doc.analyze());
+        const auto told = [&] {
+            for (const auto& item : pendingItems(doc))
+                if (item.advice.contains("Descer os apoios")) return true;
+            return false;
+        };
+        EXPECT_TRUE(told());
+        const auto before = doc.model();
+        const auto wind = doc.windSettings();
+        const double gap = doc.buriedGap().height;
+        EXPECT_GT(gap, 0.3);
+        ASSERT_TRUE(doc.lowerSupports());
+        EXPECT_FALSE(told());
+        EXPECT_TRUE(doc.buriedGap().footings.empty());
+        EXPECT_NEAR(doc.windSettings().shed.below, -gap, 1e-9);
+        for (const auto& [node, support] : doc.model().supports()) EXPECT_NEAR(doc.model().point3d(node).z, -gap, 1e-9);
+        for (const auto& [id, d] : doc.footingDesigns()) EXPECT_TRUE(d.ok()) << (d.failures.empty() ? d.errors.front() : d.failures.front());
+        EXPECT_FALSE(doc.lowerSupports()) << "uma vez só";
+        doc.undoStack()->undo();
+        EXPECT_TRUE(doc.model() == before);
+        EXPECT_TRUE(doc.windSettings() == wind);
+        ASSERT_TRUE(doc.analyze());
+        EXPECT_TRUE(told());
+        doc.undoStack()->redo();
+        ASSERT_TRUE(doc.analyze());
+        EXPECT_NEAR(doc.windSettings().shed.below, -gap, 1e-9);
+        EXPECT_FALSE(told());
+    }
 }

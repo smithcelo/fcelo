@@ -151,8 +151,7 @@ Point3 addedPull(const StructuralModel& m, NodeId node, const std::function<doub
     const auto all = crossesOf(m, at);
     if (all.empty()) return out;
     NodeId head = node;
-    for (ElementId id : at[node])
-        if (m.vertical(id) && m.length(id) <= 1.05 && m.point3d(other(m.elements().at(id), node)).z > m.point3d(node).z) head = other(m.elements().at(id), node);
+    if (const NodeId top = pedestalHead(m, node)) head = top;
     for (const auto& [p, q] : all) {
         double least = 0;
         for (const auto* d : {&p, &q})
