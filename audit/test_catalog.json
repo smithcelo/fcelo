@@ -10630,6 +10630,126 @@
       "gtest": null,
       "criterion": "O peso e os perfis são iguais e a espera é menor",
       "reference": "Pedido do usuário de 02/01/2027 (versão 0.66.0)"
+    },
+    {
+      "id": "T-LIG-067-01",
+      "name": "Tabela publicada",
+      "objective": "Tabela publicada",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.MatchesTheCaltransTable",
+      "criterion": "Cinco diâmetros, até 4% da tabela da Caltrans, que tem dois algarismos",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-02",
+      "name": "Barra de cisalhamento publicada",
+      "objective": "Barra de cisalhamento publicada",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.MatchesAPublishedShearLug",
+      "criterion": "Bordas da frente e do lado até 3% do exemplo da CivilBay",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-03",
+      "name": "Filas afastadas e juntas",
+      "objective": "Filas afastadas e juntas",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.RowsShareTheForceByTheirDistance",
+      "criterion": "Divide a força como na regra, com a conta à mão",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-04",
+      "name": "20000 medidas ao acaso",
+      "objective": "20000 medidas ao acaso",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.NeverNegativeAndGrowsWithTheConcrete",
+      "criterion": "Nunca negativa, cresce com o fck e com a distância do lado",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-05",
+      "name": "Barra à mão e em cruz",
+      "objective": "Barra à mão e em cruz",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.ShearLugByHandAndInCross",
+      "criterion": "Pressão e borda iguais à conta; segunda chapa só quando o atrito não segura a força na largura",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-06",
+      "name": "Chumbadores à mão",
+      "objective": "Chumbadores à mão",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.AnchorsInShearByHand",
+      "criterion": "Borda, arrancamento por trás e estribos iguais à conta",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-067-07",
+      "name": "Sugestão",
+      "objective": "Sugestão",
+      "type": "unitario",
+      "featureId": "LIG-067",
+      "gtest": "ConcreteEdge.SuggestionTurnsToTheTies",
+      "criterion": "Bloco apertado vai para os estribos; bloco largo fica só com o concreto",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-068-01",
+      "name": "Três estribos no topo",
+      "objective": "Três estribos no topo",
+      "type": "unitario",
+      "featureId": "LIG-068",
+      "gtest": "ConcreteEdge.TopTiesOfTheColumn",
+      "criterion": "Quantidade, peso e bitola que falta",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-068-02",
+      "name": "Só as que falham",
+      "objective": "Só as que falham",
+      "type": "unitario",
+      "featureId": "LIG-068",
+      "gtest": "RedoJoints.OnlyTheOnesThatFailInOneStep",
+      "criterion": "As outras não mudam, um Ctrl+Z desfaz e os pedestais acompanham",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-068-03",
+      "name": "Parar no meio",
+      "objective": "Parar no meio",
+      "type": "unitario",
+      "featureId": "LIG-068",
+      "gtest": "RedoJoints.StoppingChangesNothing",
+      "criterion": "O modelo fica igual",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-LIG-068-04",
+      "name": "Bitola maior",
+      "objective": "Bitola maior",
+      "type": "unitario",
+      "featureId": "LIG-068",
+      "gtest": "RedoJoints.ThickerTiesWhenTheForceAsks",
+      "criterion": "Com mais força, o estribo do pedestal engrossa sozinho",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
+    },
+    {
+      "id": "T-VAL-056-01",
+      "name": "Galpão antigo consertado",
+      "objective": "Galpão antigo consertado",
+      "type": "unitario",
+      "featureId": "VAL-056",
+      "gtest": null,
+      "criterion": "As ligações que falhavam passam a atender e as outras não mudam",
+      "reference": "Pedido do usuário de 02/01/2027 (versão 0.67.0)"
     }
   ]
 }

@@ -196,6 +196,9 @@ std::vector<model::ElementId> columnThrough(const model::StructuralModel& m, mod
 // retangular, quadrada, circular ou em L.
 std::string checkColumn(const model::StructuralModel& m, std::vector<model::ElementId>& elements);
 
+// Aperta os estribos do topo para eles segurarem a borda do concreto contra a força horizontal da base ou do apoio de aço que assenta ali.
+// area: m² pedidos nos ramos que correm com a força. Devolve a bitola que falta, se a de agora não basta (−1: nenhuma basta), e então nada muda.
+double tieTop(ColumnDesign& design, double area);
 ColumnDesign designColumn(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
                           const BeamDetail& detail);
 ColumnDesign designColumn(const model::StructuralModel& m, const std::vector<LoadCase<solver::Results3d>>& cases,

@@ -228,18 +228,57 @@ std::string Document::designBlocked() const {
     return {};
 }
 
+namespace {
+// O nó de cima do pilar.
+int headOf(const model::StructuralModel& m, const std::vector<model::ElementId>& bars) {
+    int head = 0;
+    for (int id : bars)
+        if (const auto e = m.elements().find(id); e != m.elements().end())
+            for (int node : {e->second.start, e->second.end})
+                if (!head || m.point3d(node).z > m.point3d(head).z) head = node;
+    return head;
+}
+}
+
+std::map<int, double> Document::topTies() const {
+    std::map<int, double> out;
+    if (project_.model.joints().empty() || !steelBlocked().empty()) return out;
+    for (const auto& [id, j] : project_.model.joints())
+        if ((j.kind == model::JointKind::Base || j.kind == model::JointKind::Seat) && j.blockSteel && (j.anchorShear || (j.kind == model::JointKind::Base && j.lug > 0)))
+            if (const double area = joints::designJoint(project_.model, j, jointEnds(), true).ties; area > 0) out[j.node] = std::max(out[j.node], area);
+    return out;
+}
+
 concrete::ColumnDesign Document::columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const {
     concrete::ColumnDesign none;
     if (const auto blocked = designBlocked(); !blocked.empty()) {
         none.errors.push_back(blocked);
         return none;
     }
-    if (combined_ && results_) return concrete::designColumn(m, designCases<solver::Results>(), detail);
-    if (combined_ && spatial_) return concrete::designColumn(m, designCases<solver::Results3d>(), detail);
-    if (results_) return concrete::designColumn(m, *results_, detail);
-    if (spatial_) return concrete::designColumn(m, *spatial_, detail);
-    none.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
-    return none;
+    const auto run = [&](const concrete::BeamDetail& with) {
+        if (combined_ && results_) return concrete::designColumn(m, designCases<solver::Results>(), with);
+        if (combined_ && spatial_) return concrete::designColumn(m, designCases<solver::Results3d>(), with);
+        if (results_) return concrete::designColumn(m, *results_, with);
+        if (spatial_) return concrete::designColumn(m, *spatial_, with);
+        auto empty = none;
+        empty.errors.push_back("Não há resultados para este pilar: calcule a estrutura.");
+        return empty;
+    };
+    auto out = run(detail);
+    if (topTies_.empty() || out.elements.empty() || out.lances.empty()) return out;
+    const auto wanted = topTies_.find(headOf(m, out.elements));
+    if (wanted == topTies_.end()) return out;
+    double missing = concrete::tieTop(out, wanted->second);
+    if (missing > 0 && !(detail.params.phiStirrup > 0)) {
+        auto thicker = detail;
+        thicker.params.phiStirrup = missing;
+        out = run(thicker);
+        missing = concrete::tieTop(out, wanted->second);
+    }
+    if (missing != 0)
+        out.failures.push_back("A ligação de aço no topo pede " + tr("%1 cm²").arg(QString::number(wanted->second * 1e4, 'f', 2).replace('.', ',')).toStdString() + " de estribo nos 15 cm de cima" +
+                               (missing > 0 ? ": use φ" + QString::number(missing * 1000, 'f', 1).replace('.', ',').toStdString() + " ou mais." : ", e nem o mais grosso basta: aumente o pilar ou diminua a força."));
+    return out;
 }
 
 // Viga de pavimento-tipo: os esforços da mesma viga nos outros pisos entram como mais combinações, e
@@ -767,10 +806,54 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             return std::none_of(here.begin(), here.end(), [&](int id) { return bars.contains(id); });
         });
     if (wanted.empty()) return refuse("Não há ponta de barra de aço sem ligação que o programa saiba ligar."), 0;
+    std::vector<char> found;
+    if (!fitJoints(wanted, found, progress)) return 0;
+    auto next = m;
+    int made = 0;
+    for (const auto& j : wanted) made += !next.putJoint(j);
+    // Com os nós soldados no lugar, o chumbador de dentro do banzo pode bater numa diagonal: escolhe o apoio de novo.
+    for (const auto& [id, j] : std::map<int, model::Joint>(next.joints()))
+        if (j.kind == model::JointKind::Seat && !m.joints().count(id) && !joints::designJoint(next, j, jointEnds(), true).ok())
+            if (auto again = j; joints::suggestJoint(next, again, jointEnds())) next.putJoint(again);
+    return commit(next, tr("Criar ligações")) ? made : 0;
+}
+
+int Document::redoJoints(const std::function<bool(int, int)>& progress) {
+    if (!solved() && !analyze()) return 0;
+    if (const auto blocked = steelBlocked(); !blocked.empty()) return refuse(blocked), 0;
+    const auto& m = project_.model;
+    // As que falham e as gêmeas delas, para continuarem iguais.
+    const auto plain = [](model::Joint j) { return j.id = j.node = j.bar = 0, j; };
+    std::vector<model::Joint> failing, wanted;
+    for (const auto& d : jointDesigns())
+        if (!d.ok()) failing.push_back(plain(m.joints().at(d.id)));
+    if (failing.empty()) return emit message(tr("Todas as ligações atendem: nada a refazer.")), 0;
+    for (const auto& [id, j] : m.joints())
+        if (std::find(failing.begin(), failing.end(), plain(j)) != failing.end()) {
+            auto again = j;
+            if (j.kind == model::JointKind::Base) again.lug = 0, again.anchorShear = false;  // a busca decide de novo quem leva a força horizontal
+            wanted.push_back(again);
+        }
+    std::vector<char> found;
+    if (!fitJoints(wanted, found, progress)) return 0;
+    auto next = m;
+    int made = 0, left = 0;
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+        const bool was = joints::designJoint(m, m.joints().at(wanted[i].id), jointEnds(), true).ok();
+        if (!found[i]) left += !was;  // sem medida que atenda, fica como estava
+        else if (!(wanted[i] == m.joints().at(wanted[i].id))) made += !next.putJoint(wanted[i]);
+    }
+    if (made && !commit(next, tr("Refazer ligações que não atendem"))) return 0;
+    emit message(tr("%1 ligação(ões) refeita(s).").arg(made) + (left ? " " + tr("%1 não têm medida usual que atenda: troque o tipo, o perfil ou o pilar.").arg(left) : QString()));
+    return made;
+}
+
+bool Document::fitJoints(std::vector<model::Joint>& wanted, std::vector<char>& found, const std::function<bool(int, int)>& progress) const {
+    const auto& m = project_.model;
     // Iguais: mesmo tipo, mesmo perfil e as mesmas peças em volta.
     std::map<std::string, std::vector<std::size_t>> alike;
     std::vector<double> cost(wanted.size());
-    std::vector<char> found(wanted.size());
+    found.assign(wanted.size(), 0);
     // Cada ligação é independente: um núcleo para cada parte. Quem chamou continua aqui, para mostrar o andamento e poder parar.
     {
         const auto& ends = jointEnds();
@@ -791,7 +874,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             while (r.wait_for(std::chrono::milliseconds(progress ? 40 : 1000)) != std::future_status::ready)
                 if (progress && !stop && !progress(static_cast<int>(done), static_cast<int>(wanted.size()))) stop = true;
         for (auto& r : running) r.get();
-        if (stop) return 0;
+        if (stop) return false;
     }
     for (std::size_t i = 0; i < wanted.size(); ++i) {
         const auto& j = wanted[i];
@@ -810,7 +893,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             if (!found[candidate]) continue;
             const auto with = [&](std::size_t i) {
                 auto j = wanted[candidate];
-                j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
+                j.id = wanted[i].id, j.node = wanted[i].node, j.bar = wanted[i].bar, j.minimum = wanted[i].minimum;
                 if (j.kind == model::JointKind::Girt || (j.kind == model::JointKind::Purlin && joints::isGirt(m, j.bar))) j.offset = wanted[i].offset;  // a folga alinha a parede
                 return j;
             };
@@ -851,14 +934,7 @@ int Document::createJoints(const QSet<int>& bars, const std::function<bool(int, 
             break;
         }
     }
-    auto next = m;
-    int made = 0;
-    for (const auto& j : wanted) made += !next.putJoint(j);
-    // Com os nós soldados no lugar, o chumbador de dentro do banzo pode bater numa diagonal: escolhe o apoio de novo.
-    for (const auto& [id, j] : std::map<int, model::Joint>(next.joints()))
-        if (j.kind == model::JointKind::Seat && !m.joints().count(id) && !joints::designJoint(next, j, jointEnds(), true).ok())
-            if (auto again = j; joints::suggestJoint(next, again, jointEnds())) next.putJoint(again);
-    return commit(next, tr("Criar ligações")) ? made : 0;
+    return true;
 }
 
 bool Document::applySteel(const SteelSizing& sizing) {
@@ -991,6 +1067,7 @@ bool Document::analyzeKeeping(std::map<int, concrete::Design> beams, std::map<in
     if (solved()) {
         // Cada viga e cada pilar é independente: um núcleo para cada parte. Os lugares
         // são criados antes, e cada tarefa só escreve nos seus.
+        topTies_ = topTies();
         // Primeiro os pilares: as barras das vigas precisam passar entre as deles.
         for (const bool column : {true, false}) {
             std::vector<std::function<void()>> jobs;
@@ -2343,6 +2420,16 @@ void Document::restore(const model::StructuralModel& m) {
     if (sameAnalysis) {
         elements_.removeIf([&](int id) { return !elementShown(id); });
         nodes_.removeIf([&](int id) { return !nodeShown(id); });
+        // Ligação de aço trocada: os estribos do topo do pilar que ela pede também mudam.
+        if ((!sameJoints || !sameSteel) && solved() && !columns_.empty()) {
+            const auto before = std::exchange(topTies_, topTies());
+            for (auto& [id, design] : columns_) {
+                const int head = headOf(project_.model, design.elements);
+                const auto was = before.find(head);
+                const auto is = std::as_const(topTies_).find(head);
+                if ((was == before.end() ? 0 : was->second) != (is == topTies_.end() ? 0 : is->second) && project_.model.details().count(id)) design = columnFor(project_.model.details().at(id));
+            }
+        }
         emit changed();
         if ((!sameFootings || !sameWorks || !sameSteel || !sameJoints) && solved()) emit resultsChanged();
         emit selectionChanged();

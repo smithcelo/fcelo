@@ -1,4 +1,4 @@
-SIGMA 0.66.0
+SIGMA 0.67.0
 
 Para abrir: extraia o ZIP inteiro e dê duplo clique em SIGMA.exe.
 Se o Windows mostrar o aviso do SmartScreen: "Mais informações" >
@@ -1297,6 +1297,13 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
     Aceita viga inclinada até 30°.
   - Base de pilar: placa, chumbadores, solda, pressão no concreto, arrancamento do cone e força horizontal (atrito,
     barra de cisalhamento ou chumbadores). Rotulada, com os chumbadores entre as mesas, ou engastada, com eles fora.
+    BORDA DO CONCRETO: a força horizontal dos chumbadores ou da barra de cisalhamento pode arrancar uma lasca do pedestal. O programa
+    confere isso em cada borda. Se o concreto não basta, a opção "A armadura do bloco leva o arrancamento e a borda" passa a força para
+    os estribos: o pedestal do modelo ganha três deles nos 15 cm de cima, na bitola que for preciso, no desenho e na lista de aço. Se a
+    base não está em cima de um pilar do modelo, a janela diz quanto estribo pôr.
+    BARRA DE CISALHAMENTO EM CRUZ: se há força na altura e na largura do perfil (por exemplo, com contravento na parede), entram duas
+    chapas cruzadas, porque uma só não segura a força que corre ao longo dela. Com dois chumbadores no eixo, a chapa atravessada sai do
+    meio, para não bater neles.
   - Emenda de viga com chapas nas mesas e na alma.
   - Nó com chapa gusset: as diagonais em cantoneira ou U que chegam ao nó, num plano só. Se chegam diagonais da parede e do
     telhado no mesmo nó, crie um gusset para cada plano: escreva o nome de uma diagonal em "Barra que chega".
@@ -1315,13 +1322,13 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
   - Suporte de longarina em pilar de concreto: uma chapa chumbada na face de fora do pilar, com a chapinha em que a longarina é
     parafusada. Os chumbadores ficam acima e abaixo dela, 2 ou 4. A folga de 30 mm deixa lugar para a porca; nos pilares mais rasos da
     parede ela é maior, para as longarinas ficarem alinhadas por fora. São verificados os parafusos, a chapa fina, a solda, as duas
-    chapas, os chumbadores (tração, corte e os dois juntos) e o cone de concreto. A ruptura da borda do pilar pelo corte não é.
+    chapas, os chumbadores (tração, corte e os dois juntos), o cone de concreto e a borda do pilar.
   - Correntes: não têm ligação calculada, porque a força é só o peso da parede. O usual é um parafuso de 1/2" ou uma ponta
     rosqueada na alma de cada longarina.
   - Apoio de tesoura, com chumbadores: chapa sob a ponta do banzo de baixo, soldada nele e chumbada no pilar de concreto. Os
     chumbadores vão dos dois lados do banzo ou, em pilar estreito, em linha com ele: um atrás da ponta e outro dentro do U.
     Confere o concreto, a chapa, a solda, os chumbadores, o arrancamento e a força horizontal. Se o concreto não segura o
-    arrancamento sozinho, a armadura do pilar leva, e o programa diz quanto aço é preciso. No 3D, o pilar acaba embaixo da chapa.
+    arrancamento ou a borda sozinho, a armadura do pilar leva: o programa diz quanto aço é preciso e aperta os estribos do topo. No 3D, o pilar acaba embaixo da chapa.
   PARAFUSOS: A307, A325, A490 e ISO 8.8, com a rosca no plano de corte e furo padrão. Chapas A36 ou grau 50, solda E60 ou E70.
   FORÇA MÍNIMA: a norma pede pelo menos 45 kN de cálculo, menos em terças, longarinas e travejamentos, e metade da resistência da
   barra nos nós de treliça soldados. Nas terças
@@ -1330,11 +1337,14 @@ LIGAÇÕES METÁLICAS (Ctrl+L)
   Quantitativo (parafusos por unidade, chapas e solda em kg) e "O que falta".
   - Não há preço de referência para parafuso, chapa e solda: digite os seus em Preços.
   - Mudou a carga ou o perfil: calcule (F5), e as ligações são conferidas de novo com as mesmas medidas.
+  - Analisar > Refazer ligações que não atendem: procura medidas novas só para as que falham, e para as iguais a elas. As outras não
+    mudam, e Ctrl+Z desfaz. Use também em projeto feito antes da 0.67.0: a conta da borda do concreto é nova, e algumas bases e apoios
+    de tesoura que passavam podem aparecer em "O que falta".
   - O quantitativo conta as barras de nó a nó. Nas ligações em que o pilar precisa passar do nó, a janela diz quanto.
   LIMITES. Ligação não muda os esforços: a chapa de topo conta como rígida e a ligação pela alma como rótula.
   Não entram: parafuso em ligação por atrito, base com momento nos dois eixos, flexão da parede de tubo onde o gusset
-  é soldado, chapa de topo na alma do pilar, mísula, solda de campo, fadiga e o chumbador perto da borda do bloco para
-  a força horizontal. A sapata embaixo é conferida à parte, na janela das sapatas.
+  é soldado, chapa de topo na alma do pilar, mísula, solda de campo, fadiga e a flexão do chumbador na argamassa.
+  A sapata embaixo é conferida à parte, na janela das sapatas.
 
 MUROS DE ARRIMO, RESERVATÓRIOS E CONSOLOS (Ctrl+U)
   Uma janela com três abas. À esquerda os dados, à direita a lista das peças, o desenho

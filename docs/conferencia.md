@@ -322,3 +322,20 @@ Viga baldrame medida em cinco galpões, com seção de 20 × 30 cm no nível do 
 | 10 × 15 m, fechado, pé rotulado | 9,0 | 9,1 + 5,1 |
 | 12 × 15 m, pilares de concreto | 17,7 | 12,5 + 4,7 |
 | 12 × 30 m, 6,5 m de altura, pé engastado | 44,9 | 45,9 + 9,7 |
+
+## Borda do concreto (0.67.0)
+
+Contas em `tests/unit/edge_test.cpp`. Valores sem o coeficiente de segurança, em kip (4,448 kN).
+
+| Caso | Fonte | Publicado | SIGMA | Diferença |
+|---|---|---|---|---|
+| Chumbador de 1/2", a 4" da borda, f'c de 3600 psi | Caltrans, BDM 5.51 | 3,57 | 3,59 | +0,6% |
+| 5/8", a 4,5" | idem | 4,86 | 4,79 | −1,3% |
+| 3/4", a 5" | idem | 6,00 | 5,93 | −1,2% |
+| 7/8", a 6" | idem | 8,00 | 7,80 | −2,5% |
+| 1", a 6,5" | idem | 9,00 | 8,79 | −2,3% |
+| Barra de 32" em pedestal de 58", borda da frente | CivilBay | 46,31 | 46,58 | +0,6% |
+| Mesma barra, borda do lado | idem | 27,82 | 27,49 | −1,2% |
+
+A tabela da Caltrans tem só dois algarismos. Nos exemplos do programa, 15 ligações passavam sem esta conta e não passam com ela: 4 bases do galpão todo em aço (1,03 do que a borda resiste), 7 apoios do galpão
+fechado (até 1,42) e 4 do exemplo de tesouras dobradas (1,34). Elas foram refeitas. Nos cinco galpões de referência, o peso do aço subiu de 0 a 0,8%.

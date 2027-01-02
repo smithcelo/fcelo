@@ -36,7 +36,7 @@ const Group kGroups[] = {
      {"plotStructure", "plotShear", "plotMoment", "plotAxial", "plotDeformed", "plotRotation", "plotBuckling", "actionReactions", "actionValues", "actionAlerts", "actionResultsTable", "view3dAxial", "view3dShear", "view3dTorsion",
       "view3dBending", "viewDeformed"}},
     {QT_TRANSLATE_NOOP("viga::ui::Hotkeys", "Dimensionamento"),
-     {"actionDetail", "actionDetailAll", "actionSlabs", "actionFootings", "actionLowerSupports", "actionGroundBeams", "actionSteel", "actionJointsSteel", "actionSizing", "actionStudy", "actionPending", "actionChanges", "plotDetailing"}},
+     {"actionDetail", "actionDetailAll", "actionSlabs", "actionFootings", "actionLowerSupports", "actionGroundBeams", "actionSteel", "actionJointsSteel", "actionRedoJoints", "actionSizing", "actionStudy", "actionPending", "actionChanges", "plotDetailing"}},
     {QT_TRANSLATE_NOOP("viga::ui::Hotkeys", "Entrega"), {"actionReport", "actionSheets", "actionMaterials", "actionCsv", "actionPurchase"}},
     {QT_TRANSLATE_NOOP("viga::ui::Hotkeys", "Ajuda"), {"actionHotkeys", "actionAudit", "actionAbout"}},
 };

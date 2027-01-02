@@ -1166,6 +1166,29 @@ std::string checkColumn(const StructuralModel& m, std::vector<ElementId>& elemen
     return {};
 }
 
+double tieTop(ColumnDesign& design, double area) {
+    if (design.lances.empty() || area <= 0) return 0;
+    constexpr double kZone = 0.15, kStep = 0.05;  // três estribos nos 15 cm de cima
+    Lance& l = design.lances.back();
+    const auto enough = [&](double phi) { return 3 * 2 * barArea(phi) >= area * (1 - 1e-9); };
+    if (!enough(l.phiStirrup)) {
+        for (double phi : stirrupDiameters())
+            if (phi > l.phiStirrup && enough(phi)) return phi;
+        return -1;
+    }
+    if (l.spacing > kStep + kTolerance && l.stirrups > 0) {
+        const double each = l.stirrupMass / l.stirrups, before = l.stirrupMass;
+        l.closeTop = std::max(l.closeTop, std::min(kZone, l.length() / 2)), l.closeSpacing = l.closeSpacing > 0 ? std::min(l.closeSpacing, kStep) : kStep;
+        const double tight = l.closeBase + l.closeTop;
+        l.stirrups = static_cast<int>(std::floor((l.length() - tight) / l.spacing + 1e-6)) + static_cast<int>(std::ceil(l.closeBase / l.closeSpacing - 1e-6)) +
+                     static_cast<int>(std::ceil(l.closeTop / l.closeSpacing - 1e-6)) + 1;
+        l.stirrupMass = l.stirrups * each;
+        design.stirrupMass += l.stirrupMass - before;
+    }
+    design.notes.push_back("Estribos φ" + fixed(l.phiStirrup * 1000, 1) + " a cada " + fixed(std::min(l.spacing, kStep) * 100, 0) + " cm nos 15 cm de cima: eles seguram a borda do concreto contra a força horizontal da ligação de aço que assenta aqui.");
+    return 0;
+}
+
 ColumnDesign designColumn(const StructuralModel& m, const std::vector<LoadCase<solver::Results>>& cases,
                           const BeamDetail& detail) {
     ColumnDesign out = designFrom(m, cases, detail, [](const solver::Piece& piece, double s) {

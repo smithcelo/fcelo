@@ -480,3 +480,21 @@ Critérios do programa:
 - Cruzamento da escora com os contraventos: um parafuso leva sozinho a soma das forças dos dois trechos da escora, porque a diagonal comprimida não conta. Corte, chapa fina e cantoneira pelas regras já
   usadas nas outras ligações. Critério do programa, a favor da segurança.
 - Força que passa pela viga baldrame no deslizamento em conjunto: o que a sapata não segura sozinha com folga de 1,5. Critério do programa.
+
+## Borda do concreto sob a força horizontal (0.67.0)
+
+- Ruptura da borda, arrancamento por trás e barra de cisalhamento: ACI 318-19, 17.7.2, 17.7.3 e 17.11.3. O texto do ACI não foi consultado: as expressões vieram de fontes que as transcrevem. Resistência de um
+  chumbador: a menor entre 7 (le/da)^0,2 √da √f'c c^1,5 e 9 √f'c c^1,5, em libras e polegadas, com le até 8 da. Em N, mm e MPa: 0,58 e 3,7, arredondados para baixo. Fontes:
+  <https://skyciv.com/docs/skyciv-base-plate-design/base-plate-design-examples-for-shear/base-plate-design-example-aisc/>; os valores conferem com a tabela da Caltrans, BDM 5.51,
+  <https://dot.ca.gov/-/media/dot-media/programs/engineering/documents/bridgedesignmemos/05/202108-bdm0551-a11y.pdf>.
+- Duas filas: afastadas mais do que a distância da primeira à borda, a da frente leva a parte dela e a de trás precisa segurar tudo; juntas, a da frente leva tudo:
+  <https://files.constantcontact.com/492f19c7901/ce1930bf-b722-4bee-bd8b-04d405c32519.pdf>, perguntas 6, 11 e 22.
+- Barra de cisalhamento: 9 √f'c c^1,5, com a área 1,5 c para os lados e para baixo da ponta dela, menos a da própria barra: <https://www.structuremag.org/wp-content/uploads/2021/08/282109-C-StructuralAnchorage-Morgan.pdf>.
+  Peça estreita e rasa, com c reduzido: exemplo de <https://asp.civilbay.com/18-manual/02-sample/Anchor_03/Anchor-03.htm>. O ACI pede quatro chumbadores com a barra; o programa aceita dois na base rotulada, e avisa que o
+  pilar precisa de escora na montagem.
+- Força ao longo da borda: resistência em dobro. Somada à que vai contra ela como √(F² + (F lateral / 2)²), critério do programa. Segurança do concreto: a mesma do cone (1,4 × 1,4). Concreto fissurado e sem contar
+  armadura na borda.
+- Corte com tração no concreto: expoente 5/3, só com os chumbadores levando o corte.
+- Estribos do topo no lugar da borda: a tração neles é F (e/z + 1), com e até o meio dos 15 cm de cima e z de 0,85 da largura que trabalha (modelo do EN 1992-4 para armadura de chumbador, citado de memória). Três
+  estribos nos 15 cm: a prática de contar só os três primeiros. Critério do programa.
+- Barra em cruz: critério do programa. Até a 0.66.0 a conta usava a largura da chapa para a força nos dois sentidos, contra a segurança quando ela corre ao longo da chapa.

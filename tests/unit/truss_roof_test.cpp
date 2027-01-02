@@ -328,7 +328,7 @@ TEST(TrussSeat, PlateAnchorsAndConcreteByHand) {
     const auto* concrete = find(pressed, "Concreto sob a chapa");
     ASSERT_TRUE(concrete);
     EXPECT_NEAR(concrete->demand, reaction, 0.02 * reaction);
-    EXPECT_FALSE(find(pressed, "arrancamento"));
+    EXPECT_FALSE(find(pressed, "arrancamento do cone"));
     // A armadura do pilar no lugar do cone.
     j.blockSteel = true;
     EXPECT_TRUE(find(d, "arrancamento do cone"));

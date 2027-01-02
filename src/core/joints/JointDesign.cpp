@@ -717,6 +717,52 @@ double coneOf(const Joint& j, double spread, int across, double arm, bool both) 
     return wide * deep / (9 * h * h) * (0.7 + 0.3 * near / r) * single / kConcrete;
 }
 
+}
+
+// ------------------------------------------------------------------ borda do concreto sob corte (ACI 318-19, 17.7.2, 17.7.3 e 17.11.3)
+double edgeBreak(const EdgeRow& w, double fck) {
+    if (w.front <= 0 || w.side <= 0) return 0;
+    double c = w.front;
+    const double gap = w.count > 1 ? w.spread / (w.count - 1) : 0;
+    // Peça estreita e rasa: a cunha não passa da que as bordas deixam.
+    if (w.side < 1.5 * c && w.deep < 1.5 * c) c = std::min(c, std::max({w.side / 1.5, w.deep / 1.5, gap / 3}));
+    const double r = 1.5 * c, wide = 2 * std::min(r, w.side) + (w.count > 1 ? (w.count - 1) * std::min(gap, 2 * r) : w.spread);
+    const double tall = std::min(r + w.lug, w.deep), face = std::max(wide * tall - w.spread * w.lug * (w.count > 1 ? 0 : 1), 0.0);
+    // Coeficientes 7 e 9 em libras e polegadas, arredondados para baixo em N, mm e MPa.
+    double k = 3.7;
+    if (w.diameter > 0) k = std::min(k, 0.58 * std::pow(std::min(w.grip / w.diameter, 8.0), 0.2) * std::sqrt(w.diameter * 1000));
+    return face / (4.5 * c * c) * (0.7 + 0.3 * std::min(w.side, r) / r) * std::max(1.0, std::sqrt((r + w.lug) / w.deep)) * k * std::sqrt(fck / 1e6) * std::pow(c * 1000, 1.5) / kConcrete;
+}
+// Filas paralelas à borda, a span de distância entre a primeira e a última. Com folga entre elas, a da frente leva a parte dela e a de trás
+// precisa segurar tudo; juntas, a da frente leva tudo. half: do centro à borda.
+Pushed rowsAgainstEdge(EdgeRow w, double fck, double force, double half, int rows, double span) {
+    w.front = half - span / 2;
+    if (rows < 2) return {force, edgeBreak(w, fck)};
+    if (span / (rows - 1) < w.front) return {force, edgeBreak(w, fck)};
+    const Pushed first{force / rows, edgeBreak(w, fck)};
+    w.front = half + span / 2;
+    const Pushed last{force, edgeBreak(w, fck)};
+    return first.ratio() > last.ratio() ? first : last;
+}
+double tiesFor(double force, double above, double reach) { return force * ((above + kTopTies / 2) / (0.85 * std::max(reach, 0.05)) + 1) / (500e6 / 1.15); }
+
+namespace {
+// A borda do lado também sente a força que corre ao longo dela, com o dobro da resistência.
+double toEdge(double across, double along) { return std::hypot(across, along / 2); }
+// O concreto em volta do chumbador vai pelo menos um pouco além da ponta dele.
+constexpr double kBelow = 0.05;
+std::string tiesText(double area) {
+    return "os estribos do topo seguram a borda contra a força horizontal. São pelo menos " + decimal(area * 1e4, 2) + " cm² de CA-50 nos ramos que correm com a força, dentro dos " + millimetres(kTopTies) + " mm de cima.";
+}
+
+// Borda, arrancamento por trás e, se a mesma combinação também puxa, os dois juntos. lifting: o que a tração usa do cone.
+void edgeChecks(Sheet& sheet, const std::string& of, const Pushed& edge, double force, double cone, double lifting, const std::string& where) {
+    if (force <= 1) return;
+    sheet.check("Concreto " + of + ", ruptura da borda pelo corte", edge.demand, edge.capacity, where);
+    sheet.check("Concreto " + of + ", arrancamento por trás pelo corte", force, 2 * cone, where);
+    if (lifting > 0) sheet.check("Concreto " + of + ", corte com tração", std::pow(std::min(std::max(edge.ratio(), cone > 0 ? force / (2 * cone) : 1e3), 1e3), 5.0 / 3) + std::pow(std::min(lifting, 1e3), 5.0 / 3), 1, where, Check::Unit::Plain);
+}
+
 // ------------------------------------------------------------------ base de pilar
 int columnUnder(const StructuralModel& m, int node);
 Point3 pushOf(const StructuralModel& m, const Bar& b, const End& e, int node);
@@ -762,24 +808,41 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     for (int id : steelAt(m, j.node))
         if (Bar b; id != bar.id && (barOf(m, id, j.node, b) || barOf(m, id, j.node, b, true))) others.push_back({b, m.elements().at(id).steel.tie}), out.bars.push_back(id);
     const auto& own = ends.at(bar.id, j.node);
+    // A força na largura passa do atrito? Então a barra de cisalhamento é em cruz. Os esforços de cada combinação, com os do contravento.
+    const auto flatOf = [&](std::size_t i) {
+        Point3 total = pushOf(m, bar, own[i], j.node);
+        for (const auto& [b, tie] : others)
+            if (const auto& list = ends.at(b.id, j.node); i < list.size()) {
+                auto f = list[i];
+                if (tie) f.n = std::max(2 * f.n, 0.0), f.vy = f.vz = 0;  // no X que só puxa, uma diagonal leva tudo e a outra, nada
+                total = plus(total, pushOf(m, b, f, j.node));
+            }
+        return total;
+    };
+    const double lugWide = std::min(p.bf, width - 0.02), lugFree = d / 2 + 0.015;  // do eixo do chumbador à chapa da barra
+    // Três chumbadores por dentro: o do meio fica no caminho da chapa que corre na altura do perfil.
+    const double lugLong = std::min({p.d, length - 0.02, !two && !j.outside && across % 2 ? std::max(2 * (arm - lugFree), 0.02) : 1e3});
+    // Com dois chumbadores no eixo, a chapa atravessada sai do eixo para não bater neles. A força continua passando pelo centro.
+    const double lugAside = two ? std::ceil((lugFree + j.plate / 2) * 200 - 1e-6) / 200 : 0;
+    bool crossed = false;
+    if (j.lug > 0)
+        for (std::size_t i = 0; i < own.size() && !crossed; ++i) {
+            const auto total = flatOf(i);
+            crossed = std::abs(dot(total, bar.axes.z)) > std::max(kFriction * std::max(-dot(total, bar.out), 0.0), 1.0);
+        }
     for (std::size_t i = 0; i < own.size(); ++i) {
         const auto& e = own[i];
         const auto& where = e.name;
-        double n = -e.n, v = std::hypot(e.vy, e.vz);
+        double lifting = 0;  // quanto do cone a tração usa
+        double n = -e.n, v = std::hypot(e.vy, e.vz), along = std::abs(e.vy), aside = std::abs(e.vz);  // na altura do perfil e na largura
         double moment = std::abs(e.mz), across1 = 0;
         // Momento também no eixo fraco: soma ao do forte, na proporção dos lados da placa e dos chumbadores, a favor da segurança.
         if (bothWays && std::abs(e.my) > slight) across1 = std::abs(e.my), moment += across1 * std::max(length / width, 2 * arm / spread);
         if (!others.empty()) {
-            Point3 total = pushOf(m, bar, e, j.node);
-            for (const auto& [b, tie] : others)
-                if (const auto& list = ends.at(b.id, j.node); i < list.size()) {
-                    auto f = list[i];
-                    if (tie) f.n = std::max(2 * f.n, 0.0), f.vy = f.vz = 0;  // no X que só puxa, uma diagonal leva tudo e a outra, nada
-                    total = plus(total, pushOf(m, b, f, j.node));
-                }
+            const Point3 total = flatOf(i);
             n = -dot(total, bar.out);
             const Point3 flat = plus(total, times(bar.out, n));
-            v = std::sqrt(dot(flat, flat));
+            v = std::sqrt(dot(flat, flat)), along = std::abs(dot(flat, bar.axes.y)), aside = std::sqrt(std::max(v * v - along * along, 0.0));
         }
         weak = std::max(weak, std::abs(e.my));
         const auto b = bearingOf(n, moment, length, width, arm, limit);
@@ -810,19 +873,38 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
             const double head = 8 * (9 * d * d - area(d)) * j.fck / kConcrete;
             sheet.check("Chumbadores, placa da ponta no concreto", single, head, where);
             const bool both = lifted && moment < std::abs(n) * std::max(arm, 1e-9);
-            if (!j.blockSteel) sheet.check("Concreto do bloco, arrancamento do cone", both || two ? std::abs(n) : group, cone(both || two), where);
+            if (!j.blockSteel) {
+                const Pushed out1{both || two ? std::abs(n) : group, cone(both || two)};
+                sheet.check("Concreto do bloco, arrancamento do cone", out1.demand, out1.capacity, where);
+                lifting = out1.ratio();
+            }
         }
-        // Força horizontal: atrito, barra de cisalhamento ou chumbadores.
+        // Força horizontal: atrito, barra de cisalhamento ou chumbadores. Para cada borda, a força contra ela e metade da que corre ao lado.
+        const double below = j.embedment + kBelow, toLong = toEdge(along, aside), toWide = toEdge(aside, along);
         const double friction = kFriction * std::max(n, 0.0);
         slip = std::max(slip, v - friction);
         if (j.lug > 0) {
-            const double deep = j.lug - kGrout, wide = std::min(p.bf, width - 0.02);
-            sheet.check("Barra de cisalhamento, pressão no concreto", v, deep > 0 ? j.fck / kConcrete * deep * wide : 0, where);
-            sheet.check("Barra de cisalhamento, flexão", v * (kGrout + std::max(deep, 0.0) / 2), wide * j.plate * j.plate / 4 * plate.fy / kGammaYield, where, Check::Unit::Moment);
+            const double deep = std::max(j.lug - kGrout, 0.0);
+            // A chapa atravessada segura a força na altura do perfil; a outra, em cruz com ela, a da largura.
+            const auto key = [&](double force, double edge, double wide, double half, double side, double aside1) {
+                sheet.check("Barra de cisalhamento, pressão no concreto", force, j.fck / kConcrete * deep * wide, where);
+                sheet.check("Barra de cisalhamento, flexão", force * (kGrout + deep / 2), wide * j.plate * j.plate / 4 * plate.fy / kGammaYield, where, Check::Unit::Moment);
+                if (j.blockSteel) out.ties = std::max(out.ties, tiesFor(force, 0, 2 * half));
+                else sheet.check("Concreto do bloco, ruptura da borda pela barra", edge, edgeBreak({half - j.plate / 2 - aside1, side - wide / 2, wide, 1, below, 0, 0, deep}, j.fck), where);
+            };
+            key(crossed ? along : v, toLong, lugWide, j.blockY / 2, j.blockX / 2, lugAside);
+            if (crossed) key(aside, toWide, lugLong, j.blockX / 2, j.blockY / 2, 0);
         } else if (j.anchorShear) {
             const double one = v / j.anchors;
             sheet.check("Chumbadores, corte", one, shear, where);
             sheet.check("Chumbadores, corte com tração", std::pow(one / shear, 2) + std::pow(single / pull, 2), 1, where, Check::Unit::Plain);
+            const double sideX = j.blockX / 2 - spread / 2, sideY = j.blockY / 2 - arm;
+            if (j.blockSteel) out.ties = std::max({out.ties, tiesFor(along, kGrout + j.plate / 2, 2 * sideY), tiesFor(aside, kGrout + j.plate / 2, 2 * sideX)});
+            else {
+                const auto a = rowsAgainstEdge({0, sideX, spread, across, below, d, j.embedment}, j.fck, toLong, j.blockY / 2, arm > 0 ? 2 : 1, 2 * arm);
+                const auto b1 = rowsAgainstEdge({0, sideY, 2 * arm, arm > 0 ? 2 : 1, below, d, j.embedment}, j.fck, toWide, j.blockX / 2, across, spread);
+                edgeChecks(sheet, "do bloco", a.ratio() > b1.ratio() ? a : b1, v, cone(true), lifting, where);
+            }
         } else sheet.check("Atrito sob a placa contra o deslizamento", v, friction, where);
         const double flange = moment / (p.d - p.tf) - n / 2;
         if (flange > 0) sheet.check("Solda das mesas (por mm)", (flange / (2 * p.bf - p.tw) + 1.5 * across1 / (p.bf * p.bf)) / 1000, fillet(j.weld, fw) / 1000, where);
@@ -832,7 +914,10 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     else if (weak > slight) out.failures.push_back("Há momento de " + decimal(weak / 1e3, 1) + " kN·m no eixo fraco, e a base é calculada só no eixo forte. Libere o giro nessa direção no apoio, ou gire o pilar.");
     if (slip > 1 && !(j.lug > 0) && !j.anchorShear) out.notes.push_back("O atrito não segura a força horizontal: use barra de cisalhamento ou deixe os chumbadores levarem o corte.");
     if (!others.empty()) out.notes.push_back("A base leva também a força das outras barras de aço que chegam ao nó, como a diagonal do contravento da parede.");
-    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na placa, com furo justo, e a armadura do bloco junto à borda. A ruptura da borda do concreto não é verificada.");
+    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na placa, com furo justo.");
+    if (out.ties > 0) out.notes.push_back("No bloco, " + tiesText(out.ties));
+    if (j.lug > 0 && lugAside > 0) out.notes.push_back("A chapa atravessada da barra de cisalhamento fica a " + mm(lugAside) + " do eixo dos chumbadores, para não bater neles.");
+    if (crossed) out.notes.push_back("Barra de cisalhamento em cruz: há força nos dois sentidos, e uma chapa só não segura a que corre ao longo dela.");
     if (j.blockSteel && tensionMost > 0) out.notes.push_back("A armadura do bloco leva o arrancamento: pelo menos " + decimal(tensionMost * (two ? 2 : each) / (500e6 / 1.15) * 1e4, 2) + " cm² de CA-50 vertical junto a cada fileira de chumbadores, ancorada além do cone.");
     out.notes.push_back("Base calculada com " + mm(kGrout) + " de argamassa sob a placa e fck de " + decimal(j.fck / 1e6, 0) + " MPa no bloco. O bloco ou a sapata é verificado à parte.");
 
@@ -843,8 +928,13 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     out.parts.push_back({Part::Kind::Plate, plateName(width, length, j.plate), plate.name, 1, plateMass(width, length, j.plate), 2});
     out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.weld), j.electrode ? "E70XX" : "E60XX", 2 * (2 * p.bf - p.tw), 7850 * 2 * (2 * p.bf - p.tw) * j.weld * j.weld / 2, 3});
     out.parts.push_back({Part::Kind::Weld, "Solda de filete " + mm(j.webWeld), j.electrode ? "E70XX" : "E60XX", 2 * p.flat, 7850 * 2 * p.flat * j.webWeld * j.webWeld / 2, 4});
-    const double lugWide = std::min(p.bf, width - 0.02);
     if (j.lug > 0) out.parts.push_back({Part::Kind::Plate, plateName(j.lug, lugWide, j.plate), plate.name, 1, plateMass(j.lug, lugWide, j.plate), 5});
+    if (crossed)  // a outra chapa da cruz, em duas partes
+        for (const auto& [piece, number] : {std::pair{lugLong / 2 + lugAside - j.plate / 2, 6}, std::pair{lugLong / 2 - lugAside - j.plate / 2, 7}}) {
+            if (number == 7 && lugAside <= 0) break;
+            const int pieces = lugAside > 0 ? 1 : 2;
+            out.parts.push_back({Part::Kind::Plate, plateName(j.lug, piece, j.plate), plate.name, double(pieces), pieces * plateMass(j.lug, piece, j.plate), number});
+        }
     sheet.fact("Pressão que o concreto aguenta", decimal(limit / 1e6, 1) + " MPa");
     sheet.fact("Placa de base", mm(width) + " × " + mm(length) + " × " + mm(j.plate));
     sheet.fact("Maior tração num chumbador", kn(tensionMost));
@@ -861,6 +951,8 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     top.lines.push_back(rectangle(Ink::Plate, -width / 2, width / 2, -length / 2, length / 2));
     profileCut(top, p, 0, 0, false);
     for (const auto& q : spots) top.dots.push_back({q, d, true});
+    if (j.lug > 0) top.lines.push_back(rectangle(Ink::Hidden, -lugWide / 2, lugWide / 2, lugAside - j.plate / 2, lugAside + j.plate / 2));
+    if (crossed) top.lines.push_back(rectangle(Ink::Hidden, -j.plate / 2, j.plate / 2, -lugLong / 2, lugLong / 2));
     top.sizes.push_back({{-width / 2, -j.blockY / 2 - 0.03}, {width / 2, -j.blockY / 2 - 0.03}, millimetres(width), -1});
     top.sizes.push_back({{-j.blockX / 2 - 0.03, -length / 2}, {-j.blockX / 2 - 0.03, length / 2}, millimetres(length), 1});
     if (across > 1) top.sizes.push_back({{-spread / 2, j.blockY / 2 + 0.02}, {spread / 2, j.blockY / 2 + 0.02}, pitches(across, j.gauge), 1});
@@ -878,7 +970,8 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
         side.lines.push_back(rectangle(Ink::Plate, x - 1.5 * d, x + 1.5 * d, deep, deep + 0.0125));
         side.lines.push_back(rectangle(Ink::Plate, x - 0.9 * d, x + 0.9 * d, j.plate, j.plate + d));
     }
-    if (j.lug > 0) side.lines.push_back(rectangle(Ink::Plate, -j.plate / 2, j.plate / 2, -j.lug, 0)), side.labels.push_back({{0, -j.lug}, {j.blockY / 2 + 0.05, -j.lug}, "5: barra de cisalh. " + millimetres(j.lug)});
+    if (j.lug > 0) side.lines.push_back(rectangle(Ink::Plate, lugAside - j.plate / 2, lugAside + j.plate / 2, -j.lug, 0)), side.labels.push_back({{lugAside, -j.lug}, {j.blockY / 2 + 0.05, -j.lug}, (crossed ? (lugAside > 0 ? "5 a 7: barras em cruz " : "5 e 6: barras em cruz ") : "5: barra de cisalh. ") + millimetres(j.lug)});
+    if (crossed) side.lines.push_back(rectangle(Ink::Plate, -lugLong / 2, lugLong / 2, -j.lug, 0));
     side.sizes.push_back({{-j.blockY / 2 - 0.03, deep}, {-j.blockY / 2 - 0.03, low}, millimetres(j.embedment), 1});
     side.labels.push_back({{half, j.plate}, {j.blockY / 2 + 0.05, j.plate + 0.12}, "3: mesas, filete " + millimetres(j.weld)});
     side.labels.push_back({{0, j.plate + 0.01}, {j.blockY / 2 + 0.05, j.plate + 0.05}, "4: alma, filete " + millimetres(j.webWeld)});
@@ -887,7 +980,9 @@ void designBase(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     const Frame at{m.point3d(j.node), bar.out, bar.axes.y, cross(bar.out, bar.axes.y)};
     at.box(out.blocks, -j.plate, 0, -length / 2, length / 2, -width / 2, width / 2);
     for (const auto& q : spots) at.bolt(out.blocks, 0, q.y, q.x, 0.6 * d, 0, -j.plate - kGrout - j.embedment, 2.5 * d), at.bolt(out.blocks, 0, q.y, q.x, d, 0, 0, d);
-    if (j.lug > 0) at.box(out.blocks, -j.plate - j.lug, -j.plate, -j.plate / 2, j.plate / 2, -lugWide / 2, lugWide / 2);
+    if (j.lug > 0) at.box(out.blocks, -j.plate - j.lug, -j.plate, lugAside - j.plate / 2, lugAside + j.plate / 2, -lugWide / 2, lugWide / 2);
+    if (crossed)  // em duas partes, uma de cada lado da atravessada
+        for (const auto& [from, to] : {std::pair{-lugLong / 2, lugAside - j.plate / 2}, std::pair{lugAside + j.plate / 2, lugLong / 2}}) at.box(out.blocks, -j.plate - j.lug, -j.plate, from, to, -j.plate / 2, j.plate / 2);
 }
 
 // ------------------------------------------------------------------ emenda
@@ -1525,6 +1620,7 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     const double anchorPull = std::min(tensionYield(area(da), anchorSteel.fy), 0.75 * area(da) * anchorSteel.fu / kGammaRupture), anchorShear = 0.8 * 0.4 * area(da) * anchorSteel.fu / kGammaRupture;
     auto block = j;  // para o cone: a face do pilar, comprida na altura
     block.blockX = seat.face, block.blockY = 6 * j.embedment + j.gauge;
+    const double girtCone = girt ? coneOf(block, spread, j.anchors / 2, j.gauge / 2, true) : 0;
     if (girt) {
         if (j.anchors != 2 && j.anchors != 4) out.failures.push_back("Use 2 ou 4 chumbadores: metade acima e metade abaixo do suporte.");
         if (baseWide > seat.face + 1e-9) out.failures.push_back("A chapa (" + mm(baseWide) + ") é mais larga que a face do pilar (" + mm(seat.face) + ").");
@@ -1597,9 +1693,11 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
                 const double reach = std::max(j.gauge / 2 - t / 2, da), band = std::min(baseWide / (spread > 0 ? 2 : 1), 2 * reach);
                 sheet.check("Chapa do pilar, espessura pela tração dos chumbadores", std::sqrt(4 * each * reach * kGammaYield / (beam.fy * band)), j.webPlate, where, Check::Unit::Length);
                 sheet.check("Chumbadores, placa da ponta no concreto", each, 8 * (9 * da * da - area(da)) * j.fck / kConcrete, where);
-                if (!j.blockSteel) sheet.check("Concreto do pilar, arrancamento do cone", each * j.anchors, coneOf(block, spread, j.anchors / 2, j.gauge / 2, true), where);
+                if (!j.blockSteel) sheet.check("Concreto do pilar, arrancamento do cone", each * j.anchors, girtCone, where);
             }
             sheet.check("Chumbadores, corte", cut, anchorShear, where);
+            // A força ao longo da longarina vai contra a borda do lado; o peso desce ao longo dela.
+            if (!j.blockSteel) edgeChecks(sheet, "do pilar", rowsAgainstEdge({0, 1e3, j.gauge, j.anchors / (spread > 0 ? 2 : 1), seat.deep, da, j.embedment}, j.fck, toEdge(pull, sideways), seat.face / 2, spread > 0 ? 2 : 1, spread), std::hypot(pull, sideways), girtCone, each > 0 ? each * j.anchors / std::max(girtCone, 1.0) : 0, where);
             if (each > 0) sheet.check("Chumbadores, corte com tração", std::pow(cut / anchorShear, 2) + std::pow(each / anchorPull, 2), 1, where, Check::Unit::Plain);
         } else if (uplift > 1 && !seat.fitted) sheet.check(seat.girt ? "Mesa do pilar, flexão pela sucção" : "Mesa da viga, flexão pelo arrancamento", uplift, 6.25 * beam.p.tf * beam.p.tf * beam.fy / kGammaYield, where);
         if (!girt && !seat.fitted && std::abs(total) > 1 && beam.p.family == Family::I) sheet.check(seat.girt ? "Alma do pilar sob o suporte" : "Alma da viga sob o suporte", std::abs(total), webYield(beam.web(), t + 2 * j.weld, false), where);
@@ -1611,8 +1709,8 @@ void designPurlin(const StructuralModel& m, const Joint& j, const Ends& ends, Jo
     if (j.seat && !girt) sheet.fact("Apoio da alma na viga", mm(contact));
     out.notes.push_back(seat.through ? "A " + what + " passa contínua pelo suporte." : groups == 2 ? "As duas " + what + "s acabam no mesmo suporte, com 10 mm entre as pontas." : "Uma " + what + " só: o suporte fica centrado " + (lying ? "no pilar." : "na viga."));
     if (girt) {
-        out.notes.push_back("Chumbadores com chapinha na ponta, postos antes da concretagem, com 2 na face de fora do pilar em cada altura de longarina (ou 4). A ruptura da borda do concreto pelo corte não é verificada.");
-        if (j.blockSteel && anchorMost > 0) out.notes.push_back("A armadura do pilar leva o arrancamento: ponha junto destes chumbadores pelo menos " + decimal(anchorMost * j.anchors / (500e6 / 1.15) * 1e4, 2) + " cm² de estribos a mais, abraçando as barras da face de dentro.");
+        out.notes.push_back("Chumbadores com chapinha na ponta, postos antes da concretagem, com 2 na face de fora do pilar em cada altura de longarina (ou 4).");
+        if (j.blockSteel && anchorMost > 0) out.notes.push_back("A armadura do pilar leva o arrancamento: ponha junto destes chumbadores pelo menos " + decimal(anchorMost * j.anchors / (500e6 / 1.15) * 1e4, 2) + " cm² de estribos a mais, abraçando as barras da face de dentro. Eles também dispensam a conta da borda.");
         for (int id : steelAt(m, j.node))
             if (Bar b; barOf(m, id, j.node, b, true) && lyingGirt(b) && std::abs(dot(b.out, own.out)) < 0.5) {
                 out.notes.push_back("Pilar de canto: os chumbadores das duas paredes entram na mesma altura. Se se cruzarem, suba ou desça uma das chapas alguns centímetros.");
@@ -1993,6 +2091,7 @@ void designSeat(const StructuralModel& m, const Joint& j, const Ends& ends, Join
     const double overhang = std::max((width - 0.95 * p.d) / 2, 0.0), lever = j.outside ? j.offset : along, band = std::min(j.outside ? length : width, 2 * lever * (j.outside && j.anchors == 4 ? 2 : 1));
     const int count = static_cast<int>(spots.size());
     double lifted = 0, pressed = 0, pushed = 0, tensionMost = 0;
+    const double cone = coneOf(j, 2 * aside, j.outside ? 2 : 1, along, true);
     // Tudo o que chega ao nó, menos o pilar.
     std::vector<std::pair<Bar, const std::vector<End>*>> arriving;
     std::size_t cases = 0;
@@ -2033,16 +2132,25 @@ void designSeat(const StructuralModel& m, const Joint& j, const Ends& ends, Join
             sheet.check("Chumbadores, tração", each, pull, where);
             sheet.check("Chapa, espessura pela tração dos chumbadores", std::sqrt(4 * each * (j.outside && j.anchors == 4 ? 2 : 1) * lever * kGammaYield / (plate.fy * band)), j.plate, where, Check::Unit::Length);
             sheet.check("Chumbadores, placa da ponta no concreto", each, 8 * (9 * d * d - area(d)) * j.fck / kConcrete, where);
-            if (!j.blockSteel) sheet.check("Concreto do pilar, arrancamento do cone", each * count, coneOf(j, 2 * aside, j.outside ? 2 : 1, along, true), where);
+            if (!j.blockSteel) sheet.check("Concreto do pilar, arrancamento do cone", each * count, cone, where);
         }
         sheet.check("Solda do banzo na chapa", std::hypot(up, sideways), 2 * line, where);
         if (j.anchorShear) {
-            const double one = sideways / count;
+            const double one = sideways / count, forward = std::abs(dot(total, chord.axes.x)), across = std::sqrt(std::max(sideways * sideways - forward * forward, 0.0));
+            const double sideX = j.blockX / 2 - aside, sideY = j.blockY / 2 - along, below = j.embedment + kBelow;
+            if (j.blockSteel) out.ties = std::max({out.ties, tiesFor(forward, kGrout + j.plate / 2, 2 * sideY), tiesFor(across, kGrout + j.plate / 2, 2 * sideX)});
+            else {
+                const int rowsX = aside > 0 ? 2 : 1, rowsY = along > 0 ? 2 : 1;
+                const auto a = rowsAgainstEdge({0, sideX, 2 * aside, rowsX, below, d, j.embedment}, j.fck, toEdge(forward, across), j.blockY / 2, rowsY, 2 * along);
+                const auto b = rowsAgainstEdge({0, sideY, 2 * along, rowsY, below, d, j.embedment}, j.fck, toEdge(across, forward), j.blockX / 2, rowsX, 2 * aside);
+                edgeChecks(sheet, "do pilar", a.ratio() > b.ratio() ? a : b, sideways, cone, each > 0 ? each * count / std::max(cone, 1.0) : 0, where);
+            }
             sheet.check("Chumbadores, corte", one, shear, where);
             sheet.check("Chumbadores, corte com tração", std::pow(one / shear, 2) + std::pow(each / pull, 2), 1, where, Check::Unit::Plain);
         } else sheet.check("Atrito sob a chapa contra o deslizamento", sideways, kFriction * std::max(down, 0.0), where);
     }
-    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na chapa, com furo justo, e estribos no topo do pilar. A ruptura da borda do concreto não é verificada.");
+    if (j.anchorShear) out.notes.push_back("Corte nos chumbadores: pede arruelas soldadas na chapa, com furo justo.");
+    if (out.ties > 0) out.notes.push_back("No pilar, " + tiesText(out.ties));
     if (j.blockSteel && tensionMost > 0) out.notes.push_back("A armadura do pilar leva o arrancamento: pelo menos " + decimal(tensionMost * count / (500e6 / 1.15) * 1e4, 2) + " cm² de CA-50 vertical ao lado dos chumbadores, ancorada além do cone. As barras longitudinais do pilar já servem, se chegarem ao topo.");
     if (!j.outside) out.notes.push_back("Um chumbador atrás da ponta do banzo e outro dentro do U, com a porca apertando a alma dele na chapa.");
     if (m.supports().count(j.node) && (!m.supports().at(j.node).ux || !m.supports().at(j.node).ud)) out.notes.push_back("Este apoio desliza numa direção: use furos alongados nela e porca sem aperto total.");
@@ -2916,9 +3024,18 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
             }
         }
     } else if (joint.kind == JointKind::Base) {
+        // Se a borda do bloco não segura nem a melhor barra de cisalhamento, nenhum chumbador resolve: direto para os estribos.
+        bool edge = joint.blockSteel || joint.anchorShear;
+        for (double lug : joint.lug > 0 ? std::vector<double>{joint.lug} : std::vector<double>{0, 0.05, 0.075, 0.10, 0.15, 0.20}) {
+            if (edge) break;
+            Joint j = joint;
+            j.anchors = joint.outside ? 4 : 2, j.anchorSize = 9, j.width = j.height = 0, j.plate = 0.0125, j.embedment = 1.0, j.lug = lug;
+            const auto d = designJoint(m, j, ends, true);
+            edge = d.errors.size() || std::none_of(d.checks.begin(), d.checks.end(), [&](const Check& c) { return !c.ok() && (lug > 0 ? c.name.ends_with("ruptura da borda pela barra") : c.name.starts_with("Atrito")); });
+        }
         // Placa grossa demais pede chumbadores ou placa maiores: tenta as combinações, da menor à maior.
         for (int anchors : {2, 4, 6, 8}) {
-            if (joint.outside && anchors == 2) continue;
+            if ((joint.outside && anchors == 2) || !edge) continue;
             for (int size : {2, 3, 4, 5, 6, 7, 8, 9}) {
                 Joint j = joint;
                 j.anchors = anchors, j.anchorSize = size;
@@ -3176,6 +3293,12 @@ bool suggestJoint(const StructuralModel& whole, Joint& joint, const Ends& ends, 
         tied.blockSteel = true;
         if (suggestJoint(whole, tied, ends, keepBolt)) return joint = tied, true;
         if (!best.near) best.near = tied;
+    }
+    // Barra de cisalhamento funda só para a borda do concreto aguentar: três estribos no topo custam bem menos do que ela.
+    if (best.joint && joint.kind == JointKind::Base && !joint.blockSteel && !(joint.lug > 0) && best.joint->lug > 0.05 + 1e-9) {
+        Joint tied = joint;
+        tied.blockSteel = true;
+        if (suggestJoint(whole, tied, ends, keepBolt) && costOf(designJoint(m, tied, ends, true)) < 0.8 * best.cost) return joint = tied, true;
     }
     const int id = joint.id;
     if (best.joint || best.near) joint = best.joint ? *best.joint : *best.near, joint.id = id;

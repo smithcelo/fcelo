@@ -90,6 +90,7 @@ struct JointDesign {
     std::vector<Block> blocks;
     double ratio = 0, mass = 0;
     int bolts = 0;
+    double ties = 0;          // m² de estribo, nos ramos que correm com a força, para o topo do pilar segurar a borda
     bool quick = false;       // só as contas, sem desenho nem 3D (nas tentativas da sugestão)
     bool ok() const { return errors.empty() && failures.empty(); }
 };
@@ -154,5 +155,26 @@ struct Bearing {
     bool fits = true;       // falso: a placa é pequena para o concreto
 };
 Bearing bearingOf(double n, double m, double length, double width, double arm, double limit);
+
+// Uma fila de chumbadores, ou a barra de cisalhamento, empurrada contra a borda.
+struct EdgeRow {
+    double front = 0;            // da fila à borda para onde a força vai
+    double side = 0;             // do último chumbador, ou da ponta da barra, à borda do lado; igual nos dois
+    double spread = 0;           // comprimento da fila
+    int count = 1;               // chumbadores nela; 1 com spread: uma barra
+    double deep = 0;             // espessura do concreto
+    double diameter = 0, grip = 0;  // do chumbador e quanto ele entra; 0: barra
+    double lug = 0;              // quanto a barra entra no concreto
+};
+double edgeBreak(const EdgeRow& row, double fck);  // N, de cálculo
+struct Pushed {
+    double demand = 0, capacity = 1;
+    double ratio() const { return capacity > 0 ? demand / capacity : 1e3; }
+};
+Pushed rowsAgainstEdge(EdgeRow row, double fck, double force, double half, int rows, double span);
+// Aço de estribo, nos ramos que correm com a força, para segurá-la sem contar com a borda: o braço entre a força e os estribos do topo
+// aumenta a tração neles (EN 1992-4, 6.3). above: da força à face do concreto; reach: a largura que trabalha.
+inline constexpr double kTopTies = 0.15;
+double tiesFor(double force, double above, double reach);
 double concreteLimit(double fck, double plate, double block);  // com a ajuda do confinamento
 }

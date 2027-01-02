@@ -285,7 +285,7 @@ std::vector<Pending> pendingItems(const Document& document) {
         else for (const auto* list : {&d.errors, &d.failures})
             for (const auto& f : *list) {
                 const auto [problem, advice] = splitAdvice(text(f));
-                add(Level::Fails, text(d.name) + (d.place.empty() ? QString() : " (" + text(d.place) + ")"), problem, advice.isEmpty() ? "Peça outra medida em Ligações > Sugerir medidas, ou troque o tipo." : advice, Target::Joints, {d.id});
+                add(Level::Fails, text(d.name) + (d.place.empty() ? QString() : " (" + text(d.place) + ")"), problem, advice.isEmpty() ? "Use Analisar > Refazer ligações que não atendem, ou troque o tipo ou as medidas em Ligações metálicas." : advice, Target::Joints, {d.id});
             }
     const auto& steel = document.steelDesigns();
     if (const auto& c = document.analysisOptions().combinations; !steel.empty() && c.enabled && c.gammaQ < 1.5 - 1e-9)

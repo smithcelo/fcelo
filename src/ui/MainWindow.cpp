@@ -46,6 +46,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCheckBox>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QFormLayout>
@@ -684,6 +685,18 @@ void MainWindow::buildActions() {
     analyzeMenu->addAction(stairs);
     analyzeMenu->addAction(action(tr("Barras de aço (NBR 8800)..."), "actionSteel", {QKeySequence(Qt::CTRL | Qt::Key_B)}, [this] { openSteel(); }));
     analyzeMenu->addAction(action(tr("Ligações metálicas (NBR 8800)..."), "actionJointsSteel", {QKeySequence(Qt::CTRL | Qt::Key_L)}, [this] { openSteelJoints(); }));
+    auto* again = action(tr("Refazer ligações que não atendem"), "actionRedoJoints", {}, [this] {
+        QProgressDialog progress(tr("Calculando as ligações..."), tr("Parar"), 0, 0, this);
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(400);
+        document_->redoJoints([&](int done, int total) {
+            progress.setMaximum(total), progress.setValue(done);
+            QApplication::processEvents();
+            return !progress.wasCanceled();
+        });
+    });
+    again->setToolTip(tr("Procura medidas novas só para as ligações de aço que falham, e para as iguais a elas. As outras não mudam. Ctrl+Z desfaz."));
+    analyzeMenu->addAction(again);
     analyzeMenu->addAction(action(tr("Montar cobertura com tesouras..."), "actionRoof", {}, [this] {
         auto* dialog = new RoofDialog(document_, this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);

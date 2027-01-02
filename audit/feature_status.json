@@ -5535,6 +5535,57 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "LIG-067",
+      "name": "Borda do concreto sob a força horizontal",
+      "description": "Chumbadores e barra de cisalhamento contra as bordas do pedestal ou do pilar, arrancamento por trás e corte com tração (ACI 318-19), em base de pilar, apoio de tesoura e suporte de longarina; barra em cruz quando há força nos dois sentidos.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.67.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-067-01",
+        "T-LIG-067-02",
+        "T-LIG-067-03",
+        "T-LIG-067-04",
+        "T-LIG-067-05",
+        "T-LIG-067-06",
+        "T-LIG-067-07"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-068",
+      "name": "Estribos do topo e refazer ligações",
+      "description": "O pedestal ganha três estribos nos 15 cm de cima, na bitola que a ligação pede, no desenho e na lista de aço. Analisar > Refazer ligações que não atendem troca só as que falham e as iguais a elas.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.67.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-068-01",
+        "T-LIG-068-02",
+        "T-LIG-068-03",
+        "T-LIG-068-04"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-056",
+      "name": "Teste manual: refazer ligações",
+      "description": "Para o usuário: abrir um galpão salvo antes da 0.67.0, calcular, ver O que falta e usar Analisar > Refazer ligações que não atendem.",
+      "category": "Validação",
+      "introducedIn": "0.67.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-056-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }

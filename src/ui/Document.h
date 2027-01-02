@@ -281,6 +281,8 @@ public:
     // Cria as que faltam nas pontas das barras de aço (das escolhidas; vazio = todas), já com medidas que atendem, num
     // passo só de desfazer. As de mesmo tipo, perfil e apoio saem iguais. Devolve quantas criou.
     int createJoints(const QSet<int>& bars, const std::function<bool(int done, int total)>& progress = {});
+    // Novas medidas para as que não atendem, e para as iguais a elas, num passo só de desfazer. As outras não mudam. Devolve quantas mudou.
+    int redoJoints(const std::function<bool(int done, int total)>& progress = {});
     // Sapatas em no máximo "types" tamanhos (0 = cada uma com o seu), sem alterar o projeto.
     std::map<int, model::Footing> standardFootings(const QSet<int>& ids, int types);
     bool putFootings(const std::map<int, model::Footing>& footings);
@@ -530,6 +532,11 @@ private:
     concrete::Design designWith(const model::StructuralModel& m, const concrete::BeamDetail& detail,
                                 double stretch = 1, std::array<int, 2> most = {},
                                 const std::vector<concrete::Crossing>& pushed = {}) const;
+    // Escolhe as medidas de cada uma e iguala as parecidas. found: as que acharam medida que atende. Falso se pararam no meio.
+    bool fitJoints(std::vector<model::Joint>& wanted, std::vector<char>& found, const std::function<bool(int, int)>& progress) const;
+    // Estribos que as ligações de aço pedem no topo dos pilares: nó -> m². Lido antes de detalhar, porque os pilares são feitos ao mesmo tempo.
+    std::map<int, double> topTies_;
+    std::map<int, double> topTies() const;
     concrete::ColumnDesign columnWith(const model::StructuralModel& m, const concrete::BeamDetail& detail) const;
     void mergeBeamDeflections();  // a flecha das vigas detalhadas passa a ser a do detalhamento
     // Refaz o cálculo depois de gravar ou remover um detalhamento: os esforços não
