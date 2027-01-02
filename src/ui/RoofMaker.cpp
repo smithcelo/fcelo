@@ -371,10 +371,36 @@ RoofOutcome makeRoof(const persistence::Project& base, const RoofRequest& reques
                 if (moved) actions::applyShedWind(m, wind);
             }
             if (moved) {
+                // Pilar mais curto muda um pouco as forças: ligação que estava no limite pode pedir outra medida. Se não houver, o apoio volta.
+                const auto failing = [&] {
+                    std::vector<int> out;
+                    for (const auto& j : d.jointDesigns())
+                        if (!j.ok()) out.push_back(j.id);
+                    return out;
+                };
+                const auto weak = [&] { return std::count_if(d.steelDesigns().begin(), d.steelDesigns().end(), [](const auto& s) { return !s.ok(); }); };
+                const auto was = d.model();
+                const auto wind = d.windSettings();
+                const auto joints = failing().size();
+                const auto bars = weak();
                 plan.buried -= lift;
                 if (request.wind) d.restoreWind(settings);
                 d.restore(m);
-                if (d.analyze()) fit(low);
+                bool good = d.analyze();
+                if (const auto list = failing(); good && list.size() > joints) {
+                    auto next = d.model();
+                    for (int id : list)
+                        if (auto j = next.joints().at(id); d.suggestJoint(j)) next.putJoint(j);
+                    d.restore(next);
+                    good = d.analyze();
+                }
+                if (good && failing().size() <= joints && weak() <= bars) fit(low);
+                else {
+                    plan.buried += lift;
+                    if (request.wind) d.restoreWind(wind);
+                    d.restore(was);
+                    d.analyze();
+                }
             }
         }
         if (slides) out.notes.push_back("Algumas sapatas cresceram para não escorregar. O atrito usado entre a base e o solo é o usual: confirme com a sondagem.");

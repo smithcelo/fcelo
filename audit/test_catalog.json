@@ -10410,6 +10410,96 @@
       "gtest": null,
       "criterion": "Arquivo > Abrir exemplo mostra a escola e os museus; a Cobertura com pilares de aço aceita beiral e escora, e tudo passa",
       "reference": "Pedido do usuário de 01/01/2027 (versão 0.63.0)"
+    },
+    {
+      "id": "T-COB-008-01",
+      "name": "Momento no topo da sapata",
+      "objective": "Momento no topo da sapata",
+      "type": "unitario",
+      "featureId": "COB-008",
+      "gtest": "Buried.TheStretchBelowGroundByHand",
+      "criterion": "Pilar em balanço: 10 kN a 4,5 m no lugar de 4 m, com a base na mesma profundidade",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-COB-008-02",
+      "name": "Menor sapata que atende",
+      "objective": "Menor sapata que atende",
+      "type": "unitario",
+      "featureId": "COB-008",
+      "gtest": "Buried.FittedFootingKeepsItsTopAtTheSupport",
+      "criterion": "Base uma altura abaixo do apoio; 10 cm a menos não passa; com força de lado grande, cresce até não escorregar",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-COB-008-03",
+      "name": "Pedestal de qualquer altura",
+      "objective": "Pedestal de qualquer altura",
+      "type": "unitario",
+      "featureId": "COB-008",
+      "gtest": "Buried.PedestalsAreFoundWhateverTheirHeight",
+      "criterion": "Reconhecido com 0,20, 0,80 e 1,80 m e partido no chão; com viga no alto é pilar; deslocamento comparado só com a altura do aço",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-COB-008-04",
+      "name": "Vento a partir do chão",
+      "objective": "Vento a partir do chão",
+      "type": "unitario",
+      "featureId": "COB-008",
+      "gtest": "Buried.WindStartsAtTheGround",
+      "criterion": "Mesma soma de forças com e sem trecho enterrado, e nada abaixo do chão",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-COB-008-05",
+      "name": "Arquivo com apoio abaixo do chão",
+      "objective": "Arquivo com apoio abaixo do chão",
+      "type": "unitario",
+      "featureId": "COB-008",
+      "gtest": "Buried.FileKeepsTheGround",
+      "criterion": "Formato 31.0, ida e volta iguais",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-FUN-064-01",
+      "name": "Conserto de galpão salvo",
+      "objective": "Conserto de galpão salvo",
+      "type": "interface",
+      "featureId": "FUN-064",
+      "gtest": "RoofUi.OldShedsGetTheBuriedStretch",
+      "criterion": "Avisa, conserta com pilar de concreto e de aço, todas as sapatas passam, e um Ctrl+Z volta modelo e vento",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-FUN-065-01",
+      "name": "Força na viga baldrame",
+      "objective": "Força na viga baldrame",
+      "type": "unitario",
+      "featureId": "FUN-065",
+      "gtest": "GroundBeams.ForceThroughTheBeamByHand",
+      "criterion": "O que a sapata leve não segura com folga de 1,5, e o aço de 1,4 vezes isso, iguais à conta à mão",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-LIG-064-01",
+      "name": "Parafuso do cruzamento",
+      "objective": "Parafuso do cruzamento",
+      "type": "unitario",
+      "featureId": "LIG-064",
+      "gtest": "SteelPosts.StayBoltedToTheBracingByHand",
+      "criterion": "Força igual à soma dos dois trechos, cantoneira no furo igual à conta à mão e dois parafusos contados uma vez",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
+    },
+    {
+      "id": "T-VAL-053-01",
+      "name": "Consertar um galpão antigo",
+      "objective": "Consertar um galpão antigo",
+      "type": "unitario",
+      "featureId": "VAL-053",
+      "gtest": null,
+      "criterion": "O que falta avisa; depois do comando e do F6, o aviso some e as sapatas passam",
+      "reference": "Pedido do usuário de 01/01/2027 (versão 0.64.0)"
     }
   ]
 }

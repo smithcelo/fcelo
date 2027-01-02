@@ -5396,6 +5396,80 @@
       "lastRun": null,
       "testedCommit": null,
       "notes": ""
+    },
+    {
+      "id": "COB-008",
+      "name": "Trecho enterrado dos pilares",
+      "description": "O apoio do montador fica no topo da sapata: o trecho enterrado do pilar ou do pedestal entra no cálculo e leva à sapata o momento da força do vento, que começa no chão.",
+      "category": "Fundações",
+      "introducedIn": "0.64.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-COB-008-01",
+        "T-COB-008-02",
+        "T-COB-008-03",
+        "T-COB-008-04",
+        "T-COB-008-05"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-064",
+      "name": "Descer os apoios até as sapatas",
+      "description": "Galpão montado da 0.59.0 à 0.63.0: a lista avisa que falta o trecho enterrado, e um comando acrescenta o trecho, refaz o vento e as sapatas.",
+      "category": "Fundações",
+      "introducedIn": "0.64.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-064-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "FUN-065",
+      "name": "Força que passa pela viga baldrame",
+      "description": "No deslizamento em conjunto, a nota da sapata diz a força que a viga leva e o aço a somar.",
+      "category": "Fundações",
+      "introducedIn": "0.64.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-FUN-065-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "LIG-064",
+      "name": "Parafuso do cruzamento da escora",
+      "description": "Um parafuso por cantoneira prende os contraventos da parede na escora: corte, alma da escora e cantoneira, no 3D e na lista de materiais.",
+      "category": "Ligações metálicas",
+      "introducedIn": "0.64.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-LIG-064-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
+    },
+    {
+      "id": "VAL-053",
+      "name": "Teste manual: conserto de galpão salvo",
+      "description": "Para o usuário: abrir um galpão montado antes da 0.64.0 e usar Descer os apoios até as sapatas.",
+      "category": "Validação",
+      "introducedIn": "0.64.0",
+      "status": "NOT_TESTED",
+      "testIds": [
+        "T-VAL-053-01"
+      ],
+      "lastRun": null,
+      "testedCommit": null,
+      "notes": ""
     }
   ]
 }
